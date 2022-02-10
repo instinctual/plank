@@ -25,5 +25,5 @@ min16float4 main(ShaderInput input) : SV_TARGET
     // Multiply by the conversion matrix for this colorspace
     yuv = mul(yuv, cscMatrix);
 
-    return min16float4(saturate(yuv), 1.0);
+    return min16float4(yuv, 1.0);
 }
