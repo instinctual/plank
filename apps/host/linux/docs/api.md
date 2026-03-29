@@ -61,6 +61,9 @@ curl --header "$PLANK_AUTH_HEADER" "$PLANK_API_URL"
 ## POST /api/clients/unpair-all
 @copydoc confighttp::unpairAll()
 
+## POST /api/clients/update
+@copydoc confighttp::updateClient()
+
 ## GET /api/config
 @copydoc confighttp::getConfig()
 
