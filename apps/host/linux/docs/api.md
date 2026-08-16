@@ -94,11 +94,8 @@ curl --header "$PLANK_AUTH_HEADER" "$PLANK_API_URL"
 ## POST /api/restart
 @copydoc confighttp::restart()
 
-## GET /api/vigembus/status
-@copydoc confighttp::getViGEmBusStatus()
-
-## POST /api/vigembus/install
-@copydoc confighttp::installViGEmBus()
+## GET /api/virtual-input/status
+@copydoc confighttp::getVirtualInputStatus()
 
 <div class="section_buttons">
 
