@@ -1,5 +1,508 @@
 # PLANK AVP Relay and Setup app
 
+## Active work — Bluetooth streaming and direct headset installs
+
+### Approved release 0.6.6 / TestFlight build 38 — in progress
+
+The operator accepted build 37's latest test and explicitly requested commit,
+push, merge and a new TestFlight release. Release 0.6.6 advances app and relay
+together; internal Apple upload number 38. The release includes the approved
+L2CAP stream, 15 ms controller preference, direct echo diagnostic, separate
+connection/authentication deadlines and the temporary Bluetooth-only test
+selector. No new input-processing changes are included.
+
+The clean-install workflow's old `powersave`/backup assertions are corrected
+to match the already implemented and tested `schedutil` installer behavior.
+Release notes are `apps/tablet-setup/TestFlight/0.6.6-38.txt`. Native Ubuntu 26.04
+amd64 and Debian 13 arm64 package checks, Apple release validation, main merge,
+upload and metadata/readback are pending. Retain the known limitation that
+initial radio establishment can still be slow; do not describe this release
+as proof that every Bluetooth startup failure is resolved.
+
+### Reboot acceptance and startup deadline correction — build 37
+
+The operator rebooted relay02 at 17:25 PDT September 30. First Tablet Test
+reported “Bluetooth interrupted”; the next test was smooth, described as the
+best yet. The startup preference survived: relay applied/read back 15 ms at
+17:25:46 and advertised immediately afterward. PID 805, restart count zero,
+no backlog exception or adapter reset. The installed source matches `d7a9d1a`.
+AVP logs confirm the successful post-reboot link negotiated 15 ms, latency zero,
+supervision 720 ms at 17:29:19. The Wacom attached at 17:29:23; the failed first
+attempt therefore preceded active tablet input in this boot.
+
+Fresh AVP logs identify a concrete app deadline conflict. First startup begins
+17:28:18.626, discovers the relay at 19.122, then the app cancels the pending
+physical connection at 31.015 (~12.4 s). `RelayManagementConnection.requests`
+wrapped `socket.connect()` and authentication in one 12-second timer, truncating
+the BLE transport's own 20-second startup budget. The automatic retry begins
+32.081 and ends 34.907 as the app becomes inactive; do not call that second
+cancellation a separate radio failure. The next manual test completes setup
+in 9.57 s and streams normally. No first-attempt GATT/L2CAP/authorization/input
+session reached the relay. Unrelated devices' `762` errors in the AVP log are
+not this relay's errors. The reason the initial radio connection took so long
+is still unknown; the later relay packet capture started after both attempts.
+
+Build 37 lets each transport own connection startup (BLE 20 s, TCP 8 s), then
+starts the unchanged 12-second authentication deadline. Explicit cancellation
+still closes the socket and releases management ownership. It does not change
+tablet capture, streaming, rendering, radio settings, trust or retries.
+All 21 Apple suites pass, including a real 13-second simulated startup followed
+by encrypted management, plus cancellation during startup without sending any
+protocol bytes. Simulator compilation, signed archive/export, bundle/profile
+and dSYM checks pass. This fixes the contradictory deadline; it does not prove
+the radio would have connected within 20 seconds on the failed attempt.
+
+App 0.6.5/build 37 installed in place via test workstation at approximately 17:40 PDT;
+installed-app readback confirms version/build. No TestFlight upload or relay
+deployment in this follow-up. Relay remains 0.6.5 with the `d7a9d1a` development
+update. Exact source, IPA, symbols, logs and provenance are under ignored
+`artifacts/development/0.6.5/build-37`; GUI jobs are unloaded. Live acceptance
+of the corrected startup remains pending. Next development build number: 38.
+Paired diagnostic evidence is private in `captures/20260930-reboot-1729`.
+A new ten-minute radio capture `plank-build37-startup-capture` began at
+17:42:48 PDT, expires 17:52:48, file `/var/tmp/plank-build37-startup/trace.btsnoop`.
+It does not survive reboot. Relay remains PID 805; no service restart occurred.
+
+### 15 ms Bluetooth preference — September 30, 17:21 PDT
+
+Checkpoint committed and pushed first as `586cbab` on `bluetooth-l2cap`, as
+requested. Subsequent wireless testing left app 0.6.5/build 36 unchanged.
+Two baseline drawing runs at 30 ms hit the half-second pending-input guard at
+17:03:47 and 17:04:48; the relay process did not crash. Delivery was roughly
+114–132 input records/s with controller completions around 120 ms.
+
+The selected controller's default LE interval was then set to 15 ms, latency
+zero, supervision 720 ms. AVP accepted the request and HCI confirmed 15 ms.
+The operator reports three smooth tablet runs (17:07:28–17:08:20,
+17:08:45–17:09:11, 17:16:15–17:16:50), including Tablet → Relay → Tablet.
+Drawing sustained about 200 input records/s; controller completions were
+typically 25–35 ms. These timings are not pen-to-display latency measurements.
+Read-only 5 Hz socket-memory measurements show no sustained send backlog.
+
+The brief return to original defaults at 17:10:13 did not produce a drawing
+comparison: the next physical link timed out, followed by establishment
+failures (`0x3e`) before any tablet observer started. The operator saw
+“Bluetooth interrupted.” Restoring 15 ms at 17:15 led to the third smooth run;
+do not claim this proves the separate startup failure is fixed. Earlier good
+30 ms runs also exist. The improvement is promising, not long-term acceptance.
+
+The relay now applies and verifies this preference before advertising, using
+the existing bounded MGMT interface. It reapplies at service startup and
+adapter re-registration. These are defaults for new LE links on the selected
+adapter; the central still chooses actual timing. BR/EDR tablet capture,
+sample ordering, buffering, authentication, TCP and Apple code are unchanged.
+Missing/rejected/mismatched settings fail Bluetooth registration through its
+existing retry path while TCP remains available. All 31 Linux CTest suites
+pass, including new configuration/readback and registration checks.
+
+Development deployment: updated `controller.py` and `bluez.py` installed on
+relay02 with original files saved privately; hashes match this source. Service
+restarted deliberately at 17:20:29, PID 10994, active/advertising, Wacom attached,
+15 ms preference read back. This verifies service restart, not a full reboot
+or a post-deployment drawing test. App and relay version remain 0.6.5; no new
+deb, app build or TestFlight upload. Existing package rules include these files
+on the next build. Do not reinstall the older deb and expect this update.
+
+Evidence and lab scripts: private `captures/20260930-queue-1702`. Original
+kernel defaults were interval 24–40 (30–50 ms), latency 0, supervision 42
+(420 ms); actual baseline AVP links used 30 ms/720 ms. Trial and final defaults
+are 12/12/0/72. The rollback timer is stopped; temporary capture/sampler units
+are stopped. The first `/proc/net/l2cap` sampler missed accepted sockets and
+must not be cited as queue evidence; the corrected pidfd/TIOCOUTQ sampler
+reports allocated socket memory including SKB overhead, not queued payload
+bytes. New AVP sysdiagnose collection failed on test workstation; this session's packet
+measurements come from the relay, not a fresh paired AVP archive.
+
+### Build 36: variable wireless latency measured — September 30
+
+Operator reports reliable connections, slow `Bluetooth · L2CAP`, fast network,
+then a much better Bluetooth run without any intervening deployment or radio
+change. Keep the Wacom wireless for further tests; USB comparison is unavailable.
+
+Paired logs and the relay HCI trace establish a transport backlog. Earlier good
+drawing delivered about 200 input records/s; slow periods delivered 110–130/s,
+and the worst run 64–73/s. In that run, the last incoming Wacom pen frames arrive
+at 16:41:15.189, but queued input records continue leaving the relay until
+16:41:19.117. These are relay-side timestamps, not measured pen-to-display latency.
+Controller completion median rises from 52 ms in the earlier good capture to
+119 ms across the current capture. Wacom-to-relay delivery also slows during
+the poor dual-Bluetooth runs. Radio scheduling/contention is a lead, not proven
+causation. All captured headset links still use 2M PHY, 30 ms interval and
+251-byte data length. No evidence of L2CAP credit starvation or relay restart.
+
+Current AVP logs show the app discovery scan stopped during streaming. OS
+background scanning changes overlap only part of the slowdown; do not claim
+an app-scanner fix or a specific radio culprit. The latest improved session
+16:42:53–16:43:48 has AVP logs but falls after the first packet capture expired.
+The relay's half-second guard only covers pending capture data, not everything
+already accepted by the Bluetooth socket/kernel/controller. Increasing buffers
+would hide rather than resolve the delay. Next work: measure that send queue
+and compare wireless sessions; separately evaluate a shorter BLE interval.
+
+Evidence and analysis scripts are private in `captures/20260930-build36-latency`.
+AVP sysdiagnose was recovered through test workstation's device file service after the
+collection command timed out. No product-code/configuration changes, build 37,
+package deployment or TestFlight upload in this latency investigation.
+
+### IMG_0068: remove the diagnostic preflight — development build 36
+
+After the radio reset, the 16:21 test establishes Bluetooth and completes
+plaintext status. IMG_0068 says `L2CAP PSM already connected`. AVP logs confirm
+stream close at 16:21:48.362, next open at 48.363, and CoreBluetooth rejection
+at 48.367. Relay sees the previous channel disconnect at 48.389 and no echo
+request. Build35's retained link avoided physical teardown but reopened its
+PSM before OS channel teardown. Its mock link did not reproduce that delay.
+
+Build36 removes the diagnostic's unnecessary status preflight: route selection
+uses the echo operation itself, one channel for all three payloads. Cleanup
+precedes fallback or UI release; Bluetooth-only remains strict. The build35
+link/session abstraction is removed, and tablet testing returns to the prior
+authenticated status/observer lifecycle. No input timing, relay protocol,
+package, or radio changes. Initial radio failures and drawing backlog remain
+unresolved. All 21 Apple suites pass, the simulator compiles, and signed archive,
+development provisioning and dSYM checks pass. Build36 installed in place on
+the AVP via test workstation at approximately 16:32 PDT. Exact source/artifacts/evidence
+are under ignored `artifacts/development/0.6.5/build-36`; no TestFlight upload.
+Live acceptance is pending. New bounded capture `plank-direct-echo-build36-capture`
+started 16:32:40 PDT, expires 16:42:40. Previous capture is stopped. Relay remains
+0.6.5/PID811/NRestarts0. Paired failure evidence is private under
+`captures/20260930-build35-after-reset`.
+
+### Build 35: initial radio connection fails before handoff — 2026-09-30
+
+The operator reports Relay Connection Failed. Paired logs show the first
+attempt starts 16:13:09, discovers the relay at 16:13:11.557, and times out at
+16:13:29.202 establishing the initial Bluetooth link. It never reaches service
+discovery, status, or echo. Relay HCI reports four short connection attempts
+ending with `0x3e` (Connection Failed to be Established); matching AVP logs fail
+the remote-version exchange with status 762 and retry. The physical connection
+ownership change has not yet received live acceptance. These failures occur
+before that handoff; the underlying controller/RF/OS cause remains unproven.
+
+USB autosuspend is disabled and the adapter remains active; Wi-Fi is on 5 GHz,
+CPU uses schedutil, and no new USB/kernel errors occurred. Service PID 811 and
+restart count zero remain unchanged. Both device logs are saved privately in
+`captures/20260930-build35-failure`. No app/package/configuration changes here.
+
+After saving the failed trace, the relay Bluetooth radio was power-cycled via
+BlueZ at 16:19 PDT. Advertising and L2CAP PSM 128 returned at 16:19:16; tablet
+enrollment remains saved. A new ten-minute capture is running under
+`plank-handoff-build35-reset-capture`, expires 16:29:10 PDT, and awaits one
+Bluetooth-only Test Relay Connection retry. Original capture is stopped.
+
+### Operation-owned Bluetooth link — development build 35
+
+The operator approved fixing the diagnostic handoff first. `RelayBLELink`
+owns CoreBluetooth discovery and the physical connection. `RelayBLESession`
+retains that link across status and echo/observer channels for one operation;
+`RelayBLEAttempt` owns only a channel unless used outside that scope. Failed
+physical links are retired, startup cancellation invalidates pending callbacks,
+and completion/cancellation awaits physical cleanup before releasing the UI.
+Test Relay cancellation now follows the same cleanup reservation as Test Tablet.
+
+Apple regression coverage exercises status-to-echo reuse, all three byte tests,
+partial writes, corrupt replies, cancellation and failed-link replacement.
+Software version remains 0.6.5 for both app and installed relay; development
+build 35 is an app-only lifecycle correction. No relay package, sample timing,
+backlog guard, radio setting, TCP path or retry deadline changes in this fix.
+All 21 Apple test suites pass, the visionOS simulator compiles, and the signed
+device archive/development export passes bundle, provisioning and symbol checks.
+Build 35 installed in place on the AVP through test workstation at 16:09 PDT September 30;
+live AVP acceptance remains pending. Exact source snapshot, hashes, symbols and
+build/install evidence are under `artifacts/development/0.6.5/build-35` (ignored).
+No TestFlight upload. A ten-minute relay capture started at 16:10:09 PDT under
+`plank-handoff-build35-capture`, expiring at 16:20:09; service PID 811 and restart
+count zero were unchanged. Test Bluetooth-only Test Relay Connection first,
+then Test Tablet. Do not treat this lifecycle fix as proof the separate drawing
+backlog is resolved.
+
+### Test Relay handoff failure captured — 2026-09-30
+
+The operator emphasized that Test Relay fails while Test Tablet works. Matching
+AVP logs and a relay HCI trace now locate the 15:46 PDT diagnostic failure:
+its plaintext status bootstrap completes, closes its connection at 15:46:16.542,
+and the new echo attempt attaches to the system-connected peripheral at
+15:46:16.565. The OS explicitly says that device is already disconnecting.
+Physical disconnection completes at 16.572; OS reconnect attempts never
+establish a new link, and the app times out at 15:46:37.443. The relay trace
+contains the full status response and its controller completions, then remote
+physical disconnection and advertising re-enable; **no echo channel or test
+payload ever starts**. This is a startup/handoff failure, not an echo-throughput
+failure or proof that the Wacom transport cannot work.
+
+`testRelayConnection()` performs `availableAddress()` (plaintext status) then
+`testConnection()` on another connection. `startReadings()` uses authenticated
+status/observer sessions and retries the whole operation up to four times.
+Shared BLE startup recovery only retries a delivered early-disconnect error;
+it does not recover this pending-connect timeout. This difference can explain
+contradictory user-visible results. The OS does attempt reconnection after the
+handoff: do not claim it never retries or that the underlying controller/RF
+reason for failed establishment has been proven.
+
+Recommended design correction: keep ownership of the physical BLE link across
+the preliminary exchange and actual operation, with common lifecycle handling
+for diagnostics and tablet testing. Avoid solving it only by extending
+deadlines or adding more operation-level retries. No implementation/deployment
+change was made in this investigation. The drawing backlog remains separate.
+Evidence is in private `captures/20260930-echo-1546`; full AVP archive stays on
+test workstation. The bounded radio capture stopped as scheduled at 15:52:29 PDT; relay
+service remained active, PID 811, restart count zero.
+
+### Fresh-boot failure, smooth automatic retry — 2026-09-30
+
+The relay rebooted at 15:39 PDT (outside this investigation). With `schedutil`
+still active, the operator reported severe latency and disconnect. The first
+observer opened at 15:41:17.497, Bluetooth tablet input attached at 15:41:23,
+and the relay's half-second pending-input guard closed the session at 15:41:27.
+The AVP logged channel closure at 15:41:31.960. Service PID 811 remained active
+with restart count zero. The automatic observer retry opened at 15:41:33.699;
+the operator twice confirmed it was smooth, and no further guard error was
+recorded through the 15:45 check.
+
+AVP logs confirm the retry reused the **same physical BLE link**, opening fresh
+management/observer L2CAP channels. Both failed and recovered sessions used
+2M PHY, 30 ms interval, zero peripheral latency, 251-byte data length, matching
+L2CAP MTUs and the same initial AVP credit grant/priority. This is not evidence
+of a faster negotiated radio mode after retry. Session queues were reset;
+why the first session backed up remains unresolved. Tablet reconnection during
+the first stream is another startup difference, not an established cause.
+No Test Relay byte-test stage occurred in this app-log interval.
+
+Both device logs are saved privately. A new radio capture began at 15:42:29,
+after recovery, and cannot explain packet timing during the failed attempt.
+It is bounded to ten minutes (expires 15:52:29 PDT) under transient unit
+`plank-drawing-capture-1542`. No code/configuration/deployment changes were made.
+
+### Drawing disconnect and diagnostic handoff — 2026-09-30
+
+Relay and AVP logs agree on the 15:31 PDT drawing failures: the relay closed
+the session at 15:31:19 and 15:31:38 because input was over half a second
+behind; the AVP reported L2CAP closure about 2–3 seconds later. Service PID
+and restart count stayed unchanged. This is a deliberate backlog disconnect,
+not a process crash. The underlying cause of the backlog remains unresolved;
+there is no radio packet capture of those failed drawing attempts.
+
+The subsequent captured Bluetooth drawing session ran about 31 seconds
+(15:35:11–42) without that guard firing. The operator reported low, acceptable
+latency and later clarified that Test Relay had failed before this successful
+Test Tablet run. No software, radio or governor change was made between these
+attempts; `schedutil` remained active. The successful radio capture shows a
+30 ms interval, zero peripheral latency, 2M PHY and 251-byte data length.
+Diagnostic collection added background activity, so one good run is not proof
+of a fix. Capture has stopped; private evidence includes both device logs and
+the successful radio trace.
+
+The operator suspects a successful Test Relay leaves a connection affecting
+Test Tablet. Source cleanup closes its echo streams on success and failure;
+the AVP explicitly confirmed the preceding echo channel closed at 15:31:05.163,
+before the failed drawing channel opened at 15:31:07.562. This argues against
+an overlapping echo channel consuming bandwidth in that attempt. CoreBluetooth
+can retain the underlying physical link; an effect from link reuse remains
+unproven. Next useful comparison is direct tablet testing versus diagnostic
+then tablet testing, recording connection parameters and queue behavior in
+both. Do not increase buffering or relax the backlog guard on this evidence.
+
+### Intermittent connection timeout — 2026-09-30
+
+Follow-up at 15:07 again found the relay but never completed Bluetooth link
+establishment before the app deadline. A temporary runtime powersave comparison
+at 15:09–15:14 had no recorded retry; it is inconclusive. `schedutil` was restored
+and verified, without a service restart. A new bounded 600-second radio capture
+was armed at 15:15:31 PDT for the next operator retry; it expires at 15:25:31.
+Details and capture paths are in the private deployment notes. Do not mistake
+the earlier capture (started after the failure) for evidence of that failure.
+
+After the governor change, the operator reported a timeout in **Test Relay
+Connection**, before tablet readings. AVP logs retrieved through test workstation locate
+the 14:55–14:56 failures at Bluetooth link establishment: discovery succeeded,
+but the OS repeatedly logged remote-version exchange failure (status 762),
+disconnection and retry before the app reached service discovery. The status
+alone does not establish the controller/firmware/RF cause. No packet trace of
+those failed attempts was available.
+
+One bounded relay radio capture recorded the requested repeat at 14:58:56–57.
+The operator confirmed all three round trips passed; trace shows bootstrap,
+handoff and 64/512/1024-byte echoes on LE L2CAP, 30 ms connection interval,
+zero peripheral latency, 2M PHY and 251-byte data length. `schedutil` remained
+active; no service restart, pairing reset or transport change was made. This
+pass does not establish a fix for intermittent startup or sustained pen input.
+Separately, the relay logged another half-second input backlog at 14:53:26;
+service PID 806 and restart count 0 were unchanged. Keep that streaming issue
+distinct from these pre-service connection timeouts. Radio capture has stopped
+and AVP diagnostics completed; evidence remains in private deployment notes.
+
+### CPU governor — 2026-09-30
+
+The operator approved `schedutil` after reporting substantially improved
+Bluetooth testing with a roughly constant remaining delay. Relay02 now uses
+`schedutil` on its NanoPi Zero2 / Armbian 6.18.54 kernel. Live policy readback
+passed; the 1.2–2.016 GHz limits and boost setting are unchanged. The enabled
+Armbian hardware optimization service reads the updated
+`/etc/default/cpufrequtils` at boot. No reboot or relay restart was performed;
+the relay PID/restart count stayed unchanged. Latency improvement is not yet
+measured or confirmed by the operator.
+
+The package host-configuration source and installation documentation now use
+`schedutil`; all 17 hardware tests pass. The previous configuration is backed up
+as `cpufrequtils.before-schedutil`, retaining the older `before-powersave` backup.
+This is a source/default and live host setting change only: installed app/relay
+remain 0.6.5/build34, and existing package artifacts have not been rebuilt.
+Reinstalling the old package can restore its powersave default. Include the new
+default in the next package build. Radio interval, CPU frequency limits,
+application rendering and input polling remain unchanged.
+
+### Installed development candidate
+
+**0.6.5 / build34 is installed on the relay and AVP.** IMG_0067 and its
+captured repeat failed between the successful L2CAP status bootstrap and the
+next connection. The physical link remained up for 33 seconds after channel
+closure, suppressing advertising beyond the next 20-second scan deadline.
+The AVP's app logs match the packet trace: status succeeded, then the new scan
+expired. This is before tablet streaming, distinct from the GATT input backlog.
+
+The app now checks the selected relay in CoreBluetooth's system-connected
+peripherals before scanning and attaches through the owning central when found.
+Normal identity checks, strict Bluetooth mode, fresh scanning otherwise and the
+bounded startup-disconnect retry remain. See the 0.6.5 section of
+`docs/bluetooth-headset-lab.md`. The misleading “Tap Pair” timeout text now says
+“Try again.” No pairing reset is needed.
+
+App source: `77ea6c15f6165ec4826b025e9b6042ea68f36b9b`. Package source:
+`e05c1c90b74f2614d6f62c0df2f19e0e14da40e6`, which corrects only Debian
+changelog timestamps after lintian rejected their ordering. Apple build inputs
+are identical. All 31 Linux suites and 20 Apple suites pass. macOS and visionOS
+simulator compilation, device archive, development export, bundle/profile and
+executable/dSYM checks pass. 247 staged source hashes were verified before
+archive; GUI build/export jobs are unloaded. Simulator execution was not run.
+
+[CI 36778027101](https://github.com/instinctual/plank-avp-relay/actions/runs/36778027101)
+passed both package builds and both clean-install checks. Verified packages are
+in `artifacts/deb/0.6.5/{ubuntu-26.04/amd64,debian-13/arm64}/` only; development
+IPA, dSYMs, logs and provenance are in `artifacts/development/0.6.5/build-34/`.
+Relay upgrade/configuration/dpkg checks pass, all three services are active,
+and identity, headset/tablet bonds, USB mode and Wi-Fi profiles/policy remain.
+AVP installation was in place via test workstation; installed-app readback confirms
+0.6.5/build34. No TestFlight upload, GitHub release or merge was performed.
+
+**Physical handoff and sustained pen-pressure acceptance remain pending.**
+The operator was asked to reopen 0.6.5, select Bluetooth only and first run
+Test Relay Connection. Do not claim this fixes discovery or input under
+pressure until the corresponding physical checks pass. Private trace and
+headset logs are referenced in the private deployment notes. Next build: 35.
+
+### Previous development candidate
+
+**Development candidate 0.6.4 / build33 is installed on the relay and AVP.**
+Source `76edb5e9886a4ffe6bb45aef6f002728800231f8` is pushed on
+`bluetooth-l2cap`. The user reproduced 0.6.3's failure under pen pressure in
+IMG_0065. Relay logs showed the half-second capture backlog guard twice, with
+no service restart and no TCP fallback.
+
+The approved replacement now uses a dynamic PSM exposed through GATT, then
+LE credit-based L2CAP carrying existing uncompressed/authenticated messages.
+The app never falls back to GATT. Details are in
+[Bluetooth protocol and investigation](docs/bluetooth-headset-lab.md).
+The test sheet reports Bluetooth · L2CAP only after an input sample arrives.
+
+Validation: all 31 Linux suites and 20 Apple suites pass. Real sequenced-packet
+socket tests cover Noise, ordered 80-byte samples, synthetic evdev input at
+200 reports/s, MTU fragmentation, backpressure, ownership and disconnects.
+Apple stream tests cover partial writes, credit stalls, cancellation and input
+bounds. macOS and visionOS simulator compile; simulator execution was not run.
+The signed device archive and development export pass bundle/profile and
+matching executable/dSYM checks. All 247 staged source hashes match the source
+commit above. GUI build/export jobs are unloaded.
+
+[CI 36775997033](https://github.com/instinctual/plank-avp-relay/actions/runs/36775997033)
+passed both package builds and both clean-install checks. Checksums and source
+provenance are verified. Packages are in
+`artifacts/deb/0.6.4/{ubuntu-26.04/amd64,debian-13/arm64}/`; development IPA,
+logs, source hashes and dSYMs are in `artifacts/development/0.6.4/build-33/`.
+The relay upgrade retained identity, headset/tablet bonds, USB mode and Wi-Fi
+profiles/policy. All three services and configuration checks pass. Hardware
+L2CAP listener and advertisement are running; no service restart since startup.
+AVP install readback confirms 0.6.4/build33 through test workstation, in place.
+
+**Physical AVP L2CAP acceptance is still pending.** The operator was asked to
+select Bluetooth only, run Test Tablet and draw under pressure for a minute.
+A listener bind and synthetic stream tests are not radio-throughput proof.
+Do not claim the pressure-triggered failure fixed until that test succeeds.
+No TestFlight upload, GitHub release or merge was performed. Next development
+build number: 34. Preserve the direct-install delivery policy below.
+
+### Previous candidate and investigation
+
+**Development candidate 0.6.3 / build32**, source
+`8c5d6345b1536787ac6bac58d9014c2b965060b2`, is committed and pushed on
+`bluetooth-l2cap`. The temporary Tablet-page selector offers Automatic or
+Bluetooth only. It filters routes before preflight and fixes the candidate set
+through every tablet-test retry. Connection diagnostics and the explicit
+authorization check honor the same choice. Preference is retained across app
+launches and locked during active operations; the testing sheet shows the actual
+connection only after input arrives and clears it on interruption.
+
+The policy/defaults key is isolated in `RelayTestTransport.swift`, and the picker
+in `RelayTestTransportView.swift`. `PLANK_ENABLE_TRANSPORT_TESTING=OFF` hides the
+control and ignores a saved Bluetooth-only preference. No protocol/identity
+migration is required to remove it. Network controls and normal discovery keep
+their existing routing. This candidate still uses GATT for Bluetooth, not L2CAP.
+
+All 19 Apple suites pass, along with a separate feature-disabled build/test,
+macOS and visionOS simulator compilation, device archive, development export,
+bundle/profile checks and matching executable/dSYM UUIDs. Native selector
+previews were inspected. All 244 staged source files match the commit above.
+The simulator was compiled, not run. Physical strict-routing acceptance remains
+for the operator; software checks are not an AVP radio performance measurement.
+
+[CI 36769742023](https://github.com/instinctual/plank-avp-relay/actions/runs/36769742023)
+passed both native package builds (31 Linux suites each) and both clean installs.
+Packages are in `artifacts/deb/0.6.3/{ubuntu-26.04/amd64,debian-13/arm64}/`.
+The exact arm64 package is installed on relay02; configuration/dpkg checks and
+all three services pass. Upgrade retained identity, headset/tablet bonds, USB
+mode and Wi-Fi profiles/policy. Linux behavior is unchanged in this candidate.
+The signed app was installed in place on the AVP via test workstation; artifacts, previews,
+logs and dSYMs are in `artifacts/development/0.6.3/build-32/`. No TestFlight upload
+or GitHub release was created. Next development build number: 33.
+
+On 2026-09-30 the operator reported that Bluetooth-only tablet testing
+disconnects within seconds while the app stays open. Live relay logs identify
+the half-second input backlog guard added in 0.6.2; the daemon did not restart.
+Captured GATT indication confirmations took roughly 80ms with a 512-byte
+application payload limit. This transport cannot sustain the expanded observer
+stream. No compression change has been applied.
+
+The operator approved investigating a simpler L2CAP LE credit-based channel,
+reusing the existing authentication and uncompressed messages first. Prove it
+on the physical relay and AVP before replacing the production GATT stream or
+changing the event format. Preserve the TCP reference path and model-independent
+Linux tablet decoding. SDK/API availability alone is not hardware validation.
+
+**Delivery policy:** install development builds directly on the paired AVP
+through test workstation. test workstation may remain the build/signing machine. Publish to TestFlight
+only after the operator approves that version. The previous standing instruction
+to fill in tester notes and export compliance still applies to approved uploads;
+it does not authorize uploading every development iteration. Preserve the app's
+bundle identity and existing relay trust during installation; do not uninstall
+the app as a routine deployment step. Keep device IDs and signing resources in
+private deployment notes. Development provisioning must include the target AVP.
+
+Direct installation has now been verified using the accepted 0.6.2/build31
+archive, exported with development signing on test workstation and installed in place by
+test workstation. The headset is paired, Developer Mode is enabled, and its device is now
+registered for development provisioning. No new binary was uploaded to
+TestFlight. This establishes delivery only; it contains no L2CAP change.
+The export/profile/install scripts are on the `bluetooth-l2cap` work branch.
+Development signature/profile checks also rejected an unregistered headset and
+the distribution archive. Installed-app readback confirms 0.6.2/build31 and an
+accessible container. Remote app launch initially timed out, then succeeded
+after the operator's "try now". Retained relay trust still needs app-level
+confirmation; successful in-place installation alone does not establish it.
+On relay02, a read-only capability probe successfully bound/listened on a
+dynamic LE L2CAP PSM and closed the socket. Python's Bluetooth bind tuple lacks
+the address-type field there; an explicit Linux sockaddr_l2 via libc was needed.
+No L2CAP relay service, app transport or wire-protocol implementation has been
+applied yet; the installed 0.6.3 control isolates the existing Bluetooth path.
+
 ## Current accepted release — 0.6.2 tablet test fidelity
 
 On 2026-09-30 the operator reported that the tablet test works much better and
@@ -1304,7 +1807,8 @@ SSH signal is used on the BLE path. Holds, mixed buttons, detach and cancellatio
 cannot carry partial approval into another request. This convenience scheme
 retains the documented nearby-attacker risk during initial enrollment; it is
 not equivalent to a random authentication challenge. Subsequent sessions use
-the saved-key Noise connection and encrypted, coalesced readings (up to 20Hz).
+the saved-key Noise connection and encrypted readings. Since 0.6.2 the test observer preserves every complete
+evdev report; the earlier 20Hz coalescing limit was removed.
 The 80-byte snapshot wire format and reserved bytes remain unchanged.
 
 The operator authorized future build-specific TestFlight notes and compliance
