@@ -312,3 +312,8 @@ foreground local-control priority, peer-retaining editing/settings, source
 retirement and Pencil forwarding. It uses the user's unchanged saved library,
 controlled landscape bounds and stubbed network/Host callbacks; it does not
 qualify physical rotation, new end-to-end input or final Host release receipt.
+
+
+## Optional live reference image — October10 development slice
+
+The separate image source for iPad34 / Vision50 / development Mac adds a dimmable full-desktop reference inside the existing Pencil viewport, enabled by explicit image choices on both devices. It uses its own bounded authenticated media lane tied to the complete current pen transcript; the accepted v3 pen/key wire, approvals, mapping and input queues stay unchanged. Image failure clears the picture and preserves Pencil operation. Device compilation/signing and physical mapping/input-under-image-load qualification are distinct from earlier accepted input tests. See [the current image boundary](ipad-live-image.md). Zoom/pan and focused output crops remain later coordinated-transform work. Installed iPad33/Vision49 and staged development Mac are unchanged at this source checkpoint.
