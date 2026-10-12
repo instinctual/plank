@@ -33,7 +33,8 @@ Retarget these slices upstream in dependency order after their bases are accepte
 
 | Target | Compiled runtime source | State |
 | --- | --- | --- |
-| iPad38 | `000c72132e9d21c5bbff8d06443e1ad7fe0fb966` | Suspended desktop keyboard-focus guards; installed/open on new M5 after disconnected authorization, exact38/0.1.0/running path verified; physical connected naming check pending |
+| iPad39 | `549bd8e4fef1f8cfdc46fc2624eb352fdbc44957` | Same-window local editor naming and uniform saved-controls projection; freshly compiled/signed and staged for M5, physical fullscreen/window transitions pending |
+| iPad38 | `000c72132e9d21c5bbff8d06443e1ad7fe0fb966` | Installed on new M5; artist reports fullscreen connected naming still fails and smaller-window controls scale incorrectly; physical naming gate failed |
 | iPad37 | `535c48667d35bafcd322f692ae07703d579040cc` | Local inline layout rename and chrome-safe editor rows; installed/open on new M5 after disconnected authorization, exact version/running path verified; top-row snap accepted, connected Rename still fails/switches back |
 | iPad36 | `7a5fe82d14f47c073e308af63a73ac6c6cb42014` | Built, signed and installed/open on new M5; exact version/running path independently verified; physical finger-filter acceptance pending |
 | Vision52 / development Mac | `e8b928ffd8b253edc959c7669b2cc23b50aa99f2` | Image-only recovery: Vision52 installed/running; artist reports picture visible with better latency, below expectations; image promotion held; development Mac staged/unlaunched |
