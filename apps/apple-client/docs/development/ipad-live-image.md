@@ -2,13 +2,13 @@
 
 The current reference-image sender candidates are Vision52 / development Mac from
 `e8b928ffd8b253edc959c7669b2cc23b50aa99f2`, freshly compiled, signed and
-independently verified, but staged and uninstalled. iPad36 from
+independently verified; Vision52 is installed/running and development Mac is staged. iPad36 from
 `7a5fe82d14f47c073e308af63a73ac6c6cb42014` adds the finger-input option without
-changing the optimized35 image receiver, and is likewise staged. iPad35 from
-`a102d8c8460fc851b4c55e84fc9acdafda17a3a9` is installed/open on the new M5;
-image usability remains unaccepted. Old iPad34 / Vision50 retain their installed image
-baseline from `4a14a47e8f8fb62413f4a8c60f85fb5ecf72329a`; their exact running
-executables were independently verified at installation. The user rejected
+changing the optimized35 image receiver, and is installed/open on the new M5.
+iPad35 from `a102d8c8460fc851b4c55e84fc9acdafda17a3a9` was its prior installed
+baseline; image usability remains unaccepted. Older iPad34 / Vision50 from
+`4a14a47e8f8fb62413f4a8c60f85fb5ecf72329a` were independently verified at
+installation. Old Air34 remains unchanged; Vision50 is superseded. The user rejected
 that baseline's picture latency and stretching. development Mac, development Mac and development Mac remain staged
 and unlaunched. Image promotion remains held.
 Magnification and pan remain planned after the reference image is useful.
@@ -114,7 +114,10 @@ using stand-in peers, listener, client and encoder. They cover sender-first
 failure then availability, stale callbacks, consent off, binding/desktop changes,
 synchronous start failure, non-streaming state, capped delay and weak owner
 release. Native Vision and Mac builds/signing/dependency/library-closure checks
-also pass. Actual Bonjour timing, picture recovery and latency remain physical
+also pass. iPad36 and Vision52 were then installed under the artist's readiness
+confirmation; exact app versions and running paths are independently verified.
+The sender-first image-startup trial is requested and pending. Actual Bonjour
+timing, picture recovery and latency remain physical
 gates; this is not a confirmed explanation or repair of the M5 report.
 
 ## First reference-image slice

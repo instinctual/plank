@@ -33,8 +33,8 @@ Retarget these slices upstream in dependency order after their bases are accepte
 
 | Target | Compiled runtime source | State |
 | --- | --- | --- |
-| iPad36 | `7a5fe82d14f47c073e308af63a73ac6c6cb42014` | Persistent finger-input filter with Artist/Pencil/peripheral input preserved; built, signed for new M5, independently verified and staged; not installed |
-| Vision52 / development Mac | `e8b928ffd8b253edc959c7669b2cc23b50aa99f2` | Image-only recovery after failed startup; built, signed, independently verified and staged; not installed/launched; physical repair unqualified |
+| iPad36 | `7a5fe82d14f47c073e308af63a73ac6c6cb42014` | Built, signed and installed/open on new M5; exact version/running path independently verified; physical finger-filter acceptance pending |
+| Vision52 / development Mac | `e8b928ffd8b253edc959c7669b2cc23b50aa99f2` | Image-only recovery: Vision52 installed/running and independently verified; development Mac staged/unlaunched; physical repair unqualified |
 | iPad35 / Vision51 | `a102d8c8460fc851b4c55e84fc9acdafda17a3a9` | Optimized conversion and proportional shared image/Pencil mapping: iPad35 installed/open and independently verified on new M5/iPadOS26.6; Vision51 staged; physical image latency/alignment unqualified |
 | development Mac | `a102d8c8460fc851b4c55e84fc9acdafda17a3a9` | Signed and independently verified, staged and unlaunched; physical Pencil reception/image sending pending |
 | iPad34 / Vision50 | `4a14a47e8f8fb62413f4a8c60f85fb5ecf72329a` | Separate dimmable reference-image slice: installed and exact running executables independently verified; user rejected picture latency/stretching as unsuitable, image promotion held |
@@ -138,7 +138,7 @@ final Host receipt. The targeted physical iPad32 check remains pending.
   trial. iPad35 is installed on the new M5; its missing-picture report is not
   isolated by current sender/receiver status yet. Vision52 / development Mac add recovery
   from the reproduced startup latch defect; source fixtures pass but candidates
-  remain staged. Optimized conversion, proportional geometry and sparse phase
+  are installed on iPad/Vision, with development Mac staged. Optimized conversion, proportional geometry and sparse phase
   timings still require a physical trial. Image promotion remains held. Magnification and Bluetooth
   Pencil transport remain planned.
 
