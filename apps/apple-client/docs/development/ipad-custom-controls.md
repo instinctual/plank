@@ -815,5 +815,8 @@ Signed41/40/39, Vision52 and development Mac payloads and signatures remain inta
 The user confirmed disconnected and42 was installed as an update on the new M5.
 Independent app/process inventories show exact42/0.1.0 and its installed running
 executable. The persistent console is retained without signals. Signed41 rollback,
-Vision52 and the old iPad remain intact; physical42 editor aspect and gesture
-acceptance are pending. Fit/2× zoom remains a separate approved slice.
+Vision52 and the old iPad remain intact. The artist answered **Aspect and editing
+both work** to the requested tall/narrow/wide Landscape/Portrait outline and
+selected button move/resize check. This targeted physical editor gate is accepted;
+it does not qualify new input mapping, zoom or complete OS matrix behavior.
+Fit/2× zoom remains a separate approved slice.
