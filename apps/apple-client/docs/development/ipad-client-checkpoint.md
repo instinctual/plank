@@ -46,6 +46,13 @@ verification pass;45 was installed as an update on the M5 with its exact running
 executable independently inventoried. The user accepts hide/button access, menu
 restore and header movement in Desktop and Pencil Sharing. Vision52 is unchanged.
 
+The user-authorized local Mac switch now installs and opens native development Mac from
+`dd07decfa5f1a26a664cc699d3cfce2ba725b5ae` at `/Applications/PLANK Native.app`,
+retaining the previous Qt client. Fresh public compilation, independent artifact
+checks and installed/running identity checks pass. It includes the bounded shared
+diagnostics newer than staged development Mac. Physical Mac Pencil/Artist reception and
+optional image sharing remain pending; see [the Mac switch](native-mac-integration.md#october-14-local-native-client-switch).
+
 ## Review order
 
 The accepted upstream Apple/Mac foundation is
@@ -68,6 +75,7 @@ Retarget these slices upstream in dependency order after their bases are accepte
 
 | Target | Compiled runtime source | State |
 | --- | --- | --- |
+| development Mac | `dd07decfa5f1a26a664cc699d3cfce2ba725b5ae` | Fresh native build with bounded shared diagnostics; signed and independently verified, installed/open alongside retained Qt client; physical Pencil/Artist reception and reference-image sending pending |
 | iPad45 | `9dcde0af10dd11f6259d0d1bee088dff4f345466` | Optional movable zoom map with shared remembered preferences; focused persistence, native routing/menu and independent package gates pass; installed/open on M5 with exact45/running executable verified; targeted hide/button access/restore/header movement accepted in both modes |
 | iPad44 / Vision53 | `fe965cf1d4f5c9a1502265ecea7ea8768425a30b` | App-only bounded Pencil flow timing/count diagnostics; focused checks and fresh device compile/signing pass; staged, not installed; no latency repair or physical diagnostic qualification claimed |
 | iPad43 | `5a2ea686a3bab92df91af69c17a4ca4de1e31dca` | Shared local Fit/2× crop, matching image/cursor/input, Hand and fixed-footprint navigator in direct Desktop and Sharing; policy/contact, native rendering and independent signed package checks pass; installed/open on M5 with exact43/0.1.0 and matching running executable observed; physical zoom check pending |
@@ -170,7 +178,7 @@ final Host receipt. The targeted physical iPad32 check remains pending.
   final Host receipt. Local retirement or sender submission is not Host proof.
 - Physical custom-control OS rotation/window sizing and four-corner pad margins;
   latency, remote tilt and continuous/horizontal scrolling.
-- Physical development Mac Pencil reception and the required OS/Host/profile matrix.
+- Physical development Mac Pencil/Artist reception, optional image sending and the required OS/Host/profile matrix.
 - iPhone, registered external-Wacom routes and direct iPad Wacom feasibility;
   the tested PTH-660 produced no direct USB/Bluetooth input.
 - Upstream [issue9](https://github.com/instinctual/plank-client/issues/9) trust,
@@ -182,9 +190,10 @@ final Host receipt. The targeted physical iPad32 check remains pending.
   trial. iPad35 is installed on the new M5; its missing-picture report is not
   isolated by current sender/receiver status yet. Vision52 / development Mac add recovery
   from the reproduced startup latch defect; source fixtures pass but candidates
-  are installed on iPad/Vision, with development Mac staged. Optimized conversion, proportional geometry and sparse phase
-  timings still require a physical trial. Image promotion remains held. Magnification and Bluetooth
-  Pencil transport remain planned.
+  are installed on iPad/Vision; native development Mac is now installed with the same image behavior
+  and newer bounded diagnostics. Image responsiveness remains below artist expectations
+  and promotion is held. Local Fit/2× is implemented, with separate physical qualification
+  pending; sharper region media and Bluetooth Pencil transport remain later work.
 
 Build and focused check entry points are in the [iPad README](../../ios-native/README.md),
 [public native recipe](../../scripts/apple-native/README.md),
