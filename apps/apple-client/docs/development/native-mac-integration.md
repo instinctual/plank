@@ -18,8 +18,9 @@ executable. It adds diagnostics, not a latency fix. The Mac/iPad apps, Qt fallba
 Host, network settings, dependency pins and identities were unchanged.
 The subsequent user-accepted AVP tablet trial also reports the closed-browser
 recovery gap and an occasional mouse/keyboard focus-return delay. Vision54 is now
-installed with an explicit Workstations reopening button; its physical recovery
-check is pending. development Mac and iPad46 remain unchanged. See the
+installed with an explicit Workstations reopening button; the user confirms it
+reopens the main window while the desktop session stays available. development Mac and
+iPad46 remain unchanged. See the
 [Vision browser recovery boundary](ipad-pencil-relay.md#october18-avp-trial-and-browser-recovery).
 
 ## Pencil Settings lifetime correction — installed31
