@@ -14,8 +14,14 @@ display until its service was restarted. The worker now retries capture and
 encoder qualification and reports a retryable video status to existing Clients.
 The regression suite covers immediate readiness, late capture or encoder setup,
 on-demand device creation, cancellation and the authenticated status envelope.
-Hardware acceptance requires a cold boot with delayed NVIDIA readiness followed
-by a successful connection using the same worker. Installed acceptance is pending.
+The [Rocky package job](https://github.com/instinctual/plank/actions/runs/46167698996/job/141048885739)
+passed at parent `94b8a6a83c13a09207ec9a5bff1a090919041b96`. All three
+150 Mbps loss matrices recovered all 900 frames. The downloaded RPM in
+`artifacts/packages/candidates/1.4.24-linux-video-readiness/linux/` has SHA-256
+`c5846b68e738bdd81fa77a24bc2e10cb048abe8f206d835c838eb1f21fab7f45`.
+The 1.4.18 Client response parser displayed the new 503 retry message. Installed
+acceptance requires a cold boot with delayed NVIDIA readiness followed by a
+successful connection using the same worker.
 
 The `nvenc-keyframe-quality` candidate sets the Linux NVENC I-to-P bit ratio
 to 2 for low-latency CBR. A hardware comparison at 5120×2160, 60 fps and
