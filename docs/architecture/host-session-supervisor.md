@@ -37,6 +37,16 @@ worker. A fresh process is required because NVIDIA NvFBC/GLX cannot be safely
 reinitialized after the X server that created it has exited. The machine
 supervisor, TLS identity, state file, and workstation UUID remain stable.
 
+At boot the media worker qualifies capture and encoding before admitting a
+session. If the graphics driver or X display starts late, discovery and PAM
+authentication stay available. Authorized desktop requests return PLANK status
+503 with a retry message. If the NVIDIA UVM device node is absent at startup,
+the worker gives udev one second to create it before the first driver call.
+Later attempts call the driver even on systems that create the node on demand.
+The worker repeats capture discovery and real encoder
+tests after 1, 2, 4, 8 and 16 seconds, then every 30 seconds until video is ready.
+A successful probe publishes the capabilities together and ends the retries.
+
 The client masks this bounded replacement. It retains the successful PAM
 credentials only in memory for the active stream, displays a reconnect overlay,
 stops the old transport, retries authentication for up to 20 seconds, and starts

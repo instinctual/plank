@@ -13,6 +13,15 @@ SOURCE = pathlib.Path(sys.argv.pop(1)) if len(sys.argv) > 1 else (
 
 
 class EncoderProbeOrder(unittest.TestCase):
+    def test_failed_encoder_does_not_publish_optimistic_flags(self):
+        source = SOURCE.read_text()
+        body = source.split("bool validate_encoder(", 1)[1].split("\n  }", 1)[0]
+        cleanup = body.split("util::fail_guard([&]() {", 1)[1].split("});", 1)[0]
+        for codec in ("h264", "hevc"):
+            self.assertIn(f"encoder.{codec}.capabilities.reset();", cleanup)
+        self.assertEqual(body.count("fg.disable();"), 1)
+        self.assertRegex(body, r"fg\.disable\(\);\s*return true;\s*$")
+
     def test_eligibility_precedes_capture(self):
         source = SOURCE.read_text()
         probes = {

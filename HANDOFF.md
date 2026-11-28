@@ -7,6 +7,16 @@ the focused plans and the artifact catalog.
 
 ## Current state
 
+The Linux Host 1.4.24 candidate on `linux-video-readiness` carries the
+1.4.23 NVENC change and pins Host `b9cc119d2a7b9842e1837c141efb0ff8f8cea42c`.
+A failed boot-time GPU probe previously left the Host online with no usable
+display until its service was restarted. The worker now retries capture and
+encoder qualification and reports a retryable video status to existing Clients.
+The regression suite covers immediate readiness, late capture or encoder setup,
+on-demand device creation, cancellation and the authenticated status envelope.
+Hardware acceptance requires a cold boot with delayed NVIDIA readiness followed
+by a successful connection using the same worker. Installed acceptance is pending.
+
 The `nvenc-keyframe-quality` candidate sets the Linux NVENC I-to-P bit ratio
 to 2 for low-latency CBR. A hardware comparison at 5120×2160, 60 fps and
 50 Mbps used the same synthetic canvas and single-frame VBV for both settings.
