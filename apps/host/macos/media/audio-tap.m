@@ -9,11 +9,67 @@
 #import <CoreAudio/AudioHardwareTapping.h>
 #import <CoreAudio/CATapDescription.h>
 #include <libproc.h>
+#include <limits.h>
+#include <notify.h>
 #include <unistd.h>
 #include <mach/mach_time.h>
 
 static AudioObjectPropertyAddress property(AudioObjectPropertySelector selector) {
     return (AudioObjectPropertyAddress){selector, kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyElementMain};
+}
+static BOOL ownedProcess(pid_t pid) {
+    struct proc_bsdinfo info = {0};
+    return proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) == sizeof(info) &&
+        PLANKTapProcessOwned(getuid(), getpid(), pid, info.pbi_uid, info.pbi_ruid);
+}
+
+// The tap is private to this process. Read HAL's description separately from
+// the one we last submitted. An unavailable reading remains unknown (-1).
+typedef struct { int requested, listed, scopeMatches, running; } TapMembership;
+static TapMembership readTapMembership(AudioObjectID tap, CATapDescription *requested, pid_t pid) {
+    TapMembership result = {-1, -1, -1, -1};
+    AudioObjectID object = kAudioObjectUnknown;
+    UInt32 bytes = sizeof(object);
+    AudioObjectPropertyAddress key = property(kAudioHardwarePropertyTranslatePIDToProcessObject);
+    if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &key, sizeof(pid), &pid, &bytes, &object) ||
+        bytes != sizeof(object) || !object || !ownedProcess(pid)) return result;
+    key = property(kAudioProcessPropertyPID);
+    pid_t confirmed = 0; bytes = sizeof(confirmed);
+    if (AudioObjectGetPropertyData(object, &key, 0, NULL, &bytes, &confirmed) ||
+        bytes != sizeof(confirmed) || confirmed != pid) return result;
+    result.requested = [requested.processes containsObject:@(object)];
+    UInt32 running = 0; bytes = sizeof(running);
+    key = property(kAudioProcessPropertyIsRunningOutput);
+    if (!AudioObjectGetPropertyData(object, &key, 0, NULL, &bytes, &running) && bytes == sizeof(running))
+        result.running = running != 0;
+
+    CFTypeRef raw = NULL; bytes = sizeof(raw);
+    key = property(kAudioTapPropertyDescription);
+    OSStatus status = AudioObjectGetPropertyData(tap, &key, 0, NULL, &bytes, &raw);
+    CATapDescription *reported = CFBridgingRelease(raw);
+    if (status || bytes != sizeof(raw) || ![reported isKindOfClass:CATapDescription.class]) return result;
+    if (reported.processes) result.listed = [reported.processes containsObject:@(object)];
+    result.scopeMatches = reported.isPrivate && !reported.isExclusive && !reported.isMixdown &&
+        !reported.isProcessRestoreEnabled && [reported.UUID isEqual:requested.UUID] &&
+        [reported.deviceUID isEqualToString:@PLANK_OUTPUT_DEVICE_UID] && [reported.stream isEqual:@0];
+    return result;
+}
+
+static float peakMagnitude(const float *samples, uint32_t count, float peak) {
+    for (uint32_t i = 0; i < count; ++i) peak = fmaxf(peak, fabsf(samples[i]));
+    return peak;
+}
+typedef struct { uint64_t frames; float tapPeak, encoderInputPeak; } TapLevels;
+static void applyOutputGains(PLANKTapBlock *block, float left, float right, TapLevels *levels) {
+    if (levels) levels->tapPeak = peakMagnitude(block->samples, block->frames * 2, levels->tapPeak);
+    for (uint32_t i = 0; i < block->frames; ++i) {
+        block->samples[i * 2] *= left;
+        block->samples[i * 2 + 1] *= right;
+    }
+    if (levels) {
+        levels->frames += block->frames;
+        levels->encoderInputPeak = peakMagnitude(block->samples, block->frames * 2, levels->encoderInputPeak);
+    }
 }
 // A consent request can remain inside HAL until the user responds. Bound the
 // worker to one tap (including its deferred cleanup), even across reconnects.
@@ -77,12 +133,16 @@ static OSStatus receive(AudioObjectID device, const AudioTimeStamp *now,
     uint32_t _previousFrames;
     double _previousSampleTime, _tickSeconds;
     BOOL _failureReported;
+    int _diagnosticToken;
+    pid_t _diagnosticPID;
+    TapLevels _levels;
 }
 - (instancetype)init { return nil; }
 - (instancetype)initWithQueue:(dispatch_queue_t)queue sample:(BOOL (^)(CMSampleBufferRef))sample failed:(void (^)(void))failed {
     if (!queue || !sample || !failed || getuid() == 0 || geteuid() != getuid()) return nil;
     self = [super init];
     if (!self) return nil;
+    _diagnosticToken = NOTIFY_TOKEN_INVALID;
     _owner = queue; _sample = [sample copy]; _failed = [failed copy];
     mach_timebase_info_data_t timebase;
     if (mach_timebase_info(&timebase) != KERN_SUCCESS || !timebase.numer || !timebase.denom) return nil;
@@ -116,9 +176,7 @@ static OSStatus receive(AudioObjectID device, const AudioTimeStamp *now,
         AudioObjectPropertyAddress pidProperty = property(kAudioProcessPropertyPID);
         if (AudioObjectGetPropertyData(objects[i], &pidProperty, 0, NULL, &size, &pid) ||
             pid <= 0 || pid == getpid()) continue;
-        struct proc_bsdinfo info = {0};
-        BOOL userOwned = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, sizeof(info)) == sizeof(info) &&
-            PLANKTapProcessOwned(getuid(), getpid(), pid, info.pbi_uid, info.pbi_ruid);
+        BOOL userOwned = ownedProcess(pid);
         BOOL systemAlert = !userOwned && PLANKTapSystemAlertProcess(getuid(), pid);
         if (!userOwned && !systemAlert) continue;
         // Re-read the HAL object's PID after the kernel ownership check.
@@ -285,6 +343,43 @@ static OSStatus receive(AudioObjectID device, const AudioTimeStamp *now,
     _running = YES;
     return YES;
 }
+- (void)logMembershipForPID:(pid_t)pid phase:(const char *)phase {
+    dispatch_async(_control, ^{
+        if (atomic_load(&self->_input->buffer.stopped)) return;
+        TapMembership m = readTapMembership(self->_tap, self->_description, pid);
+        NSLog(@"PLANK audio diagnostic membership: phase=%s pid=%d requested=%d hal-listed=%d scope-matches=%d running-output=%d",
+              phase, pid, m.requested, m.listed, m.scopeMatches, m.running);
+    });
+}
+- (void)finishDiagnostic {
+    if (!_diagnosticPID) return;
+    NSLog(@"PLANK audio diagnostic levels: pid=%d frames=%llu tap-peak=%.8g encoder-input-peak=%.8g interrupted=%d",
+          _diagnosticPID, (unsigned long long)_levels.frames, _levels.tapPeak, _levels.encoderInputPeak, _stopped);
+    if (!_stopped) [self logMembershipForPID:_diagnosticPID phase:"end"];
+    _diagnosticPID = 0;
+}
+- (void)enableDiagnosticRequests {
+    // notifyd reserves this namespace for the console user's UID and root.
+    // Only a live, non-root desktop tap registers. The request cannot change it.
+    NSString *name = [NSString stringWithFormat:@"user.uid.%u.la.instinctual.PLANK.Host.audio-check", getuid()];
+    __weak typeof(self) weakSelf = self;
+    int token = NOTIFY_TOKEN_INVALID;
+    uint32_t status = notify_register_dispatch(name.UTF8String, &token, _owner, ^(int deliveredToken) {
+        typeof(self) owner = weakSelf;
+        uint64_t target = 0;
+        if (!owner || owner->_stopped || owner->_diagnosticPID ||
+            notify_get_state(deliveredToken, &target) != NOTIFY_STATUS_OK ||
+            !target || target > INT_MAX || !ownedProcess((pid_t)target)) return;
+        owner->_diagnosticPID = (pid_t)target;
+        owner->_levels = (TapLevels){0};
+        [owner logMembershipForPID:(pid_t)target phase:"start"];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), owner->_owner, ^{
+            [weakSelf finishDiagnostic];
+        });
+    });
+    if (status == NOTIFY_STATUS_OK) _diagnosticToken = token;
+    else NSLog(@"PLANK audio diagnostic registration unavailable: status=%u", status);
+}
 - (void)startWithCompletion:(void (^)(BOOL))completion {
     if (_started || _stopped || !completion) { if (completion) completion(NO); return; }
     _started = YES;
@@ -300,6 +395,7 @@ static OSStatus receive(AudioObjectID device, const AudioTimeStamp *now,
         if (ready) ready = [self activate];
         dispatch_async(self->_owner, ^{
             if (self->_stopped) return;
+            if (ready) [self enableDiagnosticRequests];
             NSLog(@"PLANK desktop audio tap: %@", ready ? @"active; capturing PLANK Output only; local playback unchanged" :
                 @"unavailable; releasing any partial audio resources");
             completion(ready);
@@ -349,10 +445,7 @@ static OSStatus receive(AudioObjectID device, const AudioTimeStamp *now,
             }
             _previousHostTime = block->hostTime; _previousCallbackTime = block->callbackTime;
             _previousFrames = block->frames; _previousSampleTime = block->sampleTime;
-            for (uint32_t i = 0; i < block->frames; ++i) {
-                block->samples[i * 2] *= _leftGain;
-                block->samples[i * 2 + 1] *= _rightGain;
-            }
+            applyOutputGains(block, _leftGain, _rightGain, _diagnosticPID ? &_levels : NULL);
             CMBlockBufferRef data = NULL; CMSampleBufferRef sample = NULL;
             size_t bytes = block->frames * 2 * sizeof(float);
             OSStatus result = CMBlockBufferCreateWithMemoryBlock(NULL, NULL, bytes, NULL, NULL, 0, bytes, 0, &data);
@@ -376,6 +469,11 @@ static OSStatus receive(AudioObjectID device, const AudioTimeStamp *now,
 - (void)stopWithCompletion:(void (^)(void))completion {
     if (_stopped) return; // one-shot owner calls exactly once
     _stopped = YES; _sample = nil; _failed = nil;
+    if (_diagnosticToken != NOTIFY_TOKEN_INVALID) {
+        notify_cancel(_diagnosticToken);
+        _diagnosticToken = NOTIFY_TOKEN_INVALID;
+    }
+    [self finishDiagnostic];
     atomic_store_explicit(&_input->buffer.stopped, true, memory_order_release);
     int expected = TapPreparing;
     BOOL cancelledBeforeActivation = atomic_compare_exchange_strong(&_activation, &expected, TapCancelled);

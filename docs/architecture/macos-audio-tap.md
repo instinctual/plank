@@ -129,6 +129,43 @@ and `privateTap` only as visibility to its creator. Neither documents same-user
 isolation. Do not infer an authorization boundary from `privateTap` or add a
 global root tap to the sign-in worker.
 
+## Diagnose one silent application
+
+During an active desktop stream, the logged-in Mac user can ask the Host to
+check one audio process. For Safari, use the PID that macOS calls **Safari
+Graphics and Media**. Other apps also have WebKit helpers. To identify the
+owner of each helper, run this in the Mac user's shell.
+
+```sh
+ps -axo pid=,comm= | awk '/\/com\.apple\.WebKit\.GPU$/ {print $1}' |
+while read -r pid; do
+    printf '%s ' "$pid"
+    lsappinfo info -only name -pid "$pid" | head -n 1
+done
+```
+
+Set `media_pid` to the selected PID. Pause other audio, run the command below,
+and play a known sound in that application within eight seconds. Repeat with
+the same sound and a known working application's PID in the same PLANK session.
+
+```sh
+key="user.uid.$(id -u).la.instinctual.PLANK.Host.audio-check"
+notifyutil -s "$key" "${media_pid:?Set media_pid to the audio process PID}" -p "$key"
+```
+
+Read the `PLANK audio diagnostic` entries in `~/Library/Logs/PLANK/host-desktop.log`.
+`requested` shows whether the Host included the process in its last list.
+`hal-listed` reports the membership returned by Core Audio. `scope-matches`
+checks that the returned description identifies the same private, inclusive
+PLANK Output tap. `running-output` samples the process's output activity at the
+two boundaries. A value of `-1` means the observation was unavailable.
+
+`frames` counts stereo frames across the window. `tap-peak` and
+`encoder-input-peak` measure the mixed signal before and after the Host applies
+output gain. Zero frames means no buffers were observed. A zero peak with
+frames present means those samples contained silence. Only these numeric
+observations are logged. A quiet application never triggers recovery.
+
 ## Integrated candidate 1.0.69-macos-audio-tap
 
 Source `9669c97` is built and installed on the dedicated Mac. Native desktop
