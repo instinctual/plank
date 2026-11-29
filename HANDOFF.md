@@ -5,16 +5,40 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Current state
+## Safari audio after reconnect
+
+The installed macOS Host candidate is `1.4.25-macos-audio-investigation`, built
+from `ff5a0ae3f408d9e9d9553ff1cbbba0d780b33167`. The Ubuntu Client reconnected
+after installation. The running Host executable matched the signed package.
+Package SHA-256 is `0062b99dd55f4d3755e05832e72708f287da12990fd9b7f6ddddb48843590f3b`.
+The candidate catalog records the dependency pins alongside the installer in
+`artifacts/packages/candidates/1.4.25-macos-audio-investigation/`.
+[Hosted regressions](https://github.com/instinctual/plank/actions/runs/46290469553) · [Signed and notarized build](https://github.com/instinctual/plank/actions/runs/46290489535)
+
+During the original failure, Safari was silent and QuickTime played the same
+chime over the same connection. The Client received three payload bytes per
+Opus packet throughout the silent Safari trials, with zero audio receive drops.
+Restarting the Host desktop worker restored audio in the open Safari window.
+On the diagnostic candidate, Core Audio listed
+Safari’s media process in the capture tap after reconnect while Safari was idle.
+A known signal from a native player then measured nonzero both at the tap and
+at the encoder input.
+
+If Safari is playing silently again, keep the session connected
+and run the eight-second check before restarting the worker. Membership and
+signal levels during the failure are still unknown. [Diagnostic procedure](docs/architecture/macos-audio-tap.md#diagnose-one-silent-application)
+
+## Mainline release checkpoint
 
 Release 1.4.22 is staged at `4449300ed0d7fe383f0c25d03a925f83b3ccb8b2`.
 Both Linux installers have verified hashes in `artifacts/packages/releases/1.4.22/linux/`.
 The Linux package and unsigned Mac regression builds passed. The exact Mac
 transport executable recovered all 2,700 frames across three 150 Mbps loopback
 matrices on the authorized development Mac.
-Apple reports that a developer agreement requires the Account Holder's attention
-before notarization can proceed. Once resolved, resume the original protected
-Host and Client runs `44829276164` and `44829281215` for these packages.
+An Apple agreement blocked the original protected Host and Client runs
+`44829276164` and `44829281215`. The agreement was resolved during the 1.4.25
+candidate build. The two 1.4.22 runs still need successful retries to produce
+their packages.
 The release tag must identify the staged source. CI-only commit `89a14a79`
 adds fixed error categories for protected notarization diagnostics.
 
