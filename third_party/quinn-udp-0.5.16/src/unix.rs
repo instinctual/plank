@@ -1091,10 +1091,18 @@ mod tests {
     #[test]
     fn recv_single_after_truncation_returns_would_block_instead_of_spin() {
         let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        receiver.set_nonblocking(true).unwrap();
+        receiver
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
         let address = receiver.local_addr().unwrap();
         let sender = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         sender.send_to(&[0; 16], address).unwrap();
+        // A successful loopback send does not guarantee that the datagram is readable yet.
+        assert_eq!(
+            receiver.peek_from(&mut [0; 16]).unwrap(),
+            (16, sender.local_addr().unwrap())
+        );
+        receiver.set_nonblocking(true).unwrap();
 
         let (done_tx, done_rx) = mpsc::channel();
         let worker = thread::spawn(move || {
@@ -1122,7 +1130,10 @@ mod tests {
     #[test]
     fn recv_single_skips_truncated_datagrams() {
         let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        receiver.set_nonblocking(true).unwrap();
+        // Give both datagrams time to arrive, including the valid one after truncation.
+        receiver
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
         let sender = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let address = receiver.local_addr().unwrap();
         sender.send_to(&[0; 16], address).unwrap();

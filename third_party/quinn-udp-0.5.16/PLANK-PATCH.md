@@ -11,6 +11,10 @@ live in `src/unix.rs`. Each initializes its source-address storage before the
 receive syscall. The decoder borrows the initialized storage directly for
 IPv4 and IPv6. [Upstream PR #3043](https://github.com/quinn-rs/quinn/pull/3043)
 
+The two truncation tests allow up to two seconds for loopback delivery. The
+nonblocking test peeks at the datagram before asserting how an empty queue is
+handled. A successful send can precede socket readability on macOS.
+
 The production Cargo lock resolves Quinn 0.11.12 to this directory. Bootstrap
 and package preflight check that resolution and the backported source digest.
 The crate's own lockfile is for running upstream tests. When a compatible

@@ -16,7 +16,7 @@ if resolved != f'path+{vendor.as_uri()}#quinn-udp@0.5.16':
     raise SystemExit('PLANK transport must resolve the vendored quinn-udp 0.5.16 backport')
 
 # Only this source file differs from the published crate. See PLANK-PATCH.md.
-expected = '9d5c1641fd19db3e95e0d331ad2db1958aaf5bdce02560cb731a17fa9ddac1a2'
+expected = 'de4b599bb054b0bdbc8c717732153564943c9140d30e39828484201524a7ba15'
 if hashlib.sha256((vendor / 'src/unix.rs').read_bytes()).hexdigest() != expected:
     raise SystemExit('quinn-udp Unix receive source differs from the verified #3043 backport')
 print('quinn_udp_receive_backport=verified')
