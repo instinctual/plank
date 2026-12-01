@@ -13,7 +13,9 @@ Candidate `1.4.26-quinn-udp-receive-fix` was built from
 `8b02eac3119245374cb2c7cb01471b0ac1d2adf6` and Kymux
 `4ee4654d6f15ae30e39056f97b51761fe15322fe`. The shared transport uses Quinn
 0.11.12, PLANK's quinn-proto 0.11.19 and quinn-udp 0.5.16 with the Unix
-receive-address backport. [Quinn #3043](https://github.com/quinn-rs/quinn/pull/3043).
+receive-address backport. Quinn 0.11.12 requires the 0.5 series. The published
+quinn-udp 0.6.3 also predates the fix and still contains the affected receive
+code. [Quinn 0.11.12 dependencies](https://crates.io/api/v1/crates/quinn/0.11.12/dependencies) · [Quinn #3043](https://github.com/quinn-rs/quinn/pull/3043).
 
 Both hosted operating systems passed the UDP checks, including source ports
 from two senders over IPv4 and IPv6. macOS exercised both single and batched
@@ -28,11 +30,15 @@ expose that counter. The Mac test executable had SHA-256
 [Transport qualification](https://github.com/instinctual/plank/actions/runs/46705708540).
 
 The Rocky Host, Ubuntu Client and both unsigned Mac product builds passed.
-Every compiler log confirms use of the vendored UDP crate. Both Linux
-installers have verified checksums in
-`artifacts/packages/candidates/1.4.26-quinn-udp-receive-fix/linux/`.
-Installed streaming acceptance is still open.
+Every compiler log confirms use of the vendored UDP crate. The Linux installers
+in `artifacts/packages/candidates/1.4.26-quinn-udp-receive-fix/linux/` match
+the workflow manifests. Installed streaming acceptance is still open.
 [Product builds](https://github.com/instinctual/plank/actions/runs/46705649361).
+
+| Candidate installer | SHA-256 |
+| --- | --- |
+| Rocky Host RPM | `da4f42171141c1b3706146fb59f62cb9aaf8b810ec0801cb31a7a0880962a193` |
+| Ubuntu Client DEB | `8c3533551190b06f158ceafeb4a6e2ac9ac9d68a1724ae720bfb326e04f03d00` |
 
 A supplemental Rocky builder VM missed a frame at 5% loss with the backport
 and at 3% on unmodified main. Its kernel recorded 257 and 24 additional proxy
