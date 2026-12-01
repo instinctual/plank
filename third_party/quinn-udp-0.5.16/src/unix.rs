@@ -1,8 +1,10 @@
+#[cfg(not(apple_fast))]
+use std::mem::MaybeUninit;
 #[cfg(not(any(apple, target_os = "openbsd", solarish)))]
 use std::ptr;
 use std::{
     io::{self, IoSliceMut},
-    mem::{self, MaybeUninit},
+    mem,
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6},
     os::unix::io::AsRawFd,
     sync::{
@@ -463,7 +465,8 @@ fn send(state: &UdpSocketState, io: SockRef<'_>, transmit: &Transmit<'_>) -> io:
 
 #[cfg(not(any(apple, target_os = "openbsd", target_os = "netbsd", solarish)))]
 fn recv(io: SockRef<'_>, bufs: &mut [IoSliceMut<'_>], meta: &mut [RecvMeta]) -> io::Result<usize> {
-    let mut names = [MaybeUninit::<libc::sockaddr_storage>::uninit(); BATCH_SIZE];
+    // SAFETY: zero is valid for sockaddr_storage. The kernel fills only the bytes needed for the address.
+    let mut names = [unsafe { mem::zeroed::<libc::sockaddr_storage>() }; BATCH_SIZE];
     let mut ctrls = [cmsg::Aligned(MaybeUninit::<[u8; CMSG_LEN]>::uninit()); BATCH_SIZE];
     let mut hdrs = unsafe { mem::zeroed::<[libc::mmsghdr; BATCH_SIZE]>() };
     let max_msg_count = bufs.len().min(BATCH_SIZE);
@@ -505,7 +508,8 @@ fn recv(io: SockRef<'_>, bufs: &mut [IoSliceMut<'_>], meta: &mut [RecvMeta]) -> 
 
 #[cfg(apple_fast)]
 fn recv(io: SockRef<'_>, bufs: &mut [IoSliceMut<'_>], meta: &mut [RecvMeta]) -> io::Result<usize> {
-    let mut names = [MaybeUninit::<libc::sockaddr_storage>::uninit(); BATCH_SIZE];
+    // SAFETY: zero is valid for sockaddr_storage. The kernel fills only the bytes needed for the address.
+    let mut names = [unsafe { mem::zeroed::<libc::sockaddr_storage>() }; BATCH_SIZE];
     // MacOS 10.15 `recvmsg_x` does not override the `msghdr_x`
     // `msg_controllen`. Thus, after the call to `recvmsg_x`, one does not know
     // which control messages have been written to. To prevent reading
@@ -555,7 +559,8 @@ fn recv_single(
     bufs: &mut [IoSliceMut<'_>],
     meta: &mut [RecvMeta],
 ) -> io::Result<usize> {
-    let mut name = MaybeUninit::<libc::sockaddr_storage>::uninit();
+    // SAFETY: zero is valid for sockaddr_storage. The kernel fills only the bytes needed for the address.
+    let mut name = unsafe { mem::zeroed::<libc::sockaddr_storage>() };
     let mut ctrl = cmsg::Aligned(MaybeUninit::<[u8; CMSG_LEN]>::uninit());
     let mut hdr = unsafe { mem::zeroed::<libc::msghdr>() };
     let n = loop {
@@ -679,11 +684,11 @@ fn prepare_msg(
 #[cfg(not(apple_fast))]
 fn prepare_recv(
     buf: &mut IoSliceMut,
-    name: &mut MaybeUninit<libc::sockaddr_storage>,
+    name: &mut libc::sockaddr_storage,
     ctrl: &mut cmsg::Aligned<MaybeUninit<[u8; CMSG_LEN]>>,
     hdr: &mut libc::msghdr,
 ) {
-    hdr.msg_name = name.as_mut_ptr() as _;
+    hdr.msg_name = name as *mut _ as _;
     hdr.msg_namelen = mem::size_of::<libc::sockaddr_storage>() as _;
     hdr.msg_iov = buf as *mut IoSliceMut as *mut libc::iovec;
     hdr.msg_iovlen = 1;
@@ -695,11 +700,11 @@ fn prepare_recv(
 #[cfg(apple_fast)]
 fn prepare_recv(
     buf: &mut IoSliceMut,
-    name: &mut MaybeUninit<libc::sockaddr_storage>,
+    name: &mut libc::sockaddr_storage,
     ctrl: &mut cmsg::Aligned<[u8; CMSG_LEN]>,
     hdr: &mut msghdr_x,
 ) {
-    hdr.msg_name = name.as_mut_ptr() as _;
+    hdr.msg_name = name as *mut _ as _;
     hdr.msg_namelen = mem::size_of::<libc::sockaddr_storage>() as _;
     hdr.msg_iov = buf as *mut IoSliceMut as *mut libc::iovec;
     hdr.msg_iovlen = 1;
@@ -710,12 +715,11 @@ fn prepare_recv(
 }
 
 fn decode_recv(
-    name: &MaybeUninit<libc::sockaddr_storage>,
+    name: &libc::sockaddr_storage,
     #[cfg(not(apple_fast))] hdr: &libc::msghdr,
     #[cfg(apple_fast)] hdr: &msghdr_x,
     len: usize,
 ) -> RecvMeta {
-    let name = unsafe { name.assume_init() };
     let mut ecn_bits = 0;
     let mut dst_ip = None;
     #[allow(unused_mut)] // only mutable on Linux
@@ -772,7 +776,7 @@ fn decode_recv(
         libc::AF_INET => {
             // Safety: if the ss_family field is AF_INET then storage must be a sockaddr_in.
             let addr: &libc::sockaddr_in =
-                unsafe { &*(&name as *const _ as *const libc::sockaddr_in) };
+                unsafe { &*(name as *const _ as *const libc::sockaddr_in) };
             SocketAddr::V4(SocketAddrV4::new(
                 Ipv4Addr::from(addr.sin_addr.s_addr.to_ne_bytes()),
                 u16::from_be(addr.sin_port),
@@ -781,7 +785,7 @@ fn decode_recv(
         libc::AF_INET6 => {
             // Safety: if the ss_family field is AF_INET6 then storage must be a sockaddr_in6.
             let addr: &libc::sockaddr_in6 =
-                unsafe { &*(&name as *const _ as *const libc::sockaddr_in6) };
+                unsafe { &*(name as *const _ as *const libc::sockaddr_in6) };
             SocketAddr::V6(SocketAddrV6::new(
                 Ipv6Addr::from(addr.sin6_addr.s6_addr),
                 u16::from_be(addr.sin6_port),

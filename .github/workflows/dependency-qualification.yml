@@ -34,13 +34,19 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             protocol/plank-transport/target
-          key: plank-transport-tests-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-${{ hashFiles('protocol/plank-transport/src/**/*.rs', 'third_party/kyber-kymux/**/*.rs', 'third_party/quinn-proto-0.11.19/**/*.rs') }}
+          key: plank-transport-tests-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-${{ hashFiles('protocol/plank-transport/src/**/*.rs', 'protocol/plank-transport/tests/**/*.rs', 'third_party/kyber-kymux/**/*.rs', 'third_party/quinn-proto-0.11.19/**/*.rs', 'third_party/quinn-udp-0.5.16/**/*.rs', 'third_party/quinn-udp-0.5.16/Cargo.toml', 'third_party/quinn-udp-0.5.16/Cargo.lock') }}
           restore-keys: |
             plank-transport-tests-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-
       - name: Compile transport qualification tests
         run: |
           cargo test --no-run --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features quinn-telemetry
           cargo test --no-run --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features quinn-telemetry,sender-timing
+      - name: Verify the locked UDP backport and test Linux receive paths
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/protocol/plank-transport/target
+        run: |
+          python3 scripts/build/verify-quinn-udp.py
+          cargo test --locked --release --manifest-path third_party/quinn-udp-0.5.16/Cargo.toml --lib --tests
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         if: success() && steps.rust-cache.outputs.cache-hit != 'true'
         with:
@@ -87,7 +93,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             protocol/plank-transport/target
-          key: plank-macos-transport-tests-v2-sender-timing-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-${{ hashFiles('protocol/plank-transport/src/**/*.rs', 'third_party/kyber-kymux/**/*.rs', 'third_party/quinn-proto-0.11.19/**/*.rs') }}
+          key: plank-macos-transport-tests-v2-sender-timing-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-${{ hashFiles('protocol/plank-transport/src/**/*.rs', 'protocol/plank-transport/tests/**/*.rs', 'third_party/kyber-kymux/**/*.rs', 'third_party/quinn-proto-0.11.19/**/*.rs', 'third_party/quinn-udp-0.5.16/**/*.rs', 'third_party/quinn-udp-0.5.16/Cargo.toml', 'third_party/quinn-udp-0.5.16/Cargo.lock') }}
           restore-keys: |
             plank-macos-transport-tests-v2-sender-timing-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-
             plank-macos-transport-tests-v1-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-
@@ -96,6 +102,14 @@ jobs:
           mkdir -p build/transport-qualification
           cargo test --no-run --locked --release --lib --manifest-path protocol/plank-transport/Cargo.toml --features sender-timing --message-format=json-render-diagnostics > build/transport-qualification/compiler.jsonl
           python3 scripts/test/collect-transport-test.py
+      - name: Verify the locked UDP backport and test both Apple receive paths
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/protocol/plank-transport/target
+        run: |
+          python3 scripts/build/verify-quinn-udp.py
+          cargo test --locked --release --manifest-path third_party/quinn-udp-0.5.16/Cargo.toml --lib --tests
+          cargo test --locked --release --manifest-path third_party/quinn-udp-0.5.16/Cargo.toml --lib --tests --features fast-apple-datapath
+          cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features sender-timing --test quinn-udp-receive
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         if: success() && steps.rust-cache.outputs.cache-hit != 'true'
         with:

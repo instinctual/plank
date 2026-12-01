@@ -88,9 +88,7 @@ for plank_transport_input in \
     exit 1
   }
 done
-cargo metadata --locked --offline --no-deps \
-  --format-version 1 \
-  --manifest-path "${plank_transport_dir}/Cargo.toml" >/dev/null
+python3 "${repo_dir}/scripts/build/verify-quinn-udp.py"
 # Run the vendored boundary/accounting and telemetry regressions before the Host.
 # This separate test archive is never linked into the product.
 CARGO_TARGET_DIR="$build_dir/quinn-tests" cargo test --release --locked --offline \
