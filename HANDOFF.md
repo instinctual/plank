@@ -5,7 +5,41 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Current state
+## Quinn UDP receive candidate
+
+Candidate `1.4.26-quinn-udp-receive-fix` was built from
+`cb1cfd6ea2dbca73bbc201db2640b9f1f021a0e2`. The parent pins Client
+`33e322dabca4ad6d37775ff7f8c54be303234c18`, Linux Host
+`8b02eac3119245374cb2c7cb01471b0ac1d2adf6` and Kymux
+`4ee4654d6f15ae30e39056f97b51761fe15322fe`. The shared transport uses Quinn
+0.11.12, PLANK's quinn-proto 0.11.19 and quinn-udp 0.5.16 with the Unix
+receive-address backport. [Quinn #3043](https://github.com/quinn-rs/quinn/pull/3043).
+
+Both hosted operating systems passed the UDP checks, including source ports
+from two senders over IPv4 and IPv6. macOS exercised both single and batched
+receive. The Ubuntu runner, Rocky Host package build and authorized Apple
+Silicon Mac each delivered 2,700 frames in order, byte for byte, across three
+consecutive 150 Mbps matrices at 0%, 0.5%, 1%, 3% and 5% injected loss.
+All three reported zero unrecovered source symbols. Worst per-phase p95
+delivery was 5.46 ms on Ubuntu, 5.11 ms on Rocky and 11.32 ms on macOS.
+Both Linux jobs recorded zero extra proxy drops. macOS does not
+expose that counter. The Mac test executable had SHA-256
+`49b3423fd8ae7d6003d2e206706e968e551a281fbdbecf6ef6bfeb43d83a12f4`.
+[Transport qualification](https://github.com/instinctual/plank/actions/runs/46705708540).
+
+The Rocky Host, Ubuntu Client and both unsigned Mac product builds passed.
+Every compiler log confirms use of the vendored UDP crate. Both Linux
+installers have verified checksums in
+`artifacts/packages/candidates/1.4.26-quinn-udp-receive-fix/linux/`.
+Installed streaming acceptance is still open.
+[Product builds](https://github.com/instinctual/plank/actions/runs/46705649361).
+
+A supplemental Rocky builder VM missed a frame at 5% loss with the backport
+and at 3% on unmodified main. Its kernel recorded 257 and 24 additional proxy
+drops respectively, with an effective receive buffer of 425,984 bytes. These
+results remain recorded separately from the controlled Linux qualification.
+
+## Mainline and release checkpoint
 
 Release 1.4.22 is staged at `4449300ed0d7fe383f0c25d03a925f83b3ccb8b2`.
 Both Linux installers have verified hashes in `artifacts/packages/releases/1.4.22/linux/`.
