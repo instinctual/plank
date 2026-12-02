@@ -7,8 +7,10 @@ the focused plans and the artifact catalog.
 
 ## Quinn UDP receive candidate
 
-Candidate `1.4.26-quinn-udp-receive-fix` was built from
-`cb1cfd6ea2dbca73bbc201db2640b9f1f021a0e2`. The parent pins Client
+The Linux packages and the transport tests for `1.4.26-quinn-udp-receive-fix`
+were built from `cb1cfd6ea2dbca73bbc201db2640b9f1f021a0e2`. The protected
+macOS packaging runs used `14a93d69455f8e48cbd5233ce781b8eb6a006178`.
+Only `HANDOFF.md` changed between those commits. Both pin Client
 `33e322dabca4ad6d37775ff7f8c54be303234c18`, Linux Host
 `8b02eac3119245374cb2c7cb01471b0ac1d2adf6` and Kymux
 `4ee4654d6f15ae30e39056f97b51761fe15322fe`. The shared transport uses Quinn
@@ -29,16 +31,23 @@ expose that counter. The Mac test executable had SHA-256
 `49b3423fd8ae7d6003d2e206706e968e551a281fbdbecf6ef6bfeb43d83a12f4`.
 [Transport qualification](https://github.com/instinctual/plank/actions/runs/46705708540).
 
-The Rocky Host, Ubuntu Client and both unsigned Mac product builds passed.
-Every compiler log confirms use of the vendored UDP crate. The Linux installers
-in `artifacts/packages/candidates/1.4.26-quinn-udp-receive-fix/linux/` match
-the workflow manifests. Installed streaming acceptance is still open.
-[Product builds](https://github.com/instinctual/plank/actions/runs/46705649361).
+The Rocky Host, Ubuntu Client and macOS Host and Client builds passed with
+the vendored UDP crate. All four installers are in the `linux/` and `macos/`
+directories under `artifacts/packages/candidates/1.4.26-quinn-udp-receive-fix/`.
+Their checksums match the original workflow manifests. [Product builds](https://github.com/instinctual/plank/actions/runs/46705649361).
+
+Apple accepted both Developer ID–signed Mac installers for notarization.
+Both tickets were stapled and validated, and both packages passed Gatekeeper.
+The downloaded installers specify Apple Silicon and minimum macOS versions
+of 26.7 for the Host and 15.0 for the Client. Installed streaming acceptance
+is still open. [Host signing](https://github.com/instinctual/plank/actions/runs/46932155471) · [Client signing](https://github.com/instinctual/plank/actions/runs/46932172045).
 
 | Candidate installer | SHA-256 |
 | --- | --- |
 | Rocky Host RPM | `da4f42171141c1b3706146fb59f62cb9aaf8b810ec0801cb31a7a0880962a193` |
 | Ubuntu Client DEB | `8c3533551190b06f158ceafeb4a6e2ac9ac9d68a1724ae720bfb326e04f03d00` |
+| macOS Host PKG | `e92bb6e8febb0023dbc0e80b6bb13a8b89c89a1d851e1d20749fbd1b06153d4c` |
+| macOS Client PKG | `72f2d7be44f754841496be85fbd83a66cbf97d0dfa390f60bbaa86f2742bbe14` |
 
 A supplemental Rocky builder VM missed a frame at 5% loss with the backport
 and at 3% on unmodified main. Its kernel recorded 257 and 24 additional proxy
