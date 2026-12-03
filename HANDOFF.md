@@ -5,6 +5,30 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Client window resize candidate
+
+Both `1.4.27-client-viewport-rounding` installers use parent
+`8f8b1d5a4819d1390254f3c653cebb759d115efd` and Client
+`578af40440e5107baf50dd8351444c8340f02e1e`. The Linux Host and Kymux pins
+match the 1.4.26 candidate below. The Client now maps the edges of the visible
+video to source coordinates before computing the crop. At 2557 × 1430,
+the previous calculation requested slightly more than the available 1440
+source rows and the renderer rejected the frame.
+
+The Qt presentation tests passed on Ubuntu and macOS for the reported size,
+adjacent heights, fractional widths and an asymmetric split across two displays.
+The native Cocoa/Metal test confirmed a new frame was drawn and presented
+after each resize. The signed Apple Silicon installer targets macOS 15.0 and
+later, passed Gatekeeper, and carries a validated notarization ticket.
+[Hosted tests](https://github.com/instinctual/plank/actions/runs/47159214932) ·
+[Signed Mac Client](https://github.com/instinctual/plank/actions/runs/47163002151).
+
+The packages are in `artifacts/packages/candidates/1.4.27-client-viewport-rounding/`.
+The Mac PKG SHA-256 is `63ef4459b3713d30bc16d2ebb58baedd98663057821eb88166b042511c99879a`.
+The Ubuntu DEB SHA-256 is `faade46675a80a6f57eb541bef276a18613063a092dcc515f919308fa2b00ee5`.
+Installed acceptance remains open. With a 2560 × 1440 stream, resize the
+window through the previously failing height and confirm the video keeps updating.
+
 ## Quinn UDP receive candidate
 
 The Linux packages and the transport tests for `1.4.26-quinn-udp-receive-fix`
