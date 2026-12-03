@@ -5,7 +5,25 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Current state
+## Client window resizing
+
+The 1.4.27 mainline pins Client `578af40440e5107baf50dd8351444c8340f02e1e`.
+The operator confirmed that the signed `1.4.27-client-viewport-rounding`
+candidate fixed the black picture when resizing a live macOS session.
+The Client maps both edges of the visible video into the source frame.
+At the reported 2557 × 1430 window size, the crop now ends exactly at the
+bottom of the 2560 × 1440 frame. Ubuntu and macOS package builds run the
+same regression for this size, its neighboring heights and split displays.
+The native Cocoa/Metal test also verified presentation of a new frame
+after each resize. [Candidate tests](https://github.com/instinctual/plank/actions/runs/47159214932) ·
+[Signed installer](https://github.com/instinctual/plank/actions/runs/47163002151).
+
+The candidate package source was `8f8b1d5a4819d1390254f3c653cebb759d115efd`
+on the Quinn UDP receive branch baseline. The mainline integration uses the
+same Client revision with main's existing transport. Installed macOS 15
+qualification remains open.
+
+## Earlier 1.4.22 build checkpoint
 
 Release 1.4.22 is staged at `4449300ed0d7fe383f0c25d03a925f83b3ccb8b2`.
 Both Linux installers have verified hashes in `artifacts/packages/releases/1.4.22/linux/`.

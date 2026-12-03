@@ -1656,7 +1656,7 @@ cleanup_bookmark_test() {
   fi
 }
 trap cleanup_bookmark_test EXIT
-for bookmark_test in bookmarks outputtopology hostchoices changelog authenticationtakeover hosttruststore hosttlsguard internetconnectivity; do
+for bookmark_test in bookmarks outputtopology hostchoices changelog authenticationtakeover hosttruststore hosttlsguard internetconnectivity plankpresentation; do
   mkdir "$bookmark_test_build/$bookmark_test"
   qmake6 "$source_dir/tests/$bookmark_test/$bookmark_test.pro" \
     -o "$bookmark_test_build/$bookmark_test/Makefile"
