@@ -5,36 +5,56 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Client window resizing
+## 1.4.27 release packages
 
-The 1.4.27 mainline pins Client `578af40440e5107baf50dd8351444c8340f02e1e`.
-The operator confirmed that the signed `1.4.27-client-viewport-rounding`
-candidate fixed the black picture when resizing a live macOS session.
-The Client maps both edges of the visible video into the source frame.
-At the reported 2557 × 1430 window size, the crop now ends exactly at the
-bottom of the 2560 × 1440 frame. Ubuntu and macOS package builds run the
-same regression for this size, its neighboring heights and split displays.
-The native Cocoa/Metal test also verified presentation of a new frame
-after each resize. [Candidate tests](https://github.com/instinctual/plank/actions/runs/47159214932) ·
-[Signed installer](https://github.com/instinctual/plank/actions/runs/47163002151).
+All four installers are staged in `artifacts/packages/releases/1.4.27/` from
+mainline commit `92adcc545135ce2fa73c21253cf1cc3353ed83d8`. It pins Client
+`578af40440e5107baf50dd8351444c8340f02e1e`, Linux Host
+`8b02eac3119245374cb2c7cb01471b0ac1d2adf6` and Kymux
+`4ee4654d6f15ae30e39056f97b51761fe15322fe`. The operator requested packages
+only. Each installer matches its original workflow manifest.
 
-The candidate package source was `8f8b1d5a4819d1390254f3c653cebb759d115efd`
-on the Quinn UDP receive branch baseline. The mainline integration uses the
-same Client revision with main's existing transport. Installed macOS 15
-qualification remains open.
+| Installer | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Rocky 9.7 Host RPM | 6,755,284 | `88136ff67b98e93e1ccb6c4c8e54b13f3458e9e731fbf61c910ae262d0a031fb` |
+| Ubuntu 26.04 Client DEB | 14,691,380 | `2bc4ee71777c44c7ada97005652fe9eabb7af76b0d1028c25f4845dc5b145e36` |
+| macOS 26.7+ Host PKG, Apple Silicon | 6,592,564 | `cbfcc009c5ed64fe4dea934d5cbf15df1a70fdcd5049fddf1be768ede5d4b6b9` |
+| macOS 15+ Client PKG, Apple Silicon | 70,622,603 | `27759a1ee79b6868a1d2f2a0702f9db1c5a249ab6dd3d27f1e6c6f00ce666797` |
+
+The automatic mainline build produced both Linux packages. The macOS Host
+display-recovery test reached its 200 ms deadline before its first display
+creation attempt. It passed all 37 checks on a retry at the same commit.
+Both Linux jobs and the Mac Client passed on the first attempt.
+[Mainline CI](https://github.com/instinctual/plank/actions/runs/47172666953).
+
+Apple notarized both Developer ID–signed Mac installers. Their stapled
+tickets validated and both passed Gatekeeper. The local qualification
+record at `artifacts/qualification/mainline-1.4.27/provenance.json` includes
+the build jobs, toolchains, recursive dependency pins and package checks.
+[Host signing](https://github.com/instinctual/plank/actions/runs/47180724345) ·
+[Client signing](https://github.com/instinctual/plank/actions/runs/47180745004).
+
+The operator confirmed that candidate `1.4.27-client-viewport-rounding`
+fixed the black picture when resizing a live macOS session. Its parent was
+`8f8b1d5a4819d1390254f3c653cebb759d115efd`. Mainline uses the same Client
+revision and the existing mainline transport. Both Clients passed the exact
+2557 × 1430 window regression, adjacent heights and split-display coverage.
+The native Cocoa/Metal test presented a fresh frame after each resize.
+Installation and streaming qualification of the new mainline packages,
+including the macOS 15 Client check, remain open.
+[Candidate tests](https://github.com/instinctual/plank/actions/runs/47159214932) ·
+[Signed candidate](https://github.com/instinctual/plank/actions/runs/47163002151).
 
 ## Earlier 1.4.22 build checkpoint
 
-Release 1.4.22 is staged at `4449300ed0d7fe383f0c25d03a925f83b3ccb8b2`.
+The 1.4.22 package build used `4449300ed0d7fe383f0c25d03a925f83b3ccb8b2`.
 Both Linux installers have verified hashes in `artifacts/packages/releases/1.4.22/linux/`.
 The Linux package and unsigned Mac regression builds passed. The exact Mac
 transport executable recovered all 2,700 frames across three 150 Mbps loopback
 matrices on the authorized development Mac.
-Apple reports that a developer agreement requires the Account Holder's attention
-before notarization can proceed. Once resolved, resume the original protected
-Host and Client runs `44829276164` and `44829281215` for these packages.
-The release tag must identify the staged source. CI-only commit `89a14a79`
-adds fixed error categories for protected notarization diagnostics.
+Apple's developer agreement blocked notarization for the original 1.4.22
+Host and Client runs `44829276164` and `44829281215`. CI commit `89a14a79`
+added error categories to identify that condition in protected signing jobs.
 
 `main` includes Tangent Element forwarding from Ubuntu Clients to Rocky Hosts
 and the shared 4 MiB QUIC receive-buffer request. The parent pins the same
