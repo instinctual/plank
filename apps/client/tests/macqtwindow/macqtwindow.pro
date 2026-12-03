@@ -6,4 +6,6 @@ TEMPLATE = app
 TARGET = macqtwindow
 include(../../app/streaming/qt/qtsession.pri)
 include(../../app/streaming/qt/qtvideo.pri)
+INCLUDEPATH += ../../app/streaming
+SOURCES += ../../app/streaming/plankpresentation.cpp
 OBJECTIVE_SOURCES += test_macqtwindow.mm

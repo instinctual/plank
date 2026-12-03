@@ -2,6 +2,7 @@
 // or permission requests. Exercises the actual Cocoa window/render worker.
 #include "metalsessionshell.h"
 #include "metalvideonode.h"
+#include "plankpresentation.h"
 #import <AppKit/AppKit.h>
 #import <QuartzCore/CAMetalLayer.h>
 #include <QtTest>
@@ -9,6 +10,7 @@
 #include <atomic>
 #include <functional>
 #include <memory>
+#include <mutex>
 
 namespace {
 CAMetalLayer* findMetalLayer(CALayer* layer)
@@ -106,30 +108,35 @@ private slots:
 
             auto* item = new QtMetalVideoItem(scene.contentItem());
             item->setPrimaryOutput(true);
-            const auto picture = sample();
-            QVERIFY(picture);
-            for (QSize size : {QSize(800,450),QSize(1040,585),QSize(800,450)}) {
+            // For a 320x180 frame the 338-point height exercises a fractional
+            // scale that used to leave the Cocoa window black.
+            for (QSize size : {QSize(800,450),QSize(800,338),QSize(1040,585),QSize(800,450)}) {
                 shell.setProperty("plankMetalTransfer",QStringLiteral("bt709"));
                 shell.resize(size);
                 QVERIFY(until([&] { return scene.size()==size; }));
                 const QSize pixels = size*shell.devicePixelRatio();
-                const QtSessionGeometry geometry{picture->size(),QRectF(QPointF(),picture->size()),
-                    QRectF(QPointF(),pixels),pixels,size};
+                const auto picture = sample();
+                QVERIFY(picture);
+                const auto slice = PlankPresentation::sliceForDrawable(
+                    picture->size(), pixels, QRect(QPoint(), pixels), pixels);
+                const QtSessionGeometry geometry{picture->size(),slice.sourceRect,slice.destinationRect,pixels,size};
                 scene.setPresentation(geometry);
                 item->setPresentation(geometry);
                 item->setFrame(picture);
-                const unsigned previous = swaps.load();
                 scene.update();
-                // A resize/toolbar swap can finish before the newly delivered
-                // video reaches the scene graph. Require video feedback too;
-                // an unrelated pending swap is not presentation of this item.
+                // Require the new picture at this size. A toolbar swap or
+                // feedback from the preceding size cannot satisfy the check.
+                const auto feedback = item->presentationFeedback();
+                const auto presented = [&] {
+                    std::lock_guard<std::mutex> lock(feedback->presentationMutex);
+                    return feedback->swappedFrame.lock() == picture;
+                };
                 QVERIFY(until([&] {
-                    return (swaps.load()>previous && item->status()->livePresented.load()) ||
-                        !errors.isEmpty() || item->status()->error.load() != QtVideoStatus::None;
+                    return presented() || !errors.isEmpty() || feedback->error.load() != QtVideoStatus::None;
                 }));
                 QVERIFY(errors.isEmpty());
-                QCOMPARE(item->status()->error.load(),QtVideoStatus::None);
-                QVERIFY(item->status()->livePresented);
+                QCOMPARE(feedback->error.load(),QtVideoStatus::None);
+                QVERIFY(presented());
                 auto expectedSpace = CGColorSpaceCreateWithName(kCGColorSpaceITUR_709);
                 const bool layerMatches = layer.colorspace && CFEqual(layer.colorspace,expectedSpace);
                 const bool windowMatches = view.window.colorSpace.CGColorSpace && CFEqual(view.window.colorSpace.CGColorSpace,expectedSpace);

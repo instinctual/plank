@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "streaming/plankpresentation.h"
+#include "streaming/qt/sessiongeometry.h"
 
 class TestPlankPresentation : public QObject
 {
@@ -8,6 +9,9 @@ class TestPlankPresentation : public QObject
 
 private slots:
     void exactDualOutputSlices();
+    void fullFrameResize_data();
+    void fullFrameResize();
+    void fractionalSplitStaysWithinStream();
     void preservesAspectWithDifferentHostAndClientModes();
     void letterboxedDualOutputSlices();
     void mapsEachWindowIntoOneStreamCanvas();
@@ -39,6 +43,49 @@ void TestPlankPresentation::exactDualOutputSlices()
     QVERIFY(right.visible);
     QCOMPARE(right.sourceRect, QRectF(2560, 0, 2560, 2160));
     QCOMPARE(right.destinationRect, QRect(0, 0, 2560, 2160));
+}
+
+void TestPlankPresentation::fullFrameResize_data()
+{
+    QTest::addColumn<QSize>("drawable");
+    QTest::newRow("reported-black-window") << QSize(2557, 1430);
+    QTest::newRow("one-pixel-shorter") << QSize(2557, 1429);
+    QTest::newRow("one-pixel-taller") << QSize(2557, 1431);
+    QTest::newRow("restored-window") << QSize(2570, 1436);
+    QTest::newRow("width-rounded-up") << QSize(2450, 1500);
+    QTest::newRow("width-rounded-down") << QSize(2459, 1500);
+}
+
+void TestPlankPresentation::fullFrameResize()
+{
+    QFETCH(QSize, drawable);
+    const QSize stream(2560, 1440);
+    const auto slice = PlankPresentation::sliceForDrawable(
+                stream, drawable, QRect(QPoint(), drawable), drawable);
+    const QtSessionGeometry geometry{stream, slice.sourceRect, slice.destinationRect, drawable, drawable};
+    QVERIFY(slice.visible);
+    QVERIFY(geometry.valid());
+    // The renderer checks strict bounds. A fuzzy rectangle comparison would
+    // also accept a source edge one floating-point step outside the frame.
+    QVERIFY(slice.sourceRect.contains(QRectF(QPointF(), stream)));
+}
+
+void TestPlankPresentation::fractionalSplitStaysWithinStream()
+{
+    const QSize stream(5120, 2160);
+    const QSize canvas(2553, 1436);
+    const int split = 1920;
+    const QRect leftOutput(0, 0, split, canvas.height());
+    const QRect rightOutput(split, 0, canvas.width() - split, canvas.height());
+    const auto left = PlankPresentation::sliceForDrawable(stream, canvas, leftOutput, leftOutput.size());
+    const auto right = PlankPresentation::sliceForDrawable(stream, canvas, rightOutput, rightOutput.size());
+    const QRectF bounds(QPointF(), stream);
+    QVERIFY(left.visible && right.visible);
+    QVERIFY(bounds.contains(left.sourceRect));
+    QVERIFY(bounds.contains(right.sourceRect));
+    QVERIFY(left.sourceRect.right() == right.sourceRect.left());
+    QCOMPARE(right.sourceRect.left(), qreal(split) * stream.width() / canvas.width());
+    QVERIFY(right.sourceRect.right() == stream.width());
 }
 
 void TestPlankPresentation::preservesAspectWithDifferentHostAndClientModes()

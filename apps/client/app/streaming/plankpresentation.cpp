@@ -33,15 +33,15 @@ PlankPresentationSlice PlankPresentation::sliceForOutput(
         return slice;
     }
 
-    const qreal sourceScaleX = static_cast<qreal>(streamSize.width()) /
-            destination.width();
-    const qreal sourceScaleY = static_cast<qreal>(streamSize.height()) /
-            destination.height();
-    slice.sourceRect = QRectF(
-        (visible.left() - destination.left()) * sourceScaleX,
-        (visible.top() - destination.top()) * sourceScaleY,
-        visible.width() * sourceScaleX,
-        visible.height() * sourceScaleY);
+    // QRectF's far edges are exclusive. Normalize each edge before scaling so
+    // the last edge maps to exactly the stream extent and both outputs use
+    // the same source coordinate at a shared edge.
+    const QRectF crop(visible.translated(-destination.topLeft()));
+    const auto toSource = [&](QPointF edge) {
+        return QPointF(edge.x() / destination.width() * streamSize.width(),
+                       edge.y() / destination.height() * streamSize.height());
+    };
+    slice.sourceRect = QRectF(toSource(crop.topLeft()), toSource(crop.bottomRight()));
     slice.destinationRect = visible.translated(-outputCanvasRect.topLeft());
     slice.visible = true;
     return slice;

@@ -1,3 +1,9 @@
+## 1.4.27 — Window resizing
+
+### Client
+
+- Fixed a black picture at certain window sizes when resizing a remote desktop session.
+
 ## 1.4.22 — Tangent Element panels and network receive buffers
 
 ### Client
