@@ -27,6 +27,7 @@ extern "C" {
 #include "cuda.h"
 #include "cuda_host_registration.h"
 #include "misc.h"
+#include "native10/image.h"
 #include "src/config.h"
 #include "src/frame_timing.h"
 #include "src/logging.h"
@@ -606,7 +607,7 @@ namespace cuda {
       }
     }
 
-    int init(int in_width, int in_height, platf::pix_fmt_e format) {
+    int init(int in_width, int in_height, platf::pix_fmt_e format, bool force_primary = false) {
       if (!cdf) {
         BOOST_LOG(warning) << "cuda not initialized"sv;
         return -1;
@@ -617,7 +618,7 @@ namespace cuda {
       buffer_format = format;
 
       CU_CHECK(cdf->cuCtxGetCurrent(&context), "Couldn't get current CUDA context");
-      if (!context) {
+      if (!context || force_primary) {
         CU_CHECK(cdf->cuDeviceGet(&cuda_device, 0), "Couldn't get CUDA device");
         CU_CHECK(cdf->cuDevicePrimaryCtxRetain(&context, cuda_device), "Couldn't retain CUDA primary context");
         primary_context.device = cuda_device;
@@ -629,8 +630,9 @@ namespace cuda {
       return 0;
     }
 
-    int init_native10(int in_width, int in_height, platf::pix_fmt_e format) {
-      if (init(in_width, in_height, format)) {
+    int init_native10(int in_width, int in_height, platf::pix_fmt_e format, bool gpu_input) {
+      native10_gpu = gpu_input;
+      if (init(in_width, in_height, format, gpu_input)) {
         return -1;
       }
       native10_input = true;
@@ -668,7 +670,7 @@ namespace cuda {
       }
       pitch = static_cast<std::uint32_t>(allocated_pitch);
 
-      if (native10_input) {
+      if (native10_input && !native10_gpu) {
         std::size_t source_pitch = 0;
         if (check(cdf->cuMemAllocPitch(&native10_source, &source_pitch, static_cast<std::size_t>(input_width) * 4U, input_height, 16U), "Couldn't allocate native X11 CUDA upload surface: "sv)) {
           return false;
@@ -727,26 +729,36 @@ namespace cuda {
       auto *base = reinterpret_cast<std::uint8_t *>(static_cast<std::uintptr_t>(surface));
       int status = 0;
       if (native10_input) {
-        if (!img.data || img.width != input_width || img.height != input_height ||
+        if (img.width != input_width || img.height != input_height ||
             img.pixel_pitch != 4 || img.row_pitch < input_width * 4) {
           BOOST_LOG(error) << "Native X11 direct NVENC received an incompatible packed RGB10 frame"sv;
           return -1;
         }
-        CUDA_MEMCPY2D copy {};
-        copy.srcMemoryType = CU_MEMORYTYPE_HOST;
-        copy.srcHost = img.data;
-        copy.srcPitch = static_cast<std::size_t>(img.row_pitch);
-        copy.dstMemoryType = CU_MEMORYTYPE_DEVICE;
-        copy.dstDevice = native10_source;
-        copy.dstPitch = native10_source_pitch;
-        copy.WidthInBytes = static_cast<std::size_t>(input_width) * 4U;
-        copy.Height = input_height;
+        std::uintptr_t source = native10_source;
+        std::uint32_t source_pitch = native10_source_pitch;
         record_timing(0);
-        CU_CHECK(cdf->cuMemcpy2DAsync(&copy, stream.get()), "Couldn't upload native X11 RGB10 frame");
+        if (native10_gpu) {
+          auto *gpu = dynamic_cast<platf::compositor_image_t *>(&img);
+          if (!gpu || !gpu->address) return -1;
+          source = gpu->address;
+          source_pitch = static_cast<std::uint32_t>(img.row_pitch);
+        } else {
+          if (!img.data) return -1;
+          CUDA_MEMCPY2D copy {};
+          copy.srcMemoryType = CU_MEMORYTYPE_HOST;
+          copy.srcHost = img.data;
+          copy.srcPitch = static_cast<std::size_t>(img.row_pitch);
+          copy.dstMemoryType = CU_MEMORYTYPE_DEVICE;
+          copy.dstDevice = native10_source;
+          copy.dstPitch = native10_source_pitch;
+          copy.WidthInBytes = static_cast<std::size_t>(input_width) * 4U;
+          copy.Height = input_height;
+          CU_CHECK(cdf->cuMemcpy2DAsync(&copy, stream.get()), "Couldn't upload native X11 RGB10 frame");
+        }
         record_timing(1);
         status = scale_xrgb10_to_yuv444_10bit(
-          static_cast<std::uintptr_t>(native10_source),
-          native10_source_pitch,
+          source,
+          source_pitch,
           input_width,
           input_height,
           base,
@@ -870,6 +882,7 @@ namespace cuda {
     int output_width = 0;
     int output_height = 0;
     platf::pix_fmt_e buffer_format = platf::pix_fmt_e::unknown;
+    bool native10_gpu = false;  ///< Input is an owned GPU RGB10 image from the compositor.
     bool native10_input = false;
   };
 
@@ -897,13 +910,13 @@ namespace cuda {
     return device;
   }
 
-  std::unique_ptr<platf::nvenc_encode_device_t> make_nvenc_native10_encode_device(int width, int height, platf::pix_fmt_e pix_fmt) {
+  std::unique_ptr<platf::nvenc_encode_device_t> make_nvenc_native10_encode_device(int width, int height, platf::pix_fmt_e pix_fmt, bool gpu_input) {
     if (init()) {
       return nullptr;
     }
 
     auto device = std::make_unique<cuda_nvenc_t>();
-    if (device->init_native10(width, height, pix_fmt)) {
+    if (device->init_native10(width, height, pix_fmt, gpu_input)) {
       return nullptr;
     }
     return device;

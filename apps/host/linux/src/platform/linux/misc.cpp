@@ -1036,7 +1036,6 @@ namespace platf {
     if (config.capture_source == video::capture_source_e::x11_native10) {
 #ifdef SUNSHINE_BUILD_X11
       if (sources[source::X11]) {
-        BOOST_LOG(info) << "Screencasting with native 10-bit X11/XShm"sv;
         return x11_display(hwdevice_type, display_name, config);
       }
 #endif

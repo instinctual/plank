@@ -97,6 +97,9 @@ namespace plank::session {
   /** Query the confirmed worker stage; never grants desktop or authentication access. */
   std::string confirmed_desktop_stage();
 
+  /** @brief Return the UID only while the exact supervisor-attached X desktop owns seat0. */
+  std::optional<uid_t> attached_desktop_uid();
+
   /** @brief Normalize a bounded advisory login name, stripping its directory realm. */
   std::optional<std::string> publishable_account_name(std::string_view name);
 

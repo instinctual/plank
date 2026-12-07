@@ -71,6 +71,9 @@ if(CUDA_FOUND)
             "${CMAKE_SOURCE_DIR}/src/platform/linux/cuda.cpp"
             "${CMAKE_SOURCE_DIR}/third-party/nvfbc/NvFBC.h")
 
+    set(native10_dir "${CMAKE_SOURCE_DIR}/src/platform/linux/native10")
+    list(APPEND PLATFORM_TARGET_FILES "${native10_dir}/wire.c" "${native10_dir}/receiver.c" "${native10_dir}/gpu.c")
+    set_source_files_properties("${native10_dir}/gpu.c" PROPERTIES INCLUDE_DIRECTORIES "${CMAKE_CUDA_TOOLKIT_INCLUDE_DIRECTORIES}")
     add_compile_definitions(SUNSHINE_BUILD_CUDA)
 endif()
 

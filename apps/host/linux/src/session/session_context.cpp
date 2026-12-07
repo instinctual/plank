@@ -288,6 +288,16 @@ namespace plank::session {
       std::string {desktop_stage(current_update->session, *active)} : "unknown";
   }
 
+  std::optional<uid_t> attached_desktop_uid() {
+    const auto active = active_seat0_graphical_session();
+    std::lock_guard lock {current_update_mutex};
+    if (geteuid() != 0 || !current_update || !active || !active->uid ||
+        desktop_stage(current_update->session, *active) != "user") {
+      return std::nullopt;
+    }
+    return active->uid;
+  }
+
   std::optional<std::string> publishable_account_name(std::string_view name) {
     if (name.size() > 256 || name.find('\0') != std::string_view::npos) return std::nullopt;
     name = name.substr(0, name.find('@'));

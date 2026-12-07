@@ -31,6 +31,9 @@
 #include "cuda.h"
 #include "cursor_image.h"
 #include "misc.h"
+#include "native10/image.h"
+#include "native10/receiver.h"
+#include "src/session/session_context.h"
 #include "src/capture_image_pool.h"
 #include "src/config.h"
 #include "src/frame_timing.h"
@@ -884,6 +887,8 @@ namespace platf {
     }
 
     ~native10_attr_t() override {
+      plank_capture_receiver_disconnect(&receiver);
+      video::log_frame_timing("native10_compositor_frame", compositor_time);
       video::log_frame_timing("native10_geometry_batch_wait", geometry_wait);
       video::log_frame_timing("native10_xshm_reply_wait", image_wait);
       video::log_frame_timing("native10_capture_total", capture_total);
@@ -915,6 +920,28 @@ namespace platf {
           << ',' << util::hex(xattr.visual->green_mask).to_string_view()
           << ',' << util::hex(xattr.visual->blue_mask).to_string_view();
         return -1;
+      }
+
+      if (config.encoder_backend == "nvenc-direct" && mem_type == mem_type_e::cuda) {
+        if (auto uid = plank::session::attached_desktop_uid()) {
+          plank_capture_record geometry {};
+          geometry.x = offset_x;
+          geometry.y = offset_y;
+          geometry.width = width;
+          geometry.height = height;
+          geometry.desktop_width = env_width;
+          geometry.desktop_height = env_height;
+          int status = plank_capture_receiver_open(&receiver, *uid, DisplayString(xdisplay.get()), geometry);
+          if (status > 0) {
+            capture_gpu = std::shared_ptr<plank_capture_gpu>(receiver.gpu, plank_capture_gpu_free);
+            BOOST_LOG(info) << "Native10 capture source=mutter-gpu RGB10 "sv << width << 'x' << height
+                            << " first compositor frame verified"sv;
+            return 0;
+          }
+          if (status < 0) {
+            BOOST_LOG(warning) << "Native10 compositor handoff unavailable; selecting XShm"sv;
+          }
+        }
       }
 
       overlay_window = x11::composite::GetOverlayWindow(xdisplay.get(), xwindow);
@@ -1028,7 +1055,7 @@ namespace platf {
       }
 
       BOOST_LOG(info)
-        << "Native X11 10-bit source verified: XComposite overlay="sv
+        << "Native10 capture source=xshm; Native X11 10-bit source verified: XComposite overlay="sv
         << env_width << 'x' << env_height
         << " capture="sv << width << 'x' << height
         << '+' << offset_x << '+' << offset_y
@@ -1087,6 +1114,25 @@ namespace platf {
       if (record_timing) {
         pool_acquire.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - started).count());
       }
+      if (capture_gpu) {
+        auto *image = dynamic_cast<compositor_image_t *>(img_out.get());
+        if (!image || image->owner != capture_gpu) {
+          return capture_e::error;
+        }
+        std::lock_guard lock {compositor_mutex};
+        // The dummy encoder image can reuse the most recent completed publication.
+        if ((record_timing && !first_frame && !plank_capture_receiver_next(&receiver)) ||
+            !plank_capture_gpu_copy(capture_gpu.get(), image->address)) {
+          BOOST_LOG(warning) << "Native10 compositor capture interrupted; reinitializing the source"sv;
+          return capture_e::reinit;
+        }
+        image->frame_timestamp = std::chrono::steady_clock::time_point(std::chrono::microseconds(receiver.captured_us));
+        if (record_timing) {
+          first_frame = false;
+          compositor_time.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - started).count());
+        }
+        return capture_e::ok;
+      }
       auto *img = dynamic_cast<native10_img_t *>(img_out.get());
       if (!img || img->connection != connection) {
         BOOST_LOG(error) << "Native X11 capture received an incompatible image buffer"sv;
@@ -1119,6 +1165,16 @@ namespace platf {
 
     std::shared_ptr<img_t> alloc_img() override {
       const auto started = std::chrono::steady_clock::now();
+      if (capture_gpu) {
+        auto img = std::make_shared<compositor_image_t>(capture_gpu);
+        if (!img->address) return nullptr;
+        img->width = width;
+        img->height = height;
+        img->row_pitch = width * 4;
+        img->pixel_pitch = 4;
+        img->capture_pool_preferred = true;
+        return img;
+      }
       if (!connection || !connection->connection) {
         return nullptr;
       }
@@ -1220,7 +1276,7 @@ namespace platf {
         BOOST_LOG(error) << "Native X11 direct NVENC supports only 10-bit 4:4:4 identity"sv;
         return nullptr;
       }
-      return cuda::make_nvenc_native10_encode_device(width, height, pix_fmt);
+      return cuda::make_nvenc_native10_encode_device(width, height, pix_fmt, static_cast<bool>(capture_gpu));
     }
 
     std::uint32_t frame_size() const {
@@ -1228,6 +1284,11 @@ namespace platf {
              static_cast<std::uint32_t>(height) * 4U;
     }
 
+    plank_capture_receiver receiver {.peer = -1, .sequence = 0, .captured_us = 0, .gpu = nullptr};
+    std::shared_ptr<plank_capture_gpu> capture_gpu;  ///< Present only after an exact compositor frame.
+    std::mutex compositor_mutex;  ///< Serializes dummy image and capture against the shared GPU slot.
+    bool first_frame = true;
+    video::timing_samples_t compositor_time;  ///< Wall time acquiring a compositor frame including pool waits.
     video::timing_samples_t geometry_wait;  ///< Request dispatch and geometry-reply wait.
     video::timing_samples_t image_wait;  ///< Remaining SHM reply wait.
     video::timing_samples_t capture_total;  ///< Pool acquisition plus complete checked capture duration.
