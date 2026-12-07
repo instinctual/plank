@@ -12,12 +12,13 @@ extern "C" {
 #endif
 
 enum { PLANK_CAPTURE_MAGIC = 0x50431001, PLANK_CAPTURE_OPEN = 1,
-       PLANK_CAPTURE_READY, PLANK_CAPTURE_NEXT, PLANK_CAPTURE_FRAME };
+       PLANK_CAPTURE_NEXT, PLANK_CAPTURE_FRAME };
 
 /** One fixed-size SOCK_SEQPACKET record. Only OPEN carries a descriptor. */
 struct plank_capture_record {
     uint32_t magic, kind, sequence;
     int32_t x, y, width, height, desktop_width, desktop_height;
+    uint32_t reserved;  ///< Keep the wire layout explicit across the local privilege boundary.
     int64_t monotonic_us;
 };
 

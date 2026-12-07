@@ -33,6 +33,9 @@ bool plank_capture_geometry(const struct plank_capture_record *r) {
            r->y <= r->desktop_height - r->height;
 }
 
+_Static_assert(sizeof(struct plank_capture_record) == 48 && offsetof(struct plank_capture_record, monotonic_us) == 40,
+               "unexpected Native10 wire layout");
+
 bool plank_capture_send(int socket, const struct plank_capture_record *record, int fd) {
     union { struct cmsghdr align; char data[CMSG_SPACE(sizeof(int))]; } control = {0};
     struct iovec io = {(void *)record, sizeof(*record)};
@@ -61,7 +64,7 @@ bool plank_capture_recv(int socket, struct plank_capture_record *record, int *fd
     do { n = recvmsg(socket, &msg, MSG_DONTWAIT | MSG_CMSG_CLOEXEC); } while (n < 0 && errno == EINTR);
     if (n < 0) return false;
     bool valid = n == (ssize_t)sizeof(*record) && !(msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) &&
-                 record->magic == PLANK_CAPTURE_MAGIC;
+                 record->magic == PLANK_CAPTURE_MAGIC && record->reserved == 0;
     int first = -1;
     for (struct cmsghdr *c = CMSG_FIRSTHDR(&msg); c; c = CMSG_NXTHDR(&msg, c)) {
         if (c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS) { valid = false; continue; }
