@@ -5,14 +5,17 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## 1.4.27 release packages
+## Published 1.4.27 release
 
-All four installers are staged in `artifacts/packages/releases/1.4.27/` from
-mainline commit `92adcc545135ce2fa73c21253cf1cc3353ed83d8`. It pins Client
+The [official GitHub release](https://github.com/instinctual/plank/releases/tag/v1.4.27)
+was published on December 7, 2026. The annotated tag points to package source
+`92adcc545135ce2fa73c21253cf1cc3353ed83d8`. It pins Client
 `578af40440e5107baf50dd8351444c8340f02e1e`, Linux Host
 `8b02eac3119245374cb2c7cb01471b0ac1d2adf6` and Kymux
-`4ee4654d6f15ae30e39056f97b51761fe15322fe`. The operator requested packages
-only. Each installer matches its original workflow manifest.
+`4ee4654d6f15ae30e39056f97b51761fe15322fe`. The four installers match the
+original workflow manifests and the local catalog at `artifacts/packages/releases/1.4.27/`.
+All six published assets, including the manifest and checksums, were verified
+by size and SHA-256. See the [release notes](docs/releases/1.4.27.md).
 
 | Installer | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -132,7 +135,7 @@ The operator authorized the bounded correction; no threshold was relaxed or
 automatic retry loop introduced. Earlier failed runs and detailed evidence remain
 in the preceding checkpoint and private audit, rather than being erased by passes.
 
-## Published baseline
+## Earlier 1.4.18 release
 
 **PLANK 1.4.18 is published** at
 [GitHub Releases](https://github.com/instinctual/plank/releases/tag/v1.4.18).
@@ -302,6 +305,10 @@ deleted without merging experimental capture code. Original display settings
 were restored; observers, loss injection and remote probe staging were removed.
 Do not resume without operator direction and a concrete new lead. Unchanged-
 screen filtering was explicitly excluded; GPU-resident capture remains deferred.
+
+The [R595 desktop capture review](docs/hardware/nvidia-595-desktop-capture.md)
+records the read-only 595.104.02 driver and KMS checks, the shipped Rocky
+screencast formats and the requirements for a compositor-provided frame.
 
 ## Metrics and provisioning
 

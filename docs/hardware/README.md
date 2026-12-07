@@ -5,6 +5,7 @@ upstream application is forked. Run the host inventory on the Rocky 9.7
 workstation from the repository root:
 
 - [Ada `hardware-test-host` qualification](rocky-hardware-test-host-2026-08-19.md)
+- [10-bit desktop capture on NVIDIA R595](nvidia-595-desktop-capture.md)
 - [Ampere/Turing capability matrix](nvidia-host-matrix-2026-08-19.md)
 - [Intel NUC client qualification](intel-nuc-client-qualification.md)
 - [End-to-end audio qualification](../architecture/audio-qualification.md)
