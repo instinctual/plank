@@ -21,3 +21,6 @@ if [[ ${PLANK_NATIVE10_SANITIZERS:-0} == 1 ]]; then
 fi
 "${CC:-cc}" "${cflags[@]}" -I"$native" "$native/wire.c" "$root/tests/video/native10/wire.c" -o "$output/wire"
 "$output/wire"
+"${CC:-cc}" "${cflags[@]}" -I"$native" "$native/receiver.c" "$native/wire.c" \
+    "$root/tests/video/native10/receiver.c" -o "$output/receiver"
+"$output/receiver"

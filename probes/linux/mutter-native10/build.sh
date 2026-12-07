@@ -41,7 +41,13 @@ bash "$root/scripts/build/build-native10-extension.sh" "$out" "$cuda/include"
 "$cc" "${flags[@]}" -Wno-unused-parameter -std=gnu11 -shared -fPIC "${cflags[@]}" \
     "$src/session-fixture.c" "$src/scene.c" -L"$out" -Wl,-rpath,'$ORIGIN' -lplank-capture \
     -o "$out/session-fixture.so" "${libs[@]}"
-"$cc" "${flags[@]}" -std=gnu11 -I"$cuda/include" -I"$native" \
-    "$src/session-check.c" "$native/wire.c" "$native/receiver.c" "$native/gpu.c" \
+obj=$(mktemp -d "$out/obj.XXXXXXXX")
+for unit in wire receiver gpu; do
+    "$cc" "${flags[@]}" -std=gnu11 -I"$cuda/include" -I"$native" -c "$native/$unit.c" -o "$obj/$unit.o"
+done
+"$cxx" "${flags[@]}" -std=c++17 -I"$cuda/include" -I"$native" -I"$nvcodec" \
+    "$src/session-check.cpp" "$src/encode.cpp" "$obj"/{wire,receiver,gpu}.o \
     -o "$out/session-check" "${cuda_libs[@]}" -ldl
+rm -- "$obj"/{wire,receiver,gpu}.o
+rmdir -- "$obj"
 (cd "$out" && sha256sum libplank-capture.so PlankCapture-1.0.typelib session-fixture.so session-check >> SHA256SUMS)

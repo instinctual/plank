@@ -1,18 +1,22 @@
 /* Hardware qualification only. Read back the Host-owned image to verify exact RGB10
  * and frame coherence through the production request, CUDA import and pool-copy path. */
 #include "receiver.h"
+#include "encode.h"
+#include <memory>
+#include <exception>
 #include <cuda.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
-int main(int argc, char **argv) {
-    if (argc != 5) return 2;
+static int run(int argc, char **argv) {
+    if (argc != 5 && argc != 7) return 2;
     uid_t uid = strtoul(argv[1], NULL, 10);
     int width = atoi(argv[3]), height = atoi(argv[4]);
-    struct plank_capture_record region = {.width=width, .height=height,
-        .desktop_width=width, .desktop_height=height};
+    plank_capture_record region {};
+    region.width = region.desktop_width = width;
+    region.height = region.desktop_height = height;
     if (!plank_capture_geometry(&region)) return 2;
     struct plank_capture_receiver r;
     int status = 0;
@@ -22,15 +26,24 @@ int main(int argc, char **argv) {
     }
     if (status != 1) { fprintf(stderr, "capture handshake failed (%d)\n", status); return 1; }
     size_t bytes = (size_t)width * height * 4;
-    uint32_t *pixels = malloc(bytes);
+    auto pixels = std::make_unique<uint32_t[]>(bytes / sizeof(uint32_t));
     uintptr_t image = plank_capture_gpu_image(r.gpu);
     CUcontext context; CUdevice device;
     if (!pixels || !image || cuDeviceGet(&device, 0) ||
         cuDevicePrimaryCtxRetain(&context, device) || cuCtxPushCurrent(context)) return 1;
+    std::unique_ptr<ProbeEncoder> encoder;
+    if (argc == 7) {
+        encoder = std::make_unique<ProbeEncoder>();
+        encoder->open(context, argv[5], width, height);
+    }
     unsigned last_phase = 0, changed = 0;
     for (int n = 0; n < 120; ++n) {
         if ((n && !plank_capture_receiver_next(&r)) || !plank_capture_gpu_copy(r.gpu, image) ||
-            cuMemcpyDtoH(pixels, image, bytes)) return 1;
+            cuMemcpyDtoH(pixels.get(), image, bytes)) return 1;
+        if (encoder) {
+            encoder->submit(image, n);
+            encoder->drain(n ? nullptr : argv[6]);
+        }
         unsigned phase = pixels[0] & 1023;
         if (n && phase != last_phase) ++changed;
         last_phase = phase;
@@ -46,13 +59,22 @@ int main(int argc, char **argv) {
             }
         }
     }
+    if (encoder) printf("native10_nvenc_pictures=120 encoded_bytes=%llu\n", (unsigned long long)encoder->bytes);
+    encoder.reset();
     cuCtxPopCurrent(&context);
     cuDevicePrimaryCtxRelease(device);
     plank_capture_receiver_disconnect(&r);
     plank_capture_gpu_image_free(r.gpu, image);
     plank_capture_gpu_free(r.gpu);
-    free(pixels);
     printf("compositor_session_check=%s dimensions=%dx%d frames=120 changed=%u\n",
            changed == 119 ? "pass" : "fail", width,height,changed);
     return changed != 119;
+}
+
+int main(int argc, char **argv) {
+    try { return run(argc, argv); }
+    catch (const std::exception &e) {
+        fprintf(stderr, "Native10 session qualification: %s\n", e.what());
+        return 1;
+    }
 }

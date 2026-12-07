@@ -9,7 +9,7 @@ the focused plans and the artifact catalog.
 
 Branch `native10-compositor-capture` integrates the opt-in GNOME 40 producer
 into the ordinary Rocky Host and existing HEVC NVENC profile. Host pin
-`4fe91557` checks the attached desktop, exchanges a dedicated CUDA allocation
+`942f2717` checks the attached desktop, exchanges a dedicated CUDA allocation
 over an authenticated local socket, and selects XShm if it cannot obtain a
 completed compositor frame. The package version is 1.4.28. The current Client
 and NVIDIA Xorg driver are usable with both paths. The production handoff

@@ -42,6 +42,9 @@ int main(void) {
     assert(send(s[0], &r, 5, 0) == 5 && !plank_capture_recv(s[1], &out, &got));
     char large[sizeof(r)+1]; memset(large, 1, sizeof(large));
     assert(send(s[0], large, sizeof(large), 0) == sizeof(large) && !plank_capture_recv(s[1], &out, &got));
+    r.reserved = 1;
+    assert(plank_capture_send(s[0], &r, fd) && !plank_capture_recv(s[1], &out, &got));
+    r.reserved = 0;
     r.magic = 0;
     assert(plank_capture_send(s[0], &r, fd) && !plank_capture_recv(s[1], &out, &got));
     assert(fd_count() == baseline);
