@@ -35,6 +35,10 @@ on:
       diagnostic_ffmpeg_cache:
         description: Exact retained FFmpeg cache key (VA-API diagnostic only)
         type: string
+      native10_compositor:
+        description: Include the isolated Mutter RGB10 handoff probe (linux-native10-tests only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -180,12 +184,32 @@ jobs:
             install -y --setopt=install_weak_deps=False \
             git tar gzip python3 cmake gcc-toolset-14-gcc-c++ \
             gcc-toolset-14-libasan-devel gcc-toolset-14-libubsan-devel libxcb-devel
+      - name: Install tools for the isolated compositor fixture
+        if: ${{ inputs.native10_compositor }}
+        run: |
+          dnf --disablerepo='*' \
+            --repofrompath=ci-baseos,https://dl.rockylinux.org/vault/rocky/9.7/BaseOS/x86_64/os/ \
+            --repofrompath=ci-appstream,https://dl.rockylinux.org/vault/rocky/9.7/AppStream/x86_64/os/ \
+            --repofrompath=ci-crb,https://dl.rockylinux.org/vault/rocky/9.7/CRB/x86_64/os/ \
+            --enablerepo=ci-baseos --enablerepo=ci-appstream --enablerepo=ci-crb \
+            install -y --setopt=install_weak_deps=False \
+            mutter-devel libepoxy-devel xorg-x11-server-Xvfb mesa-dri-drivers dbus-daemon xz
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
       - run: python3 scripts/ci/context.py
       - run: bash scripts/ci/native10-fast.sh
+      - name: Verify the compositor handoff with a private depth-30 X server
+        if: ${{ inputs.native10_compositor }}
+        run: |
+          export CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc CXX=/opt/rh/gcc-toolset-14/root/usr/bin/g++
+          cd "$PLANK_SOURCE_ROOT"
+          out="$PLANK_ARTIFACT_ROOT/qualification/native10/compositor"
+          bash probes/linux/mutter-native10/build.sh "$out"
+          for scene in full overlap; do
+            LIBGL_ALWAYS_SOFTWARE=1 python3 "$out/run.py" --backend xvfb --mode fixture --scene "$scene"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native10-tests-${{ github.run_id }}-${{ github.run_attempt }}

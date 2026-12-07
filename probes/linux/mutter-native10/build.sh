@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Build diagnostic components only. The Host package has no dependency on them.
+set -euo pipefail
+src=$(cd "$(dirname "$0")" && pwd)
+out=${1:?Usage: build.sh OUTPUT}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+read -ra cflags <<< "$(pkg-config --cflags libmutter-8 epoxy gmodule-2.0)"
+read -ra libs <<< "$(pkg-config --libs libmutter-8 epoxy gmodule-2.0)"
+cc=${CC:-cc}
+cxx=${CXX:-c++}
+flags=(-O2 -Wall -Wextra -Werror)
+# meta-plugin.h generates an empty class finalizer with an unused argument.
+"$cc" "${flags[@]}" -Wno-unused-parameter -std=gnu11 -shared -fPIC "${cflags[@]}" \
+    "$src/plugin.c" "$src/scene.c" -o "$out/fixture.so" "${libs[@]}"
+"$cxx" "${flags[@]}" -std=c++17 "$src/verify.cpp" -o "$out/verify-fixture"
+
+cuda=${PLANK_PROBE_CUDA_ROOT:-}
+if [[ -z $cuda ]]; then
+    temp=$(mktemp -d)
+    trap 'rm -rf -- "$temp"' EXIT
+    archive=cuda_cudart-linux-x86_64-13.2.86-archive
+    curl -fsSL --retry 2 "https://developer.download.nvidia.com/compute/cuda/redist/cuda_cudart/linux-x86_64/$archive.tar.xz" -o "$temp/cudart.tar.xz"
+    (cd "$temp" && echo 'd6be2b3546fa93e5dec9e3d118d31f9540d0b7af5319ee3c6726f202dfc5b5d4  cudart.tar.xz' | sha256sum -c - && tar -xJf cudart.tar.xz)
+    cuda="$temp/$archive"
+fi
+cuda_flags=(-DPLANK_PROBE_CUDA -I"$cuda/include")
+cuda_libs=(-L"$cuda/lib/stubs" -L"$cuda/lib64/stubs" -lcuda)
+"$cc" "${flags[@]}" -Wno-unused-parameter -std=gnu11 -shared -fPIC "${cflags[@]}" "${cuda_flags[@]}" \
+    "$src/plugin.c" "$src/scene.c" "$src/gpu.c" -o "$out/cuda.so" "${libs[@]}" "${cuda_libs[@]}"
+"$cxx" "${flags[@]}" -std=c++17 "${cuda_flags[@]}" "$src/verify.cpp" -o "$out/verify-cuda" "${cuda_libs[@]}"
+install -m 0755 "$src/run.py" "$out/run.py"
+(cd "$out" && sha256sum fixture.so cuda.so verify-fixture verify-cuda run.py > SHA256SUMS)
