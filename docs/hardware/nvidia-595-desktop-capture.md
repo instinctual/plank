@@ -85,3 +85,13 @@ One unscaled compositor view must contain the requested capture rectangle.
 A missing extension, unsupported geometry or failed initial handoff selects
 the existing XShm path. A lost producer reinitializes capture. The greeter,
 software encoding and the NvFBC bookmark retain their existing capture paths.
+
+**Candidate qualification.** The finished RPM passed a Rocky installation
+transaction dry run. Its extension enabled and disabled on a private GNOME 40
+Xorg desktop and rejected connections from an ordinary desktop process. On
+NVIDIA 595.104.02, the packaged compositor library and the candidate's Ada
+conversion kernel completed two consecutive 120-frame HEVC encodes at each
+of 3840×2160 and 5120×2160. The source pixel checks passed and FFmpeg decoded
+a sample at each size as full-range identity `gbrp10le`. The installed Flame
+A/B is the remaining check for the visible stepped tear.
+[Candidate build and artifact](https://github.com/instinctual/plank/actions/runs/47915972950)

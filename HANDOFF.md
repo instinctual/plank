@@ -7,15 +7,24 @@ the focused plans and the artifact catalog.
 
 ## Native10 Host candidate
 
-Branch `native10-compositor-capture` integrates the opt-in GNOME 40 producer
-into the ordinary Rocky Host and existing HEVC NVENC profile. Host pin
-`bb7f274e` checks the attached desktop, exchanges a dedicated CUDA allocation
-over an authenticated local socket, and selects XShm if it cannot obtain a
-completed compositor frame. The package version is 1.4.28. The current Client
-and NVIDIA Xorg driver are usable with both paths. The production handoff
-passed an isolated R595 two-process test at 3840×2160 and 5120×2160, with
-120 ordered RGB10 frames per size. The installed desktop and Flame comparison
-is deferred to the operator's test window.
+The Rocky Host candidate is **1.4.28-native10-compositor-capture**, built from
+parent `db4ea55114f6d1410fcc6fa71bf7426a8754f145` and Linux Host
+`bb7f274e761bd42b226fed95d6f298ee22e37f8e`. The verified RPM is under
+`artifacts/packages/candidates/1.4.28-native10-compositor-capture/linux/`.
+Its SHA-256 is `30bd9dd691bf6438d3630139544e2ac5a34fbfedc7817668b18b0528426f74e2`.
+[Rocky package](https://github.com/instinctual/plank/actions/runs/47915972950) ·
+[Native10 component and sanitizer checks](https://github.com/instinctual/plank/actions/runs/47915853616).
+
+The candidate uses the existing Native X11 bookmark and HEVC NVENC profile.
+The opt-in extension selects compositor capture for the attached GNOME/Xorg
+user. The packaged extension enabled and disabled in a private GNOME 40 Xorg
+desktop. A transaction dry run passed on the Rocky qualification Host. In
+isolated NVIDIA 595.104.02 hardware checks, the packaged producer and the
+candidate RPM's Ada NVENC conversion kernel processed 480 synthetic frames
+across two successive connections at each of 3840×2160 and 5120×2160.
+Verified samples from both resolutions decoded as full-range identity
+`gbrp10le`. Production installation and the Flame tearing comparison remain
+scheduled for the operator's test window.
 [Candidate setup and comparison](docs/hardware/nvidia-595-desktop-capture.md#compare-the-two-sources-in-a-flame-session)
 
 ## Native10 compositor prototype
