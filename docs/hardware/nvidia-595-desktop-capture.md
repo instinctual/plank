@@ -63,13 +63,14 @@ for both connections. The extension switch belongs to the **Host desktop user**.
 2. With the extension disabled, connect and replay the clip. In the Host log
    check the most recent `Native10 capture source=xshm` entry. Note where the
    horizontal step appears.
-3. Disconnect PLANK. Run `gnome-extensions enable native10@plank.instinctual.la`
-   in that desktop user's GNOME session. Reconnect with the **same bookmark**.
+3. While the baseline session is still open, run
+   `gnome-extensions enable native10@plank.instinctual.la` in a terminal on
+   the Host desktop. Disconnect and reconnect with the **same bookmark**.
    The most recent `Native10 capture source=mutter-gpu` line confirms the first
    completed GPU frame. Compare the same clip and motion at the same display
    size, including full-screen playback and overlapping windows.
-4. Disconnect and run `gnome-extensions disable native10@plank.instinctual.la`
-   to return to XShm on the next connection. The default Host log is
+4. To return to XShm, run `gnome-extensions disable native10@plank.instinctual.la`
+   from the same desktop and reconnect. The default Host log is
    `/var/log/plank/host.log`.
 
 Only the direct HEVC NVENC Native10 path attempts the new source. The Linux

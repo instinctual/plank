@@ -35,3 +35,23 @@ For a matched transfer control, repeat the same run with `--mode roundtrip`. It 
 For a scheduled hardware test on a dedicated, unmanaged NVIDIA Xorg display, supply `--backend xorg --xorg-display "$PLANK_TEST_DISPLAY" --xorg-authority "$PLANK_TEST_XAUTHORITY"`. The runner checks the X screen depth, both window-manager selections and visible windows before starting a compositor. It never passes Mutter's replacement flag. The test display must already have the requested resolution. Use `x11-full` and `x11-overlap` to qualify real X11 window imports before testing footage on the ordinary desktop.
 
 Real application windows on the proprietary NVIDIA Xorg desktop, installed Flame behavior and matched XShm-to-NVENC comparisons require separate qualification. [Isolated measurements](../../../docs/hardware/nvidia-595-desktop-capture.md#isolated-compositor-experiment-december-7-2026)
+
+## Candidate session handoff
+
+The component artifact includes `session-fixture.so`, `session-check` and
+the native `libplank-capture.so` used by the packaged extension. The fixture
+provides a synthetic scene to the production Shell entry points. On the
+qualified GPU, start it in a **private** Mutter instance using the headless,
+no-X11, virtual-monitor setup above, its own session bus and a temporary HOME
+and XDG runtime directory. Set `PLANK_TEST_WIDTH`, `PLANK_TEST_HEIGHT` and
+`PLANK_TEST_SOCKET_DISPLAY` on that process. Use an unused test display label
+such as `:31700`. It names only the private Unix socket in this test.
+
+Run `session-check DESKTOP_UID :31700 WIDTH HEIGHT` with the Host worker's
+UID-0 identity. The compositor runs under the ordinary test user. A second
+invocation against the same compositor checks a fresh connection and GPU
+allocation after disconnect. To exercise HEVC encoding, append the Ada CUDA
+module extracted from the candidate RPM and a new output path for the first
+synthetic HEVC picture. The checker verifies the packed pixels before
+encoding and submits all 120 images. Use FFmpeg to decode the saved picture
+and inspect its dimensions, bit depth, chroma, range and matrix metadata.

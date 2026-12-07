@@ -33,6 +33,7 @@ static void check_response(unsigned kind, unsigned seq, bool success) {
     struct plank_capture_receiver r = {.peer = s[0]};
     assert(plank_capture_receiver_next(&r) == success);
     if (success) assert(r.captured_us > 0);
+    else assert(r.peer == -1);
     plank_capture_receiver_disconnect(&r);
     assert(r.peer == -1);
     int status;
@@ -47,6 +48,7 @@ int main(void) {
     int s[2]; assert(socketpair(AF_UNIX, SOCK_SEQPACKET, 0, s) == 0);
     struct plank_capture_receiver r = {.peer = s[0]};
     assert(!plank_capture_receiver_next(&r));  /* Stalled compositor gets a bounded deadline. */
+    assert(r.peer == -1 && !plank_capture_receiver_next(&r));
     plank_capture_receiver_disconnect(&r); close(s[1]);
     struct plank_capture_record geom = {.width=100, .height=100, .desktop_width=100, .desktop_height=100};
     assert(plank_capture_receiver_open(&r, getuid(), "invalid", geom) == 0);
