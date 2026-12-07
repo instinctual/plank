@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<repository version="1.2" xmlns="http://www.gtk.org/introspection/core/1.0"
+ xmlns:c="http://www.gtk.org/introspection/c/1.0">
+  <include name="Meta" version="8"/>
+  <namespace name="PlankCapture" version="1.0" shared-library="/usr/lib64/plank/native10/libplank-capture.so"
+    c:identifier-prefixes="PlankCapture" c:symbol-prefixes="plank_capture">
+    <function name="start" c:identifier="plank_capture_start">
+      <return-value transfer-ownership="none"><type name="gboolean" c:type="gboolean"/></return-value>
+      <parameters><parameter name="display" transfer-ownership="none"><type name="Meta.Display" c:type="MetaDisplay*"/></parameter></parameters>
+    </function>
+    <function name="stop" c:identifier="plank_capture_stop">
+      <return-value transfer-ownership="none"><type name="none" c:type="void"/></return-value>
+    </function>
+  </namespace>
+</repository>

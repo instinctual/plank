@@ -1,0 +1,6 @@
+{
+  "uuid": "native10@plank.instinctual.la",
+  "name": "PLANK Native10 Capture",
+  "description": "Provide completed 10-bit desktop frames to the local PLANK Host.",
+  "shell-version": ["40"]
+}

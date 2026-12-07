@@ -20,7 +20,7 @@ case "$role:$ID:$VERSION_ID" in
       pkgconf-pkg-config ripgrep rpm-build cpio wget xz tar gzip python3 \
       gcc-toolset-14-gcc gcc-toolset-14-gcc-c++ \
       "${PLANK_HOST_CUDA_PACKAGES[@]}" \
-      glib2-devel libcap-devel libdrm-devel libevdev-devel \
+      glib2-devel libcap-devel libdrm-devel libevdev-devel mutter-devel libepoxy-devel gobject-introspection-devel \
       libX11-devel libxcb-devel libXcomposite-devel libXcursor-devel libXfixes-devel \
       libXi-devel libXinerama-devel libXrandr-devel libXtst-devel libxkbcommon-devel \
       openssl-devel opus-devel \

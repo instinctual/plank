@@ -14,3 +14,10 @@ for fixture in capture registration pool; do
     "${CXX:-c++}" "${flags[@]}" "$root/tests/video/native10/$fixture.cpp" -o "$output/$fixture"
     "$output/$fixture"
 done
+native="$root/apps/host/linux/src/platform/linux/native10"
+cflags=(-std=gnu11 -O2 -Wall -Wextra -Werror)
+if [[ ${PLANK_NATIVE10_SANITIZERS:-0} == 1 ]]; then
+    cflags+=(-fsanitize=address,undefined -fno-omit-frame-pointer)
+fi
+"${CC:-cc}" "${cflags[@]}" -I"$native" "$native/wire.c" "$root/tests/video/native10/wire.c" -o "$output/wire"
+"$output/wire"

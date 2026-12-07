@@ -47,6 +47,11 @@ rpm_topdir="${work_dir}/rpmbuild"
 mkdir -p "$payload_dir" "$rpm_topdir/SOURCES" "$rpm_topdir/SPECS" \
   "$rpm_topdir/BUILD" "$rpm_topdir/BUILDROOT" "$rpm_topdir/RPMS" "$rpm_topdir/SRPMS"
 
+capture_lib="$payload_dir/usr/lib64/plank/native10"
+capture_extension="$payload_dir/usr/share/gnome-shell/extensions/native10@plank.instinctual.la"
+bash "$repo_dir/scripts/build/build-native10-extension.sh" "$capture_lib"
+install -d -m 0755 "$capture_extension"
+install -m 0644 "$repo_dir"/packaging/host/linux/native10/{extension.js,metadata.json} "$capture_extension/"
 install -D -m 0755 "$build_dir/plank-host" \
   "$payload_dir/usr/libexec/plank/plank-host"
 install -D -m 0755 "$build_dir/plank-pam-broker" \
@@ -250,6 +255,13 @@ mkdir "$work_dir/final-payload"
   rpm2cpio "$rpm_file" | cpio -idm --quiet
 )
 python3 "$repo_dir/scripts/test/check-package-build-paths.py" "$work_dir/final-payload"
+capture_payload="$work_dir/final-payload/usr/lib64/plank/native10"
+test -s "$capture_payload/PlankCapture-1.0.typelib"
+test -s "$capture_payload/libplank-capture.so"
+ext="$work_dir/final-payload/usr/share/gnome-shell/extensions/native10@plank.instinctual.la"
+cmp "$ext/extension.js" "$repo_dir/packaging/host/linux/native10/extension.js"
+cmp "$ext/metadata.json" "$repo_dir/packaging/host/linux/native10/metadata.json"
+echo "host_rpm_native10_extension_gate=pass"
 python3 "$usbip_stager" --verify-payload "$work_dir/final-payload"
 cmp "$repo_dir/packaging/common/linux/10-plank-receive-buffer.conf" \
   "$work_dir/final-payload/etc/sysctl.d/10-plank-receive-buffer.conf"

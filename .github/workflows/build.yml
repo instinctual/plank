@@ -193,7 +193,7 @@ jobs:
             --repofrompath=ci-crb,https://dl.rockylinux.org/vault/rocky/9.7/CRB/x86_64/os/ \
             --enablerepo=ci-baseos --enablerepo=ci-appstream --enablerepo=ci-crb \
             install -y --setopt=install_weak_deps=False \
-            mutter-devel libepoxy-devel xorg-x11-server-Xvfb mesa-dri-drivers dbus-daemon xz
+            mutter-devel libepoxy-devel gobject-introspection-devel xorg-x11-server-Xvfb mesa-dri-drivers dbus-daemon xz
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0

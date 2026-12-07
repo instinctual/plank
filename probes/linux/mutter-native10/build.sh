@@ -34,3 +34,14 @@ nvcodec="$src/../../../apps/host/linux/third-party/build-deps/third-party/FFmpeg
     -o "$out/verify-cuda" "${cuda_libs[@]}" -ldl
 install -m 0755 "$src/run.py" "$out/run.py"
 (cd "$out" && sha256sum fixture.so cuda.so verify-fixture verify-cuda x11-scene run.py > SHA256SUMS)
+# Exercise the packaged Shell entry points and exact Host-side IPC and allocation code.
+root=$(cd "$src/../../.." && pwd)
+native="$root/apps/host/linux/src/platform/linux/native10"
+bash "$root/scripts/build/build-native10-extension.sh" "$out" "$cuda/include"
+"$cc" "${flags[@]}" -Wno-unused-parameter -std=gnu11 -shared -fPIC "${cflags[@]}" \
+    "$src/session-fixture.c" "$src/scene.c" -L"$out" -Wl,-rpath,'$ORIGIN' -lplank-capture \
+    -o "$out/session-fixture.so" "${libs[@]}"
+"$cc" "${flags[@]}" -std=gnu11 -I"$cuda/include" -I"$native" \
+    "$src/session-check.c" "$native/wire.c" "$native/receiver.c" "$native/gpu.c" \
+    -o "$out/session-check" "${cuda_libs[@]}" -ldl
+(cd "$out" && sha256sum libplank-capture.so PlankCapture-1.0.typelib session-fixture.so session-check >> SHA256SUMS)

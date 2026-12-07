@@ -124,6 +124,9 @@ printf '%%s\n' '/lib/modules/%{plank_usbip_kernel}/extra/plank/vhci-hcd.ko.xz' |
 /usr/share/X11/xorg.conf.d/90-plank-virtual-wacom.conf
 /usr/lib/firewalld/services/plank.xml
 /usr/share/plank/
+%dir /usr/lib64/plank
+/usr/lib64/plank/native10/
+/usr/share/gnome-shell/extensions/native10@plank.instinctual.la/
 
 %changelog
 * Sat Aug 29 2026 PLANK Engineering <engineering@instinctual.la> - 0.1.0-0.187.datasmash

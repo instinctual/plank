@@ -5,6 +5,19 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Native10 Host candidate
+
+Branch `native10-compositor-capture` integrates the opt-in GNOME 40 producer
+into the ordinary Rocky Host and existing HEVC NVENC profile. Host pin
+`4fe91557` checks the attached desktop, exchanges a dedicated CUDA allocation
+over an authenticated local socket, and selects XShm if it cannot obtain a
+completed compositor frame. The package version is 1.4.28. The current Client
+and NVIDIA Xorg driver are usable with both paths. The production handoff
+passed an isolated R595 two-process test at 3840×2160 and 5120×2160, with
+120 ordered RGB10 frames per size. The installed desktop and Flame comparison
+is deferred to the operator's test window.
+[Candidate setup and comparison](docs/hardware/nvidia-595-desktop-capture.md#compare-the-two-sources-in-a-flame-session)
+
 ## Native10 compositor prototype
 
 Branch `native10-compositor-capture` starts at `41ae1702` after publication of

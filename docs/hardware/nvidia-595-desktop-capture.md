@@ -46,3 +46,41 @@ The `native10-compositor-capture` branch contains an uninstalled Mutter 40.9 tes
 An additional 300 GPU frames at each size passed per-frame pixel checks while encoding. The synthetic 4K and 5K access units both decoded independently to full-range `gbrp10le`, matrix coefficient 0. The RAM control used the same compositor's GL readback into pinned shared memory. The shipping XShm path also involves an X server request and a different capture source. Its measured improvement and the effect on the visible Flame tear remain open.
 
 The operator deferred live Flame testing. The next qualification requires a scheduled native depth-30 NVIDIA Xorg session with the same footage, resolutions and encoder settings for both acquisition paths. Keep the existing Host packages and bookmark choices until that comparison passes.
+
+## Compare the two sources in a Flame session
+
+The 1.4.28 Linux Host candidate installs a GNOME Shell 40 extension. It starts
+disabled. Use a depth-30 GNOME/Xorg desktop on R595 and the existing PLANK Client.
+In the bookmark choose **Native X11/XShm** and **HEVC NVENC 10-bit 4:4:4**.
+Keep the same display layout, resolution, bitrate, frame rate and moving clip
+for both connections. The extension switch belongs to the **Host desktop user**.
+
+1. Install the candidate RPM on the test Host during the agreed window. The
+   package restarts the Host service on upgrade. In a terminal on the Host
+   desktop run `gnome-extensions info native10@plank.instinctual.la`. If GNOME
+   has not discovered the newly installed extension, log out and back in once
+   after saving work.
+2. With the extension disabled, connect and replay the clip. In the Host log
+   check the most recent `Native10 capture source=xshm` entry. Note where the
+   horizontal step appears.
+3. Disconnect PLANK. Run `gnome-extensions enable native10@plank.instinctual.la`
+   in that desktop user's GNOME session. Reconnect with the **same bookmark**.
+   The most recent `Native10 capture source=mutter-gpu` line confirms the first
+   completed GPU frame. Compare the same clip and motion at the same display
+   size, including full-screen playback and overlapping windows.
+4. Disconnect and run `gnome-extensions disable native10@plank.instinctual.la`
+   to return to XShm on the next connection. The default Host log is
+   `/var/log/plank/host.log`.
+
+Only the direct HEVC NVENC Native10 path attempts the new source. The Linux
+worker checks the active X11 login against the supervisor attachment and
+authenticates the local Unix peer. GNOME accepts only a local UID-0 Host.
+The Host passes a dedicated, cleared CUDA allocation by file descriptor.
+Mutter repaints the selected rectangle in an owned RGB10 framebuffer, copies
+it into the shared GPU allocation and publishes after the GPU completes.
+The worker copies it into an encoder-owned image before asking for another
+frame. The existing HEVC 4:4:4 identity kernel consumes that GPU image.
+One unscaled compositor view must contain the requested capture rectangle.
+A missing extension, unsupported geometry or failed initial handoff selects
+the existing XShm path. A lost producer reinitializes capture. The greeter,
+software encoding and the NvFBC bookmark retain their existing capture paths.
