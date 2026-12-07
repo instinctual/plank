@@ -187,6 +187,9 @@ static void advance_scene(ClutterStage *stage, ClutterStageView *view, PlankProb
     if (self->fixture_windows) {
         unsigned count = 0;
         for (GList *it = meta_get_window_actors(meta_plugin_get_display(META_PLUGIN(self))); it; it = it->next) {
+            MetaWindow *window = meta_window_actor_get_meta_window(it->data);
+            const char *title = meta_window_get_title(window);
+            if (g_strcmp0(title, "RGB10 background") && g_strcmp0(title, "RGB10 foreground")) continue;
             if (g_object_class_find_property(G_OBJECT_GET_CLASS(it->data), "shadow-mode"))
                 g_object_set(it->data, "shadow-mode", META_SHADOW_MODE_FORCED_OFF, NULL);
             ++count;

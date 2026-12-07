@@ -12,6 +12,33 @@
 
 typedef struct { Window window; Pixmap pixmap[2]; } TestWindow;
 
+static int check_empty_display(void) {
+    Display *display = XOpenDisplay(NULL);
+    if (!display) return 1;
+    int screen = DefaultScreen(display);
+    char name[64];
+    for (unsigned i = 0; i < 2; ++i) {
+        snprintf(name, sizeof(name), i ? "_NET_WM_CM_S%d" : "WM_S%d", screen);
+        if (XGetSelectionOwner(display, XInternAtom(display, name, False)) != None) {
+            fprintf(stderr, "refusing occupied Xorg display (%s is owned)\n", name);
+            XCloseDisplay(display); return 1;
+        }
+    }
+    Window root, parent, *children = NULL;
+    unsigned count = 0;
+    int ok = DefaultDepth(display, screen) == 30 &&
+             XQueryTree(display, RootWindow(display, screen), &root, &parent, &children, &count);
+    for (unsigned i = 0; ok && i < count; ++i) {
+        XWindowAttributes attr;
+        ok = XGetWindowAttributes(display, children[i], &attr) &&
+             !(attr.class == InputOutput && attr.map_state == IsViewable);
+    }
+    if (children) XFree(children);
+    XCloseDisplay(display);
+    if (!ok) fputs("qualification requires an unused depth-30 X screen\n", stderr);
+    return ok ? 0 : 1;
+}
+
 static TestWindow make_window(Display *display, XVisualInfo visual, Colormap map,
                               int left, int top, int width, int height, int layer) {
     TestWindow result = {0};
@@ -58,6 +85,7 @@ static TestWindow make_window(Display *display, XVisualInfo visual, Colormap map
 }
 
 int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--check-empty")) return check_empty_display();
     if (argc != 5) return 2;
     int width = atoi(argv[1]), height = atoi(argv[2]);
     if (width < 1024 || width > 5120 || height < 64 || height > 2160) return 2;

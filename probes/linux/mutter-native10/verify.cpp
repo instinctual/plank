@@ -33,6 +33,14 @@ template <typename T> T receive(int peer) {
     return message;
 }
 
+void release(int peer, unsigned sequence, bool finish = false) {
+    ProbeMessage ack{};
+    ack.type = finish ? PROBE_FINISH : PROBE_RELEASE;
+    ack.sequence = sequence;
+    if (send(peer, &ack, sizeof(ack), MSG_NOSIGNAL) != sizeof(ack))
+        throw std::runtime_error("frame release failed");
+}
+
 #ifdef PLANK_PROBE_CUDA
 void check(CUresult status, const char *operation) {
     if (status != CUDA_SUCCESS) {
@@ -168,6 +176,7 @@ int main(int argc, char **argv) {
 #ifdef PLANK_PROBE_CUDA
         Values encode_submit;
         uint64_t coded_bytes = 0;
+        unsigned coded_pictures = 0;
 #endif
         {
 #ifdef PLANK_PROBE_CUDA
@@ -186,7 +195,7 @@ int main(int argc, char **argv) {
             auto *pixels = static_cast<uint32_t *>(mmap(nullptr, count*4, PROT_READ, MAP_SHARED, std::atoi(fd), 0));
             if (pixels == MAP_FAILED) throw std::runtime_error("cannot map software fixture");
 #endif
-            for (int i = 0; i < frames; ++i) {
+            for (int i = 0; i < frames;) {
                 auto frame = receive<ProbeMessage>(peer);
                 if (frame.type != PROBE_FRAME || frame.sequence <= last) throw std::runtime_error("invalid frame order");
                 if (i == 1 && !external && hold_ms >= 80 && frame.previous_lease_skips == 0)
@@ -205,40 +214,40 @@ int main(int argc, char **argv) {
                     if (i >= 2) encode_submit.push_back((now_us()-frame.capture_us)/1000.0);
                     encoder->drain(std::getenv("PLANK_PROBE_SAMPLE"));
                     coded_bytes = encoder->bytes;
+                    ++coded_pictures;
                 }
                 if (score) check(cuMemcpyDtoH(pixels, gpu.slot, count*4), "download private verification copy");
 #endif
                 int phase = external ? window_phase(pixels, width, 0, 0, 0) : static_cast<int>(frame.sequence);
                 int overlay = external && overlap ? window_phase(pixels, width, width/2, height/2, 127) : phase;
-                if (external && (phase < 0 || overlay < 0) && i == 0 && ++warmup <= 120) {
-                    --i;  /* The external application's first window has not been painted yet. */
-                } else {
-                    if (phase < 0 || overlay < 0) throw std::runtime_error("external window marker missing");
-                    if (!i) { first = frame.sequence; start = end; }
-                    if (previous_phase >= 0 && phase != previous_phase) ++transitions;
-                    if (previous_overlay >= 0 && overlay != previous_overlay) ++overlay_transitions;
-                    previous_phase = phase;
-                    previous_overlay = overlay;
-                    if (i >= 2) {
-                        submitted.push_back((frame.submitted_us-frame.capture_us)/1000.0);
-                        ready.push_back((end-frame.capture_us)/1000.0);
+                if (phase < 0 || overlay < 0) {
+                    if (external && i == 0 && ++warmup <= 120) {
+                        release(peer, last);
+                        continue;  /* The external window has not yet supplied its first frame. */
                     }
-                    if (score) {
-                        verify(pixels, width, height, phase, overlay, overlap, i == 0 || i == frames-1 || i % 60 == 0);
-                        ++scored;
-                    }
+                    throw std::runtime_error("external window marker missing");
                 }
-                if (i + 1 < frames) {
-                    ProbeMessage ack{PROBE_RELEASE, last, 0, 0, 0};
-                    if (send(peer, &ack, sizeof(ack), MSG_NOSIGNAL) != sizeof(ack)) throw std::runtime_error("release failed");
+                if (!i) { first = frame.sequence; start = end; }
+                if (previous_phase >= 0 && phase != previous_phase) ++transitions;
+                if (previous_overlay >= 0 && overlay != previous_overlay) ++overlay_transitions;
+                previous_phase = phase;
+                previous_overlay = overlay;
+                if (i >= 2) {
+                    submitted.push_back((frame.submitted_us-frame.capture_us)/1000.0);
+                    ready.push_back((end-frame.capture_us)/1000.0);
                 }
+                if (score) {
+                    verify(pixels, width, height, phase, overlay, overlap, i == 0 || i == frames-1 || i % 60 == 0);
+                    ++scored;
+                }
+                ++i;
+                if (i < frames) release(peer, last);
             }
 #ifndef PLANK_PROBE_CUDA
             munmap(pixels, count*4);
 #endif
         }
-        ProbeMessage finish{PROBE_FINISH, last, 0, 0, 0};
-        if (send(peer, &finish, sizeof(finish), MSG_NOSIGNAL) != sizeof(finish)) return 1;
+        release(peer, last, true);
         if (external && (transitions == 0 || (overlap && overlay_transitions == 0))) {
             throw std::runtime_error("external window never changed frames");
         }
@@ -249,7 +258,7 @@ int main(int argc, char **argv) {
         report("paint_to_consumer_ready", ready);
 #ifdef PLANK_PROBE_CUDA
         if (!encode_submit.empty()) {
-            std::printf("pictures_encoded=%d bitstream_bytes=%llu\n", frames, static_cast<unsigned long long>(coded_bytes));
+            std::printf("pictures_encoded=%u bitstream_bytes=%llu\n", coded_pictures, static_cast<unsigned long long>(coded_bytes));
             report("paint_to_nvenc_submit", encode_submit);
         }
 #endif

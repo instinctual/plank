@@ -5,6 +5,19 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Native10 compositor prototype
+
+Branch `native10-compositor-capture` starts at `41ae1702` after publication of
+1.4.27. The release and its product pins remain the baseline. The experiment
+builds standalone probes. Hosted run `47903076462` at `a160c60c` supplied
+the binaries for 14,400 checked 4K/5K synthetic frames. Run `47906923254` at
+`d85e448e` supplied the probes for the 9,600-picture matched HEVC comparison.
+At 5K, GPU capture-to-NVENC submission p95 was 1.33–1.43 ms, compared with
+7.81–7.99 ms for the shared-memory control. The operator requested completion
+of isolated tests and deferred live Flame testing. Use the [results and test
+boundaries](docs/hardware/nvidia-595-desktop-capture.md#isolated-compositor-experiment-december-7-2026)
+and [probe instructions](probes/linux/mutter-native10/README.md) before further work.
+
 ## Published 1.4.27 release
 
 The [official GitHub release](https://github.com/instinctual/plank/releases/tag/v1.4.27)
@@ -297,14 +310,14 @@ acceptance was not repeated; buffer/color fixtures passed. See
 [the buffer plan](docs/development/plans/native10-buffer-reuse.plan) and
 `artifacts/qualification/native10-buffer-reuse-1.4.13/`.
 
-**The tearing investigation is paused by the operator.** Mixed frames were
+**The earlier consumer-side tearing investigation was retired.** Mixed frames were
 observed before encoding; extra copying, fences, refresh alignment and temporary
 NVIDIA composition settings did not reliably fix it. The final source-fence
 control still mixed 5/450 frames. The `native10-coherence` diagnostic branch was
 deleted without merging experimental capture code. Original display settings
 were restored; observers, loss injection and remote probe staging were removed.
-Do not resume without operator direction and a concrete new lead. Unchanged-
-screen filtering was explicitly excluded; GPU-resident capture remains deferred.
+Unchanged-screen filtering was explicitly excluded. The current branch tests a
+producer-side handoff in isolation. Live desktop testing is deferred.
 
 The [R595 desktop capture review](docs/hardware/nvidia-595-desktop-capture.md)
 records the read-only 595.104.02 driver and KMS checks, the shipped Rocky

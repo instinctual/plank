@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Exercise an isolated Mutter instance. An existing display is never a target."""
+"""Exercise a private Mutter instance on a virtual or explicitly reserved empty display."""
 import argparse
 from contextlib import ExitStack
 import os
 from pathlib import Path
+import re
 import secrets
 import select
 import signal
@@ -56,6 +57,10 @@ def run(args):
         if args.backend == "xvfb":
             start_xvfb(stack, env, args.width, args.height)
             backend = ["--x11"]
+        elif args.backend == "xorg":
+            env.update(DISPLAY=args.xorg_display, XAUTHORITY=str(args.xorg_authority.resolve(strict=True)))
+            subprocess.run([str(out / "x11-scene"), "--check-empty"], env=env, check=True, timeout=5)
+            backend = ["--x11"]
         else:
             backend = ["--headless", "--wayland", "--virtual-monitor", f"{args.width}x{args.height}@60"]
             if not args.scene.startswith("x11-"):
@@ -98,7 +103,9 @@ def run(args):
                                     pass_fds=(receiver.fileno(), *shared))
         stack.callback(stop, consumer)
         receiver.close()
-        if consumer.wait(timeout=15 + args.frames / 5) != 0:
+        # The GPU-less Rocky fixture can render large software windows at only a few fps.
+        minimum_fps = 2 if args.mode == "fixture" else 5
+        if consumer.wait(timeout=15 + args.frames / minimum_fps) != 0:
             raise RuntimeError("frame verification failed")
         if producer.wait(timeout=5) != 0:
             raise RuntimeError("compositor cleanup failed")
@@ -106,7 +113,9 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--backend", choices=["xvfb", "headless"], required=True)
+    parser.add_argument("--backend", choices=["xvfb", "headless", "xorg"], required=True)
+    parser.add_argument("--xorg-display", help="an explicitly reserved, unmanaged depth-30 X display")
+    parser.add_argument("--xorg-authority", type=Path)
     parser.add_argument("--mode", choices=["fixture", "cuda", "roundtrip"], required=True)
     parser.add_argument("--scene", choices=["full", "overlap", "x11-full", "x11-overlap"], default="full")
     parser.add_argument("--width", type=int, default=1024)
@@ -118,6 +127,11 @@ def main():
     parser.add_argument("--timing-only", action="store_true", help="check pixels only on the first and last frame")
     parser.add_argument("--private-bus", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if args.backend == "xorg":
+        if not args.xorg_authority or not re.fullmatch(r":[0-9]+", args.xorg_display or ""):
+            parser.error("an unused local display and its authority file are required")
+    elif args.xorg_display or args.xorg_authority:
+        parser.error("Xorg options only apply to the reserved-display test")
     if ((args.nvenc_cubin and args.mode == "fixture") or (args.sample and not args.nvenc_cubin)
             or (args.timing_only and (not args.nvenc_cubin or args.scene.startswith("x11-")))):
         parser.error("encoding requires CUDA and timing runs require a synthetic actor scene")
@@ -153,5 +167,5 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
+    except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         sys.exit(str(exc))

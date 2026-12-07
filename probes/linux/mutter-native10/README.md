@@ -32,4 +32,6 @@ Transfer the checked module with the probe. Pass `--nvenc-cubin /absolute/path/t
 
 For a matched transfer control, repeat the same run with `--mode roundtrip`. It paints the same monitor with the same compositor and encoder, reads it back into shared RAM, and uploads the pinned pixels. This isolates the cost of crossing system memory. A production XShm comparison must also exercise Xorg's overlay and X server request.
 
-Installed Xorg/Flame behavior, real application windows and matched XShm-to-NVENC comparisons require separate qualification. The shipping Host, bookmark choices and NVIDIA Xorg driver are unchanged.
+For a scheduled hardware test on a dedicated, unmanaged NVIDIA Xorg display, supply `--backend xorg --xorg-display "$PLANK_TEST_DISPLAY" --xorg-authority "$PLANK_TEST_XAUTHORITY"`. The runner checks the X screen depth, both window-manager selections and visible windows before starting a compositor. It never passes Mutter's replacement flag. The test display must already have the requested resolution. Use `x11-full` and `x11-overlap` to qualify real X11 window imports before testing footage on the ordinary desktop.
+
+Real application windows on the proprietary NVIDIA Xorg desktop, installed Flame behavior and matched XShm-to-NVENC comparisons require separate qualification. [Isolated measurements](../../../docs/hardware/nvidia-595-desktop-capture.md#isolated-compositor-experiment-december-7-2026)
