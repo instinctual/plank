@@ -14,7 +14,9 @@ the binaries for 14,400 checked 4K/5K synthetic frames. Run `47906923254` at
 `d85e448e` supplied the probes for the 9,600-picture matched HEVC comparison.
 At 5K, GPU capture-to-NVENC submission p95 was 1.33–1.43 ms, compared with
 7.81–7.99 ms for the shared-memory control. The operator requested completion
-of isolated tests and deferred live Flame testing. Use the [results and test
+of isolated tests and deferred live Flame testing. The [final component run](https://github.com/instinctual/plank/actions/runs/47908774258)
+passed at `779a0499`. Its exact artifact encoded and verified a further
+120 frames at each resolution on the qualification GPU. Use the [results and test
 boundaries](docs/hardware/nvidia-595-desktop-capture.md#isolated-compositor-experiment-december-7-2026)
 and [probe instructions](probes/linux/mutter-native10/README.md) before further work.
 
