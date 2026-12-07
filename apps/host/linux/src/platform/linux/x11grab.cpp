@@ -1121,8 +1121,9 @@ namespace platf {
         }
         std::lock_guard lock {compositor_mutex};
         // The dummy encoder image can reuse the most recent completed publication.
-        if ((record_timing && !first_frame && !plank_capture_receiver_next(&receiver)) ||
+        if (receiver.peer < 0 || (record_timing && !first_frame && !plank_capture_receiver_next(&receiver)) ||
             !plank_capture_gpu_copy(capture_gpu.get(), image->address)) {
+          plank_capture_receiver_disconnect(&receiver);
           BOOST_LOG(warning) << "Native10 compositor capture interrupted; reinitializing the source"sv;
           return capture_e::reinit;
         }

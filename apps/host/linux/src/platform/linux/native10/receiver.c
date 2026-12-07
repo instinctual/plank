@@ -73,5 +73,7 @@ fail:
 bool plank_capture_receiver_next(struct plank_capture_receiver *r) {
     struct plank_capture_record request = {.magic = PLANK_CAPTURE_MAGIC,
         .kind = PLANK_CAPTURE_NEXT, .sequence = ++r->sequence};
-    return plank_capture_send(r->peer, &request, -1) && frame(r, 500);
+    if (r->peer >= 0 && plank_capture_send(r->peer, &request, -1) && frame(r, 500)) return true;
+    plank_capture_receiver_disconnect(r);
+    return false;
 }
