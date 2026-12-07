@@ -13,6 +13,7 @@ mkdir -p "$report"
 git -C "$root" submodule update --init --depth 1 apps/host/linux
 git -C "$host" submodule update --init --depth 1 third-party/build-deps
 git -C "$deps" submodule update --init --depth 1 third-party/FFmpeg/nv-codec-headers
+export CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc
 export CXX=/opt/rh/gcc-toolset-14/root/usr/bin/g++
 python3 "$root/tests/packaging/test-host-build-version.py"
 bash "$root/scripts/test/test-linux-native10.sh" "$PLANK_WORK_ROOT/native10-normal" | tee "$report/normal.log"
