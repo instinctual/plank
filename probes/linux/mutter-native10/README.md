@@ -8,10 +8,28 @@ Run the hosted `linux-native10-tests` workflow on this branch with `native10_com
 
 ```bash
 sha256sum -c SHA256SUMS
+chmod u+x verify-fixture verify-cuda x11-scene
 python3 run.py --backend headless --mode cuda --width 3840 --height 2160 --scene full --frames 600
 python3 run.py --backend headless --mode cuda --width 5120 --height 2160 --scene overlap --frames 600
 ```
 
-`full` and `overlap` exercise one full-screen Clutter actor and two overlapping actors. `--hold-ms` delays the first consumer read to check that subsequent paints cannot overwrite it. `paint_to_submit` measures producer CPU time. `paint_to_consumer_ready` includes the repaint, GPU transfer, completion wait and process scheduling. Neither includes NVENC. The frame count and delivery rate include the verification work and intentional hold.
+`full` and `overlap` exercise one full-screen Clutter actor and two overlapping actors. On a depth-30 X server, `x11-full` and `x11-overlap` use a separate X11 application with one or two real windows. Each window alternates two verified RGB10 pixmaps. The consumer checks the frame markers for each visible window independently. The fixture disables its window shadows before measuring the source pixels. The qualification Host's headless Xwayland offers no depth-30 visual.
+
+`--hold-ms` delays the first consumer read and verifies that the actor scene kept painting during the lease. `paint_to_submit` measures producer CPU time. `paint_to_consumer_ready` includes the repaint, GPU transfer, completion wait and process scheduling. The frame count and delivery rate include the verification work and intentional hold.
+
+## Exact Host kernel and HEVC encoding
+
+The optional NVENC consumer accepts the Ada CUDA module from the official 1.4.27 Host RPM. Extract it into an empty scratch directory on the builder. Set `PLANK_HOST_RPM` to the absolute RPM path and put the CUDA toolkit's `cuobjdump` on `PATH`.
+
+```bash
+printf '%s  %s\n' 88136ff67b98e93e1ccb6c4c8e54b13f3458e9e731fbf61c910ae262d0a031fb "$PLANK_HOST_RPM" | sha256sum -c -
+rpm2cpio "$PLANK_HOST_RPM" | cpio -idm --quiet ./usr/libexec/plank/plank-host
+cuobjdump -xelf sm_89.cubin ./usr/libexec/plank/plank-host
+echo 'c97e31018620ae800856fe3527d6aceb7ace07b404268f059b0b107505507ace  plank-host.5.sm_89.cubin' | sha256sum -c -
+```
+
+Transfer the checked module with the probe. Pass `--nvenc-cubin /absolute/path/to/plank-host.5.sm_89.cubin` to pack each captured image with the shipping 1:1 identity kernel and submit HEVC Rext 10-bit 4:4:4 at 150 Mbps. `--sample FILE` saves the first synthetic access unit. `--timing-only` validates the first and last images and removes intermediate diagnostic pixel downloads from the measurements. `paint_to_nvenc_submit` ends when the encode submission returns.
+
+For a matched transfer control, repeat the same run with `--mode roundtrip`. It paints the same monitor with the same compositor and encoder, reads it back into shared RAM, and uploads the pinned pixels. This isolates the cost of crossing system memory. A production XShm comparison must also exercise Xorg's overlay and X server request.
 
 Installed Xorg/Flame behavior, real application windows and matched XShm-to-NVENC comparisons require separate qualification. The shipping Host, bookmark choices and NVIDIA Xorg driver are unchanged.

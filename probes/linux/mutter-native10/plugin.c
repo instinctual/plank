@@ -24,12 +24,15 @@ void plank_probe_gpu_free(ProbeGpu *);
 typedef struct {
     MetaPlugin parent;
     ClutterActor *background, *overlay;
+    GSubprocess *application;
     ClutterStage *stage;
     CoglTexture *image;
     CoglFramebuffer *snapshot;
     GLuint read_fbo, pbo;
     int width, height, peer;
-    uint32_t phase, outstanding, dropped;
+    unsigned fixture_windows;
+    uint32_t fixture_ready_after;
+    uint32_t phase, outstanding, dropped, lease_skips;
     gboolean stopped;
 #ifdef PLANK_PROBE_CUDA
     ProbeGpu *gpu;
@@ -105,9 +108,10 @@ allocation_error:
 static gboolean slot_available(PlankProbe *self) {
     if (!self->outstanding) return TRUE;
     ProbeMessage ack;
-    ssize_t n = recv(self->peer, &ack, sizeof(ack), MSG_DONTWAIT);
+    ssize_t n = recv(self->peer, &ack, sizeof(ack), MSG_DONTWAIT | MSG_TRUNC);
     if (n < 0 && (errno == EWOULDBLOCK || errno == EINTR)) {
         ++self->dropped;
+        ++self->lease_skips;
         return FALSE;
     }
     if (n == 0) { stop_probe(self, NULL); return FALSE; }
@@ -123,7 +127,8 @@ static gboolean slot_available(PlankProbe *self) {
 static void capture_view(ClutterStage *stage, ClutterStageView *view,
                          cairo_region_t *damage, PlankProbe *self) {
     (void)damage;
-    if (self->stopped || !slot_available(self)) return;
+    if (self->stopped || self->fixture_windows || self->phase <= self->fixture_ready_after ||
+        !slot_available(self)) return;
     cairo_rectangle_int_t rect;
     clutter_stage_view_get_layout(view, &rect);
     if (rect.width != self->width || rect.height != self->height ||
@@ -134,6 +139,8 @@ static void capture_view(ClutterStage *stage, ClutterStageView *view,
         stop_probe(self, "could not create exact RGB10 handoff"); return;
     }
     ProbeMessage frame = {.type = PROBE_FRAME, .sequence = self->phase, .capture_us = g_get_monotonic_time()};
+    frame.previous_lease_skips = self->lease_skips;
+    self->lease_skips = 0;
     /* Render the complete view independently of Mutter's damage and back-buffer age. */
     clutter_stage_paint_to_framebuffer(stage, self->snapshot, &rect, 1.0f,
                                        CLUTTER_PAINT_FLAG_CLEAR | CLUTTER_PAINT_FLAG_NO_CURSORS);
@@ -177,7 +184,20 @@ static void capture_view(ClutterStage *stage, ClutterStageView *view,
 static void advance_scene(ClutterStage *stage, ClutterStageView *view, PlankProbe *self) {
     (void)stage; (void)view;
     ++self->phase;
-    plank_probe_set_phase(self->background, self->phase);
+    if (self->fixture_windows) {
+        unsigned count = 0;
+        for (GList *it = meta_get_window_actors(meta_plugin_get_display(META_PLUGIN(self))); it; it = it->next) {
+            if (g_object_class_find_property(G_OBJECT_GET_CLASS(it->data), "shadow-mode"))
+                g_object_set(it->data, "shadow-mode", META_SHADOW_MODE_FORCED_OFF, NULL);
+            ++count;
+        }
+        /* Window shadows intentionally alter the reference pixel values. */
+        if (count >= self->fixture_windows) {
+            self->fixture_ready_after = self->phase;
+            self->fixture_windows = 0;
+        }
+    }
+    if (self->background) plank_probe_set_phase(self->background, self->phase);
     if (self->overlay) plank_probe_set_phase(self->overlay, self->phase);
 }
 
@@ -214,10 +234,24 @@ static void start(MetaPlugin *plugin) {
     MetaDisplay *display = meta_plugin_get_display(plugin);
     self->stage = CLUTTER_STAGE(meta_get_stage_for_display(display));
     g_object_add_weak_pointer(G_OBJECT(self->stage), (gpointer *)&self->stage);
-    self->background = plank_probe_pattern(CLUTTER_ACTOR(self->stage), 0, 0, self->width, self->height, 0);
-    if (g_strcmp0(g_getenv("PLANK_PROBE_SCENE"), "overlap") == 0)
-        self->overlay = plank_probe_pattern(CLUTTER_ACTOR(self->stage), self->width/4, self->height/4,
-                                            self->width/2, self->height/2, 127);
+    const char *scene = g_getenv("PLANK_PROBE_SCENE");
+    if (scene && g_str_has_prefix(scene, "x11-")) {
+        self->fixture_windows = g_str_equal(scene, "x11-overlap") ? 2 : 1;
+        meta_disable_unredirect_for_display(display);
+        g_autofree char *pid = g_strdup_printf("%d", (int)getpid());
+        const char *app = g_getenv("PLANK_PROBE_X11_APP");
+        GError *error = NULL;
+        if (!app || !g_path_is_absolute(app) ||
+            !(self->application = g_subprocess_new(G_SUBPROCESS_FLAGS_NONE, &error, app,
+                g_getenv("PLANK_PROBE_WIDTH"), g_getenv("PLANK_PROBE_HEIGHT"), scene, pid, NULL))) {
+            stop_probe(self, error ? error->message : "invalid X11 fixture"); g_clear_error(&error); return;
+        }
+    } else {
+        self->background = plank_probe_pattern(CLUTTER_ACTOR(self->stage), 0, 0, self->width, self->height, 0);
+        if (g_strcmp0(scene, "overlap") == 0)
+            self->overlay = plank_probe_pattern(CLUTTER_ACTOR(self->stage), self->width/4, self->height/4,
+                                                self->width/2, self->height/2, 127);
+    }
     g_signal_connect(self->stage, "before-paint", G_CALLBACK(advance_scene), self);
     g_signal_connect_after(self->stage, "paint-view", G_CALLBACK(capture_view), self);
     g_signal_connect(self->stage, "after-update", G_CALLBACK(next_frame), self);
@@ -227,6 +261,10 @@ static void start(MetaPlugin *plugin) {
 
 static void dispose(GObject *object) {
     PlankProbe *self = (PlankProbe *)object;
+    if (self->application) {
+        g_subprocess_force_exit(self->application);
+        g_clear_object(&self->application);
+    }
     if (self->stage) {
         g_signal_handlers_disconnect_by_data(self->stage, self);
         g_object_remove_weak_pointer(G_OBJECT(self->stage), (gpointer *)&self->stage);

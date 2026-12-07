@@ -9,6 +9,7 @@ typedef struct {
     uint32_t sequence;
     int64_t capture_us;
     int64_t submitted_us;
+    uint32_t previous_lease_skips;
 } ProbeMessage;
 
 #ifdef PLANK_PROBE_CUDA

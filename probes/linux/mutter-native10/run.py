@@ -57,27 +57,42 @@ def run(args):
             start_xvfb(stack, env, args.width, args.height)
             backend = ["--x11"]
         else:
-            backend = ["--headless", "--wayland", "--no-x11",
-                       "--virtual-monitor", f"{args.width}x{args.height}@60"]
+            backend = ["--headless", "--wayland", "--virtual-monitor", f"{args.width}x{args.height}@60"]
+            if not args.scene.startswith("x11-"):
+                backend.append("--no-x11")
         sender, receiver = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         stack.callback(sender.close)
         stack.callback(receiver.close)
         env.update(PLANK_PROBE_WIDTH=str(args.width), PLANK_PROBE_HEIGHT=str(args.height),
-                   PLANK_PROBE_SCENE=args.scene)
+                   PLANK_PROBE_SCENE=args.scene, PLANK_PROBE_X11_APP=str(out / "x11-scene"))
+        for key in ("PLANK_PROBE_CUBIN", "PLANK_PROBE_SAMPLE", "PLANK_PROBE_TIMING_ONLY"):
+            env.pop(key, None)
+        if args.nvenc_cubin:
+            env["PLANK_PROBE_CUBIN"] = str(args.nvenc_cubin.resolve(strict=True))
+        if args.sample:
+            env["PLANK_PROBE_SAMPLE"] = str(args.sample.resolve())
+        if args.timing_only:
+            env["PLANK_PROBE_TIMING_ONLY"] = "1"
         shared = ()
-        if args.mode == "fixture":
+        if args.mode in ("fixture", "roundtrip"):
             fd = os.memfd_create("native10-synthetic-pixels")
             stack.callback(os.close, fd)
             os.ftruncate(fd, args.width * args.height * 4)
             env["PLANK_PROBE_PIXELS"] = str(fd)
             shared = (fd,)
+        if args.mode == "roundtrip":
+            env["PLANK_PROBE_ROUNDTRIP"] = "1"
+        else:
+            env.pop("PLANK_PROBE_ROUNDTRIP", None)
+        producer_build = "cuda" if args.mode == "cuda" else "fixture"
+        consumer_build = "fixture" if args.mode == "fixture" else "cuda"
         producer = subprocess.Popen(["mutter", "--sm-disable", *backend,
-                                     f"--mutter-plugin={out / (args.mode + '.so')}"],
+                                     f"--mutter-plugin={out / (producer_build + '.so')}"],
                                     env={**env, "PLANK_PROBE_PEER": str(sender.fileno())},
                                     pass_fds=(sender.fileno(), *shared))
         stack.callback(stop, producer)
         sender.close()
-        consumer = subprocess.Popen([str(out / ("verify-" + args.mode)), str(args.width),
+        consumer = subprocess.Popen([str(out / ("verify-" + consumer_build)), str(args.width),
                                      str(args.height), str(args.frames), args.scene, str(args.hold_ms)],
                                     env={**env, "PLANK_PROBE_PEER": str(receiver.fileno())},
                                     pass_fds=(receiver.fileno(), *shared))
@@ -92,14 +107,22 @@ def run(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", choices=["xvfb", "headless"], required=True)
-    parser.add_argument("--mode", choices=["fixture", "cuda"], required=True)
-    parser.add_argument("--scene", choices=["full", "overlap"], default="full")
+    parser.add_argument("--mode", choices=["fixture", "cuda", "roundtrip"], required=True)
+    parser.add_argument("--scene", choices=["full", "overlap", "x11-full", "x11-overlap"], default="full")
     parser.add_argument("--width", type=int, default=1024)
     parser.add_argument("--height", type=int, default=192)
     parser.add_argument("--frames", type=int, default=12)
     parser.add_argument("--hold-ms", type=int, default=100)
+    parser.add_argument("--nvenc-cubin", type=Path, help="run the released Host RGB10 kernel and HEVC NVENC")
+    parser.add_argument("--sample", type=Path, help="save the first synthetic HEVC access unit")
+    parser.add_argument("--timing-only", action="store_true", help="check pixels only on the first and last frame")
     parser.add_argument("--private-bus", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
+    if ((args.nvenc_cubin and args.mode == "fixture") or (args.sample and not args.nvenc_cubin)
+            or (args.timing_only and (not args.nvenc_cubin or args.scene.startswith("x11-")))):
+        parser.error("encoding requires CUDA and timing runs require a synthetic actor scene")
+    if args.sample and args.sample.exists():
+        parser.error("choose a new path for the synthetic sample")
     if not (1024 <= args.width <= 5120 and 64 <= args.height <= 2160 and
             args.width % 4 == args.height % 4 == 0 and 4 <= args.frames <= 36000 and
             0 <= args.hold_ms <= 2000):

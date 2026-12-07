@@ -14,6 +14,7 @@ flags=(-O2 -Wall -Wextra -Werror)
 "$cc" "${flags[@]}" -Wno-unused-parameter -std=gnu11 -shared -fPIC "${cflags[@]}" \
     "$src/plugin.c" "$src/scene.c" -o "$out/fixture.so" "${libs[@]}"
 "$cxx" "${flags[@]}" -std=c++17 "$src/verify.cpp" -o "$out/verify-fixture"
+"$cc" "${flags[@]}" -std=gnu11 "$src/x11-scene.c" -o "$out/x11-scene" -lX11
 
 cuda=${PLANK_PROBE_CUDA_ROOT:-}
 if [[ -z $cuda ]]; then
@@ -28,6 +29,8 @@ cuda_flags=(-DPLANK_PROBE_CUDA -I"$cuda/include")
 cuda_libs=(-L"$cuda/lib/stubs" -L"$cuda/lib64/stubs" -lcuda)
 "$cc" "${flags[@]}" -Wno-unused-parameter -std=gnu11 -shared -fPIC "${cflags[@]}" "${cuda_flags[@]}" \
     "$src/plugin.c" "$src/scene.c" "$src/gpu.c" -o "$out/cuda.so" "${libs[@]}" "${cuda_libs[@]}"
-"$cxx" "${flags[@]}" -std=c++17 "${cuda_flags[@]}" "$src/verify.cpp" -o "$out/verify-cuda" "${cuda_libs[@]}"
+nvcodec="$src/../../../apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers/include"
+"$cxx" "${flags[@]}" -std=c++17 "${cuda_flags[@]}" -I"$nvcodec" "$src/verify.cpp" "$src/encode.cpp" \
+    -o "$out/verify-cuda" "${cuda_libs[@]}" -ldl
 install -m 0755 "$src/run.py" "$out/run.py"
-(cd "$out" && sha256sum fixture.so cuda.so verify-fixture verify-cuda run.py > SHA256SUMS)
+(cd "$out" && sha256sum fixture.so cuda.so verify-fixture verify-cuda x11-scene run.py > SHA256SUMS)
