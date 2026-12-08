@@ -153,6 +153,10 @@ rpm_file=$(find "$output_dir" -maxdepth 1 -type f \
   echo "host RPM was not produced for shared version ${package_version}" >&2
   exit 1
 }
+rpm -qp --qf '%{POSTTRANS}\n' "$rpm_file" | rg -Fq 'reboot this workstation' || {
+  echo 'Host RPM is missing the end-of-install reboot notice' >&2
+  exit 1
+}
 rpm -qpl "$rpm_file" >/dev/null
 rpm -qpR "$rpm_file" | rg -q 'libX11\.so\.6'
 rpm -qpl "$rpm_file" | rg -q '/usr/lib/modules-load\.d/plank\.conf$'

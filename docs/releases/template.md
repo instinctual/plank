@@ -30,6 +30,8 @@ where you saved it.
 sudo dnf install ./plank-host-@VERSION@-1.el9.x86_64.rpm
 ```
 
+Reboot the workstation after installing or upgrading PLANK Host.
+
 DNF installs the driver as a dependency. For workstations pinned to an older
 Rocky kernel, make the compatible ELRepo driver available to DNF before the
 upgrade. [ELRepo setup and signing keys](https://www.elrepo.org/wiki/doku.php?id=start#get_started)

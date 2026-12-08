@@ -105,6 +105,8 @@ sudo dnf install ./plank-host-VERSION-RELEASE.el9.x86_64.rpm
 sudo apt install ./plank-client_VERSION_amd64.deb
 ```
 
+Reboot the Rocky workstation after installing or upgrading PLANK Host.
+
 On macOS, open the appropriate Host or Client PKG and complete the setup window.
 macOS controls privacy approvals; installation does not silently grant them.
 See [permission setup](docs/user/permissions.md). The macOS Host installer

@@ -85,6 +85,9 @@ fi
 %systemd_postun plank-display-prepare.service
 %systemd_postun_with_restart plank-pam-broker.service plank-host.service
 
+%posttrans
+echo 'You must reboot this workstation to complete the PLANK Host installation.'
+
 %files
 %license /usr/share/licenses/plank-host/LICENSE-Sunshine
 %license /usr/share/licenses/plank-host/LICENSE-Kyber-AGPLv3
