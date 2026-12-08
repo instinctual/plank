@@ -5,105 +5,52 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Linux NVENC default for 1.5.01
+## 1.5.01 mainline
 
-Candidate source `2a2148b7932da95eeb2d35d177c366a3df20c869` pins Linux Host
-`c921a9b1d8aec013596189e23c6f142de7d64163`, Client
-`e25949c8cf4c5bee3f1e4c6eb1b0d1bf11ac9bee` and Kymux
+Linux Native X11 compositor capture and the NVENC defaults are on `main`.
+The Linux Host pin is `38987bb05b8866ead6b578c0663632bdc5a2682d`. Its only
+change since the verified candidate is the Host README. The Client pin is
+`e25949c8cf4c5bee3f1e4c6eb1b0d1bf11ac9bee` and the Kymux pin is
 `4ee4654d6f15ae30e39056f97b51761fe15322fe`.
-The verified Rocky RPM SHA-256 is `19c44f74e9451560583341001afc901b260310ee9b0ca4f6a290a44a19b1422f`.
-The Ubuntu DEB SHA-256 is `fff5fa50f2c62f65738bca7c0f243bcb346b7c646df19ec08cfb3726a1cd887a`.
-Both installers are in `artifacts/packages/candidates/1.5.01-native10-compositor-capture/linux/`.
-All four hosted platform jobs passed. The RPM contains the expected `250`
-and `auto` settings and preserves customized configurations on upgrade.
-[Candidate build](https://github.com/instinctual/plank/actions/runs/48033147042)
 
-The Linux Host's packaged and compiled `nvenc_vbv_increase` default is 250.
-H.264 and HEVC both use the resulting 3.5-frame bitrate budget for Native
-X11 and NvFBC. An explicit setting, including `0`, takes precedence. The
-installed 1.5.00 Host also accepted 250 through the administrator's config
-and initialized both hardware codecs at that value.
+On a depth-30 GNOME/Xorg desktop, enabling the packaged GNOME Shell
+extension lets HEVC NVENC use complete 10-bit compositor frames. Native
+X11 uses XShm for software H.264 and when compositor capture is unavailable.
+The existing Native X11 bookmark on a 1.4.27 Ubuntu Client exercised the new
+Host path. The 1.5.00 Client changed the source label to **Native X11 — 10-bit
+source** and kept the saved selection. The 1.5.01 Client change is the
+in-app changelog and package version. [Capture setup](docs/hardware/nvidia-595-desktop-capture.md#compare-the-two-sources-in-a-flame-session)
 
-## Native10 candidate 1.5.00
+The Linux Host defaults to `nvenc_twopass = auto` and `nvenc_vbv_increase = 250`.
+Both capture sources use single-pass HEVC and quarter-resolution two-pass
+H.264 under `auto`. A VBV increase of 250 gives NVENC a 3.5-frame bitrate
+budget. Explicit configuration values take precedence. Both codecs initialized
+at 250 on the installed 1.5.00 Host using its administrator configuration.
+The 623-frame real-footage comparison measured other VBV settings, including
+0 and 400. [Encoder measurements](docs/hardware/nvidia-595-desktop-capture.md#linux-host-nvenc-settings)
 
-Candidate source `d239da0513cdd6a58027bf0a2fc78f3c9ee31260` pins Linux
-Host `f556e1d253d2a14d5315b7d73ff3b06324922337`, Client
-`b92d75c12d46b227f8c12aac20de3e9e9d7a0633` and Kymux
-`4ee4654d6f15ae30e39056f97b51761fe15322fe`. All four hosted jobs
-passed. The verified RPM and DEB are under
-`artifacts/packages/candidates/1.5.00-native10-compositor-capture/linux/`.
-The RPM SHA-256 is `bc65b1efb69d20bc122bf0fc5f47f01edb2a9d409f78657ad40d8ce90bcb4cd2`.
-The DEB SHA-256 is `61d192075e83b1f98c5e25a26e985502c3e7e4bbf5d3f746388d3f34740d9e57`.
-[Hosted build and package checks](https://github.com/instinctual/plank/actions/runs/48022623396)
+The installed compositor tests recovered all 1,024 channel codes across
+the sampled ramp frames. The original stepped tear was absent on the
+operator's playback test. In one 5120×2160 session the Client averaged
+39.84 decoded fps for 70 seconds and the Host took a median of 50 ms to
+obtain a fresh capture. The two later +400 Native runs averaged 59.99 and
+59.98 decoded fps, with fresh captures averaging 16.67–16.68 ms apart.
+If the slowdown recurs, collect the compositor stage timings during the
+affected session. Its trigger remains open. [Installed color results](docs/hardware/nvidia-595-desktop-capture.md#installed-performance-and-color) · [Whole-system timings](docs/hardware/nvidia-595-desktop-capture.md#whole-system-playback-and-compositor-frame-rate)
 
-In `[nvenc-encoder]`, `nvenc_twopass = auto`
-selects single-pass HEVC and quarter-resolution H.264 for both NvFBC and
-Native X11. An existing explicit value applies to both codecs. The Clients
-label the saved Native source **Native X11 — 10-bit source**. Its wire ID
-and bookmark value are unchanged.
+**Verified branch packages.** Candidate source
+`2a2148b7932da95eeb2d35d177c366a3df20c869` used Linux Host
+`c921a9b1d8aec013596189e23c6f142de7d64163` and the Client and Kymux pins
+above. All four platform build jobs passed. Both Linux installers are in
+`artifacts/packages/candidates/1.5.01-native10-compositor-capture/linux/`.
 
-The installed Rocky candidate's startup probes logged single-pass HEVC
-and quarter-resolution H.264. The qualification GPU encoded the complete
-623-frame DPX sequence for the settings review. [NVENC settings results](docs/hardware/nvidia-595-desktop-capture.md#linux-host-nvenc-settings)
+| Installer | SHA-256 |
+| --- | --- |
+| Rocky Host RPM | `19c44f74e9451560583341001afc901b260310ee9b0ca4f6a290a44a19b1422f` |
+| Ubuntu Client DEB | `fff5fa50f2c62f65738bca7c0f243bcb346b7c646df19ec08cfb3726a1cd887a` |
 
-At 5K60, a live Flare loop delivered 59.98–60.00 decoded fps through Native,
-NvFBC and Native again with the packaged VBV setting. At VBV +400, one
-Native session fell to 39.84 decoded fps. Median fresh capture took 50.00 ms
-and encoding took 4.24 ms. Repeating the same three source selections at
-+400 yielded 59.99, 60.01 and 59.98 decoded fps. Two 75-second traces
-confirmed fresh Native captures every 16.67–16.68 ms. The intermittent
-capture delay remains the qualification gate. [Whole-system and compositor timings](docs/hardware/nvidia-595-desktop-capture.md#whole-system-playback-and-compositor-frame-rate)
-
-## Native10 Host candidate 1.4.28
-
-The Rocky Host candidate is **1.4.28-native10-compositor-capture**, built from
-parent `db4ea55114f6d1410fcc6fa71bf7426a8754f145` and Linux Host
-`bb7f274e761bd42b226fed95d6f298ee22e37f8e`. The verified RPM is under
-`artifacts/packages/candidates/1.4.28-native10-compositor-capture/linux/`.
-Its SHA-256 is `30bd9dd691bf6438d3630139544e2ac5a34fbfedc7817668b18b0528426f74e2`.
-[Rocky package](https://github.com/instinctual/plank/actions/runs/47915972950) ·
-[Native10 component and sanitizer checks](https://github.com/instinctual/plank/actions/runs/47915853616).
-
-The candidate uses the existing Native X11 bookmark and HEVC NVENC profile.
-The opt-in extension selects compositor capture for the attached GNOME/Xorg
-user. The packaged extension enabled and disabled in a private GNOME 40 Xorg
-desktop. A transaction dry run passed on the Rocky qualification Host. In
-isolated NVIDIA 595.104.02 hardware checks, the packaged producer and the
-candidate RPM's Ada NVENC conversion kernel processed 480 synthetic frames
-across two successive connections at each of 3840×2160 and 5120×2160.
-Verified samples from both resolutions decoded as full-range identity
-`gbrp10le`. The candidate has also streamed a 5120×2160 Flare loop to an
-Ubuntu Client. Compared with XShm, average GPU utilization fell from 72% to
-35% and median Host capture-to-packet time rose from 14.80 to 16.68 ms.
-Received gray and RGB stripe ramps yielded all 1,024 codes per channel across
-the sampled frames. The operator replayed the original clip that exposed
-the stepped tear and found the moving edge clean with compositor capture.
-On that clip, single-pass NVENC reduced median encode time from 4.99 to
-4.11 ms at a 75 Mbps target. The operator saw no quality difference in
-the live comparison. In a separate test with three real-footage excerpts,
-single-pass used 59.5 Mbps against 63.1 Mbps for two-pass and scored within
-0.07 dB on pooled RGB PSNR at the same 75 Mbps target. At matched payload
-rates within 1% per excerpt, single-pass scored slightly higher on all three.
-On a full 623-frame 10-bit re-export, single-pass used 8.3% less payload
-at the same target with comparable image quality. Median encode time fell
-from 4.99 to 4.16 ms. The 95th percentile varied with GPU load.
-The 1.4.28 test used quarter-resolution two-pass before the 1.5.00 upgrade.
-[Installed results](docs/hardware/nvidia-595-desktop-capture.md#installed-performance-and-color)
-
-## Native10 compositor prototype
-
-Branch `native10-compositor-capture` starts at `41ae1702` after publication of
-1.4.27. The release and its product pins remain the baseline. The experiment
-builds standalone probes. Hosted run `47903076462` at `a160c60c` supplied
-the binaries for 14,400 checked 4K/5K synthetic frames. Run `47906923254` at
-`d85e448e` supplied the probes for the 9,600-picture matched HEVC comparison.
-At 5K, GPU capture-to-NVENC submission p95 was 1.33–1.43 ms, compared with
-7.81–7.99 ms for the shared-memory control. The operator requested completion
-of isolated tests and deferred live Flame testing. The [final component run](https://github.com/instinctual/plank/actions/runs/47908774258)
-passed at `779a0499`. Its exact artifact encoded and verified a further
-120 frames at each resolution on the qualification GPU. Use the [results and test
-boundaries](docs/hardware/nvidia-595-desktop-capture.md#isolated-compositor-experiment-december-7-2026)
-and [probe instructions](probes/linux/mutter-native10/README.md) before further work.
+The RPM contained the expected configuration and retained RPM's protection
+for customized files. [Candidate build](https://github.com/instinctual/plank/actions/runs/48033147042) · [Earlier candidate and probe records](https://github.com/instinctual/plank/blob/6c398577f3020257daa023bbe2dea92c6f39186e/HANDOFF.md#native10-host-candidate-1428)
 
 ## Published 1.4.27 release
 
@@ -382,33 +329,11 @@ Details and measurements are in
 
 ## Native10 state
 
-Bounded buffer reuse and timing are accepted and merged. The last verified
-hardware-test Host installation was **1.4.13-native10-buffer-reuse**, from root
-`b57e0796` / Host `35a44af8`; private inventory holds deployment details.
-The operator reported normal playback after a Native10/HEVC NVENC 5120×2160
-session of 68,450 frames over approximately 19 minutes, averaging 16.6674 ms
-between encoded packets. It used two initial pool allocations with no retirements
-or allocation failures. Reconnect left only the two current SHM segments.
-Configuration was preserved and the desktop application stayed open.
-
-This supports reducing allocation/registration stalls, not a matched FPS, CPU
-or whole-stream latency gain. XShm readback still dominates. Installed x264
-acceptance was not repeated; buffer/color fixtures passed. See
-[the buffer plan](docs/development/plans/native10-buffer-reuse.plan) and
-`artifacts/qualification/native10-buffer-reuse-1.4.13/`.
-
-**The earlier consumer-side tearing investigation was retired.** Mixed frames were
-observed before encoding; extra copying, fences, refresh alignment and temporary
-NVIDIA composition settings did not reliably fix it. The final source-fence
-control still mixed 5/450 frames. The `native10-coherence` diagnostic branch was
-deleted without merging experimental capture code. Original display settings
-were restored; observers, loss injection and remote probe staging were removed.
-Unchanged-screen filtering was explicitly excluded. The current branch tests a
-producer-side handoff in isolation. Live desktop testing is deferred.
-
-The [R595 desktop capture review](docs/hardware/nvidia-595-desktop-capture.md)
-records the read-only 595.104.02 driver and KMS checks, the shipped Rocky
-screencast formats and the requirements for a compositor-provided frame.
+The XShm backend retains bounded buffer reuse. Its 1.4.13 hardware test
+streamed 68,450 frames at 5120×2160 and validated buffer reuse across
+reconnection. The earlier XShm tearing investigation found mixed frames before
+encoding, including 5 of 450 captures with a source fence. That investigation
+ended with the original display configuration restored. [XShm buffer qualification](docs/development/plans/native10-buffer-reuse.plan) · [R595 tests and current compositor results](docs/hardware/nvidia-595-desktop-capture.md)
 
 ## Metrics and provisioning
 

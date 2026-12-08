@@ -25,11 +25,17 @@ At 5120×2160 the packed image is 44,236,800 bytes. At 60 fps, reading each full
 
 ## Recommendation
 
-Keep both shipping capture choices. No documented R595 API we found gives stock PLANK an immutable 10-bit snapshot of the entire active NVIDIA Xorg desktop on the GPU. A useful vendor question is whether NVIDIA supports a completed RGB10 desktop surface on R595 with a defined lifetime and synchronization point.
+Use Native X11 for a depth-30 desktop when source precision matters. Enable
+the packaged GNOME Shell extension for GPU capture with HEVC NVENC. NvFBC
+remains available for 8-bit source capture. Both use NVIDIA's Xorg driver.
 
-The software experiment worth considering is **compositor-provided capture**. Mutter already has monitor capture callbacks during painting. A prototype would have the compositor render or copy one completed monitor view into an owned 10-bit GPU buffer and keep that buffer stable until PLANK finishes reading it. That would require new producer-side integration and verification that the NVIDIA X11 backend can export or share the buffer. PLANK could then reuse its existing CUDA identity conversion and NVENC path. The candidate below implements this producer in a GNOME Shell extension. [Mutter paint callbacks](https://github.com/GNOME/mutter/blob/40.9/src/backends/meta-screen-cast-monitor-stream-src.c#L355-L387) · [Mutter monitor framebuffer capture](https://github.com/GNOME/mutter/blob/40.9/src/backends/meta-screen-cast-monitor-stream-src.c#L531-L595)
+The extension uses Mutter's paint callback to produce a complete RGB10 frame
+and keeps the GPU buffer stable until PLANK finishes reading it. The Host
+then uses its existing CUDA conversion and NVENC path. [Mutter paint callbacks](https://github.com/GNOME/mutter/blob/40.9/src/backends/meta-screen-cast-monitor-stream-src.c#L355-L387) · [Mutter framebuffer capture](https://github.com/GNOME/mutter/blob/40.9/src/backends/meta-screen-cast-monitor-stream-src.c#L531-L595)
 
-Before integrating anything, require exact reproduction of separate 1,024-code R/G/B ramps before encoding, and zero mixed-frame markers in sustained fullscreen playback and composited multi-window scenes at 3840×2160 and 5120×2160 at 60 Hz. Measure capture-to-NVENC submission p50/p95/p99, missed frames and whether a system-memory readback remains. Keep the existing x264 path available. The December review read driver and display state and examined existing test results. It introduced no new capture backend or live playback benchmark.
+The isolated tests below check RGB10 values and complete-frame markers at 4K
+and 5K. The installed tests compare received pixels, frame timing and system
+load during real playback. [Installed color results](#installed-performance-and-color) · [Whole-system comparison](#whole-system-playback-and-compositor-frame-rate)
 
 ## Isolated compositor experiment, December 7, 2026
 
@@ -52,7 +58,7 @@ An additional 300 GPU frames at each size passed per-frame pixel checks while en
 
 ## Compare the two sources in a Flame session
 
-The 1.4.28 Linux Host candidate installs a GNOME Shell 40 extension. It starts
+The Linux Host RPM installs a GNOME Shell 40 extension. It starts
 disabled. Use a depth-30 GNOME/Xorg desktop on R595 and the existing PLANK Client.
 In the bookmark choose **Native X11 — 10-bit source** and **HEVC NVENC 10-bit 4:4:4**.
 Clients through 1.4.28 label the same saved source **Native X11/XShm**.

@@ -60,11 +60,13 @@ arrangement or OS update has passed qualification. See the
 macOS Clients to a compatible macOS Host, not to Linux Hosts. Optional media
 features require their supported Client/Host combination and OS permissions.
 
-Ten-bit encoding does not guarantee ten-bit capture: the Linux NvFBC path has
-an 8-bit source even when encoded as 10-bit. Native X11/XShm capture is the
-experimental Linux 10-bit source path. Decoder selection preserves the requested
-format: exact-format hardware decoding is preferred, with software fallback
-where necessary. A GPU's generic HEVC support is not proof of 10-bit 4:4:4 support.
+Linux bookmarks offer **NvFBC — 8-bit source** and **Native X11 — 10-bit source**.
+On a depth-30 GNOME/Xorg desktop, enabling the Host's GNOME Shell extension
+lets HEVC NVENC use 10-bit compositor frames directly on the GPU. Native X11
+uses XShm for software H.264 and when compositor capture is unavailable. The
+Client checks hardware decoding against the exact stream format. H.264 also
+supports exact-format software decoding. HEVC requires hardware decoding.
+[Linux capture setup and measurements](docs/hardware/nvidia-595-desktop-capture.md)
 
 PLANK is not a drop-in GameStream, Sunshine or Moonlight replacement on the wire.
 Use PLANK Hosts and Clients with compatible release versions. Gamepads, generic

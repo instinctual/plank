@@ -145,8 +145,9 @@ Every supported profile must pass:
   unsupported tuples;
 - capture-source reporting that labels NvFBC as an 8-bit source even when its
   encoder surface is expanded to 10-bit;
-- the Experimental label and 10-bit-only profile restriction for Native
-  X11/XShm capture;
+- the **Native X11 — 10-bit source** bookmark label and its 10-bit-only
+  profile restriction. For Native X11 hardware qualification, record which
+  backend the Host selected (`mutter-gpu` or `xshm`).
 - grayscale ramps, near-black/near-white values, saturated single-pixel colors,
   color charts, and representative moving Flame footage;
 - full-range and identity-GBR metadata verification, including `Y=G`, `U=B`,
