@@ -503,6 +503,9 @@ Session::Session(NvComputer* computer, NvApp& app,
               qBound(static_cast<int>(StreamingPreferences::PLANK_CAPTURE_NVFBC_8BIT),
                      computer->plankCaptureSource,
                      static_cast<int>(StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT)))),
+#if defined(PLANK_TRANSPORT) && defined(Q_OS_LINUX)
+      m_TangentSelection(TangentBookmarks::packedKeys(computer->plankTangentPanels)),
+#endif
       m_PlankBitrateKbps(
               StreamingPreferences::plankBitrateForProfile(
                   computer->plankProfileBitratesKbps,
@@ -525,12 +528,6 @@ Session::Session(NvComputer* computer, NvApp& app,
       m_CurrentVideoMbps(0.0f),
       m_CurrentNetworkRttMs(0)
 {
-#if defined(PLANK_TRANSPORT) && defined(Q_OS_LINUX)
-    {
-        QReadLocker lock(&computer->lock);
-        m_TangentSelection = TangentBookmarks::packedKeys(computer->plankTangentPanels);
-    }
-#endif
     if (m_Computer->plankAuthentication) {
         if (m_ComputerManager != nullptr) {
             m_ComputerManager->takePlankReconnectCredentials(
