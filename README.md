@@ -79,8 +79,21 @@ Download packages from [PLANK releases](https://github.com/instinctual/plank/rel
 Follow that release's upgrade notes; some transport changes require upgrading
 Host and Client together. Candidate builds are not releases.
 
-On Linux, install the downloaded package with the package manager. Replace
-`VERSION` and `RELEASE` below with the actual filename:
+On Rocky 9, **Host 1.5.03 and newer** require ELRepo's `kmod-usbip` for
+Tangent panel forwarding. Enable the standard ELRepo repository once, before
+installing or upgrading the Host. Workstations provisioned with this
+repository can go straight to the Host install command. [ELRepo setup and signing keys](https://www.elrepo.org/wiki/doku.php?id=start#get_started)
+
+```bash
+sudo rpm --import https://www.elrepo.org/RPM-GPG-KEY-elrepo.org
+sudo rpm --import https://www.elrepo.org/RPM-GPG-KEY-v2-elrepo.org
+sudo dnf install -y https://www.elrepo.org/elrepo-release-9.el9.elrepo.noarch.rpm
+```
+
+Install the downloaded package using its actual filename. DNF resolves the
+Host's driver dependency in the same transaction. For a workstation pinned
+to an older kernel, provide the matching ELRepo build through your approved
+repository or as a local RPM. [Driver upgrades](packaging/README.md#tangent-element-panels)
 
 ```bash
 # Rocky Linux Host

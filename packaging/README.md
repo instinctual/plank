@@ -44,15 +44,6 @@ The RPM loads Linux `uhid` after reloading its udev rules so the active local
 session receives the `/dev/uhid` ACL before Sunshine advertises exact Wacom
 redirection. The module-load configuration repeats this setup at boot.
 
-Tangent forwarding adds a pinned USB/IP VHCI driver to the same RPM, including
-its original embedded signature, GPLv2 license and complete corresponding source
-under `/usr/share/doc/plank-host/usbip`. Installation refreshes compatibility
-links through the system's normal kernel ABI checks; it does not enable ELRepo,
-fetch another RPM or update the kernel. A missing/incompatible driver disables
-only Tangent forwarding. No TCP3240 listener is installed. The Ubuntu Client
-uses the system libusb runtime and a narrow active-seat udev rule. See the
-Tangent integration plan for the currently qualified panel models.
-
 `plank-host.service` starts at boot and runs one root-owned machine
 Sender. It follows logind's active local X11 session on `seat0` and attaches
 the Sender to that session's validated display, Xauthority, and audio paths.
@@ -97,6 +88,26 @@ Build the unsigned development RPM without installing it on the workstation:
 rpm -qpi "$PLANK_HOST_RPM"
 rpm -qpl "$PLANK_HOST_RPM"
 ```
+
+### Tangent Element panels
+
+The Rocky Host requires `kmod-usbip`. Configure the standard ELRepo repository
+once during workstation provisioning, then install the Host with DNF.
+ELRepo owns the kernel modules and manages compatibility links and driver
+updates. A workstation with a pinned kernel needs a compatible vendor package.
+For an offline installation, supply the signed vendor RPM and the Host RPM in
+one DNF transaction. [Rocky installation](https://github.com/instinctual/plank#install-and-connect) · [ELRepo driver](https://github.com/elrepo/packages/tree/master/usbip-kmod/el9)
+
+Upgrading from a PLANK-bundled driver removes its RPM-owned files under
+`extra/plank/`. ELRepo's files live under `extra/usbip/`. An installed vendor
+package can satisfy the dependency. A loaded controller stays in use until a
+controlled reload or reboot. An unmanaged driver at a competing path requires
+administrator review. The installer requests `vhci-hcd` for the running
+kernel and records load failures in `/var/log/plank/host-install.log`.
+
+Panel traffic uses the authenticated PLANK session. The Ubuntu Client uses
+system libusb and the active-seat udev rule for the four Element models.
+[Panel forwarding and qualification](../docs/development/plans/tangent-panel-forwarding.plan)
 
 ## Client DEB
 

@@ -21,19 +21,12 @@ if [[ -n $(git -C "$repo_dir" status --porcelain --untracked-files=normal) ]]; t
   exit 1
 fi
 
-for command_name in cmake cpio install modinfo modprobe /usr/sbin/weak-modules python3 readelf rg rpm rpm2cpio rpmbuild tar; do
+for command_name in cmake cpio install python3 readelf rg rpm rpm2cpio rpmbuild tar; do
   command -v "$command_name" >/dev/null || {
     echo "required command is unavailable: ${command_name}" >&2
     exit 1
   }
 done
-
-# Fail before compiling if the pinned driver/source cache is unavailable.
-# Bootstrap prepares it; ordinary candidate builds never fetch drivers.
-usbip_stager="$repo_dir/scripts/package/stage-tangent-usbip.py"
-usbip_cache="${PLANK_DEP_ROOT:?prepared dependency root is required}/usbip"
-python3 "$usbip_stager" --verify-cache --cache "$usbip_cache"
-usbip_kernels=$(python3 "$usbip_stager" --kernel-abis)
 
 "${repo_dir}/scripts/build/build-host-package-binaries.sh" "$build_dir"
 
@@ -136,7 +129,6 @@ install -D -m 0644 "$repo_dir/third_party/kyber-kymux/COPYING.md" \
   "$payload_dir/usr/share/licenses/plank-host/LICENSE-Kyber-Notice"
 install -D -m 0644 "$repo_dir/packaging/README.md" \
   "$payload_dir/usr/share/doc/plank-host/README.md"
-python3 "$usbip_stager" --payload "$payload_dir" --cache "$usbip_cache"
 
 source_epoch=$(git -C "$repo_dir" log -1 --format=%ct)
 tar --sort=name --mtime="@${source_epoch}" --owner=0 --group=0 \
@@ -147,7 +139,6 @@ install -m 0644 "$repo_dir/packaging/host/linux/rpm/plank-host.spec" \
 rpmbuild -bb --define "_topdir ${rpm_topdir}" \
   --define "plank_version ${rpm_version}" \
   --define "plank_release ${rpm_release}" \
-  --define "plank_usbip_kernels ${usbip_kernels}" \
   "$rpm_topdir/SPECS/plank-host.spec"
 
 mkdir -p "$output_dir"
@@ -187,6 +178,13 @@ rpm -qp --qf '[%{FILENAMES} %{FILEMODES:perms} %{FILEUSERNAME} %{FILEGROUPNAME}\
 }
 echo "host_rpm_log_directory_gate=pass"
 rpm -qpR "$rpm_file" | rg -qx 'logrotate'
+# Require the driver at runtime even when every scriptlet has finished.
+rpm -qp --qf '[%{REQUIRENAME}|%{REQUIREFLAGS:deptype}|%{REQUIREVERSION}\n]' \
+  "$rpm_file" | rg -Fxq 'kmod-usbip|manual|'
+if rpm -qpl "$rpm_file" | rg -q '^/(usr/)?lib/modules/|^/etc/(depmod\.d|yum\.repos\.d)/|\.src\.rpm$|\.ko(\.(gz|xz|zst))?$'; then
+  echo 'Host RPM must leave kernel drivers and repository configuration to their owning packages' >&2
+  exit 1
+fi
 if rpm -qpl "$rpm_file" | rg -q '/etc/plank/plank\.conf$'; then
   echo "host RPM still contains the ambiguous generic configuration path" >&2
   exit 1
@@ -262,8 +260,7 @@ ext="$work_dir/final-payload/usr/share/gnome-shell/extensions/native10@plank.ins
 cmp "$ext/extension.js" "$repo_dir/packaging/host/linux/native10/extension.js"
 cmp "$ext/metadata.json" "$repo_dir/packaging/host/linux/native10/metadata.json"
 echo "host_rpm_native10_extension_gate=pass"
-python3 "$usbip_stager" --verify-payload "$work_dir/final-payload"
-python3 "$repo_dir/tests/packaging/test-tangent-kernel-selection.py" "$work_dir/final-payload"
+rg -Fxq 'vhci-hcd' "$work_dir/final-payload/usr/lib/modules-load.d/plank.conf"
 cmp "$repo_dir/packaging/common/linux/10-plank-receive-buffer.conf" \
   "$work_dir/final-payload/etc/sysctl.d/10-plank-receive-buffer.conf"
 plank_collect_package "$repo_dir" host linux x86_64 rocky-9.7 "$rpm_file"

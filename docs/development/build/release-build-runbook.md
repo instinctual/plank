@@ -1104,7 +1104,10 @@ host_rpm_sha_file="$host_rpm.sha256"
 ```
 
 Do not install the RPM on `linux-host-builder`. Transfer the exact RPM and its SHA-256 to
-`hardware-test-host`. After installing it there, reload systemd and restart the actual
+`hardware-test-host`. Provision ELRepo on the Rocky test Host using the
+[installation instructions](../../../README.md#install-and-connect). Make the
+`kmod-usbip` build for its approved kernel available to DNF. After installing
+the Host RPM there, reload systemd and restart the actual
 packaged units. `plank-host-supervisor` is the executable run by
 `plank-host.service`; there is no separate
 `plank-host-supervisor.service` unit.

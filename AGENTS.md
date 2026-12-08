@@ -76,9 +76,10 @@ session ownership, and preserve ownership until disconnect rather than following
 window focus. The allowed devices are the Element Mf (including KnobX1), Tk, Kb and Bt under
 their four measured USB IDs and shared HID descriptor. Track installed controls
 and panel feedback separately from descriptor verification. Do not enable generic USB
-forwarding, firmware-programming commands or a public USB/IP listener. Bundle
-the verified Rocky VHCI driver and corresponding source/license in the Host RPM;
-do not enable an external driver repository or download drivers during install.
+forwarding, firmware-programming commands or a public USB/IP listener. The
+Rocky Host RPM requires ELRepo's `kmod-usbip` at runtime. Workstation
+provisioning configures the repository before DNF installs PLANK. ELRepo
+supplies the module files and handles kernel compatibility and updates.
 
 UPnP/NAT traversal is not a PLANK capability. Do not restore the
 removed miniupnpc dependency, automatic gateway port mappings, IPv6 pinholes,

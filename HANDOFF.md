@@ -5,14 +5,22 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Rocky Host 1.5.03 ELRepo driver candidate
+
+Branch `tangent-elrepo-driver` uses an unversioned runtime dependency on
+`kmod-usbip`. ELRepo supplies the driver independently of PLANK builds.
+Enable its standard EL9 repository during workstation provisioning. The Host
+and Client application pins and the transport lock match 1.5.02. Verify a
+bundled-driver upgrade and a real Element panel session on the test Host.
+[Rocky installation](README.md#install-and-connect) · [Package ownership](packaging/README.md#tangent-element-panels)
+
 ## Rocky Host and transport updates in 1.5.02
 
 Mainline package source `5122ac49cb7077549276bd0bed5b6707a01a4232` includes
 the signed EL9.7 and EL9.9 Tangent USB/IP drivers and their corresponding
 sources. The EL9.9 driver matched all 84 required kernel symbols on
-`5.14.0-741.27.1.el9_9.x86_64`. Coordinate installation on the hardware-test
-Host, then verify that the kernel loads `vhci-hcd` and TangentHub receives a
-forwarded Element panel. [Driver PR](https://github.com/instinctual/plank/pull/38) · [Kernel qualification](docs/development/plans/tangent-panel-forwarding.plan#rocky-host-kernel-updates)
+`5.14.0-741.27.1.el9_9.x86_64` in the isolated qualification.
+[Driver PR](https://github.com/instinctual/plank/pull/38) · [Kernel qualification](docs/development/plans/tangent-panel-forwarding.plan#rocky-host-kernel-updates)
 
 The shared transport now uses `bytes 1.12.2`, `libc 0.2.191` and
 `anyhow 1.0.105`. The application and Kymux gitlinks match the 1.5.01
