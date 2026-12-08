@@ -1,9 +1,8 @@
 # Active-Session Video Bitrate
 
 PLANK clients may change the running video encoder bitrate without
-disconnecting. Sunshine advertises support with host feature flag `0x08`
-(`LI_FF_DYNAMIC_VIDEO_BITRATE`) in `x-ss-general.featureFlags`. Clients must
-leave the in-stream control disabled when that bit is absent.
+disconnecting. The Client checks feature flag `0x08`
+(`LI_FF_DYNAMIC_VIDEO_BITRATE`) before enabling the in-stream control.
 
 The synchronized PLANK protocol also advertises feature flag `0x10`
 (`LI_FF_ENCODER_TARGET_ACK`) and accepts
@@ -23,33 +22,37 @@ value during connection setup. Toolbar changes affect only the active session
 and are never written to the bookmark or a global client preference, so
 reconnecting starts from the bookmark/profile target again.
 
-The client sends reliable encrypted control type `0x5505` with one unsigned
-32-bit little-endian bitrate in kilobits per second. The valid protocol range
-is 500 through 500000 Kbps. Sunshine rejects any other payload length or value.
-The host's configured `max_bitrate` remains an authoritative ceiling.
+The client sends reliable encrypted PLD1 control type `5` with one unsigned
+32-bit network-order bitrate in kilobits per second. The valid protocol range
+is 500 through 500000 Kbps. The Host rejects any other payload length or value.
 
-After accepting a `0x5505` request, the host replies on the
-reliable encrypted control stream with type `0x5506`. Its 12-byte payload is
-three unsigned 32-bit little-endian values: the requested target, the target
+After processing a request, the host replies on the
+reliable encrypted control stream with type `6`. Its 12-byte payload contains
+three unsigned 32-bit network-order values conveying the requested target, the target
 as applied by the Host, and the transport peak bitrate. The client
 retries an unconfirmed current target no more often than once per second. An
 acknowledgement for an older slider position never suppresses the latest
-position. This response confirms host acceptance and scheduled application at
-the next encoder frame boundary; a subsequent encoder failure still terminates
-the stream normally.
+position.
 
-The Linux Host updates the transport when it accepts a target. At the next frame
-boundary the encoder takes the newest pending target and restarts NVENC while
-keeping the authenticated stream, capture and input active. The replacement
-encoder starts with an IDR frame and fresh parameter sets. The Host's
-`[network] transport_peak_percentage` setting supplies transport headroom at
-startup and after toolbar changes. Its default is 150.
+On Linux, the encode thread applies the newest target between frames on the
+running NVENC session. Native X11 and NvFBC both keep their capture resources,
+reference pictures and frame sequence. The Host updates custom VBV capacity
+using the same setting as at startup. On success it publishes the new encoder
+settings in Video Details. If the driver declines the change, the stream
+continues at its previous rate and the acknowledgement reports that rate.
+Repeated requests for the applied rate only need an acknowledgement.
+
+The control thread sends the acknowledgement after receiving the encoder's
+result. A busy reliable queue retains the latest reply for the next send.
+Transport headroom follows the applied rate at startup and on live changes.
+The Linux setting is `[network] transport_peak_percentage` (default 150).
+The transport scheduling target has a 10 Mbps floor and the peak has a 1 Gbps
+ceiling. These bounds leave the negotiated encoder target intact.
 
 While the slider is moving, the client waits for 250 ms of inactivity before
 sending the latest snapped value. Releasing the slider sends its final value
-immediately. This prevents a separate encoder replacement for every pointer
-motion event while preserving interactive control.
+immediately. Intermediate slider positions can be coalesced.
 
 `tests/protocol/dynamic-bitrate-v1.json` contains the canonical 100 Mbps test
-vector. Host validation covers correct little-endian decoding, malformed
+vector. Host validation covers correct network-order decoding, malformed
 lengths, and both range boundaries.

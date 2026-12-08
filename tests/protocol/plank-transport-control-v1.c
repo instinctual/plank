@@ -30,11 +30,12 @@ static void check_empty_message(void) {
 static void check_multiword_message(void) {
     static const uint8_t expected[] = {
         0x50, 0x4c, 0x44, 0x31, 0x00, 0x06, 0x00, 0x0c,
-        0x00, 0x00, 0xcd, 0x14,
+        0x00, 0x00, 0x61, 0xa8,
         0x00, 0x00, 0xcd, 0x14,
         0x00, 0x01, 0x33, 0x9e,
     };
-    const uint32_t values[] = {52500, 52500, 78750};
+    /* The encoder can retain its previous rate when a change is declined. */
+    const uint32_t values[] = {25000, 52500, 78750};
     uint8_t encoded[PLANK_TRANSPORT_CONTROL_MAX_PACKET_SIZE] = {0};
     size_t encoded_size = 0;
     PlankTransportControlPacket decoded;
@@ -48,7 +49,7 @@ static void check_multiword_message(void) {
                encoded, encoded_size, &decoded) == 0);
     CHECK(decoded.type == PLANK_TRANSPORT_CONTROL_VIDEO_BITRATE_APPLIED);
     CHECK(decoded.payload_size == 12);
-    CHECK(plank_transport_control_read_u32(decoded.payload) == 52500);
+    CHECK(plank_transport_control_read_u32(decoded.payload) == 25000);
     CHECK(plank_transport_control_read_u32(decoded.payload + 4) == 52500);
     CHECK(plank_transport_control_read_u32(decoded.payload + 8) == 78750);
 }

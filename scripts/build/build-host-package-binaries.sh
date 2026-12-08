@@ -834,14 +834,7 @@ if rg -n \
   echo "removed global bitrate, packet-size, or external-IP state remains" >&2
   exit 1
 fi
-for required_session_authority in \
-  'const int applied_kbps = requested_kbps;' \
-  'enc_config.rcParams.averageBitRate = client_config.bitrate * 1000;'; do
-  rg -Fq "$required_session_authority" "$source_dir/src" || {
-    echo "session bitrate/packet-size authority is missing: ${required_session_authority}" >&2
-    exit 1
-  }
-done
+# The driver parameter and live rate-change fixtures run in test-linux-native10.sh.
 echo "host_config_surface_cleanup_gate=pass"
 
 if rg -n '^\[(x264|software)-encoder\]$|^sw_(preset|tune|vbv_|scenecut)' "$repo_dir/packaging/host/linux/config/plank-host.conf"; then

@@ -29,6 +29,9 @@ print(config["nvenc-encoder"]["nvenc_twopass"])
 PY
 )
 "$output/nvenc-multipass" "$packaged_multipass"
+"${CXX:-c++}" "${flags[@]}" -DNVENC_NAMESPACE=nvenc13 -DNVENC_SDK_VERSION=1300 \
+    "$root/tests/video/nvenc-live-bitrate.cpp" -o "$output/nvenc-live-bitrate"
+"$output/nvenc-live-bitrate"
 native="$root/apps/host/linux/src/platform/linux/native10"
 cflags=(-std=gnu11 -O2 -Wall -Wextra -Werror)
 if [[ ${PLANK_NATIVE10_SANITIZERS:-0} == 1 ]]; then

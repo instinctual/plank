@@ -377,3 +377,17 @@ at +400. This is a deliberate midpoint between the tested +100 and +400
 settings. The 623-frame quality measurements cover the values in the
 table above. The installed Host initialized both H.264 and HEVC at +250.
 Administrators can retain a one-frame budget with an explicit `0`.
+
+### Live bitrate qualification
+
+Play the same moving clip through Native X11 and NvFBC using HEVC 10-bit
+4:4:4. In each session, lower the toolbar target from 75 to 25 Mbps and
+raise it back to 75. Keep playback running throughout. Check Video Details
+for the accepted target and VBV size. At 60 fps with the default VBV
+increase, expect 4,375,000 bits at 75 Mbps and 1,458,331 bits at 25 Mbps.
+The measured payload rate depends on the picture content.
+
+The Host logs the frame number for each live NVENC change. Check for
+continuous playback, a continuing frame sequence, and a single encoder
+initialization for that session. Record any recovery keyframes separately
+from the bitrate changes.
