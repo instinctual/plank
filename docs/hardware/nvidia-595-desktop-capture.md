@@ -2,8 +2,8 @@
 
 Linux bookmarks offer **Native X11 — 10-bit source** and **NvFBC — 8-bit source**.
 With the Host's GNOME extension enabled, Native X11 can send a complete
-10-bit compositor frame to HEVC NVENC on the GPU. Native X11 uses XShm for
-software H.264 and when compositor capture is unavailable. Both capture
+10-bit compositor frame to HEVC NVENC on the GPU. Native X11 uses XShm
+when compositor capture is unavailable. Both capture
 choices use NVIDIA's Xorg driver. The table below records the 1.4.27
 baseline, followed by the compositor measurements.
 
@@ -105,8 +105,8 @@ before switching. A failed check leaves XShm delivering frames.
 With a Client that negotiates video details, Native X11 uses NvFBC at a
 confirmed GDM sign-in when the CUDA capture path is available. Source precision
 there is 8-bit even for a 10-bit stream. If NvFBC fails it tries XShm.
-On the user desktop, software H.264 uses XShm. An explicit NvFBC bookmark
-continues to use NvFBC throughout. Older Clients keep their original Native
+On the user desktop, HEVC NVENC switches to the compositor after it verifies
+a 10-bit frame. An explicit NvFBC bookmark continues to use NvFBC throughout. Older Clients keep their original Native
 greeter behavior. Click **Video** on the session toolbar to see the actual
 capture backend, precision, encoder and settings reported by the Host.
 

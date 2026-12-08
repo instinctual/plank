@@ -5,6 +5,15 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Mainline 1.5.09
+
+The accepted `capture-video-details` changes have reached the Linux Host,
+Client and Host build-dependencies integration branches. The 1.5.09 mainline
+build adds the consolidated Client changelog to the tested application code.
+Its patch version permits normal Ubuntu upgrades from the 1.5.08 candidate.
+The four installers use the same product version. Public GitHub publication
+is on hold. [Release notes and Rocky prerequisites](docs/releases/1.5.09.md)
+
 ## Linux capture and live bitrate candidate
 
 `capture-video-details` package source `4604402434589738672cb7e47a371b9c09c6b5ba`
