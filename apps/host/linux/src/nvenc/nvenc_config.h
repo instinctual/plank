@@ -73,15 +73,6 @@ namespace nvenc {
 
     int vbv_percentage_increase = 250;  ///< Percentage added to one average frame of VBV capacity.
 
-    /**
-     * @brief Calculate the NVENC VBV capacity at the negotiated bitrate and frame rate.
-     * @param bits_per_frame Target bits per frame, derived from the validated session parameters.
-     * @return Buffer capacity in bits for the configured 0–400 percent increase.
-     */
-    constexpr std::uint32_t vbv_buffer_bits(std::uint32_t bits_per_frame) const {
-      return static_cast<std::uint32_t>(std::uint64_t {bits_per_frame} * (100 + vbv_percentage_increase) / 100);
-    }
-
     // Improves fades compression, uses CUDA cores
     bool weighted_prediction = false;  ///< Enable weighted prediction for NVENC.
 
@@ -106,5 +97,10 @@ namespace nvenc {
     // Enable split-frame encoding if the gpu has multiple NVENC hardware clusters
     nvenc_split_frame_encoding split_frame_encoding = nvenc_split_frame_encoding::driver_decides;  ///< Split frame encoding.
   };
+
+  /** @brief Capacity in bits for the configured 0–400 percent increase over one frame. */
+  constexpr std::uint32_t vbv_buffer_bits(std::uint32_t bits_per_frame, int percentage_increase) {
+    return static_cast<std::uint32_t>(std::uint64_t {bits_per_frame} * (100 + percentage_increase) / 100);
+  }
 
 }  // namespace nvenc

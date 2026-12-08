@@ -315,15 +315,14 @@ namespace session_stream {
       return result;
     }
     config.monitor.bitrate = *exact_target;
-    const auto peak_target = *exact_target * config::stream.transport_peak_percentage / 100;
+    const auto rate = plank::bitrate::transport_for(*exact_target, config::stream.transport_peak_percentage);
 
     auto *plank_transport_endpoint = launch_session->plank_transport_endpoint ?
       static_cast<PlankTransportNativeEndpoint *>(launch_session->plank_transport_endpoint.get()) :
       nullptr;
     if (!plank_transport_endpoint ||
         plank_transport_native_set_video_bitrate(
-          plank_transport_endpoint, static_cast<std::uint32_t>(*exact_target),
-          static_cast<std::uint32_t>(peak_target)
+          plank_transport_endpoint, rate.target_kbps, rate.peak_kbps
         ) != PLANK_TRANSPORT_OK) {
       result.status = PLANK_TRANSPORT_SETUP_STATUS_INTERNAL_ERROR;
       result.message = "Unable to apply the negotiated video transport rate";

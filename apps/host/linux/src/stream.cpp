@@ -114,6 +114,9 @@ namespace stream {
       safe::mail_raw_t::queue_t<std::vector<std::vector<std::uint8_t>>> cursor_shape_queue;
       safe::mail_raw_t::event_t<PLANK_CURSOR_POSITION_WIRE_MESSAGE> cursor_position_event;
       safe::mail_raw_t::event_t<PlankVideoDetails> video_details;
+      safe::mail_raw_t::event_t<int> bitrate_requests;  ///< Keep the latest target across capture initialization.
+      safe::mail_raw_t::event_t<plank::bitrate::applied_target> bitrate_results;  ///< Encoder's latest decision.
+      std::optional<plank::bitrate::applied_target> pending_bitrate;  ///< Reliable reply waiting for queue space.
       std::optional<PlankVideoDetails> pending_details;
       std::atomic_bool details_ready {false};  ///< Set only after the reliable setup response is queued.
       safe::mail_raw_t::event_t<std::vector<std::vector<std::uint8_t>>> clipboard_offer_queue;  ///< Latest local offer only.
@@ -652,32 +655,26 @@ namespace stream {
 #endif
   }
 
-  /**
-   * @brief Confirm an accepted PLANK encoder target to the client.
-   */
-  int send_video_bitrate_applied(session_t *session, const int requested_kbps) {
 #ifdef PLANK_TRANSPORT
-    const int applied_kbps = requested_kbps;
-    const int peak_kbps = applied_kbps * config::stream.transport_peak_percentage / 100;
-    if (!session->plank_transport_endpoint) {
-      return -1;
-    }
+  /** @brief Report the encode thread's decision and retain the newest reply if QUIC is busy. */
+  static void send_pending_bitrate(session_t *session) {
+    auto &control = session->control;
+    const auto latest = control.bitrate_results->try_pop();
+    if (latest) control.pending_bitrate = *latest;
+    if (!control.pending_bitrate) return;
+
+    const auto [requested_kbps, applied_kbps] = *control.pending_bitrate;
+    const auto rate = plank::bitrate::transport_for(applied_kbps, config::stream.transport_peak_percentage);
     auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(session->plank_transport_endpoint.get());
-    const auto rate_result = plank_transport_native_set_video_bitrate(
-      endpoint,
-      static_cast<std::uint32_t>(requested_kbps),
-      static_cast<std::uint32_t>(peak_kbps)
-    );
-    if (rate_result != PLANK_TRANSPORT_OK) {
-      BOOST_LOG(error) << "PLANK transport bitrate update failed with result "sv
-                       << rate_result;
+    if (latest && plank_transport_native_set_video_bitrate(endpoint, rate.target_kbps, rate.peak_kbps) != PLANK_TRANSPORT_OK) {
+      BOOST_LOG(error) << "PLANK transport could not apply the encoder's confirmed rate"sv;
       session::stop(*session);
-      return -1;
+      return;
     }
     const std::uint32_t values[] {
       static_cast<std::uint32_t>(requested_kbps),
       static_cast<std::uint32_t>(applied_kbps),
-      static_cast<std::uint32_t>(peak_kbps),
+      static_cast<std::uint32_t>(rate.peak_kbps),
     };
     std::array<std::uint8_t, PLANK_TRANSPORT_CONTROL_MAX_PACKET_SIZE> packet {};
     std::size_t packet_size = 0;
@@ -691,23 +688,19 @@ namespace stream {
     );
     const auto result = encode_result != 0 ? PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT :
                                              plank_transport_native_data_send(endpoint, packet.data(), packet_size);
+    if (result == PLANK_TRANSPORT_TIMEOUT) return;
+    control.pending_bitrate.reset();
     if (result != PLANK_TRANSPORT_OK) {
       BOOST_LOG(error) << "PlankTransport bitrate acknowledgement failed with result "sv
                        << result;
       session::stop(*session);
-      return -1;
+      return;
     }
     BOOST_LOG(info) << "Confirmed PLANK encoder target over PlankTransport: requested="sv
                     << requested_kbps << " Kbps, applied="sv << applied_kbps
-                    << " Kbps, peak="sv << peak_kbps << " Kbps"sv;
-    return 0;
-#else
-    (void) session;
-    return -1;
-#endif
+                    << " Kbps, peak="sv << rate.peak_kbps << " Kbps"sv;
   }
 
-#ifdef PLANK_TRANSPORT
   void drain_plank_transport_control(session_t *session, std::array<std::uint8_t, PLANK_TRANSPORT_CONTROL_MAX_PACKET_SIZE> &packet) {
     if (!session->plank_transport_endpoint) {
       return;
@@ -785,8 +778,7 @@ namespace stream {
               session::stop(*session);
               return;
             }
-            session->mail->event<int>(mail::video_bitrate)->raise(*bitrate);
-            send_video_bitrate_applied(session, *bitrate);
+            session->control.bitrate_requests->raise(*bitrate);
             break;
           }
         default:
@@ -868,6 +860,7 @@ namespace stream {
           }
 
           auto &control = session->control;
+          send_pending_bitrate(session);
           send_pending_video_details(session);
           if (auto frames = control.clipboard_offer_queue->try_pop()) {
             control.clipboard_pending = std::move(*frames);
@@ -1461,6 +1454,8 @@ namespace stream {
       session->control.cursor_shape_queue =
         mail->queue<std::vector<std::vector<std::uint8_t>>>(mail::cursor_shape);
       session->control.video_details = mail->event<PlankVideoDetails>(mail::video_details);
+      session->control.bitrate_requests = mail->event<int>(mail::video_bitrate);
+      session->control.bitrate_results = mail->event<plank::bitrate::applied_target>(mail::video_bitrate_applied);
       session->control.cursor_position_event =
         mail->event<PLANK_CURSOR_POSITION_WIRE_MESSAGE>(mail::cursor_position);
       session->control.clipboard_offer_queue =

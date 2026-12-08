@@ -24,6 +24,7 @@
 #include "logging.h"
 #include "nvenc/idr_scheduler.h"
 #include "nvenc/nvenc_encoder.h"
+#include "plank_bitrate.h"
 #include "platform/common.h"
 #include "sync.h"
 #include "video.h"
@@ -150,7 +151,12 @@ namespace video {
       }
     }
 
-    /** @brief Return the settings applied when this encoder was initialized. */
+    /** @brief Change the target on the same NVENC device between frame submissions. */
+    bool reconfigure_bitrate(int kbps) {
+      return device->nvenc->reconfigure_bitrate(kbps);
+    }
+
+    /** @brief Return the settings currently applied to this encoder. */
     const nvenc::nvenc_encoder::applied_tuning_t &applied_tuning() const {
       return device->nvenc->tuning;
     }
@@ -757,6 +763,7 @@ namespace video {
     auto idr_events = mail->event<bool>(mail::idr);
     auto invalidate_ref_frames_events = mail->event<std::pair<int64_t, int64_t>>(mail::invalidate_ref_frames);
     auto bitrate_events = mail->event<int>(mail::video_bitrate);
+    auto applied_events = mail->event<plank::bitrate::applied_target>(mail::video_bitrate_applied);
 
     {
       // Load a dummy image into the AVFrame to ensure we have something to encode
@@ -769,7 +776,8 @@ namespace video {
       }
     }
 
-    if (config.details_profile >= 0) {
+    const auto publish_details = [&] {
+      if (config.details_profile < 0) return;
       PlankVideoDetails d {};
       d.source = disp->actual_source;
       d.stage = disp->desktop_stage;
@@ -780,7 +788,6 @@ namespace video {
       d.fps_x100 = config.framerateX100 > 0 ? config.framerateX100 : config.framerate * 100;
       d.full_range = (config.encoderCscMode & 1) != 0;
       d.target_kbps = config.bitrate;
-      d.b_frames = PLANK_B_FRAMES_UNKNOWN;
       const auto &tuning = session->applied_tuning();
       d.preset = tuning.preset;
       d.pass = tuning.pass;
@@ -788,21 +795,20 @@ namespace video {
       d.b_frames = tuning.b_frames;
       d.vbv_bits = tuning.vbv_bits;
       mail->event<PlankVideoDetails>(mail::video_details)->raise(d);
-    }
+    };
+    publish_details();
 
     while (true) {
       bool requested_idr_frame = false;
 
-      std::optional<int> requested_bitrate_kbps;
-      while (bitrate_events->peek()) {
-        requested_bitrate_kbps = bitrate_events->pop(0ms);
-      }
-      if (requested_bitrate_kbps && *requested_bitrate_kbps != config.bitrate) {
-        BOOST_LOG(info) << "Recreating active PLANK NVENC encoder: old="sv
-                        << config.bitrate << " Kbps, new="sv
-                        << *requested_bitrate_kbps << " Kbps"sv;
-        config.bitrate = *requested_bitrate_kbps;
-        return;
+      if (auto requested = bitrate_events->try_pop()) {
+        if (*requested != config.bitrate && session->reconfigure_bitrate(*requested)) {
+          BOOST_LOG(info) << "NVENC live bitrate "sv << config.bitrate << " -> "sv << *requested
+                          << " Kbps at frame "sv << frame_nr;
+          config.bitrate = *requested;
+          publish_details();
+        }
+        applied_events->raise(plank::bitrate::applied_target {*requested, config.bitrate});
       }
 
       while (invalidate_ref_frames_events->peek()) {

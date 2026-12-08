@@ -267,10 +267,12 @@ namespace NVENC_NAMESPACE {
     }
 
     enc_config.rcParams.enableAQ = config.adaptive_quantization;
-    enc_config.rcParams.averageBitRate = client_config.bitrate * 1000;
+    bitrate.dynamic = get_encoder_cap(encode_guid, NV_ENC_CAPS_SUPPORT_DYN_BITRATE_CHANGE) != 0;
     if (get_encoder_cap(encode_guid, NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE)) {
-      enc_config.rcParams.vbvBufferSize = config.vbv_buffer_bits(enc_config.rcParams.averageBitRate / client_config.framerate);
+      bitrate.vbv_fps = client_config.framerate;
+      bitrate.vbv_increase = config.vbv_percentage_increase;
     }
+    bitrate.set_target(enc_config.rcParams, client_config.bitrate);
   }
 
   void nvenc_base::configure_reference_frames(
@@ -473,7 +475,7 @@ namespace NVENC_NAMESPACE {
         extra += " single-pass";
         break;
     }
-    if (config.vbv_percentage_increase > 0 && get_encoder_cap(init_params.encodeGUID, NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE)) {
+    if (config.vbv_percentage_increase > 0 && bitrate.vbv_fps) {
       extra += std::format(" vbv+{}", config.vbv_percentage_increase);
     }
     if (encoder_params.rfi) {
@@ -551,7 +553,8 @@ namespace NVENC_NAMESPACE {
       return false;
     }
 
-    NV_ENC_INITIALIZE_PARAMS init_params = {NV_ENC_INITIALIZE_PARAMS_VER};
+    auto &init_params = bitrate.init;
+    init_params.version = NV_ENC_INITIALIZE_PARAMS_VER;
     switch (client_config.videoFormat) {
       case 0:
         init_params.encodeGUID = NV_ENC_CODEC_H264_GUID;
@@ -595,12 +598,14 @@ namespace NVENC_NAMESPACE {
       return false;
     }
 
-    NV_ENC_CONFIG enc_config = preset_config.presetCfg;
+    auto &enc_config = bitrate.config;
+    enc_config = preset_config.presetCfg;
     enc_config.profileGUID = NV_ENC_CODEC_PROFILE_AUTOSELECT_GUID;
     configure_rate_control(enc_config, config, client_config, init_params.encodeGUID);
     configure_codec(enc_config, config, client_config, colorspace, buffer_format, init_params.encodeGUID);
-    init_params.encodeConfig = &enc_config;
-    if (!initialize_encoder_resources(init_params)) {
+    auto driver_init = init_params;
+    driver_init.encodeConfig = &enc_config;
+    if (!initialize_encoder_resources(driver_init)) {
       return false;
     }
 
@@ -618,6 +623,15 @@ namespace NVENC_NAMESPACE {
 
     encoder_state = {};
     fail_guard.disable();
+    return true;
+  }
+
+  bool nvenc_base::reconfigure_bitrate(std::uint32_t kbps) {
+    if (!encoder || nvenc_failed(bitrate.reconfigure(encoder, *nvenc, kbps))) {
+      BOOST_LOG(warning) << "NvEnc: could not apply " << kbps << " Kbps to the live encoder: " << last_nvenc_error_string;
+      return false;
+    }
+    tuning.vbv_bits = bitrate.config.rcParams.vbvBufferSize;
     return true;
   }
 
@@ -650,6 +664,7 @@ namespace NVENC_NAMESPACE {
 
     encoder_state = {};
     encoder_params = {};
+    bitrate = {};
   }
 
   ::nvenc::nvenc_encoded_frame nvenc_base::encode_frame(uint64_t frame_index, bool force_idr) {

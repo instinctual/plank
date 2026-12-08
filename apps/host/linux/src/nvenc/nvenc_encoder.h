@@ -34,7 +34,7 @@ namespace nvenc {
     struct applied_tuning_t {
       uint8_t preset {}, pass {}, lookahead {}, b_frames {};
       uint32_t vbv_bits {};
-    } tuning;  ///< Driver parameters from the initialized encoding session.
+    } tuning;  ///< Driver parameters currently applied to the encoding session.
 
     /**
      * @brief Create the encoder.
@@ -56,6 +56,9 @@ namespace nvenc {
      * @brief Destroy the encoder.
      */
     virtual void destroy_encoder() = 0;
+
+    /** @brief Apply a validated target on the encode thread and preserve the live session. */
+    virtual bool reconfigure_bitrate(std::uint32_t kbps) = 0;
 
     /**
      * @brief Encode the next frame using the platform-specific input surface.

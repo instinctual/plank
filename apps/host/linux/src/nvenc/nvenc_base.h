@@ -5,6 +5,7 @@
 #pragma once
 
 // local includes
+#include "nvenc_bitrate.h"
 #include "nvenc_colorspace.h"
 #include "nvenc_config.h"
 #include "nvenc_encoded_frame.h"
@@ -55,6 +56,7 @@ namespace NVENC_NAMESPACE {
      *        Derived classes classes call it in the destructor.
      */
     void destroy_encoder() override;
+    bool reconfigure_bitrate(std::uint32_t kbps) override;
 
     /**
      * @brief Encode the next frame using platform-specific input surface.
@@ -308,6 +310,7 @@ namespace NVENC_NAMESPACE {
     ) const;
 
     NV_ENC_OUTPUT_PTR output_bitstream = nullptr;
+    bitrate_config bitrate;  ///< Applied NVENC configuration and capability for live rate changes.
 
     struct {
       uint64_t last_encoded_frame_index = 0;
