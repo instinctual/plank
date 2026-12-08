@@ -13,16 +13,38 @@ On the user desktop, the direct HEVC NVENC path verifies a Mutter RGB10 frame
 before switching. XShm continues during late extension verification. The
 GNOME/Xorg login helper respects explicit extension disables and settings
 locks. The **Video** readout in the shared toolbar opens actual Host capture
-and encoder settings; an older Host displays the bookmark and a status message.
+and encoder settings. An older Host displays the bookmark and a status message.
 Ubuntu bookmarks select individual Element Mf/KnobX1, Tk, Kb and Bt panels.
 Existing and new bookmarks start empty. Wacom input keeps its automatic path.
 
-The Linux loopback failure on the preceding ELRepo branch occurred after the
-full test frame was recovered. The original run saw 74 missing original
-symbols against its zero-loss assertion. The same commit and assertion passed
-on a single retry. Both attempts reported a 2 MiB UDP receive buffer for a
-4 MiB request. The buffer reading does not establish the cause. Transport and
-the assertion are unchanged. [Run and retry](https://github.com/instinctual/plank/actions/runs/48118108066)
+Package source is `2e7e71c32187f2854ac046339480ffea6aaf2222`.
+It pins Client `6193ae502ffe9764fbeac1077f696a0be8567514`, Linux Host
+`c35f7fcf04b6881601c3203d59440a83640ea937` and Kymux
+`4ee4654d6f15ae30e39056f97b51761fe15322fe`. Both Linux installers and
+their verified checksums are under
+`artifacts/packages/candidates/1.5.04-capture-video-details/linux/`.
+The Qt popup and USB picker passed offscreen, GNOME at 100% and 125%, and
+sanitizers. Ubuntu verified old bookmarks default to no panel selection.
+An authorized Client upgrade from 1.4.27 matched the candidate executable.
+Both Mac products passed unsigned compilation and component tests.
+The remaining installed checks are a full GDM login/logout handoff and
+selected and unselected panel controls on a live Rocky session.
+[Combined build](https://github.com/instinctual/plank/actions/runs/48141373946) ·
+[Native10 component qualification](https://github.com/instinctual/plank/actions/runs/48139439225)
+
+The Rocky zero-loss loopback test timed out waiting five seconds for a
+1,600,013-byte keyframe in the combined run. A separate Rocky build of
+the identical source passed the original test and all package gates.
+Both runners granted 8 MiB in the separate UDP socket check. On the
+local builder, restricting the unchanged test process to one CPU yielded
+four timeouts in four runs, with 64–94 kernel UDP receive-buffer errors
+during each test. Seven of eight four-CPU runs passed. This demonstrates
+sensitivity to scheduling. The specific hosted timeout remains unexplained.
+An earlier ELRepo run recovered the full frame but counted 74 missing
+original symbols. Its retry passed at the same reported 2 MiB buffer size.
+[Failed job](https://github.com/instinctual/plank/actions/runs/48141373946/job/147744076422) ·
+[Verified Rocky RPM](https://github.com/instinctual/plank/actions/runs/48143744450/job/147752250265) ·
+[Earlier ELRepo run](https://github.com/instinctual/plank/actions/runs/48118108066)
 
 ## Rocky Host 1.5.03 ELRepo driver candidate
 
