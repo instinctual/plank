@@ -1,3 +1,9 @@
+## 1.5.01 — Linux Host encoding
+
+### Host
+
+- NVENC gives complex pictures more bitrate headroom by default. Existing custom Host settings still take precedence.
+
 ## 1.5.00 — Linux capture and encoding
 
 ### Client
