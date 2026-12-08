@@ -51,6 +51,31 @@ private slots:
 
     void init() { QSettings().clear(); }
 
+    void nativeEncodingProfileSurvivesReload_data()
+    {
+        QTest::addColumn<int>("saved");
+        QTest::addColumn<int>("expected");
+        const int nvenc = Preferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444;
+        const int x264 = Preferences::PLANK_PROFILE_H264_10BIT_444;
+        QTest::newRow("missing profile") << -1 << nvenc;
+        QTest::newRow("explicit NVENC") << nvenc << nvenc;
+        QTest::newRow("explicit x264") << x264 << x264;
+        QTest::newRow("unsupported Linux profile") << int(Preferences::PLANK_PROFILE_H264_8BIT_422) << nvenc;
+    }
+
+    void nativeEncodingProfileSurvivesReload()
+    {
+        QFETCH(int, saved);
+        QFETCH(int, expected);
+        QSettings settings;
+        settings.setValue("plank-capture-source", int(Preferences::PLANK_CAPTURE_X11_NATIVE10));
+        if (saved >= 0) settings.setValue("plank-video-profile", saved);
+        NvComputer bookmark(settings);
+        QCOMPARE(bookmark.plankVideoProfile, expected);
+        bookmark.serialize(settings, false);
+        QCOMPARE(NvComputer(settings).plankVideoProfile, expected);
+    }
+
     void olderBookmarksDoNotSelectUsbDevices()
     {
         QSettings settings;

@@ -1,3 +1,9 @@
+## 1.5.05 — Native X11 bookmarks
+
+### Client
+
+- Selecting **Native X11 — 10-bit source** now defaults to H.265 10-bit 4:4:4 NVENC. You can still select x264, and existing bookmarks keep their saved profile.
+
 ## 1.5.04 — Live video details
 
 ### Client

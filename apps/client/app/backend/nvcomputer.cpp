@@ -191,22 +191,24 @@ NvComputer::NvComputer(QSettings& settings, const PlankClientPolicy& policy)
     if (!NvOutputTopology::qualifiedVirtualModes().contains(this->plankVirtualMode2)) {
         this->plankVirtualMode2 = QStringLiteral("1280x2160");
     }
-    this->plankVideoProfile = qBound(
-            static_cast<int>(StreamingPreferences::PLANK_PROFILE_H264_10BIT_444),
-            settings.value(SER_VIDEOPROFILE,
-                           static_cast<int>(StreamingPreferences::PLANK_PROFILE_H264_10BIT_444)).toInt(),
-            static_cast<int>(StreamingPreferences::PLANK_PROFILE_COUNT) - 1);
     this->plankCaptureSource = qBound(
             static_cast<int>(StreamingPreferences::PLANK_CAPTURE_NVFBC_8BIT),
             settings.value(SER_CAPTURESOURCE,
                            static_cast<int>(StreamingPreferences::PLANK_CAPTURE_NVFBC_8BIT)).toInt(),
             static_cast<int>(StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT));
+    const int defaultProfile = plankCaptureSource == StreamingPreferences::PLANK_CAPTURE_X11_NATIVE10
+            ? StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444
+            : StreamingPreferences::PLANK_PROFILE_H264_10BIT_444;
+    this->plankVideoProfile = qBound(
+            static_cast<int>(StreamingPreferences::PLANK_PROFILE_H264_10BIT_444),
+            settings.value(SER_VIDEOPROFILE, defaultProfile).toInt(),
+            static_cast<int>(StreamingPreferences::PLANK_PROFILE_COUNT) - 1);
     if (!StreamingPreferences::isPlankProfileValidForCaptureSource(
                 this->plankVideoProfile,
                 this->plankCaptureSource)) {
         if (this->plankCaptureSource != StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT &&
                 !StreamingPreferences::isPlankAppleProfile(this->plankVideoProfile)) {
-            this->plankVideoProfile = StreamingPreferences::PLANK_PROFILE_H264_10BIT_444;
+            this->plankVideoProfile = defaultProfile;
         }
     }
     if (this->plankCaptureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT &&

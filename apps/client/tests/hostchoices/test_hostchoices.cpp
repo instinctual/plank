@@ -24,10 +24,41 @@ public:
         PLANK_CAPTURE_SCREENCAPTUREKIT = StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT
     };
     Q_ENUM(Capture)
+    enum Profile {
+        PLANK_PROFILE_NVENC_HEVC_10BIT_444 = StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444,
+        PLANK_PROFILE_H264_10BIT_444 = StreamingPreferences::PLANK_PROFILE_H264_10BIT_444
+    };
+    Q_ENUM(Profile)
 };
 class HostChoicesTest : public QObject {
     Q_OBJECT
 private slots:
+    void initTestCase() {
+        qmlRegisterUncreatableType<FakePreferences>("StreamingPreferences", 1, 0, "StreamingPreferences", "enums only");
+    }
+
+    void nativeEncodingProfiles() {
+        const QString gui = QString::fromUtf8(qgetenv("PLANK_CLIENT_SOURCE")) + "/app/gui/";
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(import QtQuick
+            import "."
+            PlankComboBox {
+                textRole: "text"
+                valueRole: "val"
+                model: PlankNativeEncodingProfiles {}
+            }
+        )", QUrl::fromLocalFile(gui + "NativeProfilesTest.qml"));
+        QScopedPointer<QObject> box(component.create());
+        QVERIFY2(box, qPrintable(component.errorString()));
+        QCOMPARE(box->property("count").toInt(), 2);
+        QCOMPARE(box->property("currentValue").toInt(), int(StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444));
+        QVERIFY(box->property("currentText").toString().contains("NVENC"));
+        QVERIFY(box->setProperty("currentIndex", 1));
+        QCOMPARE(box->property("currentValue").toInt(), int(StreamingPreferences::PLANK_PROFILE_H264_10BIT_444));
+        QVERIFY(box->property("currentText").toString().contains("x264"));
+    }
+
     void bookmarkLayoutLabels_data() {
         QTest::addColumn<QString>("filename");
         QTest::addColumn<QString>("choiceId");
@@ -133,7 +164,6 @@ private slots:
     void filtersAndIgnoresStaleReplies() {
         FakeManager manager;
         qmlRegisterSingletonInstance("ComputerManager", 1, 0, "ComputerManager", &manager);
-        qmlRegisterUncreatableType<FakePreferences>("StreamingPreferences", 1, 0, "StreamingPreferences", "enums only");
         QQmlEngine engine;
         QQmlComponent component(&engine, QUrl::fromLocalFile(QString::fromUtf8(qgetenv("PLANK_CLIENT_SOURCE")) + "/app/gui/PlankCaptureSourceBox.qml"));
         QScopedPointer<QObject> box(component.create());

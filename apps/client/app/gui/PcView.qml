@@ -688,17 +688,7 @@ CenteredGridView {
                 }
             }
 
-            ListModel {
-                id: editNativeEncodingProfileModel
-                ListElement {
-                    text: qsTr("H.264 10-bit 4:4:4 (identity GBR) — x264")
-                    val: StreamingPreferences.PLANK_PROFILE_H264_10BIT_444
-                }
-                ListElement {
-                    text: qsTr("H.265 10-bit 4:4:4 (identity GBR) — NVENC")
-                    val: StreamingPreferences.PLANK_PROFILE_NVENC_HEVC_10BIT_444
-                }
-            }
+            PlankNativeEncodingProfiles { id: editNativeEncodingProfileModel }
 
             Label {
                 text: qsTr("Startup encoder target: %1 Mbps").arg(
