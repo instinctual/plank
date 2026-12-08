@@ -7,12 +7,19 @@ the focused plans and the artifact catalog.
 
 ## Rocky Host 1.5.03 ELRepo driver candidate
 
-Branch `tangent-elrepo-driver` uses an unversioned runtime dependency on
-`kmod-usbip`. ELRepo supplies the driver independently of PLANK builds.
-Enable its standard EL9 repository during workstation provisioning. The Host
-and Client application pins and the transport lock match 1.5.02. Verify a
-bundled-driver upgrade and a real Element panel session on the test Host.
-[Rocky installation](README.md#install-and-connect) · [Package ownership](packaging/README.md#tangent-element-panels)
+Candidate source `df100da5da1018dcbe1defd3aca01325a1e50247` on
+`tangent-elrepo-driver` requires ELRepo's `kmod-usbip`. The Host and Client
+application pins and the transport lock match 1.5.02. All four hosted product
+jobs passed. The Rocky RPM SHA-256 is
+`554d65fd58e9bee4e937ebcb49a5b167c6c943a99795a5aa7dca505c78df3960`.
+[Hosted build](https://github.com/instinctual/plank/actions/runs/48114278709) · [Rocky installation](README.md#install-and-connect)
+
+DNF upgraded the installed 1.5.01 Host and installed ELRepo's EL9.9 driver.
+The running Host advertised Tangent support after its service restart. The
+kernel, NVIDIA driver, Host configuration and TLS certificate were preserved.
+Isolated upgrades also verified that replacing a 1.5.02 bundle preserves an
+already installed vendor module. An end-to-end panel control test on the
+installed candidate remains open. [Qualification](docs/development/plans/tangent-panel-forwarding.plan#rocky-host-kernel-updates)
 
 ## Rocky Host and transport updates in 1.5.02
 

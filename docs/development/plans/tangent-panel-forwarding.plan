@@ -24,6 +24,12 @@ Workstation provisioning enables the repository. Rocky reuses a compatible
 vendor module after a kernel update. A kernel ABI change can require an
 updated ELRepo build. [Installation and upgrades](../../../packaging/README.md#tangent-element-panels)
 
+The 1.5.03 candidate upgraded an EL9.9 Host from 1.5.01 in one DNF
+transaction. The signed vendor module loaded, eight high-speed ports became
+available, and the running Host advertised Tangent support. Isolated RPM
+ownership and module-selection tests covered both former bundles, a preinstalled
+ELRepo package, and the EL9.7 vendor build on its base and errata kernels.
+
 The 1.5.02 Rocky Host RPM bundled the signed EL9.7 and EL9.9 builds of
 `vhci-hcd`. On an isolated Rocky filesystem, the distribution's module tools
 selected the EL9.7 build for `5.14.0-611.5.1` and `5.14.0-611.55.1` and the
