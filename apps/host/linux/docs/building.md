@@ -9,10 +9,10 @@ Rocky Linux 9.7 container, test gates and explicit RPM manifest.
 - [GitHub-hosted builders](https://github.com/instinctual/plank/blob/main/docs/development/build/github-builds.md)
 - [Hardware acceptance](https://github.com/instinctual/plank/blob/main/docs/development/acceptance-criteria.md)
 
-The supported Linux encoders are software x264 (`software-cuda`) and direct
-NVENC (`nvenc-direct`). The Client bookmark chooses the exact profile; there is
-no fallback to another codec or a generic encoder backend. The qualified Linux
-product requires CUDA, including when x264 encodes the captured frames on CPU.
+The Linux Host requires CUDA and encodes desktop video with NVIDIA NVENC.
+The bookmark selects H.264 8-bit 4:4:4 or HEVC 8/10-bit 4:4:4 with NvFBC.
+Native X11 uses HEVC 10-bit 4:4:4. The installer and build gates verify that
+the Host ships without libx264.
 
 The inherited CPack, AppImage, Flatpak, Homebrew and generic distribution build
 scripts are retired. Do not install broad capabilities or start the media
