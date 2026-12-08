@@ -534,7 +534,11 @@ fn handle_record(
     Ok(())
 }
 
-pub(super) fn run(shared: Arc<NativeShared>, panels: element::Panels) -> Result<()> {
+pub(super) fn run(
+    shared: Arc<NativeShared>,
+    panels: element::Panels,
+    leases: &PanelLeases,
+) -> Result<()> {
     let context = Context::new()?;
     let mut slots: [Option<Exported>; MAX_DEVICES as usize] = std::array::from_fn(|_| None);
     let mut retries = Retries::default();
@@ -560,6 +564,8 @@ pub(super) fn run(shared: Arc<NativeShared>, panels: element::Panels) -> Result<
                     continue;
                 }
             };
+            let choices =
+                inventory::scan(std::path::Path::new(inventory::SYSFS_USB)).unwrap_or_default();
             let mut present = HashSet::new();
             for device in devices.iter() {
                 let id = (u32::from(device.bus_number()) << 16) | u32::from(device.address());
@@ -567,7 +573,13 @@ pub(super) fn run(shared: Arc<NativeShared>, panels: element::Panels) -> Result<
                 let Ok(desc) = device.device_descriptor() else {
                     continue;
                 };
-                if !panels.allows(desc.vendor_id(), desc.product_id()) {
+                let Some(panel) = choices.get(&id) else {
+                    continue;
+                };
+                if !panels.allows(desc.vendor_id(), desc.product_id())
+                    || panel.product != desc.product_id()
+                    || !panel.selected(&leases.panels)
+                {
                     continue;
                 }
                 if !retries.eligible(id, Instant::now())
@@ -578,6 +590,9 @@ pub(super) fn run(shared: Arc<NativeShared>, panels: element::Panels) -> Result<
                 let Some(slot) = slots.iter().position(Option::is_none) else {
                     continue; // still inventory owned panels after the ninth device
                 };
+                if !leases.claim_physical(panel) {
+                    continue;
+                }
                 let (physical, manifest) = match Physical::open(device, panels) {
                     Ok(opened) => opened,
                     Err(OpenError::Unsupported) => {

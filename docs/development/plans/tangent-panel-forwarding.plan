@@ -97,6 +97,16 @@ This was authenticated SSH carrying USB/IP for feasibility qualification, not a
 PLANK QUIC session capability. It does not qualify the subsequent product
 implementation or its libusb Client exporter.
 
+## Per-bookmark panel selection
+
+From 1.5.04, the Ubuntu Client stores an explicit selection for each bookmark.
+An empty or missing selection claims no USB device. A shared guard respects an
+older running Client's session lease and individual exclusive leases allow
+disjoint selections in simultaneous sessions. Enumeration reads local USB
+attributes. The exporter checks the selection before it opens a device and
+then runs its existing descriptor checks. Host support and wire records are
+unchanged. [Selection and identity](../../../protocol/tangent-panels.md)
+
 ## Candidate implementation
 
 - Linux serverinfo advertises `PlankTangentVersion=1` only if its narrowed

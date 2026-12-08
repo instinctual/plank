@@ -292,8 +292,17 @@ enum {
 int32_t plank_transport_native_tangent_host_enable(
     PlankTransportNativeEndpoint *endpoint, uint32_t profile, PlankTransportTangentLog log);
 typedef struct PlankTransportTangentClient PlankTransportTangentClient;
-/* Retain across endpoint recovery; destroy after stopping the session's endpoint. */
-int32_t plank_transport_tangent_client_create(PlankTransportTangentClient **output);
+/* Read-only local inventory. Keys identify individual panels; raw serials stay local. */
+typedef struct PlankTangentChoice {
+    uint8_t key[32], port_key[32];
+    uint16_t product;
+    uint8_t knob;
+    char port[32];
+} PlankTangentChoice;
+int32_t plank_transport_tangent_choices(PlankTangentChoice *output, size_t capacity);
+/* Count is 1..8; keys are packed 32-byte digests. Retain ownership across transport recovery. */
+int32_t plank_transport_tangent_client_create_selected(const uint8_t *keys, size_t count,
+                                               PlankTransportTangentClient **output);
 void plank_transport_tangent_client_destroy(PlankTransportTangentClient *owner);
 int32_t plank_transport_native_tangent_client_enable(
     PlankTransportNativeEndpoint *endpoint, const PlankTransportTangentClient *owner, uint32_t profile,

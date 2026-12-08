@@ -2,7 +2,20 @@
 
 Ubuntu Clients forward Tangent Element panels to Rocky Linux Hosts. TangentHub
 interprets the controls and drives the displays and lamps. Each attached panel
-keeps its own USB identity and slot.
+keeps its own USB identity and slot. In the Ubuntu Client's Add or Edit bookmark
+dialog, open **USB forwarding** and check the individual panels for that Host.
+Both existing and new bookmarks start with no selection. Saved devices remain
+listed while disconnected and can be removed. The Client opens the session
+lane only with a selection and a compatible Host.
+
+A unique device serial identifies a panel across USB port changes. Panels
+without a usable unique serial use the USB controller and port chain. Connect
+identical panels together when choosing them so the picker can distinguish
+their ports. Raw serials stay on the Client. Only opaque selection keys and
+display labels are saved in the bookmark. Duplicate bookmarks can select
+different panels for the same Host. A panel stays with its first session until
+disconnect, including across connection recovery. Ordinary Wacom pen input
+uses its existing path.
 
 | Panel | USB vendor and product |
 | --- | --- |

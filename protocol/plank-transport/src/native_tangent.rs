@@ -14,6 +14,9 @@ mod client;
 #[cfg(target_os = "linux")]
 #[path = "tangent_host.rs"]
 mod host;
+#[cfg(all(target_os = "linux", feature = "tangent-client"))]
+#[path = "tangent_inventory.rs"]
+mod inventory;
 
 const ENDPOINT_ID: u16 = 8;
 const QUEUE_BYTES: usize = 64 * 1024;
@@ -303,15 +306,90 @@ pub unsafe extern "C" fn plank_transport_native_tangent_host_enable(
     })
 }
 
-/// Logical Client session ownership survives replacement of a QUIC endpoint.
-/// The runtime-directory lock also covers separate GUI processes for this user.
-pub struct PlankTransportTangentClient {
-    #[cfg(all(target_os = "linux", feature = "tangent-client"))]
-    lease: Arc<std::fs::File>,
+/// The C ABI exposes only opaque local selection keys and a printable port.
+#[repr(C)]
+pub struct PlankTangentChoice {
+    key: [u8; 32],
+    port_key: [u8; 32],
+    product: u16,
+    knob: u8,
+    port: [u8; 32],
+}
+
+/// # Safety
+/// Output must hold capacity elements. No USB interface is claimed or opened.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plank_transport_tangent_choices(
+    out: *mut PlankTangentChoice,
+    capacity: usize,
+) -> i32 {
+    catch_result(|| {
+        if out.is_null() || capacity == 0 || capacity > 64 {
+            return PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT;
+        }
+        #[cfg(all(target_os = "linux", feature = "tangent-client"))]
+        {
+            let Ok(panels) = inventory::scan(std::path::Path::new(inventory::SYSFS_USB)) else {
+                return PLANK_TRANSPORT_ERROR_INVALID_STATE;
+            };
+            for (i, panel) in panels.values().take(capacity).enumerate() {
+                unsafe { out.add(i).write(panel.choice()) };
+            }
+            panels.len().min(capacity) as i32
+        }
+        #[cfg(not(all(target_os = "linux", feature = "tangent-client")))]
+        {
+            0
+        }
+    })
 }
 
 #[cfg(all(target_os = "linux", feature = "tangent-client"))]
-fn claim_client_lease(directory: &std::path::Path) -> Result<std::fs::File> {
+struct PanelLeases {
+    // Allows distinct selections in parallel. Older Clients take this lock exclusively.
+    _session_guard: std::fs::File,
+    directory: std::path::PathBuf,
+    physical: Mutex<std::collections::BTreeMap<inventory::Key, (inventory::Key, std::fs::File)>>,
+    panels: std::collections::BTreeMap<inventory::Key, std::fs::File>,
+}
+
+#[cfg(all(target_os = "linux", feature = "tangent-client"))]
+impl PanelLeases {
+    // Bookmarks can identify the same device by its serial or by its USB port.
+    // Hold its physical-port lease across transport recovery for either spelling.
+    fn claim_physical(&self, panel: &inventory::Panel) -> bool {
+        if self.panels.contains_key(&panel.by_port) {
+            return true;
+        }
+        let key = panel.preferred();
+        if !self.panels.contains_key(&key) {
+            return false;
+        }
+        let mut physical = self.physical.lock().unwrap();
+        if physical
+            .get(&key)
+            .is_some_and(|(port, _)| *port == panel.by_port)
+        {
+            return true;
+        }
+        let Ok(file) = claim_client_lease(&self.directory, Some(&panel.by_port)) else {
+            return false;
+        };
+        physical.insert(key, (panel.by_port, file));
+        true
+    }
+}
+
+pub struct PlankTransportTangentClient {
+    #[cfg(all(target_os = "linux", feature = "tangent-client"))]
+    lease: Arc<PanelLeases>,
+}
+
+#[cfg(all(target_os = "linux", feature = "tangent-client"))]
+fn claim_client_lease(
+    directory: &std::path::Path,
+    key: Option<&inventory::Key>,
+) -> Result<std::fs::File> {
     use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
     let metadata = directory.metadata()?;
     let uid = unsafe { libc::geteuid() };
@@ -319,13 +397,17 @@ fn claim_client_lease(directory: &std::path::Path) -> Result<std::fs::File> {
         metadata.is_dir() && metadata.uid() == uid && metadata.mode() & 0o077 == 0,
         "unprotected runtime directory"
     );
+    let name = match key {
+        Some(id) => format!("plank-tangent-{}.lock", hex::encode(id)),
+        None => "plank-tangent-panels.lock".into(),
+    };
     let lease = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW | libc::O_CLOEXEC)
-        .open(directory.join("plank-tangent-panels.lock"))?;
+        .open(directory.join(name))?;
     let metadata = lease.metadata()?;
     anyhow::ensure!(
         metadata.is_file()
@@ -334,14 +416,21 @@ fn claim_client_lease(directory: &std::path::Path) -> Result<std::fs::File> {
             && metadata.mode() & 0o077 == 0,
         "unprotected panel ownership file"
     );
-    lease.try_lock()?;
+    if key.is_some() {
+        lease.try_lock()?;
+    } else {
+        lease.try_lock_shared()?;
+    }
     Ok(lease)
 }
 
 /// # Safety
-/// Output must point to writable storage. No physical device is opened here.
+/// Keys contains count consecutive 32-byte selections. The result owns its claims
+/// until disconnect. Selecting no devices never starts a bus or acquires a lease.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn plank_transport_tangent_client_create(
+pub unsafe extern "C" fn plank_transport_tangent_client_create_selected(
+    keys: *const [u8; 32],
+    count: usize,
     output: *mut *mut PlankTransportTangentClient,
 ) -> i32 {
     catch_result(|| {
@@ -351,22 +440,38 @@ pub unsafe extern "C" fn plank_transport_tangent_client_create(
         unsafe {
             *output = ptr::null_mut();
         }
+        if keys.is_null() || count == 0 || count > crate::tangent::MAX_DEVICES as usize {
+            return PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT;
+        }
         #[cfg(all(target_os = "linux", feature = "tangent-client"))]
         {
-            let create = || -> Result<std::fs::File> {
-                let directory = std::path::PathBuf::from(
+            let create = || -> Result<PanelLeases> {
+                let dir = std::path::PathBuf::from(
                     std::env::var_os("XDG_RUNTIME_DIR")
                         .ok_or_else(|| anyhow!("missing user runtime directory"))?,
                 );
-                claim_client_lease(&directory)
+                let guard = claim_client_lease(&dir, None)?;
+                let mut panels = std::collections::BTreeMap::new();
+                for key in unsafe { std::slice::from_raw_parts(keys, count) } {
+                    if let Ok(lock) = claim_client_lease(&dir, Some(key)) {
+                        panels.insert(*key, lock);
+                    }
+                }
+                anyhow::ensure!(!panels.is_empty(), "no selected panel lease available");
+                Ok(PanelLeases {
+                    _session_guard: guard,
+                    directory: dir,
+                    physical: Mutex::default(),
+                    panels,
+                })
             };
-            match create() {
-                Ok(lease) => unsafe {
-                    *output = Box::into_raw(Box::new(PlankTransportTangentClient {
-                        lease: Arc::new(lease),
-                    }));
-                },
-                Err(_) => return PLANK_TRANSPORT_ERROR_INVALID_STATE,
+            let Ok(leases) = create() else {
+                return PLANK_TRANSPORT_ERROR_INVALID_STATE;
+            };
+            unsafe {
+                *output = Box::into_raw(Box::new(PlankTransportTangentClient {
+                    lease: Arc::new(leases),
+                }));
             }
             PLANK_TRANSPORT_OK
         }
@@ -424,8 +529,7 @@ pub unsafe extern "C" fn plank_transport_native_tangent_client_enable(
             match std::thread::Builder::new()
                 .name("plank-panel-client".into())
                 .spawn(move || {
-                    let _lease = lease;
-                    if let Err(error) = client::run(shared.clone(), panels) {
+                    if let Err(error) = client::run(shared.clone(), panels, &lease) {
                         shared
                             .tangent
                             .report(&format!("Tangent Client forwarding stopped: {error}"));
@@ -631,24 +735,29 @@ mod tests {
         ));
         std::fs::create_dir(&directory).unwrap();
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let logical_session = Arc::new(claim_client_lease(&directory).unwrap());
+        let logical_session = Arc::new(claim_client_lease(&directory, Some(&[1; 32])).unwrap());
+        drop(claim_client_lease(&directory, Some(&[2; 32])).unwrap());
         let old_endpoint = logical_session.clone();
         drop(old_endpoint);
-        assert!(claim_client_lease(&directory).is_err());
+        assert!(claim_client_lease(&directory, Some(&[1; 32])).is_err());
         let recovery_endpoint = logical_session.clone();
         drop(logical_session);
-        assert!(claim_client_lease(&directory).is_err());
+        assert!(claim_client_lease(&directory, Some(&[1; 32])).is_err());
         drop(recovery_endpoint);
-        drop(claim_client_lease(&directory).unwrap());
+        drop(claim_client_lease(&directory, Some(&[1; 32])).unwrap());
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(claim_client_lease(&directory).is_err());
+        assert!(claim_client_lease(&directory, Some(&[1; 32])).is_err());
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700)).unwrap();
-        let lock = directory.join("plank-tangent-panels.lock");
+        let lock = directory.join(format!("plank-tangent-{}.lock", hex::encode([1; 32])));
         std::fs::remove_file(&lock).unwrap();
         std::os::unix::fs::symlink(directory.join("unrelated"), &lock).unwrap();
-        assert!(claim_client_lease(&directory).is_err());
+        assert!(claim_client_lease(&directory, Some(&[1; 32])).is_err());
         assert!(!directory.join("unrelated").exists());
         std::fs::remove_file(lock).unwrap();
+        std::fs::remove_file(
+            directory.join(format!("plank-tangent-{}.lock", hex::encode([2; 32]))),
+        )
+        .unwrap();
         std::fs::remove_dir(directory).unwrap();
     }
     #[test]
