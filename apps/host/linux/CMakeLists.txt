@@ -25,8 +25,6 @@ option(BUILD_FFMPEG_SVT_AV1 "Build FFmpeg SVT-AV1" ON)
 option(BUILD_FFMPEG_SVT_AV1_PATCHES "Apply FFmpeg SVT-AV1 patches" ON)
 option(BUILD_FFMPEG_LIBVA "Build FFmpeg with libva support" ON)
 option(BUILD_FFMPEG_LIBVA_PATCHES "Apply FFmpeg libva patches" ON)
-option(BUILD_FFMPEG_X264 "Build FFmpeg x264" ON)
-option(BUILD_FFMPEG_X264_PATCHES "Apply FFmpeg x264 patches" ON)
 option(BUILD_FFMPEG_VULKAN "Build FFmpeg with Vulkan video encoding support" ON)
 option(BUILD_FFMPEG_VULKAN_PATCHES "Apply FFmpeg Vulkan patches" ON)
 

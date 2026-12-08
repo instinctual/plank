@@ -29,11 +29,9 @@ list(APPEND FFMPEG_EXTRA_CONFIGURE
         --ranlib=${CMAKE_RANLIB}
         --pkg-config-flags='--static'
         --extra-cflags='-I${CMAKE_CURRENT_BINARY_DIR_UNIX}/usr/local/include'
-        --extra-cflags='-I${CMAKE_CURRENT_BINARY_DIR_UNIX}/x264/include'
         --extra-cflags='-I${CMAKE_CURRENT_BINARY_DIR_UNIX}/libva/include'
         --extra-cflags='-I${CMAKE_CURRENT_BINARY_DIR_UNIX}/vulkan/include'
         --extra-ldflags='-L${CMAKE_CURRENT_BINARY_DIR_UNIX}/usr/local/lib'
-        --extra-ldflags='-L${CMAKE_CURRENT_BINARY_DIR_UNIX}/x264/lib'
         --extra-ldflags='-L${CMAKE_CURRENT_BINARY_DIR_UNIX}/libva/lib'
         --extra-ldflags='-L${CMAKE_CURRENT_BINARY_DIR_UNIX}/vulkan/lib'
         --extra-libs='-lpthread -lm'
@@ -90,12 +88,6 @@ if(BUILD_FFMPEG_VULKAN)
     list(APPEND FFMPEG_EXTRA_CONFIGURE
             --enable-vulkan
             --enable-encoder=h264_vulkan,hevc_vulkan,av1_vulkan
-    )
-endif()
-if(BUILD_FFMPEG_X264)
-    list(APPEND FFMPEG_EXTRA_CONFIGURE
-            --enable-libx264
-            --enable-encoder=libx264,libx264rgb
     )
 endif()
 
@@ -172,9 +164,6 @@ if(BUILD_FFMPEG_LIBVA)
 endif()
 if(BUILD_FFMPEG_VULKAN)
     add_dependencies(ffmpeg vulkan-loader)
-endif()
-if(BUILD_FFMPEG_X264)
-    add_dependencies(ffmpeg x264)
 endif()
 add_dependencies(${CMAKE_PROJECT_NAME} ffmpeg)
 install(DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/FFmpeg/include/"

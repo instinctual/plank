@@ -617,10 +617,6 @@ jobs:
           matrix.build == 'FFMPEG'
         shell: bash
         run: |
-          echo "::group::x264 config.log"
-          cat ./third-party/FFmpeg/x264/config.log || true
-          echo "::endgroup::"
-
           echo "::group::FFmpeg config.log"
           cat ./build/generated-src/FFmpeg/ffbuild/config.log || true
           echo "::endgroup::"
