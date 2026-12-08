@@ -69,7 +69,13 @@ int main(int argc, char** argv)
     };
     MacPreviewLaunch::Reply parsed;
     CHECK(MacPreviewLaunch::parseReply(featureReply, topology, 28989, 1200, parsed, agreement, bitrate));
-    CHECK(parsed.microphone);
+    CHECK(parsed.microphone && parsed.videoDetails);
+    auto oldHost = featureReply;
+    auto withoutDetails = launchFeatures;
+    withoutDetails.remove("video_details");
+    oldHost["features"] = withoutDetails;
+    CHECK(MacPreviewLaunch::parseReply(oldHost, topology, 28989, 1200, parsed, agreement, bitrate));
+    CHECK(!parsed.videoDetails);
     for (const auto& name : {QStringLiteral("clipboard"), QStringLiteral("microphone"), QStringLiteral("camera")}) {
         auto fewer = launchFeatures; fewer[name] = QJsonValue::Null;
         auto response = featureReply; response["features"] = fewer;

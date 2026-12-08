@@ -94,6 +94,7 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
     BOOL _changingBitrate;
     uint64_t _bitrateDue, _bitrateFirstRequest, _bitrateDeadline;
     BOOL _captureStarted;
+    BOOL _videoDetailsEnabled, _videoDetailsPending;
     IOPMAssertionID _displaySleepAssertion;
     uint64_t _captureDeadline;
     NSMutableArray *_stopCallbacks;
@@ -145,11 +146,13 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
     unsigned microphoneSchema = PLANKMacMicrophoneSchema(request);
     NSDictionary *selected = topology();
     if (!PLANKMacPreviewRequestMatchesTopology(request, selected)) return nil;
+    BOOL videoDetails = [request[@"features"][@"video_details"] isKindOfClass:NSDictionary.class];
     request = PLANKMacNormalizeMediaLaunch(request);
     self = [super init];
     if (!self) return nil;
     _sessionID = NSUUID.UUID.UUIDString.lowercaseString;
     _state = PLANKMacPreviewPrepared;
+    _videoDetailsEnabled = videoDetails;
     _sessions = sessions;
     _selected = [selected copy]; _topology = [topology copy]; _capture = capture;
     _bitrate = [request[@"bitrate_kbps"] unsignedIntValue];
@@ -283,6 +286,7 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
                         [owner stopOnQueueForReason:@"initial-bitrate-failed"]; return;
                     }
                     owner.state = PLANKMacPreviewStreaming;
+                    owner->_videoDetailsPending = owner->_videoDetailsEnabled;
                     [owner startClipboard];
                     [owner startMicrophone];
                     [owner startCamera];
@@ -298,6 +302,7 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
         if (self.state == PLANKMacPreviewStreaming) {
             [self receiveControls];
             [self applyPendingBitrate];
+            if (_videoDetailsPending) [self sendVideoDetails];
             [_clipboard tick];
             [_microphone tick];
             [_camera tick];
@@ -467,6 +472,19 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
     }
 }
 
+- (void)sendVideoDetails {
+    PlankVideoDetails details;
+    uint8_t payload[PLANK_VIDEO_DETAILS_SIZE], packet[PLANK_TRANSPORT_EVENT_HEADER_SIZE + PLANK_VIDEO_DETAILS_SIZE];
+    size_t size = 0;
+    if (![_capture respondsToSelector:@selector(videoDetails:target:)] ||
+        ![_capture videoDetails:&details target:_bitrate] || !plank_video_details_encode(&details, payload) ||
+        plank_transport_event_encode(PLANK_TRANSPORT_EVENT_VIDEO_DETAILS, payload, sizeof(payload), packet, sizeof(packet), &size)) {
+        _videoDetailsPending = NO;
+        return;
+    }
+    _videoDetailsPending = plank_transport_native_data_send(_endpoint, packet, size) == PLANK_TRANSPORT_TIMEOUT;
+}
+
 - (void)acknowledgeBitrate:(uint32_t)bitrate peak:(uint32_t)peak {
     uint32_t values[] = {bitrate, bitrate, peak};
     uint8_t reply[20]; size_t size = 0;
@@ -498,6 +516,7 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
             [owner stopOnQueueForReason:@"bitrate-update-failed"]; return;
         }
         owner->_bitrate = bitrate;
+        owner->_videoDetailsPending = owner->_videoDetailsEnabled;
         [owner acknowledgeBitrate:bitrate peak:peak];
     }];
 }

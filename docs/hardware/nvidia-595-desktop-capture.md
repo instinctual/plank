@@ -25,8 +25,8 @@ At 5120×2160 the packed image is 44,236,800 bytes. At 60 fps, reading each full
 
 ## Recommendation
 
-Use Native X11 for a depth-30 desktop when source precision matters. Enable
-the packaged GNOME Shell extension for GPU capture with HEVC NVENC. NvFBC
+Use Native X11 for a depth-30 desktop when source precision matters. The
+packaged GNOME Shell extension supplies GPU capture with HEVC NVENC. NvFBC
 remains available for 8-bit source capture. Both use NVIDIA's Xorg driver.
 
 The extension uses Mutter's paint callback to produce a complete RGB10 frame
@@ -58,8 +58,11 @@ An additional 300 GPU frames at each size passed per-frame pixel checks while en
 
 ## Compare the two sources in a Flame session
 
-The Linux Host RPM installs a GNOME Shell 40 extension. It starts
-disabled. Use a depth-30 GNOME/Xorg desktop on R595 and the existing PLANK Client.
+The Linux Host RPM installs the PLANK Native10 GNOME Shell 40 extension.
+From 1.5.04, an XDG login helper enables it for each GNOME/Xorg desktop user
+at their next sign-in, including accounts that existed before the upgrade.
+It appends only PLANK's UUID. An explicit disable, the global extensions
+switch and administrator-locked settings take precedence. Use a depth-30 GNOME/Xorg desktop on R595 and the existing PLANK Client.
 In the bookmark choose **Native X11 — 10-bit source** and **HEVC NVENC 10-bit 4:4:4**.
 Clients through 1.4.28 label the same saved source **Native X11/XShm**.
 Keep the same display layout, resolution, bitrate, frame rate and moving clip
@@ -70,12 +73,14 @@ for both connections. The extension switch belongs to the **Host desktop user**.
    desktop run `gnome-extensions info native10@plank.instinctual.la`. If GNOME
    has not discovered the newly installed extension, log out and back in once
    after saving work.
-2. With the extension disabled, connect and replay the clip. In the Host log
+2. For an XShm control run, run `gnome-extensions disable native10@plank.instinctual.la`
+   on the Host desktop, then connect and replay the clip. In the Host log
    check the most recent `Native10 capture source=xshm` entry. Note where the
    horizontal step appears.
 3. While the baseline session is still open, run
    `gnome-extensions enable native10@plank.instinctual.la` in a terminal on
-   the Host desktop. Disconnect and reconnect with the **same bookmark**.
+   the Host desktop. On the 1.5.04 Host, keep the **same session** open while
+   the Host verifies a frame from the newly available compositor.
    The most recent `Native10 capture source=mutter-gpu` line confirms the first
    completed GPU frame. Compare the same clip and motion at the same display
    size, including full-screen playback and overlapping windows.
@@ -93,8 +98,17 @@ The worker copies it into an encoder-owned image before asking for another
 frame. The existing HEVC 4:4:4 identity kernel consumes that GPU image.
 One unscaled compositor view must contain the requested capture rectangle.
 A missing extension, unsupported geometry or failed initial handoff selects
-the existing XShm path. A lost producer reinitializes capture. The greeter,
-software encoding and the NvFBC bookmark retain their existing capture paths.
+the XShm path. A lost producer reinitializes capture. During XShm fallback
+the Host periodically checks for the extension and verifies a real GPU frame
+before switching. A failed check leaves XShm delivering frames.
+
+With a Client that negotiates video details, Native X11 uses NvFBC at a
+confirmed GDM sign-in when the CUDA capture path is available. Source precision
+there is 8-bit even for a 10-bit stream. If NvFBC fails it tries XShm.
+On the user desktop, software H.264 uses XShm. An explicit NvFBC bookmark
+continues to use NvFBC throughout. Older Clients keep their original Native
+greeter behavior. Click **Video** on the session toolbar to see the actual
+capture backend, precision, encoder and settings reported by the Host.
 
 **Candidate qualification.** The finished RPM passed a Rocky installation
 transaction dry run. Its extension enabled and disabled on a private GNOME 40

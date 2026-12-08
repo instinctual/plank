@@ -21,6 +21,7 @@ Requires:       logrotate
 Requires:       xorg-x11-server-Xorg
 Requires:       xorg-x11-server-utils
 Requires:       kmod-usbip
+Requires:       python3-gobject-base
 Requires(post): systemd systemd-udev kmod kmod-usbip
 Requires(post): openssl
 Requires(post): hostname
@@ -119,6 +120,8 @@ fi
 %dir /usr/lib64/plank
 /usr/lib64/plank/native10/
 /usr/share/gnome-shell/extensions/native10@plank.instinctual.la/
+/etc/xdg/autostart/plank-native10.desktop
+/usr/libexec/plank/plank-native10-enable
 
 %changelog
 * Sat Aug 29 2026 PLANK Engineering <engineering@instinctual.la> - 0.1.0-0.187.datasmash

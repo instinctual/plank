@@ -61,8 +61,10 @@ macOS Clients to a compatible macOS Host, not to Linux Hosts. Optional media
 features require their supported Client/Host combination and OS permissions.
 
 Linux bookmarks offer **NvFBC — 8-bit source** and **Native X11 — 10-bit source**.
-On a depth-30 GNOME/Xorg desktop, enabling the Host's GNOME Shell extension
-lets HEVC NVENC use 10-bit compositor frames directly on the GPU. Native X11
+On a depth-30 GNOME/Xorg desktop, the Host's per-user GNOME Shell extension
+lets HEVC NVENC use 10-bit compositor frames directly on the GPU. Host 1.5.04
+enables it at desktop login unless an extension setting overrides it. Click
+**Video** in the session toolbar to see the active capture and encoder. Native X11
 uses XShm for software H.264 and when compositor capture is unavailable. The
 Client checks hardware decoding against the exact stream format. H.264 also
 supports exact-format software decoding. HEVC requires hardware decoding.

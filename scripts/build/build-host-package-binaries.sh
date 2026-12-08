@@ -79,6 +79,7 @@ for plank_transport_input in \
   Cargo.lock \
   include/plank_transport.h \
   include/plank_transport_control.h \
+  include/plank_video_details.h \
   include/plank_transport_event.h \
   include/plank_transport_input.h \
   include/plank_transport_setup.h \

@@ -53,6 +53,11 @@
             "mjpeg"
           ]
         }
+      ],
+      "video_details": [
+        {
+          "schema_version": 1
+        }
       ]
     }
   },
@@ -99,6 +104,9 @@
           "h264-annex-b",
           "mjpeg"
         ]
+      },
+      "video_details": {
+        "schema_version": 1
       }
     }
   },
@@ -151,6 +159,9 @@
           "h264-annex-b",
           "mjpeg"
         ]
+      },
+      "video_details": {
+        "schema_version": 1
       }
     }
   },

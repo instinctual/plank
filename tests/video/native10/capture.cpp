@@ -1,3 +1,4 @@
+#include "src/platform/linux/native10/selection.h"
 // Production-header fixtures: no X server or GPU required.
 #include "src/frame_timing.h"
 #include "src/platform/linux/x11_capture_batch.h"
@@ -151,4 +152,11 @@ void timing_test() {
     assert(summary.over_budget == count - 16666);
 }
 }
-int main() { capture_test(); cached_capture_test(); geometry_events_test(); pixel_test(); timing_test(); std::cout << "native10 capture, RGB10 precision and bounded timing passed\n"; }
+int main() {
+    using platf::native10::prefer_greeter_nvfbc;
+    static_assert(prefer_greeter_nvfbc(true, true, true, true));
+    static_assert(!prefer_greeter_nvfbc(false, true, true, true));
+    static_assert(!prefer_greeter_nvfbc(true, false, true, true));
+    static_assert(!prefer_greeter_nvfbc(true, true, false, true));
+    static_assert(!prefer_greeter_nvfbc(true, true, true, false));
+ capture_test(); cached_capture_test(); geometry_events_test(); pixel_test(); timing_test(); std::cout << "native10 capture, RGB10 precision and bounded timing passed\n"; }

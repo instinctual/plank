@@ -1,0 +1,22 @@
+#!/usr/bin/python3
+"""Enable the packaged capture extension in the graphical user's own session."""
+import os
+
+UUID = "native10@plank.instinctual.la"
+
+
+def enable(settings):
+    enabled = settings.get_strv("enabled-extensions")
+    if (UUID in enabled or UUID in settings.get_strv("disabled-extensions")
+            or settings.get_boolean("disable-user-extensions")
+            or not settings.is_writable("enabled-extensions")):
+        return
+    return settings.set_strv("enabled-extensions", [*enabled, UUID])
+
+
+if (__name__ == "__main__" and os.getuid() != 0
+        and os.environ.get("XDG_SESSION_TYPE") == "x11"
+        and os.environ.get("XDG_SESSION_CLASS", "user") == "user"):
+    from gi.repository import Gio
+    if enable(Gio.Settings.new("org.gnome.shell")):
+        Gio.Settings.sync()

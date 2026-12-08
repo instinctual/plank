@@ -42,6 +42,10 @@ mkdir -p "$payload_dir" "$rpm_topdir/SOURCES" "$rpm_topdir/SPECS" \
 
 capture_lib="$payload_dir/usr/lib64/plank/native10"
 capture_extension="$payload_dir/usr/share/gnome-shell/extensions/native10@plank.instinctual.la"
+install -D -m 0644 "$repo_dir/packaging/host/linux/native10/plank-native10.desktop" \
+  "$payload_dir/etc/xdg/autostart/plank-native10.desktop"
+install -D -m 0755 "$repo_dir/packaging/host/linux/native10/plank-native10-enable" \
+  "$payload_dir/usr/libexec/plank/plank-native10-enable"
 bash "$repo_dir/scripts/build/build-native10-extension.sh" "$capture_lib"
 install -d -m 0755 "$capture_extension"
 install -m 0644 "$repo_dir"/packaging/host/linux/native10/{extension.js,metadata.json} "$capture_extension/"
@@ -260,6 +264,8 @@ ext="$work_dir/final-payload/usr/share/gnome-shell/extensions/native10@plank.ins
 cmp "$ext/extension.js" "$repo_dir/packaging/host/linux/native10/extension.js"
 cmp "$ext/metadata.json" "$repo_dir/packaging/host/linux/native10/metadata.json"
 echo "host_rpm_native10_extension_gate=pass"
+test -x "$work_dir/final-payload/usr/libexec/plank/plank-native10-enable"
+cmp "$repo_dir/packaging/host/linux/native10/plank-native10.desktop" "$work_dir/final-payload/etc/xdg/autostart/plank-native10.desktop"
 rg -Fxq 'vhci-hcd' "$work_dir/final-payload/usr/lib/modules-load.d/plank.conf"
 cmp "$repo_dir/packaging/common/linux/10-plank-receive-buffer.conf" \
   "$work_dir/final-payload/etc/sysctl.d/10-plank-receive-buffer.conf"

@@ -3,6 +3,7 @@
 #import "native-video.h"
 #import "native-audio.h"
 #import "quartz-input.h"
+#include "plank_video_details.h"
 
 BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *topology);
 
@@ -21,6 +22,9 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
 // stop cancels delivery and must wait for any replacement work to drain.
 - (void)setBitrate:(uint32_t)bitrate completion:(void (^)(uint32_t peakBitrate))completion;
 - (void)stopWithCompletion:(void (^)(void))completion;
+@optional
+// Fill a snapshot only from the live capture and initialized encoder.
+- (BOOL)videoDetails:(PlankVideoDetails *)details target:(uint32_t)bitrate;
 @end
 
 typedef NS_ENUM(unsigned, PLANKMacPreviewState) {

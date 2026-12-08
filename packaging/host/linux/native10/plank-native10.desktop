@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=PLANK Native10 Capture
+Exec=/usr/libexec/plank/plank-native10-enable
+OnlyShowIn=GNOME;
+NoDisplay=true

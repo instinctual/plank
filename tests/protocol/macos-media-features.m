@@ -20,6 +20,11 @@ int main(int argc, const char **argv) {
             CHECK([normalized[key] isEqual:launch[@"features"][@"desktop"][key]]);
         CHECK(!PLANKMacNormalizeMediaLaunch(normalized));
         CHECK([PLANKMacMediaReplyFeatures(launch, YES, YES, YES) isEqual:launch[@"features"]]);
+        NSMutableDictionary *oldLaunch = [launch mutableCopy], *oldFeatures = [launch[@"features"] mutableCopy];
+        [oldFeatures removeObjectForKey:@"video_details"];
+        oldLaunch[@"features"] = oldFeatures;
+        CHECK(PLANKMacNormalizeMediaLaunch(oldLaunch));
+        CHECK(PLANKMacMediaReplyFeatures(oldLaunch, YES, YES, YES)[@"video_details"] == NSNull.null);
         NSDictionary *disabled = PLANKMacMediaReplyFeatures(launch, NO, NO, NO);
         for (NSString *name in @[@"clipboard", @"microphone", @"camera"]) CHECK(disabled[name] == NSNull.null);
         for (unsigned schema = 4; schema <= 6; ++schema) {

@@ -4,6 +4,7 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 output=${1:?Usage: test-linux-native10.sh OUTPUT}
 mkdir -p "$output"
+python3 "$root/tests/packaging/test-native10-session-enable.py"
 header_root="$root/apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers/include"
 test -f "$header_root/ffnvcodec/dynlink_cuda.h"
 flags=(-std=c++17 -O2 -pthread -Wall -Wextra -Werror -I"$root/apps/host/linux" -I"$header_root")

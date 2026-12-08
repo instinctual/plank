@@ -71,3 +71,21 @@ selected explicitly without changing the selected desktop codec or precision.
 Tests cover retired-envelope rejection, omitted/unknown optional features,
 required-feature rejection, exact profiles and real TLS request sequences.
 Installed streaming and camera/audio acceptance remain separate hardware gates.
+
+## Live video details
+
+The optional macOS `video_details` feature uses `{"schema_version":1}`.
+The Rocky launch request offers `video.details_version = 1` and the Host
+acknowledges `video_details_version = 1` in the launch response. Both Hosts
+then use reliable PLE1 event type 6. The event follows successful encoder
+initialization, capture reinitialization and applied bitrate changes. Each
+session retains only the newest unsent snapshot during queue pressure.
+
+The 28-byte payload records schema, active source, desktop stage, fallback
+reason, catalog profile, preset, pass mode, lookahead, B-frames, full range,
+two reserved zero bytes, width and height (16-bit), frames per second times
+100, applied target in kbps and VBV size in bits (32-bit). Multibyte fields
+are big-endian. Unknown optional encoder settings are omitted from the UI.
+Both ends can stream without this feature. Capture and encoder details are
+cleared when the transport ends. The bookmark and measured receive rate remain
+available locally. [Wire definition](plank-transport/include/plank_video_details.h)

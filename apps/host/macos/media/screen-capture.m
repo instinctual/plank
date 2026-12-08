@@ -83,6 +83,18 @@
     if (!valid) { VTCompressionSessionInvalidate(encoder); CFRelease(encoder); return NULL; }
     return encoder;
 }
+- (BOOL)videoDetails:(PlankVideoDetails *)details target:(uint32_t)bitrate {
+    if (!_encoder || _stopping || !details) return NO;
+    *details = (PlankVideoDetails){
+        .source = PLANK_VIDEO_SCK,
+        .stage = _desktopAudioTap ? PLANK_STAGE_DESKTOP : PLANK_STAGE_GREETER,
+        .profile = _fullChroma ? PLANK_ENCODING_APPLE_HEVC_10_444 : PLANK_ENCODING_APPLE_HEVC_10_420,
+        .b_frames = 0, .full_range = 1, .width = (uint16_t)_width, .height = (uint16_t)_height,
+        .fps_x100 = 6000, .target_kbps = bitrate
+    };
+    return YES;
+}
+
 - (void)setBitrate:(uint32_t)bitrate completion:(void (^)(uint32_t))completion {
     if (!_encoder || !completion || _stopping || _changingEncoder || bitrate < 10000 || bitrate > 150000) {
         if (completion) completion(0); return;

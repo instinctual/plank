@@ -5,7 +5,7 @@
 #include <math.h>
 
 static inline NSArray<NSString *> *PLANKMacMediaNames(void) {
-    return @[@"desktop", @"audio", @"input", @"clipboard", @"microphone", @"camera"];
+    return @[@"desktop", @"audio", @"input", @"clipboard", @"microphone", @"camera", @"video_details"];
 }
 static inline BOOL PLANKMacMediaInteger(id value, unsigned minimum, unsigned maximum) {
     if (![value isKindOfClass:NSNumber.class] || CFGetTypeID((__bridge CFTypeRef)value) == CFBooleanGetTypeID()) return NO;
@@ -18,7 +18,7 @@ static inline NSDictionary *PLANKMacMediaProfile(NSString *name, NSString *mode)
         @"sample_rate": @48000, @"channels": @2, @"packet_duration_ms": @5};
     if ([name isEqual:@"input"]) return @{@"schema_version": @1, @"keyboard": @YES,
         @"mouse": @"absolute", @"pen": @"normalized"};
-    if ([name isEqual:@"clipboard"]) return @{@"schema_version": @1};
+    if ([name isEqual:@"clipboard"] || [name isEqual:@"video_details"]) return @{@"schema_version": @1};
     if ([name isEqual:@"microphone"]) return @{@"schema_version": @2, @"codec": @"opus",
         @"sample_rate": @48000, @"channels": @2, @"packet_duration_ms": @10};
     if ([name isEqual:@"camera"]) return @{@"schema_version": @1, @"codecs": @[@"h264-annex-b", @"mjpeg"]};
@@ -132,7 +132,7 @@ static inline NSDictionary *PLANKMacMediaReplyFeatures(NSDictionary *request, BO
         BOOL enabled = !([name isEqual:@"clipboard"] && !clipboard) &&
             !([name isEqual:@"microphone"] && !microphone) && !([name isEqual:@"camera"] && !camera);
         id selected = request[@"features"][name];
-        features[name] = enabled ? PLANKMacMediaSelectedProfile(name, normalized[@"encoding_mode"], selected) : (id)NSNull.null;
+        features[name] = enabled && [selected isKindOfClass:NSDictionary.class] ? PLANKMacMediaSelectedProfile(name, normalized[@"encoding_mode"], selected) : (id)NSNull.null;
     }
     NSMutableDictionary *desktop = [features[@"desktop"] mutableCopy];
     for (NSString *key in @[@"width", @"height", @"frame_rate", @"bitrate_kbps"]) desktop[key] = normalized[key];
