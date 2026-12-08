@@ -974,32 +974,29 @@ if rg -n \
 fi
 if rg -n 'NVENC \(Experimental\)' \
   "$source_dir/app/gui/main.qml" "$source_dir/app/gui/PcView.qml" \
+  "$source_dir/app/gui/PlankNativeEncodingProfiles.qml" \
   "$repo_dir/protocol/encoding-profiles.md"; then
   echo "NVENC encoding profiles must not be labeled Experimental" >&2
   exit 1
 fi
-for native_capture_label in \
-  'Native X11 — 10-bit source'; do
-  rg -Fq "$native_capture_label" \
-    "$source_dir/app/gui/PlankCaptureSourceBox.qml" || {
-    echo "native X11 capture must retain its Experimental label" >&2
-    exit 1
-  }
-done
+rg -Fq 'Native X11 — 10-bit source' "$source_dir/app/gui/PlankCaptureSourceBox.qml" || {
+  echo "native X11 capture must identify its 10-bit source" >&2
+  exit 1
+}
 for bookmark_dialog in main.qml PcView.qml; do
   rg -Fq 'PlankCaptureSourceBox {' "$source_dir/app/gui/$bookmark_dialog" || {
     echo "bookmark dialog must use the shared host-aware capture selector" >&2
     exit 1
   }
-done
-for native_x264_profile_label in \
-  'H.264 10-bit 4:4:4 (identity GBR) — x264'; do
-  rg -Fq "$native_x264_profile_label" \
-    "$source_dir/app/gui/main.qml" "$source_dir/app/gui/PcView.qml" || {
-    echo "native X11 profile must identify x264 explicitly" >&2
+  rg -Fq 'PlankNativeEncodingProfiles {' "$source_dir/app/gui/$bookmark_dialog" || {
+    echo "$bookmark_dialog must use the shared Native X11 encoding profiles" >&2
     exit 1
   }
 done
+rg -Fq 'H.264 10-bit 4:4:4 (identity GBR) — x264' "$source_dir/app/gui/PlankNativeEncodingProfiles.qml" || {
+  echo "native X11 profile must identify x264 explicitly" >&2
+  exit 1
+}
 for bookmark_layout_token in \
   'height: Math.min(implicitHeight, parent.height - 20)' \
   'id: unreachableActionComboBox' \

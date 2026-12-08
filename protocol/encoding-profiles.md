@@ -26,17 +26,15 @@ backend or format.
 | NvFBC 8-bit | H.264 8-bit 4:4:4 NVENC | `nvenc-direct` | `0x0004` | 4:4:4 | 8 | Identity GBR |
 | NvFBC 8-bit | H.265 8-bit 4:4:4 NVENC | `nvenc-direct` | `0x0400` | 4:4:4 | 8 | Identity GBR |
 | NvFBC 8-bit | H.265 10-bit 4:4:4 NVENC | `nvenc-direct` | `0x0800` | 4:4:4 | 10 | Identity GBR; 8-bit source up-converted |
-| Native X11/XShm 10-bit (Experimental) | H.264 10-bit 4:4:4 — x264 | `software-cuda` | `0x0008` | 4:4:4 | 10 | Identity GBR |
-| Native X11/XShm 10-bit (Experimental) | H.265 10-bit 4:4:4 NVENC | `nvenc-direct` | `0x0800` | 4:4:4 | 10 | Identity GBR |
+| Native X11 — 10-bit source | H.265 10-bit 4:4:4 NVENC (default) | `nvenc-direct` | `0x0800` | 4:4:4 | 10 | Identity GBR |
+| Native X11 — 10-bit source | H.264 10-bit 4:4:4 — x264 | `software-cuda` | `0x0008` | 4:4:4 | 10 | Identity GBR |
 | ScreenCaptureKit | H.265 10-bit 4:2:0 | `videotoolbox` | `0x0200` | 4:2:0 | 10 | Full-range BT.709 YCbCr |
 | ScreenCaptureKit | H.265 10-bit 4:4:4 | `videotoolbox` | `0x0800` | 4:4:4 | 10 | Full-range BT.709 YCbCr |
 
 Identity GBR is full range with `matrix_coefficients=0`, `Y=G`, `U=B`, and
-`V=R`; no YCbCr matrix conversion is applied. Native X11/XShm 10-bit capture
-never offers an 8-bit profile. The qualified H.264 10-bit 4:4:4 software path
-remains the default. Native X11/XShm 10-bit capture retains its Experimental
-designation; NVENC is identified as the encoder backend rather than labeled as
-an experimental encoding profile.
+`V=R`. Selecting Native X11 in either desktop bookmark editor defaults to
+H.265 NVENC. Users can select x264 instead. Reopening a bookmark restores the
+saved profile by ID. Both Native X11 profiles encode 10-bit 4:4:4.
 
 The historical `software-cuda` wire token names the shared software-encoder
 backend and remains protocol-stable. For Native X11/XShm capture, the packed
