@@ -875,9 +875,7 @@ namespace nvhttp {
           session.encoding_mode
         )) {
       tree.put("root.<xmlattr>.status_code", 400);
-      tree.put("root.<xmlattr>.status_message", session.encoder_backend == "software-cuda"
-        ? "The Linux Host no longer supports x264. Edit the bookmark and select an NVENC encoding profile."
-        : "Unsupported PLANK capture and encoding mode combination");
+      tree.put("root.<xmlattr>.status_message", "Unsupported PLANK capture and encoding mode combination");
       return false;
     }
     if (session.capture_source == "nvfbc" && nvenc_hevc10_mode &&
