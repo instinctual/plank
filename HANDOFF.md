@@ -5,7 +5,7 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Native10 candidate 1.4.29
+## Native10 candidate 1.5.00
 
 The Linux Host and desktop Clients are being qualified on
 `native10-compositor-capture`. In `[nvenc-encoder]`, `nvenc_twopass = auto`
