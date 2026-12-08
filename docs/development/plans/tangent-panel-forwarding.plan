@@ -19,7 +19,7 @@ another remains in use, then check ownership at disconnect and takeover.
 
 ## Rocky Host kernel updates
 
-The 1.5.02 Host candidate bundles the signed EL9.7 and EL9.9 builds of
+The 1.5.02 Rocky Host RPM bundles the signed EL9.7 and EL9.9 builds of
 `vhci-hcd`. On an isolated Rocky filesystem, the distribution's module tools
 selected the EL9.7 build for `5.14.0-611.5.1` and `5.14.0-611.55.1` and the
 EL9.9 build for `5.14.0-741.27.1` using those kernels' exported symbol versions.

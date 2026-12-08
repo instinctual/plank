@@ -5,14 +5,27 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Tangent driver candidate 1.5.02
+## Rocky Host and transport updates in 1.5.02
 
-Branch `tangent-el9-kernels` updates the Rocky Host RPM with signed EL9.7
-and EL9.9 builds of the USB/IP controller and their corresponding sources.
-Both desktop applications and the panel protocol use the 1.5.01 source pins
-below. Coordinate installation before restarting the hardware-test Host.
-After installation, verify that the kernel loads `vhci-hcd` and TangentHub
-receives a forwarded Element panel. [Kernel coverage and test results](docs/development/plans/tangent-panel-forwarding.plan#rocky-host-kernel-updates)
+Mainline package source `5122ac49cb7077549276bd0bed5b6707a01a4232` includes
+the signed EL9.7 and EL9.9 Tangent USB/IP drivers and their corresponding
+sources. The EL9.9 driver matched all 84 required kernel symbols on
+`5.14.0-741.27.1.el9_9.x86_64`. Coordinate installation on the hardware-test
+Host, then verify that the kernel loads `vhci-hcd` and TangentHub receives a
+forwarded Element panel. [Driver PR](https://github.com/instinctual/plank/pull/38) · [Kernel qualification](docs/development/plans/tangent-panel-forwarding.plan#rocky-host-kernel-updates)
+
+The shared transport now uses `bytes 1.12.2`, `libc 0.2.191` and
+`anyhow 1.0.105`. The application and Kymux gitlinks match the 1.5.01
+build. All four product jobs passed on the combined PR and again on main.
+The Linux installers are in `artifacts/packages/releases/1.5.02/linux/`.
+Both downloads matched the workflow manifests. The finished RPM also passed
+the kernel selection, upgrade and removal checks after download.
+[Transport changes](https://github.com/instinctual/plank/compare/a02fa4d9...ff998fe3) · [Mainline build](https://github.com/instinctual/plank/actions/runs/48047583648)
+
+| Installer | SHA-256 |
+| --- | --- |
+| Rocky Host RPM | `7fc614ccb8e7c0a580c836ab47eee202b42d0b9bc491d5447c2d9e5985d70bbe` |
+| Ubuntu Client DEB | `4f47643702139e1a7e045d949ea048dc694cf0fdb05276665db60a876a3dccd1` |
 
 ## 1.5.01 mainline
 
