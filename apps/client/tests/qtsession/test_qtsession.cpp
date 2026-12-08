@@ -1,3 +1,4 @@
+#include <QQuickView>
 #include <QtTest>
 #include <QGuiApplication>
 #include <QQuickItem>
@@ -282,6 +283,44 @@ private slots:
         mouse(window, QEvent::MouseButtonRelease, {200, 400}, Qt::LeftButton);
         QCOMPARE(buttons.count(), 2);
     }
+
+#ifdef Q_OS_LINUX
+    void usbPickerKeepsDisconnectedSelections()
+    {
+        QQuickView view;
+        const auto source = QFINDTESTDATA("../../app/gui/PlankUsbForwarding.qml");
+        QVERIFY(!source.isEmpty());
+        view.setResizeMode(QQuickView::SizeRootObjectToView);
+        view.setSource(QUrl::fromLocalFile(source));
+        QCOMPARE(view.status(), QQuickView::Ready);
+        view.resize(450, 180);
+        view.show();
+        QTRY_VERIFY(view.isExposed());
+        auto* picker = view.rootObject();
+        QVERIFY(picker);
+        const QString first(64, 'a'), second(64, 'b');
+        const QVariantMap choices{{first, "Element Kb · USB 1-2"}, {second, "KnobX1 (Element Mf) · USB 1-3"}};
+        picker->setProperty("detected", choices);
+        QCOMPARE(picker->property("selectedCount").toInt(), 0);
+        auto* button = picker->findChild<QQuickItem*>("usbForwardingButton");
+        QVERIFY(button);
+        QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,
+                          button->mapToScene(button->boundingRect().center()).toPoint());
+        auto* popup = picker->findChild<QObject*>("usbForwardingPopup");
+        QVERIFY(popup);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QVariant(first)), Q_ARG(QVariant, QVariant(true))));
+        QTRY_COMPARE(picker->property("selected").toMap().value(first).toString(), choices.value(first).toString());
+        const auto report = qEnvironmentVariable("PLANK_QT_UI_REPORT_DIR");
+        if (!report.isEmpty()) QVERIFY(view.grabWindow().save(QDir(report).filePath("bookmark-usb-forwarding.png")));
+        picker->setProperty("detected", QVariantMap {});
+        QCOMPARE(picker->property("selectedCount").toInt(), 1);
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QVariant(second)), Q_ARG(QVariant, QVariant(true))));
+        QCOMPARE(picker->property("selectedCount").toInt(), 1);
+        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QVariant(first)), Q_ARG(QVariant, QVariant(false))));
+        QCOMPARE(picker->property("selectedCount").toInt(), 0);
+    }
+#endif
 
     void liveVideoDetailsStayLocal()
     {

@@ -1,5 +1,6 @@
 #include "backend/computermanager.h"
 #include "backend/hosttruststore.h"
+#include "backend/tangentbookmarks.h"
 
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -50,8 +51,21 @@ private slots:
 
     void init() { QSettings().clear(); }
 
+    void olderBookmarksDoNotSelectUsbDevices()
+    {
+        QSettings settings;
+        NvComputer legacy(settings);
+        QVERIFY(legacy.plankTangentPanels.isEmpty());
+        const QVariantMap malformed{{"invalid", "Element Mf"}};
+        settings.setValue("plank-tangent-panels", malformed);
+        NvComputer damaged(settings);
+        QVERIFY(damaged.plankTangentPanels.isEmpty());
+        QVERIFY(TangentBookmarks::packedKeys(malformed).isEmpty());
+    }
+
     void independentConfigurationsSurviveRestart()
     {
+        const QVariantMap panels{{QString(64, 'b'), QStringLiteral("Element Kb · USB 1-2")}};
         QString firstId, secondId;
         {
             ComputerManager manager(nullptr); // No polling or network requests.
@@ -61,7 +75,7 @@ private slots:
                 Preferences::PLANK_CAPTURE_NVFBC_8BIT, bitrates(85000));
             manager.addNewHostManually(QStringLiteral("host.example.test"), QStringLiteral("Home"),
                 3, 6, 1, 1, Preferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444,
-                Preferences::PLANK_CAPTURE_NVFBC_8BIT, bitrates(45000), QStringLiteral("span"));
+                Preferences::PLANK_CAPTURE_NVFBC_8BIT, bitrates(45000), QStringLiteral("span"), panels);
             QCOMPARE(added.size(), 2);
             QVERIFY(added.at(0).at(0).toBool() && added.at(1).at(0).toBool());
             QCOMPARE(manager.getComputers().size(), 2);
@@ -104,6 +118,8 @@ private slots:
             QCOMPARE(second->plankScalingMode, QStringLiteral("scaled-span"));
             QCOMPARE(first->plankClientDisplays, QStringLiteral("current"));
             QCOMPARE(second->plankClientDisplays, QStringLiteral("span"));
+            QVERIFY(first->plankTangentPanels.isEmpty());
+            QCOMPARE(second->plankTangentPanels, panels);
             QCOMPARE(first->plankVideoProfile, int(Preferences::PLANK_PROFILE_H264_8BIT_444));
             QCOMPARE(second->plankVideoProfile, int(Preferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444));
             QCOMPARE(first->plankProfileBitratesKbps.at(0), 85000);

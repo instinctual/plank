@@ -537,6 +537,7 @@ CenteredGridView {
             editNicknameText.text = originalNickname
             editScalingChoice.currentIndex = scalingIndex
             editClientDisplays.selection = computerModel.plankClientDisplays(pcIndex)
+            editUsb.selected = computerModel.plankTangentPanels(pcIndex)
             hostDisplayPolicy = computerModel.plankHostDisplayPolicy(pcIndex)
             editCaptureSource.selectCaptureSource(originalCaptureSource)
             editHostLayout.selectLayout(hostLayoutIndex)
@@ -583,7 +584,7 @@ CenteredGridView {
                                                         editEncodingProfile.currentIndex).val,
                                                     editCaptureSource.captureSource,
                                                     profileBitratesKbps,
-                                                    editClientDisplays.selection)) {
+                                                    editClientDisplays.selection, editUsb.selected)) {
                 errorDialog.text = qsTr("Unable to update the workstation bookmark. Check the address and selected settings.")
                 errorDialog.open()
             }
@@ -775,6 +776,14 @@ CenteredGridView {
 
             PlankClientDisplayBox {
                 id: editClientDisplays
+                Layout.fillWidth: true
+            }
+
+            PlankUsbForwarding {
+                id: editUsb
+                objectName: "editUsbForwarding"
+                onInventoryRequested: updateInventory(ComputerManager.localTangentPanels(selected))
+                visible: Qt.platform.os === "linux" && editCaptureSource.captureSource !== 2
                 Layout.fillWidth: true
             }
 

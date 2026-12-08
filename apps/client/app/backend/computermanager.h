@@ -228,6 +228,7 @@ public:
     Q_INVOKABLE void stopPollingAsync();
 
     Q_INVOKABLE QStringList plankVirtualModeChoices() const;
+    Q_INVOKABLE QVariantMap localTangentPanels(const QVariantMap& selected) const;
     Q_INVOKABLE int probeHostPlatform(QString address);
 
     Q_INVOKABLE void addNewHostManually(QString address, QString nickname = QString(),
@@ -237,7 +238,8 @@ public:
                                         int videoProfile = StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444,
                                         int captureSource = 0,
                                         QVariantList profileBitratesKbps = QVariantList(),
-                                        QString clientDisplays = QStringLiteral("current"));
+                                        QString clientDisplays = QStringLiteral("current"),
+                                        QVariantMap tangentPanels = QVariantMap());
 
     bool editManualBookmark(NvComputer* computer, QString address, QString nickname,
                             QString scalingMode,
@@ -245,7 +247,8 @@ public:
                             QString virtualMode2,
                             int videoProfile, int captureSource,
                             const QVariantList& profileBitratesKbps,
-                            const QString& clientDisplays = QStringLiteral("current"));
+                            const QString& clientDisplays = QStringLiteral("current"),
+                            const QVariantMap& tangentPanels = {});
 
     void addNewHost(NvAddress address, bool mdns, QString name = QString(), NvAddress mdnsIpv6Address = NvAddress());
 

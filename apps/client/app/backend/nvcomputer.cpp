@@ -1,4 +1,5 @@
 #include "nvcomputer.h"
+#include "tangentbookmarks.h"
 #include "nvapp.h"
 #include "settings/plankclientpolicy.h"
 #include "settings/streamingpreferences.h"
@@ -87,7 +88,7 @@ bool NvComputer::updateManualBookmark(NvAddress address, QString nickname,
                                       QString virtualMode2,
                                       int videoProfile, int captureSource,
                                       const QVector<int>& profileBitratesKbps,
-                                      const QString& clientDisplays)
+                                      const QString& clientDisplays, const QVariantMap& tangentPanels)
 {
     QWriteLocker writeLocker(&lock);
     Q_ASSERT(manualBookmark);
@@ -126,6 +127,7 @@ bool NvComputer::updateManualBookmark(NvAddress address, QString nickname,
     hasCustomName = true;
     plankScalingMode = scalingMode;
     plankClientDisplays = clientDisplays;
+    plankTangentPanels = TangentBookmarks::checked(tangentPanels);
     plankSessionClientDisplays.clear();
     plankSessionTargetDisplay.clear();
     plankSessionDisplayNotice.clear();
@@ -162,6 +164,7 @@ NvComputer::NvComputer(QSettings& settings, const PlankClientPolicy& policy)
     // Existing bookmarks keep their previous fullscreen spanning behavior.
     // New bookmarks use the member initializer (current monitor).
     plankClientDisplays = ClientDisplays::load(settings);
+    plankTangentPanels = TangentBookmarks::checked(settings.value(QStringLiteral("plank-tangent-panels")).toMap());
     this->plankScalingMode = settings.value(
                 SER_PLANK_SCALING_MODE, NvOutputTopology::NativeScalingMode).toString();
     if (this->plankScalingMode != NvOutputTopology::NativeScalingMode &&
@@ -274,6 +277,7 @@ void NvComputer::serialize(QSettings& settings, bool serializeApps,
     settings.remove("srvcert");
     settings.setValue(SER_PLANK_SCALING_MODE, plankScalingMode);
     ClientDisplays::save(settings, plankClientDisplays);
+    settings.setValue(QStringLiteral("plank-tangent-panels"), plankTangentPanels);
     settings.setValue(SER_HOSTLAYOUT, plankHostLayout);
     settings.setValue(SER_VIRTUALMODE1, plankVirtualMode1);
     settings.setValue(SER_VIRTUALMODE2, plankVirtualMode2);
@@ -362,6 +366,7 @@ bool NvComputer::isEqualSerialized(const NvComputer &that) const
            this->manualAddress == that.manualAddress &&
            this->plankScalingMode == that.plankScalingMode &&
            this->plankClientDisplays == that.plankClientDisplays &&
+           this->plankTangentPanels == that.plankTangentPanels &&
            this->plankHostLayout == that.plankHostLayout &&
            this->plankVirtualMode1 == that.plankVirtualMode1 &&
            this->plankVirtualMode2 == that.plankVirtualMode2 &&

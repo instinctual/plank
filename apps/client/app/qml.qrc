@@ -26,6 +26,7 @@
         <file>gui/PlankVersionButton.qml</file>
         <file>gui/PlankInternetStatus.qml</file>
         <file>gui/PlankSection.qml</file>
+        <file>gui/PlankUsbForwarding.qml</file>
         <file>gui/PlankSettingsGrid.qml</file>
         <file>gui/PlankSettingLabel.qml</file>
         <file>gui/PlankSettingHelp.qml</file>

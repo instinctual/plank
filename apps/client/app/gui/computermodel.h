@@ -51,6 +51,7 @@ public:
 
     Q_INVOKABLE int plankScalingChoice(int computerIndex) const;
     Q_INVOKABLE QString plankClientDisplays(int computerIndex) const;
+    Q_INVOKABLE QVariantMap plankTangentPanels(int computerIndex) const;
 
     Q_INVOKABLE int plankVideoProfile(int computerIndex) const;
 
@@ -75,7 +76,8 @@ public:
                                           int virtualMode2Choice,
                                           int videoProfile, int captureSource,
                                           const QVariantList& profileBitratesKbps,
-                                          const QString& clientDisplays = QStringLiteral("current"));
+                                          const QString& clientDisplays = QStringLiteral("current"),
+                                          const QVariantMap& tangentPanels = QVariantMap());
 
 signals:
     void authenticationCompleted(QVariant error, int computerIndex);

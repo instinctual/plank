@@ -1,4 +1,8 @@
 #include "computermanager.h"
+#include "tangentbookmarks.h"
+#if defined(Q_OS_LINUX) && defined(PLANK_TRANSPORT)
+#include <plank_transport.h>
+#endif
 #include "clientdisplays.h"
 #include "nvhttp.h"
 #include "settings/plankclientpolicy.h"
@@ -1014,13 +1018,42 @@ QStringList ComputerManager::plankVirtualModeChoices() const
     return choices;
 }
 
+QVariantMap ComputerManager::localTangentPanels(const QVariantMap& selected) const
+{
+    QVariantMap result;
+#if defined(Q_OS_LINUX) && defined(PLANK_TRANSPORT)
+    PlankTangentChoice devices[64] {};
+    const auto count = plank_transport_tangent_choices(devices, 64);
+    for (int i = 0; i < count; ++i) {
+        const auto& device = devices[i];
+        QString model;
+        switch (device.product) {
+        case 0xfa1a: model = device.knob ? QStringLiteral("KnobX1 (Element Mf)") : QStringLiteral("Element Mf / KnobX1"); break;
+        case 0xfa1c: model = QStringLiteral("Element Tk"); break;
+        case 0xfa1e: model = QStringLiteral("Element Kb"); break;
+        case 0xfa1f: model = QStringLiteral("Element Bt"); break;
+        default: continue;
+        }
+        const auto hexKey = [](const uint8_t* bytes) {
+            return QString::fromLatin1(QByteArray(reinterpret_cast<const char*>(bytes), TangentBookmarks::keyBytes).toHex());
+        };
+        const auto portKey = hexKey(device.port_key);
+        const auto key = selected.contains(portKey) ? portKey : hexKey(device.key);
+        result.insert(key, tr("%1 · USB %2").arg(model, QString::fromLatin1(device.port)));
+    }
+#else
+    Q_UNUSED(selected)
+#endif
+    return result;
+}
+
 void ComputerManager::addNewHostManually(QString address, QString nickname,
                                          int hostLayoutChoice, int virtualMode1Choice,
                                          int virtualMode2Choice,
                                          int scalingChoice, int videoProfile,
                                          int captureSource,
                                          QVariantList profileBitrates,
-                                         QString clientDisplays)
+                                         QString clientDisplays, QVariantMap tangentPanels)
 {
     NvAddress manualAddress;
     const QString hostLayout = captureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT && hostLayoutChoice != 0 ?
@@ -1029,7 +1062,8 @@ void ComputerManager::addNewHostManually(QString address, QString nickname,
     const QString virtualMode2 = virtualModeFromChoice(virtualMode2Choice);
     const QString scalingMode = scalingFromChoice(scalingChoice);
     QVector<int> profileBitratesKbps;
-    if (ClientDisplays::validChoice(clientDisplays) && parseManualAddress(address, manualAddress) &&
+    if (TangentBookmarks::checked(tangentPanels) == tangentPanels &&
+            ClientDisplays::validChoice(clientDisplays) && parseManualAddress(address, manualAddress) &&
             !hostLayout.isEmpty() && !virtualMode1.isEmpty() &&
             !virtualMode2.isEmpty() &&
             !scalingMode.isEmpty() &&
@@ -1049,6 +1083,7 @@ void ComputerManager::addNewHostManually(QString address, QString nickname,
                                         captureSource, profileBitratesKbps);
         bookmark->plankScalingMode = scalingMode;
         bookmark->plankClientDisplays = clientDisplays;
+        bookmark->plankTangentPanels = tangentPanels;
         bookmark->plankHostLayout = hostLayout;
         bookmark->plankVirtualMode1 = virtualMode1;
         bookmark->plankVirtualMode2 = virtualMode2;
@@ -1072,8 +1107,9 @@ bool ComputerManager::editManualBookmark(NvComputer* computer, QString address,
                                          QString virtualMode2,
                                          int videoProfile, int captureSource,
                                          const QVariantList& profileBitrates,
-                                         const QString& clientDisplays)
+                                         const QString& clientDisplays, const QVariantMap& tangentPanels)
 {
+    if (TangentBookmarks::checked(tangentPanels) != tangentPanels) return false;
     NvAddress manualAddress;
     QVector<int> profileBitratesKbps;
     nickname = nickname.trimmed();
@@ -1121,7 +1157,7 @@ bool ComputerManager::editManualBookmark(NvComputer* computer, QString address,
                                            hostLayout,
                                            virtualMode1, virtualMode2,
                                            videoProfile, captureSource,
-                                           profileBitratesKbps, clientDisplays);
+                                           profileBitratesKbps, clientDisplays, tangentPanels);
             startPollingComputer(computer);
         }
 
@@ -1137,7 +1173,7 @@ bool ComputerManager::editManualBookmark(NvComputer* computer, QString address,
                                        hostLayout,
                                        virtualMode1, virtualMode2, videoProfile,
                                        captureSource,
-                                       profileBitratesKbps, clientDisplays);
+                                       profileBitratesKbps, clientDisplays, tangentPanels);
     }
 
     handleComputerStateChanged(computer);

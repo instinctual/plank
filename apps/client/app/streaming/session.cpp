@@ -1,4 +1,5 @@
 #include "videodetails.h"
+#include "../backend/tangentbookmarks.h"
 #include <QtGlobal>
 #include <QDebug>
 #include <QThread>
@@ -524,6 +525,12 @@ Session::Session(NvComputer* computer, NvApp& app,
       m_CurrentVideoMbps(0.0f),
       m_CurrentNetworkRttMs(0)
 {
+#if defined(PLANK_TRANSPORT) && defined(Q_OS_LINUX)
+    {
+        QReadLocker lock(&computer->lock);
+        m_TangentSelection = TangentBookmarks::packedKeys(computer->plankTangentPanels);
+    }
+#endif
     if (m_Computer->plankAuthentication) {
         if (m_ComputerManager != nullptr) {
             m_ComputerManager->takePlankReconnectCredentials(
@@ -798,10 +805,11 @@ bool Session::negotiatePlankTransportSession(quint16 sessionPort, QString& error
     bool tangentRequested = false;
     {
         QReadLocker computerLock(&m_Computer->lock);
-        tangentRequested = m_Computer->plankTangentVersion == 1;
+        tangentRequested = !m_TangentSelection.isEmpty() && m_Computer->plankTangentVersion == 1;
     }
     if (tangentRequested && !m_TangentClient &&
-            plank_transport_tangent_client_create(&m_TangentClient) != PLANK_TRANSPORT_OK) {
+            plank_transport_tangent_client_create_selected(reinterpret_cast<const uint8_t*>(m_TangentSelection.constData()),
+                                                 m_TangentSelection.size() / TangentBookmarks::keyBytes, &m_TangentClient) != PLANK_TRANSPORT_OK) {
         qInfo("Tangent panels remain owned by another session, or local ownership is unavailable");
     }
     if (tangentRequested && m_TangentClient) {

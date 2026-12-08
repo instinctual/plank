@@ -2,6 +2,7 @@
 
 ### Client
 
+- On Ubuntu, select individual Tangent Element panels or KnobX1 in each bookmark. Existing and new bookmarks start with none selected. Wacom pen input stays automatic.
 - Click **Video** in the session toolbar to see the active capture source, source precision and encoder settings. The bitrate below Video is the measured stream rate.
 
 ### Host

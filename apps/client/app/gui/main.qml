@@ -460,6 +460,7 @@ ApplicationWindow {
             addVirtualMode2.currentIndex = 1
             addScalingChoice.currentIndex = 0
             addClientDisplays.selection = "current"
+            addUsb.selected = ({})
             addCaptureSource.selectCaptureSource(0)
             addEncodingProfile.currentIndex = 6
             profileBitratesKbps = []
@@ -477,7 +478,7 @@ ApplicationWindow {
                                                        addEncodingProfile.currentIndex).val,
                                                    addCaptureSource.captureSource,
                                                    profileBitratesKbps,
-                                                   addClientDisplays.selection)
+                                                   addClientDisplays.selection, addUsb.selected)
             }
         }
 
@@ -701,6 +702,14 @@ ApplicationWindow {
 
             PlankClientDisplayBox {
                 id: addClientDisplays
+                Layout.fillWidth: true
+            }
+
+            PlankUsbForwarding {
+                id: addUsb
+                objectName: "addUsbForwarding"
+                onInventoryRequested: updateInventory(ComputerManager.localTangentPanels(selected))
+                visible: Qt.platform.os === "linux" && addCaptureSource.captureSource !== 2
                 Layout.fillWidth: true
             }
 

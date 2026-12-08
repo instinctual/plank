@@ -172,6 +172,13 @@ int ComputerModel::plankScalingChoice(int computerIndex) const
     return computer->plankScalingMode == NvOutputTopology::NativeScalingMode ? 0 : 1;
 }
 
+QVariantMap ComputerModel::plankTangentPanels(int computerIndex) const
+{
+    if (computerIndex < 0 || computerIndex >= m_Computers.count()) return {};
+    QReadLocker lock(&m_Computers[computerIndex]->lock);
+    return m_Computers[computerIndex]->plankTangentPanels;
+}
+
 QString ComputerModel::plankClientDisplays(int computerIndex) const
 {
     if (computerIndex < 0 || computerIndex >= m_Computers.size()) return QStringLiteral("current");
@@ -264,7 +271,7 @@ bool ComputerModel::editComputerBookmark(int computerIndex, QString address,
                                          int virtualMode2Choice,
                                          int videoProfile, int captureSource,
                                          const QVariantList& profileBitratesKbps,
-                                         const QString& clientDisplays)
+                                         const QString& clientDisplays, const QVariantMap& tangentPanels)
 {
     if (computerIndex < 0 || computerIndex >= m_Computers.count()) {
         return false;
@@ -289,7 +296,7 @@ bool ComputerModel::editComputerBookmark(int computerIndex, QString address,
                                                   hostLayout,
                                                   virtualMode1, virtualMode2,
                                                   videoProfile, captureSource,
-                                                  profileBitratesKbps, clientDisplays);
+                                                  profileBitratesKbps, clientDisplays, tangentPanels);
 }
 
 void ComputerModel::deleteComputer(int computerIndex)

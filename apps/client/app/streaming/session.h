@@ -375,6 +375,7 @@ private:
     PlankTransportNativeEndpoint* m_PlankTransportEndpoint = nullptr;
     // Logical-session ownership survives transport recovery; it never follows focus.
     PlankTransportTangentClient* m_TangentClient = nullptr;
+    QByteArray m_TangentSelection;
     std::mutex m_MetricsMutex;
     PlankMetricsHandle* m_MetricsHandle = nullptr;
     std::atomic_bool m_PlankTransportReceiversStopping {false};
