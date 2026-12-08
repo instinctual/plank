@@ -183,8 +183,10 @@ Default: `driver_decides`.
 
 ### nvenc_h264_cavlc
 
-Use CAVLC rather than CABAC for H.264 when supported. Accepted values: `true`
-or `false`. Default: `false`.
+The default, `false`, requests CABAC when the driver advertises support.
+Set `true` to request CAVLC. The H.264 picture parameter set identifies the
+actual mode. The R595 Ada driver emitted CAVLC for the qualified 8-bit
+4:4:4 profile with either request.
 
 ## x264 software encoder
 
