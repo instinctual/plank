@@ -1187,7 +1187,6 @@ if rg -n \
 fi
 for required_resolution_policy_token in \
   'text: qsTr("Frame rate")' \
-  'text: qsTr("Window Mode")' \
   'resolution-policy=%s' \
   '"host-native" : "client-native"'; do
   rg -Fq "$required_resolution_policy_token" "$source_dir/app" || {
@@ -1207,6 +1206,7 @@ for required_bookmark_token in \
   plank-virtual-mode-1 \
   plank-virtual-mode-2 \
   plank-scaling-mode \
+  plank-window-mode \
   acceptsServerUuid \
   'Address or hostname' \
   Nickname; do
@@ -1224,7 +1224,7 @@ for required_bookmark_editor_token in \
   'Edit bookmark…' \
   editComputerBookmark \
   editManualBookmark \
-  editScalingChoice; do
+  editScalingChoice addWindowMode editWindowMode; do
   rg -Fq "$required_bookmark_editor_token" "$source_dir/app" || {
     echo "workstation bookmark editor invariant is missing: ${required_bookmark_editor_token}" >&2
     exit 1

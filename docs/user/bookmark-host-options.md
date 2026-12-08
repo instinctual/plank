@@ -6,7 +6,13 @@ In Clients built with the independent-bookmark change, open **Add workstation
 bookmark** again with the same Host address and a different nickname, such as "Workstation —
 single display" and "Workstation — dual displays". Each bookmark retains its own
 display layout, scaling, Client display selection, capture source, encoding
-profile and profile bitrates. Existing saved bookmarks remain intact.
+profile, profile bitrates and Window Mode.
+
+On Ubuntu and macOS, set **Window Mode** in Add or Edit bookmark. **Borderless**
+fills the display and is the default for both existing and new bookmarks.
+**Windowed** opens a movable, resizable window. The fullscreen button changes
+only the current session. A command-line launch can temporarily override the
+bookmark with `--display-mode windowed` or `--display-mode borderless`.
 
 Edit changes only the selected bookmark; Delete removes only that bookmark.
 Host certificate trust remains shared by endpoint. Adding or deleting a

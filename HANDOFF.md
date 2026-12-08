@@ -5,14 +5,14 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Mainline 1.5.09
+## Mainline 1.5.10
 
-The accepted `capture-video-details` changes have reached the Linux Host,
-Client and Host build-dependencies integration branches. The 1.5.09 mainline
-build adds the consolidated Client changelog to the tested application code.
-Its patch version permits normal Ubuntu upgrades from the 1.5.08 candidate.
-The four installers use the same product version. Public GitHub publication
-is on hold. [Release notes and Rocky prerequisites](docs/releases/1.5.09.md)
+Ubuntu and macOS Clients now save Window Mode in each bookmark. Both new and
+existing bookmarks default to Borderless. A toolbar toggle or command-line
+override applies only to the current session. This replaces the unpublished
+1.5.09 staging build. Rocky Host and macOS Host use the same release version.
+The 1.5.08 installed Linux capture and encoder results are recorded below.
+[Release notes and Rocky prerequisites](docs/releases/1.5.10.md)
 
 ## Linux capture and live bitrate candidate
 

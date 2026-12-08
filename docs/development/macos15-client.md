@@ -189,7 +189,7 @@ bash scripts/test/run-macos-metal-presentation.sh "$PLANK_SOURCE_ROOT" \
 ```
 
 For the live test, use two extended Mac displays arranged left to right and
-Plank's **Borderless windowed** mode. Choose **Two virtual displays (horizontal)**
+**Borderless** for the bookmark’s **Window Mode**. Choose **Two virtual displays (horizontal)**
 in the Host bookmark, initially 1920×1080 per output with **Scaled-Span**. This
 preserves the existing composite-canvas presentation semantics; differently
 sized client panels may divide that canvas at a different point than the Host's
