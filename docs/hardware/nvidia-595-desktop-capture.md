@@ -111,8 +111,9 @@ Utilization samples cover 70 seconds of XShm and 66 seconds of compositor
 capture on the same moving loop. Timing percentiles use the final 2,048
 frames of each pass. The Host timestamps XShm just before readback and
 the compositor just before repaint. Both paths averaged about 60 fps over
-their full passes. The operator reported clean playback on this loop.
-The original clip that showed a stepped tear remains the visual acceptance test.
+their full passes. The operator reported clean playback on this loop. In a
+later session, the operator replayed the original clip that had shown the
+stepped tear. The same moving edge looked clean with compositor capture.
 
 For each ramp, the Client recorded 60 received HEVC frames at decoder input.
 The frames decoded as full-range `gbrp10le`. Corresponding pixels on 33
@@ -131,3 +132,94 @@ Both inactive channels stayed exactly zero throughout the sampled stripe
 interiors. In eight scanlines straddling each sharp boundary, the largest
 signal in a source-zero channel was 4 codes at red–green and 8 at green–blue,
 on a scale of 0–1,023. These comparisons measure decoded video pixels.
+
+### NvFBC and encoder comparisons
+
+On the same playback loop, at 5120×2160, 60 fps and a 75 Mbps encoder
+target, whole-GPU utilization averaged 34.5% with compositor capture and
+33.2% with NvFBC. Both runs held the graphics clock at 2,505 MHz and
+delivered 60.0 decoded fps. NvFBC supplied an 8-bit source for its 10-bit
+HEVC stream. With the same loop playing after disconnect, the GPU averaged
+39.4% utilization at 568 MHz. Compare clocks alongside utilization.
+
+On the original tear-test segment, the only encoder setting changed was
+NVENC multipass. Both runs used HEVC P1, full-range 10-bit 4:4:4,
+zero lookahead, and the same 75 Mbps target.
+
+| Measured on the live loop | Quarter-resolution two-pass | Single-pass |
+| --- | ---: | ---: |
+| Host encode call, median | 4.99 ms | 4.11 ms |
+| Host encode call, p95 | 5.11 ms | 4.50 ms |
+| Host encode call, p99 | 5.20 ms | 5.02 ms |
+| Mean video payload received | 62.7 Mbps | 58.2 Mbps |
+
+Each latency sample covers 1,499 encode calls, including the driver's
+bitstream wait. The operator saw no difference in the original clip.
+The comparison used a temporary service override. The running Host's
+original quarter-resolution two-pass configuration was verified after
+restoration.
+
+After a graphical logout, the 4096×2160 and 1024×2160 virtual outputs
+reappeared centered within an 8192×2160 X screen. Their modes still matched
+the bookmark. The Host negotiated 5120×2160, captured the full X screen with
+XShm, and scaled it to the stream. The resulting image was squeezed and
+absolute pointer input was offset. Reapplying the same output modes at
+x=0 and x=4096 with a 5120×2160 framebuffer restored verified compositor
+capture in the active session. The operator confirmed mouse alignment at
+both edges. The first incorrect capture was at the sign-in screen before
+the Host restart. The component that expanded the X screen is unconfirmed.
+
+### Real-footage NVENC quality comparison
+
+Three four-second excerpts with lower, middle and higher motion came from
+one 3840×2160, 24 fps, full-range Rec.709 RGB DPX sequence. The source had
+12-bit samples. Two independent readers agreed on sampled source values
+before rounding each channel once to the nearest full-range 10-bit value.
+Both modes read the same 288 converted frames. Each encoder produced 720
+pictures at 60 fps using the same 3:2 cadence in a 5120×2160 canvas.
+Scoring used the original 3840×2160 picture area at 1:1 scale.
+
+| At a 75 Mbps target | Quarter-resolution two-pass | Single-pass |
+| --- | ---: | ---: |
+| Actual HEVC payload | 63.13 Mbps | 59.49 Mbps |
+| Median encode time in the isolated encoder | 6.74 ms | 5.81 ms |
+| 95th percentile encode time | 8.05 ms | 7.51 ms |
+| RGB PSNR, pooled over all active picture samples | 33.89 dB | 33.96 dB |
+| Mean sampled RGB SSIM | 0.8180 | 0.8214 |
+| RGB PSNR for the first presentation of each source frame | 33.29 dB | 33.51 dB |
+
+Timing covers NVENC submission through bitstream availability, including
+input mapping. Each excerpt began with one IDR. SSIM sampled 8×8 windows
+per channel on a 64-pixel grid with offsets that varied by frame.
+In a second comparison, adjusting the higher-payload mode brought actual
+rates within 1% for each excerpt. Single-pass led by 0.09–0.18 dB on RGB
+PSNR and by 0.0049–0.0072 on sampled SSIM. These results cover the tested
+Ada GPU, HEVC 10-bit 4:4:4 profile and footage.
+
+The trimmed 10-bit DPX export contained 623 consecutive source frames at
+24 fps. Each pass encoded the complete sequence continuously into 1,558
+stream pictures at 60 fps. Both streams were decoded and every picture
+was compared with the directly unpacked source. An independent DPX
+decoder agreed on all RGB samples of ten source frames spread across the clip.
+No source frame was entirely black.
+
+| Whole clip at a 75 Mbps target | Quarter-resolution two-pass | Single-pass |
+| --- | ---: | ---: |
+| Actual HEVC payload | 64.91 Mbps | 59.51 Mbps |
+| Pooled RGB PSNR | 34.82 dB | 34.86 dB |
+| Mean sampled RGB SSIM | 0.8284 | 0.8301 |
+| Median encode time | 4.99 ms | 4.16 ms |
+| 95th percentile encode time | 5.09 ms | 8.57 ms |
+
+With actual payloads matched within 0.86%, two-pass scored 34.67 dB at
+59.00 Mbps and single-pass scored 34.86 dB at 59.51 Mbps. The diagnostic
+submitted at up to 25 pictures per wall-clock second alongside the active
+workstation. Its bitrates use the 60 fps stream timeline. Encoder-call
+timings exclude this submission pacing.
+
+Four replays used the same 144 source frames, with single-pass at the start
+and end. Single-pass p95 was 8.43 ms in a run with median sampled GPU
+utilization of 100% and 4.30 ms in a run at 3%. Both two-pass runs
+measured 5.13 ms at 1–3%.
+The repeated encodes were byte-identical within each mode. The difference
+in background load limits conclusions about worst-case latency.

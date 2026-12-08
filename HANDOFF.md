@@ -27,8 +27,18 @@ Verified samples from both resolutions decoded as full-range identity
 Ubuntu Client. Compared with XShm, average GPU utilization fell from 72% to
 35% and median Host capture-to-packet time rose from 14.80 to 16.68 ms.
 Received gray and RGB stripe ramps yielded all 1,024 codes per channel across
-the sampled frames. The original clip that exposed the stepped tear still
-needs a visual comparison.
+the sampled frames. The operator replayed the original clip that exposed
+the stepped tear and found the moving edge clean with compositor capture.
+On that clip, single-pass NVENC reduced median encode time from 4.99 to
+4.11 ms at a 75 Mbps target. The operator saw no quality difference in
+the live comparison. In a separate test with three real-footage excerpts,
+single-pass used 59.5 Mbps against 63.1 Mbps for two-pass and scored within
+0.07 dB on pooled RGB PSNR at the same 75 Mbps target. At matched payload
+rates within 1% per excerpt, single-pass scored slightly higher on all three.
+On a full 623-frame 10-bit re-export, single-pass used 8.3% less payload
+at the same target with comparable image quality. Median encode time fell
+from 4.99 to 4.16 ms. The 95th percentile varied with GPU load.
+The running Host retains its quarter-resolution two-pass configuration.
 [Installed results](docs/hardware/nvidia-595-desktop-capture.md#installed-performance-and-color)
 
 ## Native10 compositor prototype
