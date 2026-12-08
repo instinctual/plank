@@ -5,6 +5,15 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Tangent driver candidate 1.5.02
+
+Branch `tangent-el9-kernels` updates the Rocky Host RPM with signed EL9.7
+and EL9.9 builds of the USB/IP controller and their corresponding sources.
+Both desktop applications and the panel protocol use the 1.5.01 source pins
+below. Coordinate installation before restarting the hardware-test Host.
+After installation, verify that the kernel loads `vhci-hcd` and TangentHub
+receives a forwarded Element panel. [Kernel coverage and test results](docs/development/plans/tangent-panel-forwarding.plan#rocky-host-kernel-updates)
+
 ## 1.5.01 mainline
 
 Linux Native X11 compositor capture and the NVENC defaults are on `main`.

@@ -39,9 +39,14 @@ def fetch(cache, entry):
     return destination
 
 
-def verify_cache(cache, pin):
-    for name in ("binary", "source"):
-        entry = pin[name]
+def archives(manifest):
+    for driver in manifest["drivers"]:
+        yield driver["binary"]
+        yield driver["source"]
+
+
+def verify_cache(cache, manifest):
+    for entry in archives(manifest):
         path = cache / entry["name"]
         if path.stat().st_size > MAX_ARCHIVE:
             raise ValueError("cached driver archive exceeds its size bound")
@@ -65,39 +70,52 @@ def install_bytes(path, data):
     path.chmod(0o644)
 
 
-def verify_payload(payload, pin):
-    module = (payload / "usr/lib/modules" / pin["kernel_abi"] /
-              "extra/plank/vhci-hcd.ko.xz")
+def module_path(payload, driver):
+    return payload / "usr/lib/modules" / driver["kernel_abi"] / "extra/plank/vhci-hcd.ko.xz"
+
+
+def verify_payload(payload, manifest):
+    doc = payload / "usr/share/doc/plank-host/usbip"
+    if json.loads((doc / "inputs.json").read_text()) != manifest:
+        raise ValueError("packaged USB/IP inputs differ from the build pins")
+    expected = {module_path(payload, driver) for driver in manifest["drivers"]}
+    packaged = set((payload / "usr/lib/modules").rglob("*.ko*"))
+    if not expected or len(expected) != len(manifest["drivers"]) or packaged != expected:
+        raise ValueError("packaged kernel modules do not match the pinned driver list")
     # RPM's generic ELF stripping must not invalidate the embedded signature.
     # Compression is lossless and kmod loads the original signed bytes.
-    verify(lzma.decompress(module.read_bytes()), pin["module"]["sha256"],
-           "packaged signed VHCI module")
-    source = payload / "usr/share/doc/plank-host/usbip/corresponding-source.src.rpm"
-    verify(source.read_bytes(), pin["source"]["sha256"], "packaged corresponding source")
+    for driver in manifest["drivers"]:
+        module = module_path(payload, driver)
+        if module.is_symlink():
+            raise ValueError("expected a packaged module file: " + str(module))
+        verify(lzma.decompress(module.read_bytes()), driver["module"]["sha256"], str(module))
+        source = doc / driver["source"]["name"]
+        verify(source.read_bytes(), driver["source"]["sha256"], source.name)
     if not (payload / "usr/share/licenses/plank-host/LICENSE-USBIP-GPLv2").is_file():
         raise ValueError("packaged USB/IP license is missing")
 
 
-def stage(payload, cache, pin):
+def stage(payload, cache, manifest):
     if payload.resolve() == Path("/"):
         raise ValueError("refusing to stage into the running system")
-    cache.mkdir(parents=True, exist_ok=True)
-    binary = fetch(cache, pin["binary"])
-    source = fetch(cache, pin["source"])
-    module = member(binary, pin["module"]["member"])
-    verify(module, pin["module"]["sha256"], "vhci-hcd.ko")
-    module_path = (payload / "usr/lib/modules" / pin["kernel_abi"] /
-                   "extra/plank/vhci-hcd.ko.xz")
-    install_bytes(module_path, lzma.compress(module, check=lzma.CHECK_CRC32))
-    license_path = payload / "usr/share/licenses/plank-host/LICENSE-USBIP-GPLv2"
-    install_bytes(license_path, member(source, "GPL-v2.0.txt"))
+    verify_cache(cache, manifest)
     doc = payload / "usr/share/doc/plank-host/usbip"
-    install_bytes(doc / "corresponding-source.src.rpm", source.read_bytes())
-    install_bytes(doc / "inputs.json", json.dumps(pin, indent=2).encode() + b"\n")
+    license_path = payload / "usr/share/licenses/plank-host/LICENSE-USBIP-GPLv2"
+    for driver in manifest["drivers"]:
+        binary = cache / driver["binary"]["name"]
+        source = cache / driver["source"]["name"]
+        module = member(binary, driver["module"]["member"])
+        verify(module, driver["module"]["sha256"], binary.name)
+        install_bytes(module_path(payload, driver), lzma.compress(module, check=lzma.CHECK_CRC32))
+        install_bytes(doc / source.name, source.read_bytes())
+        license_text = member(source, "GPL-v2.0.txt")
+        if license_path.exists() and license_path.read_bytes() != license_text:
+            raise ValueError("USB/IP source RPMs do not share identical license text")
+        install_bytes(license_path, license_text)
+    install_bytes(doc / "inputs.json", json.dumps(manifest, indent=2).encode() + b"\n")
     install_bytes(doc / "README.md", (PIN.parent / "README.md").read_bytes())
     # Independently read back the staged payload, not just the download cache.
-    verify_payload(payload, pin)
-    return module_path
+    verify_payload(payload, manifest)
 
 
 def main():
@@ -107,15 +125,15 @@ def main():
     mode.add_argument("--prepare", action="store_true")
     mode.add_argument("--verify-cache", action="store_true")
     mode.add_argument("--verify-payload", type=Path)
-    mode.add_argument("--kernel-abi", action="store_true")
+    mode.add_argument("--kernel-abis", action="store_true")
     parser.add_argument("--cache", type=Path)
     args = parser.parse_args()
-    pin = json.loads(PIN.read_text())
-    if args.kernel_abi:
-        print(pin["kernel_abi"])
+    manifest = json.loads(PIN.read_text())
+    if args.kernel_abis:
+        print(" ".join(driver["kernel_abi"] for driver in manifest["drivers"]))
         return
     if args.verify_payload:
-        verify_payload(args.verify_payload, pin)
+        verify_payload(args.verify_payload, manifest)
         print("tangent_usbip_finished_payload=pass")
         return
     if args.cache is None:
@@ -125,16 +143,16 @@ def main():
             parser.error("missing build tool: " + tool)
     if args.prepare:
         args.cache.mkdir(parents=True, exist_ok=True)
-        for name in ("binary", "source"):
-            fetch(args.cache, pin[name])
-        verify_cache(args.cache, pin)
+        for entry in archives(manifest):
+            fetch(args.cache, entry)
+        verify_cache(args.cache, manifest)
         print("tangent_usbip_inputs=pass")
         return
     if args.verify_cache:
-        verify_cache(args.cache, pin)
+        verify_cache(args.cache, manifest)
         print("tangent_usbip_input_hashes=pass")
         return
-    stage(args.payload, args.cache, pin)
+    stage(args.payload, args.cache, manifest)
     print("tangent_usbip_payload_and_corresponding_source=pass")
 
 

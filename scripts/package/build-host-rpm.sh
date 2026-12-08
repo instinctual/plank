@@ -21,7 +21,7 @@ if [[ -n $(git -C "$repo_dir" status --porcelain --untracked-files=normal) ]]; t
   exit 1
 fi
 
-for command_name in cmake cpio install python3 readelf rg rpm rpm2cpio rpmbuild tar; do
+for command_name in cmake cpio install modinfo modprobe /usr/sbin/weak-modules python3 readelf rg rpm rpm2cpio rpmbuild tar; do
   command -v "$command_name" >/dev/null || {
     echo "required command is unavailable: ${command_name}" >&2
     exit 1
@@ -33,7 +33,7 @@ done
 usbip_stager="$repo_dir/scripts/package/stage-tangent-usbip.py"
 usbip_cache="${PLANK_DEP_ROOT:?prepared dependency root is required}/usbip"
 python3 "$usbip_stager" --verify-cache --cache "$usbip_cache"
-usbip_kernel=$(python3 "$usbip_stager" --kernel-abi)
+usbip_kernels=$(python3 "$usbip_stager" --kernel-abis)
 
 "${repo_dir}/scripts/build/build-host-package-binaries.sh" "$build_dir"
 
@@ -147,7 +147,7 @@ install -m 0644 "$repo_dir/packaging/host/linux/rpm/plank-host.spec" \
 rpmbuild -bb --define "_topdir ${rpm_topdir}" \
   --define "plank_version ${rpm_version}" \
   --define "plank_release ${rpm_release}" \
-  --define "plank_usbip_kernel ${usbip_kernel}" \
+  --define "plank_usbip_kernels ${usbip_kernels}" \
   "$rpm_topdir/SPECS/plank-host.spec"
 
 mkdir -p "$output_dir"
@@ -263,6 +263,7 @@ cmp "$ext/extension.js" "$repo_dir/packaging/host/linux/native10/extension.js"
 cmp "$ext/metadata.json" "$repo_dir/packaging/host/linux/native10/metadata.json"
 echo "host_rpm_native10_extension_gate=pass"
 python3 "$usbip_stager" --verify-payload "$work_dir/final-payload"
+python3 "$repo_dir/tests/packaging/test-tangent-kernel-selection.py" "$work_dir/final-payload"
 cmp "$repo_dir/packaging/common/linux/10-plank-receive-buffer.conf" \
   "$work_dir/final-payload/etc/sysctl.d/10-plank-receive-buffer.conf"
 plank_collect_package "$repo_dir" host linux x86_64 rocky-9.7 "$rpm_file"
