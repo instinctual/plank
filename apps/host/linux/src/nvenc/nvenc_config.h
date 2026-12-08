@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string_view>
 
@@ -70,8 +71,16 @@ namespace nvenc {
       return two_pass;
     }
 
-    // Percentage increase of VBV/HRD from the default single frame, allows low-latency variable bitrate
-    int vbv_percentage_increase = 0;  ///< Vbv percentage increase.
+    int vbv_percentage_increase = 250;  ///< Percentage added to one average frame of VBV capacity.
+
+    /**
+     * @brief Calculate the NVENC VBV capacity at the negotiated bitrate and frame rate.
+     * @param bits_per_frame Target bits per frame, derived from the validated session parameters.
+     * @return Buffer capacity in bits for the configured 0–400 percent increase.
+     */
+    constexpr std::uint32_t vbv_buffer_bits(std::uint32_t bits_per_frame) const {
+      return static_cast<std::uint32_t>(std::uint64_t {bits_per_frame} * (100 + vbv_percentage_increase) / 100);
+    }
 
     // Improves fades compression, uses CUDA cores
     bool weighted_prediction = false;  ///< Enable weighted prediction for NVENC.

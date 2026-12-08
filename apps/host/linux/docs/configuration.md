@@ -173,8 +173,11 @@ Default: `false`.
 
 ### nvenc_vbv_increase
 
-Percentage added to the NVENC VBV buffer size. Valid range: `0` through `400`.
-Default: `0`.
+Percentage added to one average frame of NVENC bitrate budget, from `0` to
+`400`. The default `250` allows 3.5 average frames of budget for H.264 and
+HEVC. Set `0` for a one-frame budget when network bursts are a concern.
+Larger values allow complex pictures to use more bits at the same bitrate
+target. Explicit values in an existing Host configuration take precedence.
 
 ### nvenc_split_encode
 
