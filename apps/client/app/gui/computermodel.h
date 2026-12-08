@@ -50,6 +50,7 @@ public:
     Q_INVOKABLE Session* createSessionForPlankDesktop(int computerIndex);
 
     Q_INVOKABLE int plankScalingChoice(int computerIndex) const;
+    Q_INVOKABLE bool plankStartWindowed(int computerIndex) const;
     Q_INVOKABLE QString plankClientDisplays(int computerIndex) const;
     Q_INVOKABLE QVariantMap plankTangentPanels(int computerIndex) const;
 
@@ -77,7 +78,8 @@ public:
                                           int videoProfile, int captureSource,
                                           const QVariantList& profileBitratesKbps,
                                           const QString& clientDisplays = QStringLiteral("current"),
-                                          const QVariantMap& tangentPanels = QVariantMap());
+                                          const QVariantMap& tangentPanels = QVariantMap(),
+                                          bool startWindowed = false);
 
 signals:
     void authenticationCompleted(QVariant error, int computerIndex);

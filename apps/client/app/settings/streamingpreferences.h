@@ -6,6 +6,7 @@
 #include <QQmlEngine>
 #include <QVariantList>
 #include <QVector>
+#include <optional>
 
 class StreamingPreferences : public QObject
 {
@@ -174,14 +175,6 @@ public:
         return plankDefaultBitrateForProfile(profile);
     }
 
-    enum WindowMode
-    {
-        // Preserve the historical numeric values stored in QSettings.
-        WM_FULLSCREEN_DESKTOP = 1,
-        WM_WINDOWED = 2
-    };
-    Q_ENUM(WindowMode)
-
     // New entries must go at the end of the enum
     // to avoid renumbering existing entries (which
     // would affect existing user preferences).
@@ -254,8 +247,6 @@ public:
     Q_PROPERTY(bool microphoneAutomatic MEMBER microphoneAutomatic NOTIFY microphoneAutomaticChanged)
     Q_PROPERTY(bool microphoneAutomaticInput MEMBER microphoneAutomaticInput NOTIFY microphoneAutomaticInputChanged)
     Q_PROPERTY(bool plankToolbarPinned MEMBER plankToolbarPinned NOTIFY plankToolbarPinnedChanged)
-    Q_PROPERTY(WindowMode windowMode MEMBER windowMode NOTIFY windowModeChanged)
-    Q_PROPERTY(WindowMode recommendedFullScreenMode MEMBER recommendedFullScreenMode CONSTANT)
     Q_PROPERTY(bool muteOnFocusLoss MEMBER muteOnFocusLoss NOTIFY muteOnFocusLossChanged)
     Q_PROPERTY(bool keepAwake MEMBER keepAwake NOTIFY keepAwakeChanged)
     Q_PROPERTY(CaptureSysKeysMode captureSysKeysMode MEMBER captureSysKeysMode NOTIFY captureSysKeysModeChanged)
@@ -309,8 +300,8 @@ public:
     bool microphoneAutomaticInput;
     int identityGbrBitDepth;
     bool plankToolbarPinned;
-    WindowMode windowMode;
-    WindowMode recommendedFullScreenMode;
+    // Set only by the stream command. Never written to a bookmark or QSettings.
+    std::optional<bool> startWindowedOverride;
     Language language;
     CaptureSysKeysMode captureSysKeysMode;
 
@@ -325,7 +316,6 @@ signals:
     void microphoneAutomaticChanged();
     void microphoneAutomaticInputChanged();
     void plankToolbarPinnedChanged();
-    void windowModeChanged();
     void connectionWarningsChanged();
     void quicUdpPayloadMtuChanged();
     void plankUnreachableTimeoutChanged();

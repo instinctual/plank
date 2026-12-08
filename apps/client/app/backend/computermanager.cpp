@@ -870,12 +870,17 @@ void ComputerManager::authenticateHost(NvComputer* computer, QString username,
         CGDirectDisplayID ids[16];
         uint32_t count = 0;
         if (CGGetActiveDisplayList(16, ids, &count) == kCGErrorSuccess) {
+            const auto cliMode = m_Prefs ? m_Prefs->startWindowedOverride : std::nullopt;
+            bool startWindowed;
+            {
+                QReadLocker lock(&computer->lock);
+                startWindowed = cliMode.value_or(computer->plankStartWindowed);
+            }
+            const bool nativeFullscreen = !startWindowed && MacDisplayGeometry::useNativeFullscreen(count);
             for (uint32_t index = 0; index < count; ++index) {
                 QSize mode;
                 QRect safeArea;
-                if (!MacDisplays::currentMode(ids[index], mode, safeArea,
-                        m_Prefs->windowMode != StreamingPreferences::WM_WINDOWED &&
-                        MacDisplayGeometry::useNativeFullscreen(count))) {
+                if (!MacDisplays::currentMode(ids[index], mode, safeArea, nativeFullscreen)) {
                     displays.clear();
                     break;
                 }
@@ -1053,7 +1058,8 @@ void ComputerManager::addNewHostManually(QString address, QString nickname,
                                          int scalingChoice, int videoProfile,
                                          int captureSource,
                                          QVariantList profileBitrates,
-                                         QString clientDisplays, QVariantMap tangentPanels)
+                                         QString clientDisplays, QVariantMap tangentPanels,
+                                         bool startWindowed)
 {
     NvAddress manualAddress;
     const QString hostLayout = captureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT && hostLayoutChoice != 0 ?
@@ -1082,6 +1088,7 @@ void ComputerManager::addNewHostManually(QString address, QString nickname,
         auto* bookmark = new NvComputer(manualAddress, nickname.trimmed(), videoProfile,
                                         captureSource, profileBitratesKbps);
         bookmark->plankScalingMode = scalingMode;
+        bookmark->plankStartWindowed = startWindowed;
         bookmark->plankClientDisplays = clientDisplays;
         bookmark->plankTangentPanels = tangentPanels;
         bookmark->plankHostLayout = hostLayout;
@@ -1107,7 +1114,8 @@ bool ComputerManager::editManualBookmark(NvComputer* computer, QString address,
                                          QString virtualMode2,
                                          int videoProfile, int captureSource,
                                          const QVariantList& profileBitrates,
-                                         const QString& clientDisplays, const QVariantMap& tangentPanels)
+                                         const QString& clientDisplays, const QVariantMap& tangentPanels,
+                                         bool startWindowed)
 {
     if (TangentBookmarks::checked(tangentPanels) != tangentPanels) return false;
     NvAddress manualAddress;
@@ -1157,7 +1165,7 @@ bool ComputerManager::editManualBookmark(NvComputer* computer, QString address,
                                            hostLayout,
                                            virtualMode1, virtualMode2,
                                            videoProfile, captureSource,
-                                           profileBitratesKbps, clientDisplays, tangentPanels);
+                                           profileBitratesKbps, clientDisplays, tangentPanels, startWindowed);
             startPollingComputer(computer);
         }
 
@@ -1173,7 +1181,7 @@ bool ComputerManager::editManualBookmark(NvComputer* computer, QString address,
                                        hostLayout,
                                        virtualMode1, virtualMode2, videoProfile,
                                        captureSource,
-                                       profileBitratesKbps, clientDisplays, tangentPanels);
+                                       profileBitratesKbps, clientDisplays, tangentPanels, startWindowed);
     }
 
     handleComputerStateChanged(computer);

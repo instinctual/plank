@@ -251,10 +251,6 @@ GlobalCommandLineParser::ParseResult GlobalCommandLineParser::parse(const QStrin
 
 StreamCommandLineParser::StreamCommandLineParser()
 {
-    m_WindowModeMap = {
-        {"windowed",   StreamingPreferences::WM_WINDOWED},
-        {"borderless", StreamingPreferences::WM_FULLSCREEN_DESKTOP},
-    };
     m_AudioConfigMap = {
         {"stereo",       StreamingPreferences::AC_STEREO},
         {"5.1-surround", StreamingPreferences::AC_51_SURROUND},
@@ -289,7 +285,7 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
 
     parser.addToggleOption("vsync", "V-Sync");
     parser.addValueOption("fps", "FPS");
-    parser.addChoiceOption("display-mode", "display mode", m_WindowModeMap.keys());
+    parser.addChoiceOption("display-mode", "display mode", {"borderless", "windowed"});
     parser.addChoiceOption("audio-config", "audio config", m_AudioConfigMap.keys());
     parser.addToggleOption("audio-on-host", "audio on host PC");
     parser.addToggleOption("mute-on-focus-loss", "mute audio when PLANK Client window loses focus");
@@ -314,9 +310,10 @@ void StreamCommandLineParser::parse(const QStringList &args, StreamingPreference
         }
     }
 
-    // Resolve --display option
+    // Override only this CLI launch.
     if (parser.isSet("display-mode")) {
-        preferences->windowMode = mapValue(m_WindowModeMap, parser.getChoiceOptionValue("display-mode"));
+        preferences->startWindowedOverride =
+                parser.getChoiceOptionValue("display-mode").compare("windowed", Qt::CaseInsensitive) == 0;
     }
 
     // Resolve --vsync and --no-vsync options

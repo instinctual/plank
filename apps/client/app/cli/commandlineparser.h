@@ -41,7 +41,6 @@ private:
     QString m_AppName;
     QString m_PlankUsername;
     QString m_PlankPassword;
-    QMap<QString, StreamingPreferences::WindowMode> m_WindowModeMap;
     QMap<QString, StreamingPreferences::AudioConfig> m_AudioConfigMap;
     QMap<QString, StreamingPreferences::CaptureSysKeysMode> m_CaptureSysKeysModeMap;
 };

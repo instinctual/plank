@@ -25,13 +25,13 @@ QVariantList bitrates(int rate)
 }
 
 bool edit(ComputerManager& manager, NvComputer* computer, const QString& address,
-          const QString& name)
+          const QString& name, bool startWindowed = false)
 {
     return manager.editManualBookmark(computer, address, name,
                 NvOutputTopology::ScaledSpanMode, NvOutputTopology::DualHorizontalHostLayout,
                 QStringLiteral("2560x2160"), QStringLiteral("1280x2160"),
                 Preferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444,
-                Preferences::PLANK_CAPTURE_NVFBC_8BIT, bitrates(45000), QStringLiteral("span"));
+                Preferences::PLANK_CAPTURE_NVFBC_8BIT, bitrates(45000), QStringLiteral("span"), {}, startWindowed);
 }
 }
 
@@ -61,6 +61,18 @@ private slots:
         QCOMPARE(NvComputer(settings).plankVideoProfile, bookmark.plankVideoProfile);
     }
 
+    void bookmarksWithoutAWindowModeStartBorderless()
+    {
+        QSettings settings;
+        settings.setValue("windowmode", 2); // Former application-wide Windowed preference.
+        settings.beginGroup("hosts/1");
+        QVERIFY(!NvComputer(settings).plankStartWindowed);
+        settings.setValue("plank-window-mode", "unknown");
+        QVERIFY(!NvComputer(settings).plankStartWindowed);
+        settings.setValue("plank-window-mode", "windowed");
+        QVERIFY(NvComputer(settings).plankStartWindowed);
+    }
+
     void olderBookmarksDoNotSelectUsbDevices()
     {
         QSettings settings;
@@ -85,7 +97,7 @@ private slots:
                 Preferences::PLANK_CAPTURE_NVFBC_8BIT, bitrates(85000));
             manager.addNewHostManually(QStringLiteral("host.example.test"), QStringLiteral("Home"),
                 3, 6, 1, 1, Preferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444,
-                Preferences::PLANK_CAPTURE_NVFBC_8BIT, bitrates(45000), QStringLiteral("span"), panels);
+                Preferences::PLANK_CAPTURE_NVFBC_8BIT, bitrates(45000), QStringLiteral("span"), panels, true);
             QCOMPARE(added.size(), 2);
             QVERIFY(added.at(0).at(0).toBool() && added.at(1).at(0).toBool());
             QCOMPARE(manager.getComputers().size(), 2);
@@ -126,6 +138,8 @@ private slots:
             QCOMPARE(second->plankVirtualMode1, QStringLiteral("2560x2160"));
             QCOMPARE(first->plankScalingMode, QStringLiteral("native"));
             QCOMPARE(second->plankScalingMode, QStringLiteral("scaled-span"));
+            QVERIFY(!first->plankStartWindowed);
+            QVERIFY(second->plankStartWindowed);
             QCOMPARE(first->plankClientDisplays, QStringLiteral("current"));
             QCOMPARE(second->plankClientDisplays, QStringLiteral("span"));
             QVERIFY(first->plankTangentPanels.isEmpty());
@@ -134,7 +148,8 @@ private slots:
             QCOMPARE(second->plankVideoProfile, int(Preferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444));
             QCOMPARE(first->plankProfileBitratesKbps.at(0), 85000);
             QCOMPARE(second->plankProfileBitratesKbps.at(0), 45000);
-            QVERIFY(edit(manager, first, QStringLiteral("host.example.test"), QStringLiteral("Edited")));
+            QVERIFY(edit(manager, first, QStringLiteral("host.example.test"), QStringLiteral("Edited"), true));
+            QVERIFY(edit(manager, second, QStringLiteral("host.example.test"), QStringLiteral("Home"), false));
             QCOMPARE(first->uuid, firstId);
             QCOMPARE(second->name, QStringLiteral("Home"));
         }
@@ -142,7 +157,9 @@ private slots:
         QCOMPARE(reloaded.getComputers().size(), 2);
         QVERIFY(named(reloaded, QStringLiteral("Edited")));
         QCOMPARE(named(reloaded, QStringLiteral("Edited"))->uuid, firstId);
+        QVERIFY(named(reloaded, QStringLiteral("Edited"))->plankStartWindowed);
         QVERIFY(named(reloaded, QStringLiteral("Home")));
+        QVERIFY(!named(reloaded, QStringLiteral("Home"))->plankStartWindowed);
     }
 
     void addressEditRetainsExistingIdAndClearsAuthentication()

@@ -239,7 +239,7 @@ public:
                                         int captureSource = 0,
                                         QVariantList profileBitratesKbps = QVariantList(),
                                         QString clientDisplays = QStringLiteral("current"),
-                                        QVariantMap tangentPanels = QVariantMap());
+                                        QVariantMap tangentPanels = QVariantMap(), bool startWindowed = false);
 
     bool editManualBookmark(NvComputer* computer, QString address, QString nickname,
                             QString scalingMode,
@@ -248,7 +248,7 @@ public:
                             int videoProfile, int captureSource,
                             const QVariantList& profileBitratesKbps,
                             const QString& clientDisplays = QStringLiteral("current"),
-                            const QVariantMap& tangentPanels = {});
+                            const QVariantMap& tangentPanels = {}, bool startWindowed = false);
 
     void addNewHost(NvAddress address, bool mdns, QString name = QString(), NvAddress mdnsIpv6Address = NvAddress());
 

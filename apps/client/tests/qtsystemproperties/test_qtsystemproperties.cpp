@@ -127,6 +127,33 @@ private slots:
         QCOMPARE(choice->property("currentValue").toString(), QStringLiteral("span"));
     }
 
+    void bookmarkWindowModeSelection()
+    {
+        QQmlEngine engine;
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            PlankBookmarkForm {
+                width: 480
+                height: 120
+                PlankWindowModeBox { objectName: "mode" }
+                Item { implicitHeight: 240 }
+            }
+        )", QUrl("qrc:/selection/bookmark-form-test.qml"));
+        std::unique_ptr<QObject> form(component.create());
+        QVERIFY2(form, qPrintable(component.errorString()));
+        QVERIFY(form->property("contentHeight").toInt() > form->property("height").toInt());
+        auto* mode = form->findChild<QObject*>("mode");
+        auto* choice = form->findChild<QObject*>("windowModeChoice");
+        QVERIFY(mode && choice);
+        QCOMPARE(choice->property("currentText").toString(), QStringLiteral("Borderless"));
+        mode->setProperty("startWindowed", true);
+        QCOMPARE(choice->property("currentText").toString(), QStringLiteral("Windowed"));
+        QVERIFY(QMetaObject::invokeMethod(choice, "activated", Q_ARG(int, 0)));
+        QVERIFY(!mode->property("startWindowed").toBool());
+        QCOMPARE(choice->property("currentText").toString(), QStringLiteral("Borderless"));
+    }
+
     void decoderQualificationIsDeferred()
     {
         SystemProperties properties;

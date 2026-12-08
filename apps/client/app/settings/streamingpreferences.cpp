@@ -18,7 +18,6 @@
 #define SER_MICROPHONE_AUTOMATIC "microphone-automatic"
 #define SER_MICROPHONE_AUTOMATIC_INPUT "microphone-automatic-host-input"
 #define SER_PLANK_TOOLBAR_PINNED "planktoolbarpinned"
-#define SER_WINDOWMODE "windowmode"
 #define SER_MDNS "mdns"
 #define SER_CONNWARNINGS "connwarnings"
 #define SER_QUIC_UDP_PAYLOAD_MTU "plank-quic-udp-payload-mtu"
@@ -85,8 +84,6 @@ void StreamingPreferences::reload()
 {
     QSettings settings;
 
-    recommendedFullScreenMode = WindowMode::WM_FULLSCREEN_DESKTOP;
-
     fps = settings.value(SER_FPS, 60).toInt();
     identityGbrBitDepth = 10;
     plankToolbarPinned = settings.value(SER_PLANK_TOOLBAR_PINNED, false).toBool();
@@ -128,8 +125,6 @@ void StreamingPreferences::reload()
                                                          static_cast<int>(CaptureSysKeysMode::CSK_ALWAYS)).toInt());
     audioConfig = static_cast<AudioConfig>(settings.value(SER_AUDIOCFG,
                                                   static_cast<int>(AudioConfig::AC_STEREO)).toInt());
-    windowMode = static_cast<WindowMode>(settings.value(SER_WINDOWMODE,
-                                                        static_cast<int>(recommendedFullScreenMode)).toInt());
     language = static_cast<Language>(settings.value(SER_LANGUAGE,
                                                     static_cast<int>(Language::LANG_AUTO)).toInt());
 
@@ -264,7 +259,6 @@ void StreamingPreferences::save()
     settings.setValue(SER_SHOWPERFOVERLAY, showPerformanceOverlay);
     settings.setValue(SER_AUDIOCFG, static_cast<int>(audioConfig));
     settings.setValue(SER_PLANK_TOOLBAR_PINNED, plankToolbarPinned);
-    settings.setValue(SER_WINDOWMODE, static_cast<int>(windowMode));
     settings.setValue(SER_LANGUAGE, static_cast<int>(language));
     settings.setValue(SER_MUTEONFOCUSLOSS, muteOnFocusLoss);
     settings.setValue(SER_CAPTURESYSKEYS, captureSysKeysMode);

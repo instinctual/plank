@@ -59,7 +59,7 @@ public:
                          int videoProfile, int captureSource,
                          const QVector<int>& profileBitratesKbps,
                          const QString& clientDisplays = QStringLiteral("current"),
-                         const QVariantMap& tangentPanels = {});
+                         const QVariantMap& tangentPanels = {}, bool startWindowed = false);
 
     bool
     update(const NvComputer& that, NvAddress expectedAddress = NvAddress());
@@ -153,6 +153,7 @@ public:
     QString uuid;
     QVector<NvApp> appList;
     QString plankScalingMode;
+    bool plankStartWindowed = false;
     QVariantMap plankTangentPanels;
     QString plankClientDisplays = QStringLiteral("current");
     QString plankHostLayout;

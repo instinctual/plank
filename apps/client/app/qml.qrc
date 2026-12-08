@@ -6,6 +6,8 @@
         <file>gui/PlankEncodingProfileBox.qml</file>
         <file>gui/PlankHostLayoutBox.qml</file>
         <file>gui/PlankClientDisplayBox.qml</file>
+        <file>gui/PlankWindowModeBox.qml</file>
+        <file>gui/PlankBookmarkForm.qml</file>
         <file>gui/SettingsView.qml</file>
         <file>gui/MacPermissionsDialog.qml</file>
         <file>gui/MacPermissionSetup.qml</file>

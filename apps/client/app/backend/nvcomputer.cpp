@@ -23,6 +23,7 @@
 #define SER_IPV6PORT "ipv6port"
 #define SER_APPLIST "apps"
 #define SER_CUSTOMNAME "customname"
+#define SER_PLANK_WINDOW_MODE "plank-window-mode"
 #define SER_PLANK_SCALING_MODE "plank-scaling-mode"
 #define SER_HOSTLAYOUT "plank-host-layout"
 #define SER_VIRTUALMODE1 "plank-virtual-mode-1"
@@ -88,7 +89,8 @@ bool NvComputer::updateManualBookmark(NvAddress address, QString nickname,
                                       QString virtualMode2,
                                       int videoProfile, int captureSource,
                                       const QVector<int>& profileBitratesKbps,
-                                      const QString& clientDisplays, const QVariantMap& tangentPanels)
+                                      const QString& clientDisplays, const QVariantMap& tangentPanels,
+                                      bool startWindowed)
 {
     QWriteLocker writeLocker(&lock);
     Q_ASSERT(manualBookmark);
@@ -126,6 +128,7 @@ bool NvComputer::updateManualBookmark(NvAddress address, QString nickname,
     name = nickname;
     hasCustomName = true;
     plankScalingMode = scalingMode;
+    plankStartWindowed = startWindowed;
     plankClientDisplays = clientDisplays;
     plankTangentPanels = TangentBookmarks::checked(tangentPanels);
     plankSessionClientDisplays.clear();
@@ -161,6 +164,7 @@ NvComputer::NvComputer(QSettings& settings, const PlankClientPolicy& policy)
                                   settings.value(SER_IPV6PORT, QVariant(defaultPort)).toUInt());
     this->manualAddress = NvAddress(settings.value(SER_MANUALADDR).toString(),
                                     settings.value(SER_MANUALPORT, QVariant(defaultPort)).toUInt());
+    plankStartWindowed = settings.value(SER_PLANK_WINDOW_MODE).toString() == QStringLiteral("windowed");
     // Existing bookmarks keep their previous fullscreen spanning behavior.
     // New bookmarks use the member initializer (current monitor).
     plankClientDisplays = ClientDisplays::load(settings);
@@ -269,6 +273,7 @@ void NvComputer::serialize(QSettings& settings, bool serializeApps,
     settings.setValue(SER_MANUALPORT, manualAddress.port());
     settings.remove("srvcert");
     settings.setValue(SER_PLANK_SCALING_MODE, plankScalingMode);
+    settings.setValue(SER_PLANK_WINDOW_MODE, plankStartWindowed ? QStringLiteral("windowed") : QStringLiteral("borderless"));
     ClientDisplays::save(settings, plankClientDisplays);
     settings.setValue(QStringLiteral("plank-tangent-panels"), plankTangentPanels);
     settings.setValue(SER_HOSTLAYOUT, plankHostLayout);
@@ -358,6 +363,7 @@ bool NvComputer::isEqualSerialized(const NvComputer &that) const
            this->ipv6Address == that.ipv6Address &&
            this->manualAddress == that.manualAddress &&
            this->plankScalingMode == that.plankScalingMode &&
+           this->plankStartWindowed == that.plankStartWindowed &&
            this->plankClientDisplays == that.plankClientDisplays &&
            this->plankTangentPanels == that.plankTangentPanels &&
            this->plankHostLayout == that.plankHostLayout &&

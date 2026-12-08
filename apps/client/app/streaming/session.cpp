@@ -492,7 +492,8 @@ Session::Session(NvComputer* computer, NvApp& app,
                  StreamingPreferences *preferences,
                  ComputerManager *computerManager)
     : m_Preferences(preferences ? preferences : StreamingPreferences::get()),
-      m_IsFullScreen(m_Preferences->windowMode != StreamingPreferences::WM_WINDOWED || !WMUtils::isRunningDesktopEnvironment()),
+      m_IsFullScreen(!m_Preferences->startWindowedOverride.value_or(computer->plankStartWindowed) ||
+                     !WMUtils::isRunningDesktopEnvironment()),
       m_Computer(computer),
       m_PlankVideoProfile(computer->plankVideoProfile),
       m_PlankCaptureSource(static_cast<StreamingPreferences::PlankCaptureSource>(

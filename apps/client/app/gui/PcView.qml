@@ -536,6 +536,7 @@ CenteredGridView {
             editAddressText.text = originalAddress
             editNicknameText.text = originalNickname
             editScalingChoice.currentIndex = scalingIndex
+            editWindowMode.startWindowed = computerModel.plankStartWindowed(pcIndex)
             editClientDisplays.selection = computerModel.plankClientDisplays(pcIndex)
             editUsb.selected = computerModel.plankTangentPanels(pcIndex)
             hostDisplayPolicy = computerModel.plankHostDisplayPolicy(pcIndex)
@@ -579,14 +580,14 @@ CenteredGridView {
                                                         editEncodingProfile.currentIndex).val,
                                                     editCaptureSource.captureSource,
                                                     profileBitratesKbps,
-                                                    editClientDisplays.selection, editUsb.selected)) {
+                                                    editClientDisplays.selection, editUsb.selected,
+                                                    editWindowMode.startWindowed)) {
                 errorDialog.text = qsTr("Unable to update the workstation bookmark. Check the address and selected settings.")
                 errorDialog.open()
             }
         }
 
-        ColumnLayout {
-            width: parent.width
+        contentItem: PlankBookmarkForm {
 
             Label {
                 text: qsTr("Address or hostname")
@@ -707,6 +708,11 @@ CenteredGridView {
                     enabled: editBookmarkDialog.virtualModeSupported(modelData)
                     highlighted: editVirtualMode2.highlightedIndex === index
                 }
+            }
+
+            PlankWindowModeBox {
+                id: editWindowMode
+                Layout.fillWidth: true
             }
 
             PlankClientDisplayBox {

@@ -459,6 +459,7 @@ ApplicationWindow {
             addVirtualMode1.currentIndex = 9
             addVirtualMode2.currentIndex = 1
             addScalingChoice.currentIndex = 0
+            addWindowMode.startWindowed = false
             addClientDisplays.selection = "current"
             addUsb.selected = ({})
             addCaptureSource.selectCaptureSource(0)
@@ -478,12 +479,12 @@ ApplicationWindow {
                                                        addEncodingProfile.currentIndex).val,
                                                    addCaptureSource.captureSource,
                                                    profileBitratesKbps,
-                                                   addClientDisplays.selection, addUsb.selected)
+                                                   addClientDisplays.selection, addUsb.selected,
+                                                   addWindowMode.startWindowed)
             }
         }
 
-        ColumnLayout {
-            width: parent.width
+        contentItem: PlankBookmarkForm {
 
             Label {
                 text: qsTr("Address or hostname")
@@ -637,6 +638,11 @@ ApplicationWindow {
                     enabled: addPcDialog.virtualModeSupported(modelData)
                     highlighted: addVirtualMode2.highlightedIndex === index
                 }
+            }
+
+            PlankWindowModeBox {
+                id: addWindowMode
+                Layout.fillWidth: true
             }
 
             PlankClientDisplayBox {

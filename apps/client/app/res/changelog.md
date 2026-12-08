@@ -1,7 +1,8 @@
-## 1.5.09 — 10-bit capture and live video controls
+## 1.5.10 — 10-bit capture, live video controls and bookmark window mode
 
 ### Client
 
+- Each bookmark can open Borderless or Windowed. New and existing bookmarks default to Borderless until you choose Windowed.
 - Click **Video** in the session toolbar to see the active capture source, source precision, encoder settings and bitrate target on Linux and macOS Hosts.
 - Native X11 bookmarks select H.265 NVENC 10-bit 4:4:4. NvFBC bookmarks offer three NVIDIA encoding profiles.
 - On Ubuntu, choose which Tangent Element panels or KnobX1 to forward in each bookmark. Panels start unselected. Wacom pen input stays automatic.
