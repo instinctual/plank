@@ -35,6 +35,12 @@ Publish the host through mDNS/Avahi for automatic client discovery. Accepted
 values: `true` or `false`. Default: `false`. This controls advertisement only;
 manually configured hostname/IP bookmarks continue to work while disabled.
 
+### transport_peak_percentage
+
+Transport peak bitrate as a percentage of the session encoder target, from 100
+through 400. The default is 150. Older configurations retain a customized
+`sw_vbv_maxrate_percentage` until the network setting is specified.
+
 ### ping_timeout
 
 Milliseconds allowed for initial media-channel pings and established-client
@@ -144,11 +150,6 @@ selection.
 Minimum capture cadence used when the desktop is static. Valid range: `0`
 through `1000`. `0` derives the target from half the requested stream rate.
 
-### min_threads
-
-Minimum software-encoder thread/slice count. The packaged PLANK
-profile uses `16`.
-
 ## NVIDIA NVENC
 
 NvFBC and Native X11 capture use the same NVENC settings. The bookmark
@@ -190,29 +191,3 @@ The default, `false`, requests CABAC when the driver advertises support.
 Set `true` to request CAVLC. The H.264 picture parameter set identifies the
 actual mode. The R595 Ada driver emitted CAVLC for the qualified 8-bit
 4:4:4 profile with either request.
-
-## x264 software encoder
-
-### sw_preset
-
-x264 speed/quality preset. The packaged PLANK profile uses
-`ultrafast`.
-
-### sw_tune
-
-x264 tuning policy. The packaged PLANK profile uses `zerolatency`.
-
-### sw_vbv_maxrate_percentage
-
-Peak x264 rate as a percentage of the bookmark/session encoder target. Valid
-range: `100` through `400`; the packaged value is `150`.
-
-### sw_vbv_buffer_frames
-
-VBV reservoir expressed in average-rate frame units. Valid range: `0` through
-`16`; the packaged value is `4`.
-
-### sw_scenecut
-
-x264 scene-change threshold. Valid range: `0` through `100`; `0` disables
-adaptive scene-change keyframes. The packaged value is `40`.

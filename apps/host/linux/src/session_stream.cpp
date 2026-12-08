@@ -191,25 +191,9 @@ namespace session_stream {
   std::optional<std::uint32_t> negotiated_video_format_for_mode(
     const std::string_view encoding_mode
   ) {
-    if (encoding_mode == "h264-8-422-software"sv) {
-      return VIDEO_FORMAT_H264_HIGH8_422;
-    }
-    if (encoding_mode == "h264-8-444-software"sv ||
-        encoding_mode == "h264-8-444-nvenc"sv) {
-      return VIDEO_FORMAT_H264_HIGH8_444;
-    }
-    if (encoding_mode == "h264-10-422-software"sv) {
-      return VIDEO_FORMAT_H264_HIGH10_422;
-    }
-    if (encoding_mode == "h264-10-444-software"sv) {
-      return VIDEO_FORMAT_H264_HIGH10_444;
-    }
-    if (encoding_mode == "hevc-8-444-nvenc"sv) {
-      return VIDEO_FORMAT_H265_REXT8_444;
-    }
-    if (encoding_mode == "hevc-10-444-nvenc"sv) {
-      return VIDEO_FORMAT_H265_REXT10_444;
-    }
+    const auto *profile = plank_encoding_profile_named(encoding_mode.data(), encoding_mode.size());
+    if (profile && profile->encoder == PLANK_ENCODER_NVENC)
+      return profile->video_format;
     return std::nullopt;
   }
 
@@ -331,7 +315,7 @@ namespace session_stream {
       return result;
     }
     config.monitor.bitrate = *exact_target;
-    const auto peak_target = *exact_target * config::video.sw.vbv_maxrate_percentage / 100;
+    const auto peak_target = *exact_target * config::stream.transport_peak_percentage / 100;
 
     auto *plank_transport_endpoint = launch_session->plank_transport_endpoint ?
       static_cast<PlankTransportNativeEndpoint *>(launch_session->plank_transport_endpoint.get()) :
@@ -353,18 +337,6 @@ namespace session_stream {
       (config.monitor.encoderCscMode & 0x1) != 0 &&
       (config.monitor.videoFormat == 0 || config.monitor.videoFormat == 1);
     const bool encoding_mode_matches =
-      (launch_session->encoding_mode == "h264-8-422-software" &&
-       config.monitor.videoFormat == 0 && config.monitor.dynamicRange == 0 &&
-       config.monitor.chromaSamplingType == 2 && !identity_gbr_requested) ||
-      (launch_session->encoding_mode == "h264-8-444-software" &&
-       config.monitor.videoFormat == 0 && config.monitor.dynamicRange == 0 &&
-       exact_identity_444) ||
-      (launch_session->encoding_mode == "h264-10-422-software" &&
-       config.monitor.videoFormat == 0 && config.monitor.dynamicRange == 1 &&
-       config.monitor.chromaSamplingType == 2 && !identity_gbr_requested) ||
-      (launch_session->encoding_mode == "h264-10-444-software" &&
-       config.monitor.videoFormat == 0 && config.monitor.dynamicRange == 1 &&
-       exact_identity_444) ||
       (launch_session->encoding_mode == "h264-8-444-nvenc" &&
        config.monitor.videoFormat == 0 && config.monitor.dynamicRange == 0 &&
        exact_identity_444) ||
@@ -396,14 +368,6 @@ namespace session_stream {
       if (!nvfbc_mode && !native10_mode) {
         result.status = PLANK_TRANSPORT_SETUP_STATUS_UNSUPPORTED;
         result.message = "Unsupported native NVENC capture/profile combination";
-        return result;
-      }
-    } else if (launch_session->encoder_backend == "software-cuda") {
-      if (config.monitor.videoFormat != 0 ||
-          (config.monitor.capture_source == video::capture_source_e::x11_native10 &&
-           (config.monitor.dynamicRange != 1 || !exact_identity_444))) {
-        result.status = PLANK_TRANSPORT_SETUP_STATUS_UNSUPPORTED;
-        result.message = "Unsupported native software capture/profile combination";
         return result;
       }
     } else {

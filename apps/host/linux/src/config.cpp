@@ -82,17 +82,6 @@ namespace config {
    * @brief Default video configuration values used before file and CLI overrides.
    */
   video_t video {
-    28,  // qp
-
-    2,  // min_threads
-    {
-      "superfast"s,  // preset
-      "zerolatency"s,  // tune
-      100,  // VBV maximum-rate percentage
-      0,  // VBV buffer frames (legacy automatic sizing)
-      0,  // scene-change threshold
-    },  // software
-
     {},  // nv
     {},  // adapter_name
 
@@ -113,6 +102,7 @@ namespace config {
    */
   stream_t stream {
     10s,  // ping_timeout
+    150,  // transport_peak_percentage
   };
 
   /**
@@ -793,12 +783,6 @@ namespace config {
   void apply_config(std::unordered_map<std::string, std::string> &&vars) {
     log_config_settings(vars, true);
 
-    int_f(vars, "min_threads", video.min_threads);
-    string_f(vars, "sw_preset", video.sw.sw_preset);
-    string_f(vars, "sw_tune", video.sw.sw_tune);
-    int_between_f(vars, "sw_vbv_maxrate_percentage", video.sw.vbv_maxrate_percentage, {100, 400});
-    int_between_f(vars, "sw_vbv_buffer_frames", video.sw.vbv_buffer_frames, {0, 16});
-    int_between_f(vars, "sw_scenecut", video.sw.scenecut, {0, 100});
 
     int_between_f(vars, "nvenc_preset", video.nv.quality_preset, {1, 7});
     int_between_f(vars, "nvenc_vbv_increase", video.nv.vbv_percentage_increase, {0, 400});
@@ -849,6 +833,11 @@ namespace config {
     string_f(vars, "audio_sink", audio.sink);
 
     int to = -1;
+    // Older host.conf files stored transport headroom under the x264 section.
+    if (auto previous = vars.extract("sw_vbv_maxrate_percentage"); !previous.empty()) {
+      vars.try_emplace("transport_peak_percentage", std::move(previous.mapped()));
+    }
+    int_between_f(vars, "transport_peak_percentage", stream.transport_peak_percentage, {100, 400});
     int_between_f(vars, "ping_timeout", to, {-1, std::numeric_limits<int>::max()});
     if (to != -1) {
       stream.ping_timeout = std::chrono::milliseconds(to);

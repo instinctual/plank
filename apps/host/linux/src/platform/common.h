@@ -32,7 +32,6 @@ extern "C" {
 using namespace std::literals;
 
 struct sockaddr;
-struct AVFrame;
 
 namespace video {
   struct config_t;
@@ -280,38 +279,6 @@ namespace platf {
   };
 
   /**
-   * @brief AVCodec-backed encode device and frame state.
-   */
-  struct avcodec_encode_device_t: encode_device_t {
-    AVFrame *frame {};  ///< FFmpeg frame currently owned by the encode device.
-
-    /**
-     * @brief Convert a captured image into the encoder input representation.
-     *
-     * @param img Image or frame object to read from or populate.
-     * @return Conversion status.
-     */
-    int convert(platf::img_t &img) override {
-      return -1;
-    }
-
-    /**
-     * @brief Apply the configured colorspace metadata to the active frame.
-     */
-    virtual void apply_colorspace() {
-    }
-
-    /**
-     * @brief Set the frame to be encoded.
-     * @note Implementations must take ownership of 'frame'.
-     *
-     * @param frame Video or graphics frame being processed.
-     * @return Status from updating frame.
-     */
-    virtual int set_frame(AVFrame *frame) = 0;
-  };
-
-  /**
    * @brief NVENC-backed encode device state.
    */
   struct nvenc_encode_device_t: encode_device_t {
@@ -399,16 +366,6 @@ namespace platf {
      * @return Capture status reported to the streaming pipeline.
      */
     virtual int dummy_img(img_t *img) = 0;
-
-    /**
-     * @brief Create a CUDA-capture to software-AVCodec encode device.
-     *
-     * @param pix_fmt Sunshine pixel format to read back for the CPU encoder.
-     * @return Constructed software readback device, or null when unsupported.
-     */
-    virtual std::unique_ptr<avcodec_encode_device_t> make_avcodec_software_encode_device(pix_fmt_e pix_fmt) {
-      return nullptr;
-    }
 
     /**
      * @brief Create NVENC encode device.

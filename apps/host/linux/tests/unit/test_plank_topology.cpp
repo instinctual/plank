@@ -69,7 +69,7 @@ TEST(PlankTopology, AcceptsOnlyValidFixedQuicPayloadCeilings) {
 }
 
 TEST(PlankTopology, AcceptsOnlyExactEncodingTuples) {
-  EXPECT_TRUE(topology::valid_encoding_tuple(
+  EXPECT_FALSE(topology::valid_encoding_tuple(
     "nvfbc", "software-cuda", "h264-10-444-software"
   ));
   EXPECT_TRUE(topology::valid_encoding_tuple(
@@ -81,7 +81,7 @@ TEST(PlankTopology, AcceptsOnlyExactEncodingTuples) {
   EXPECT_TRUE(topology::valid_encoding_tuple(
     "nvfbc", "nvenc-direct", "hevc-10-444-nvenc"
   ));
-  EXPECT_TRUE(topology::valid_encoding_tuple(
+  EXPECT_FALSE(topology::valid_encoding_tuple(
     "x11-native10", "software-cuda", "h264-10-444-software"
   ));
   EXPECT_TRUE(topology::valid_encoding_tuple(

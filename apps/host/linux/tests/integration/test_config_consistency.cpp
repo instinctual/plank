@@ -68,17 +68,17 @@ TEST(ConfigParserTest, AcceptsIniSectionsAndGlobalKeys) {
 [network]
 mdns_discovery = false
 
-[x264-encoder]
-sw_vbv_maxrate_percentage = 150
-sw_vbv_buffer_frames = 4
+[nvenc-encoder]
+nvenc_vbv_increase = 150
+nvenc_preset = 4
 )");
 
   ASSERT_EQ(values.size(), 3);
   EXPECT_EQ(values.at("mdns_discovery"), "false");
-  EXPECT_EQ(values.at("sw_vbv_maxrate_percentage"), "150");
-  EXPECT_EQ(values.at("sw_vbv_buffer_frames"), "4");
+  EXPECT_EQ(values.at("nvenc_vbv_increase"), "150");
+  EXPECT_EQ(values.at("nvenc_preset"), "4");
   EXPECT_FALSE(values.contains("network"));
-  EXPECT_FALSE(values.contains("x264-encoder"));
+  EXPECT_FALSE(values.contains("nvenc-encoder"));
 }
 
 TEST(ConfigParserTest, IgnoresCommentsAndEmptySections) {
@@ -123,7 +123,6 @@ TEST(ConfigConsistencyTest, RuntimeOptionsMatchPlankProductPolicy) {
     "keybindings",
     "log_path",
     "min_log_level",
-    "min_threads",
     "minimum_fps_target",
     "metrics_enabled",
     "metrics_port",
@@ -135,17 +134,13 @@ TEST(ConfigConsistencyTest, RuntimeOptionsMatchPlankProductPolicy) {
     "nvenc_twopass",
     "nvenc_vbv_increase",
     "ping_timeout",
+    "transport_peak_percentage",
     "pkey",
     "port",
     "publish_session_user",
     "startup_layout",
     "mdns_discovery",
     "host_name",
-    "sw_preset",
-    "sw_scenecut",
-    "sw_tune",
-    "sw_vbv_buffer_frames",
-    "sw_vbv_maxrate_percentage",
   };
 
   const auto runtime = extract_runtime_options();

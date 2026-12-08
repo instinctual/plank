@@ -14,20 +14,6 @@
 #include <thread>
 #include <utility>
 
-#ifdef __linux__
-  #include <sched.h>
-  #include <unistd.h>
-#endif
-
-// lib includes
-#include <boost/pointer_cast.hpp>
-
-extern "C" {
-#include <libavutil/imgutils.h>
-#include <libavutil/opt.h>
-#include <libavutil/pixdesc.h>
-}
-
 // local includes
 #include "capture_image_pool.h"
 #include "cbs.h"
@@ -49,55 +35,9 @@ using namespace std::literals;
 
 namespace video {
 
-  software_rate_control_t software_rate_control(
-    std::int64_t average_rate,
-    int framerate,
-    int peak_percentage,
-    int buffer_frames
-  ) {
-    return {
-      average_rate,
-      average_rate * peak_percentage / 100,
-      buffer_frames > 0 && framerate > 0 ? average_rate * buffer_frames / framerate : 0,
-    };
-  }
-
   namespace {
-#ifdef __linux__
     /**
-     * @brief Allow x264 workers to use every CPU available to Sunshine.
-     *
-     * NvFBC initialization can narrow the calling thread's inherited affinity.
-     * Expand it after capture setup and immediately before x264 creates workers.
-     */
-    void expand_software_encoder_cpu_affinity() {
-      const long processor_count = sysconf(_SC_NPROCESSORS_CONF);
-      if (processor_count <= 0 || processor_count > CPU_SETSIZE) {
-        BOOST_LOG(warning) << "Unable to determine CPUs for software encoder affinity"sv;
-        return;
-      }
-
-      cpu_set_t affinity;
-      CPU_ZERO(&affinity);
-      for (long cpu = 0; cpu < processor_count; ++cpu) {
-        CPU_SET(cpu, &affinity);
-      }
-
-      if (sched_setaffinity(0, sizeof(affinity), &affinity) != 0) {
-        BOOST_LOG(warning) << "Unable to expand software encoder CPU affinity: "sv << std::strerror(errno);
-        return;
-      }
-
-      cpu_set_t effective_affinity;
-      CPU_ZERO(&effective_affinity);
-      if (sched_getaffinity(0, sizeof(effective_affinity), &effective_affinity) == 0) {
-        BOOST_LOG(info) << "Software encoder thread CPU affinity allows "sv << CPU_COUNT(&effective_affinity) << " logical CPUs"sv;
-      }
-    }
-#endif
-
-    /**
-     * @brief Collect bounded display-to-packet timing for either maintained encoder.
+     * @brief Collect bounded display-to-packet timing for NVENC.
      */
     struct integrated_timing_samples_t {
       /**
@@ -144,179 +84,19 @@ namespace video {
   }
 
   /**
-   * @brief Release context resources.
-   */
-  void free_ctx(AVCodecContext *ctx) {
-    avcodec_free_context(&ctx);
-  }
-
-  /**
-   * @brief Release an FFmpeg frame allocated by the capture or conversion backend.
-   */
-  void free_frame(AVFrame *frame) {
-    av_frame_free(&frame);
-  }
-
-  /**
-   * @brief Select the x264 profile for the requested chroma sampling.
-   * @param config Exact negotiated video format.
-   * @return FFmpeg H.264 profile identifier.
-   */
-  int select_h264_profile(const config_t &config) {
-    if (config.chromaSamplingType == 1) {
-      return AV_PROFILE_H264_HIGH_444_PREDICTIVE;
-    }
-    if (config.chromaSamplingType == 2) {
-      return AV_PROFILE_H264_HIGH_422;
-    }
-
-    return AV_PROFILE_H264_HIGH;
-  }
-
-  /**
    * @brief Enumerates supported flag options.
    */
   enum flag_e : uint32_t {
     DEFAULT = 0,  ///< Default flags
-    H264_ONLY = 1 << 2,  ///< When HEVC is too heavy
     REF_FRAMES_INVALIDATION = 1 << 8,  ///< Support reference frames invalidation
-    ALWAYS_REPROBE = 1 << 9,  ///< This is an encoder of last resort and we want to aggressively probe for a better one
     YUV444_SUPPORT = 1 << 10,  ///< Encoder may support 4:4:4 chroma sampling depending on hardware
     ASYNC_TEARDOWN = 1 << 11,  ///< Encoder supports async teardown on a different thread
-    YUV422_SUPPORT = 1 << 13,  ///< Encoder may support 4:2:2 chroma sampling depending on hardware
-  };
-
-  /**
-   * @brief FFmpeg AVCodec encode session and parameter-set rewriting state.
-   */
-  class avcodec_encode_session_t: public encode_session_t {
-  public:
-    avcodec_encode_session_t() = default;
-
-    /**
-     * @brief Initialize an FFmpeg encode session and its hardware encode device.
-     *
-     * @param avcodec_ctx Open FFmpeg codec context for the selected encoder.
-     * @param encode_device Platform encode device that supplies frames to FFmpeg.
-     * @param inject Whether SPS/VPS replacement data should be injected.
-     * @param warmup Whether to discard one startup encode before publishing packets.
-     */
-    avcodec_encode_session_t(avcodec_ctx_t &&avcodec_ctx, std::unique_ptr<platf::avcodec_encode_device_t> encode_device, int inject, bool warmup):
-        avcodec_ctx {std::move(avcodec_ctx)},
-        device {std::move(encode_device)},
-        inject {inject},
-        warmup_pending {warmup},
-        measure_timing {warmup} {
-    }
-
-    /**
-     * @brief Move an FFmpeg encode session without duplicating codec/device ownership.
-     *
-     * @param other Source object whose state is copied or moved into this object.
-     */
-    avcodec_encode_session_t(avcodec_encode_session_t &&other) noexcept = default;
-
-    ~avcodec_encode_session_t() {
-      log_frame_timing("x264_encode_completion", encode_completion_us);
-
-      // Flush any remaining frames in the encoder if the encoder started up (frame num > 0)
-      if (avcodec_ctx->frame_num > 0 && avcodec_send_frame(avcodec_ctx.get(), nullptr) == 0) {
-        packet_raw_avcodec pkt;
-        while (avcodec_receive_packet(avcodec_ctx.get(), pkt.av_packet) == 0);
-      }
-
-      // Order matters here because the context relies on the hwdevice still being valid
-      avcodec_ctx.reset();
-      device.reset();
-    }
-
-    // Ensure objects are destroyed in the correct order
-    /**
-     * @brief Assign state from another instance while preserving ownership semantics.
-     *
-     * @param other Source object whose state is copied or moved into this object.
-     * @return Reference or value produced by the operator.
-     */
-    avcodec_encode_session_t &operator=(avcodec_encode_session_t &&other) {
-      device = std::move(other.device);
-      avcodec_ctx = std::move(other.avcodec_ctx);
-      replacements = std::move(other.replacements);
-      sps = std::move(other.sps);
-      vps = std::move(other.vps);
-
-      inject = other.inject;
-      warmup_pending = other.warmup_pending;
-      measure_timing = other.measure_timing;
-      encode_completion_us = std::move(other.encode_completion_us);
-
-      return *this;
-    }
-
-    /**
-     * @brief Encode one frame with FFmpeg AVCodec and prepare packet replacements.
-     *
-     * @param img Image or frame object to read from or populate.
-     * @return Conversion status.
-     */
-    int convert(platf::img_t &img) override {
-      if (!device) {
-        return -1;
-      }
-      return device->convert(img);
-    }
-
-    /**
-     * @brief Mark the frame as a request for an IDR frame.
-     */
-    void request_idr_frame() override {
-      if (device && device->frame) {
-        auto &frame = device->frame;
-        frame->pict_type = AV_PICTURE_TYPE_I;
-        frame->flags |= AV_FRAME_FLAG_KEY;
-      }
-    }
-
-    /**
-     * @brief Mark the frame as a request for a normal inter frame.
-     */
-    void request_normal_frame() override {
-      if (device && device->frame) {
-        auto &frame = device->frame;
-        frame->pict_type = AV_PICTURE_TYPE_NONE;
-        frame->flags &= ~AV_FRAME_FLAG_KEY;
-      }
-    }
-
-    /**
-     * @brief Mark the frame range whose references must be invalidated.
-     *
-     * @param first_frame First frame.
-     * @param last_frame Last frame.
-     */
-    void invalidate_ref_frames(int64_t first_frame, int64_t last_frame) override {
-      BOOST_LOG(error) << "Encoder doesn't support reference frame invalidation";
-      request_idr_frame();
-    }
-
-    avcodec_ctx_t avcodec_ctx;  ///< FFmpeg codec context owned by the encode session.
-    std::unique_ptr<platf::avcodec_encode_device_t> device;  ///< Platform device used by the FFmpeg hardware encoder.
-
-    std::vector<packet_raw_t::replace_t> replacements;  ///< NAL-unit byte ranges that must be replaced before packet send.
-
-    cbs::nal_t sps;  ///< Original and rewritten sequence parameter set for IDR injection.
-    cbs::nal_t vps;  ///< Original and rewritten HEVC video parameter set for IDR injection.
-
-    // inject sps/vps data into idr pictures
-    int inject;  ///< Number of upcoming IDR frames that should receive rewritten parameter sets.
-    bool warmup_pending;  ///< Whether the first encode should be discarded to absorb x264 startup allocation.
-    bool measure_timing;  ///< Whether this PLANK x264 session should emit timing statistics.
-    timing_samples_t encode_completion_us;  ///< Frame submission to first encoded packet availability.
   };
 
   /**
    * @brief NVENC encode session and device state for hardware encoding.
    */
-  class nvenc_encode_session_t: public encode_session_t {
+  class nvenc_encode_session_t {
   public:
     /**
      * @brief Initialize an NVENC encode session and take ownership of its device.
@@ -333,7 +113,7 @@ namespace video {
      * @param img Image or frame object to read from or populate.
      * @return Conversion status.
      */
-    int convert(platf::img_t &img) override {
+    int convert(platf::img_t &img) {
       if (!device) {
         return -1;
       }
@@ -343,14 +123,14 @@ namespace video {
     /**
      * @brief Mark the frame as a request for an IDR frame.
      */
-    void request_idr_frame() override {
+    void request_idr_frame() {
       refresh.request();
     }
 
     /**
      * @brief Mark the frame as a request for a normal inter frame.
      */
-    void request_normal_frame() override {
+    void request_normal_frame() {
       // A normal frame must not cancel a refresh waiting for its deadline.
     }
 
@@ -360,7 +140,7 @@ namespace video {
      * @param first_frame First frame.
      * @param last_frame Last frame.
      */
-    void invalidate_ref_frames(int64_t first_frame, int64_t last_frame) override {
+    void invalidate_ref_frames(int64_t first_frame, int64_t last_frame) {
       if (!device || !device->nvenc) {
         return;
       }
@@ -438,46 +218,22 @@ namespace video {
    */
   encoder_t nvenc_direct {
     "nvenc-direct"sv,
-    std::make_unique<encoder_platform_formats_nvenc>(
+    {
       platf::mem_type_e::cuda,
       platf::pix_fmt_e::nv12,
       platf::pix_fmt_e::p010,
       platf::pix_fmt_e::yuv444p,
       platf::pix_fmt_e::yuv444p16
-    ),
+    },
     {"hevc_nvenc"s},
     {"h264_nvenc"s},
     REF_FRAMES_INVALIDATION | YUV444_SUPPORT | ASYNC_TEARDOWN
   };
 #endif
 
-#if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-  /**
-   * @brief NvFBC/CUDA capture with x264 software encoding.
-   */
-  encoder_t software_cuda {
-    "software-cuda"sv,
-    std::make_unique<encoder_platform_formats_avcodec>(
-      AV_PIX_FMT_NONE,
-      AV_PIX_FMT_NONE,
-      AV_PIX_FMT_YUV444P,
-      AV_PIX_FMT_YUV444P10,
-      platf::mem_type_e::cuda,
-      AV_PIX_FMT_YUV422P,
-      AV_PIX_FMT_YUV422P10
-    ),
-    {},
-    {"libx264"s},
-    H264_ONLY | ALWAYS_REPROBE | YUV444_SUPPORT | YUV422_SUPPORT
-  };
-#endif
 
   static encoder_t *chosen_encoder;
   bool last_encoder_probe_supported_ref_frames_invalidation = false;  ///< Whether the last probe found reference-frame invalidation support.
-  std::array<bool, 2> last_encoder_probe_supported_yuv444_for_codec = {};  ///< YUV444 support discovered for each probed codec.
-  bool last_encoder_probe_supported_h264_10bit_444 = false;  ///< H.264 10-bit 4:4:4 support discovered for the selected encoder.
-  bool last_encoder_probe_supported_h264_8bit_422 = false;  ///< H.264 8-bit 4:2:2 support discovered for the selected encoder.
-  bool last_encoder_probe_supported_h264_10bit_422 = false;  ///< H.264 10-bit 4:2:2 support discovered for the selected encoder.
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
   static bool nvenc_direct_qualified = false;
 #endif
@@ -516,29 +272,13 @@ namespace video {
              nvenc_direct_supports_hevc_444_8bit() ||
              nvenc_direct_supports_hevc_444_10bit();
     }
-    if (backend == "software-cuda"sv) {
-      return software_cuda.h264[encoder_t::PASSED] &&
-             software_cuda.h264[encoder_t::YUV444];
-    }
+
 #endif
     return false;
   }
 
   bool encoding_mode_available(std::string_view mode) {
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    const bool software_h264 = software_cuda.h264[encoder_t::PASSED];
-    if (mode == "h264-8-422-software"sv) {
-      return software_h264 && software_cuda.h264[encoder_t::YUV422];
-    }
-    if (mode == "h264-8-444-software"sv) {
-      return software_h264 && software_cuda.h264[encoder_t::YUV444];
-    }
-    if (mode == "h264-10-422-software"sv) {
-      return software_h264 && software_cuda.h264[encoder_t::TEN_BIT_YUV422];
-    }
-    if (mode == "h264-10-444-software"sv) {
-      return software_h264 && software_cuda.h264[encoder_t::TEN_BIT_YUV444];
-    }
     if (mode == "h264-8-444-nvenc"sv) {
       return nvenc_direct_supports_h264_444_8bit();
     }
@@ -567,7 +307,7 @@ namespace video {
       return false;
     }
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    chosen_encoder = backend == "nvenc-direct"sv ? &nvenc_direct : &software_cuda;
+    chosen_encoder = &nvenc_direct;
     BOOST_LOG(info) << "PLANK selected per-session encoder backend ["sv
                     << chosen_encoder->name << ']';
     return true;
@@ -717,8 +457,8 @@ namespace video {
     // get the most up-to-date list available monitors
     std::vector<std::string> display_names;
     int display_p = -1;
-    refresh_displays(encoder.platform_formats->dev_type, capture_ctxs.front().config.output_name, capture_ctxs.front().config.span_desktop, display_names, display_p);
-    auto disp = platf::display(encoder.platform_formats->dev_type, display_names[display_p], capture_ctxs.front().config);
+    refresh_displays(encoder.platform_formats.dev_type, capture_ctxs.front().config.output_name, capture_ctxs.front().config.span_desktop, display_names, display_p);
+    auto disp = platf::display(encoder.platform_formats.dev_type, display_names[display_p], capture_ctxs.front().config);
     if (!disp) {
       return;
     }
@@ -880,7 +620,7 @@ namespace video {
               disp.reset();
 
               // Refresh display names since a display removal might have caused the reinitialization
-              refresh_displays(encoder.platform_formats->dev_type, capture_ctxs.front().config.output_name, capture_ctxs.front().config.span_desktop, display_names, display_p);
+              refresh_displays(encoder.platform_formats.dev_type, capture_ctxs.front().config.output_name, capture_ctxs.front().config.span_desktop, display_names, display_p);
 
               // Process any pending display switch with the new list of displays
               if (switch_display_event->peek()) {
@@ -888,7 +628,7 @@ namespace video {
               }
 
               // reset_display() will sleep between retries
-              reset_display(disp, encoder.platform_formats->dev_type, display_names[display_p], capture_ctxs.front().config);
+              reset_display(disp, encoder.platform_formats.dev_type, display_names[display_p], capture_ctxs.front().config);
               if (disp) {
                 break;
               }
@@ -916,117 +656,6 @@ namespace video {
   }
 
   /**
-   * @brief Drain encoded packets from an FFmpeg encoder session.
-   *
-   * @param frame_nr Monotonic frame index assigned by the video pipeline.
-   * @param session Active FFmpeg encoder session.
-   * @param packets Output queue that receives encoded packets.
-   * @param channel_data Platform or protocol state attached to each packet.
-   * @param frame_timestamp Capture timestamp associated with the encoded frame.
-   * @return 0 when packets are queued; nonzero when encoding or packetization fails.
-   */
-  int encode_avcodec(int64_t frame_nr, avcodec_encode_session_t &session, safe::mail_raw_t::queue_t<packet_t> &packets, void *channel_data, std::optional<std::chrono::steady_clock::time_point> frame_timestamp) {
-    auto &frame = session.device->frame;
-    auto &ctx = session.avcodec_ctx;
-
-    if (session.warmup_pending) {
-      frame->pts = -1;
-      frame->pict_type = AV_PICTURE_TYPE_I;
-      frame->flags |= AV_FRAME_FLAG_KEY;
-      auto warmup_status = avcodec_send_frame(ctx.get(), frame);
-      if (warmup_status < 0) {
-        return warmup_status;
-      }
-      packet_raw_avcodec warmup_packet;
-      while ((warmup_status = avcodec_receive_packet(ctx.get(), warmup_packet.av_packet)) >= 0) {
-        av_packet_unref(warmup_packet.av_packet);
-      }
-      if (warmup_status != AVERROR(EAGAIN) && warmup_status != AVERROR_EOF) {
-        return warmup_status;
-      }
-      session.warmup_pending = false;
-    }
-
-    frame->pts = frame_nr;
-
-    auto &sps = session.sps;
-    auto &vps = session.vps;
-    const auto encode_start = std::chrono::steady_clock::now();
-    bool completion_recorded = false;
-
-    // send the frame to the encoder
-    auto ret = avcodec_send_frame(ctx.get(), frame);
-    if (ret < 0) {
-      char err_str[AV_ERROR_MAX_STRING_SIZE] {0};
-      BOOST_LOG(error) << "Could not send a frame for encoding: "sv << av_make_error_string(err_str, AV_ERROR_MAX_STRING_SIZE, ret);
-
-      return -1;
-    }
-
-    while (ret >= 0) {
-      auto packet = std::make_unique<packet_raw_avcodec>();
-      auto av_packet = packet.get()->av_packet;
-
-      ret = avcodec_receive_packet(ctx.get(), av_packet);
-      if (ret == AVERROR(EAGAIN) || ret == AVERROR_EOF) {
-        return 0;
-      } else if (ret < 0) {
-        return ret;
-      }
-
-      if (session.measure_timing && !completion_recorded) {
-        session.encode_completion_us.push_back(
-          std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - encode_start).count()
-        );
-        completion_recorded = true;
-      }
-
-      if (av_packet->flags & AV_PKT_FLAG_KEY) {
-        BOOST_LOG(debug) << "Frame "sv << frame_nr << ": IDR Keyframe (AV_FRAME_FLAG_KEY)"sv;
-      }
-
-      if ((frame->flags & AV_FRAME_FLAG_KEY) && !(av_packet->flags & AV_PKT_FLAG_KEY)) {
-        BOOST_LOG(error) << "Encoder did not produce IDR frame when requested!"sv;
-      }
-
-      if (session.inject) {
-        if (session.inject == 1) {
-          auto h264 = cbs::make_sps_h264(ctx.get(), av_packet);
-
-          sps = std::move(h264.sps);
-        } else {
-          auto hevc = cbs::make_sps_hevc(ctx.get(), av_packet);
-
-          sps = std::move(hevc.sps);
-          vps = std::move(hevc.vps);
-
-          session.replacements.emplace_back(
-            std::string_view(reinterpret_cast<const char *>(std::begin(vps.old)), vps.old.size()),
-            std::string_view(reinterpret_cast<const char *>(std::begin(vps._new)), vps._new.size())
-          );
-        }
-
-        session.inject = 0;
-
-        session.replacements.emplace_back(
-          std::string_view(reinterpret_cast<const char *>(std::begin(sps.old)), sps.old.size()),
-          std::string_view(reinterpret_cast<const char *>(std::begin(sps._new)), sps._new.size())
-        );
-      }
-
-      if (av_packet && av_packet->pts == frame_nr) {
-        packet->frame_timestamp = frame_timestamp;
-      }
-
-      packet->replacements = &session.replacements;
-      packet->channel_data = channel_data;
-      packets->raise(std::move(packet));
-    }
-
-    return 0;
-  }
-
-  /**
    * @brief Encode one frame through NVENC and queue the resulting packet.
    *
    * @param frame_nr Monotonic frame index assigned by the video pipeline.
@@ -1047,257 +676,13 @@ namespace video {
       BOOST_LOG(error) << "NvENC frame index mismatch " << frame_nr << " " << encoded_frame.frame_index;
     }
 
-    auto packet = std::make_unique<packet_raw_generic>(std::move(encoded_frame.data), encoded_frame.frame_index, encoded_frame.idr);
-    packet->channel_data = channel_data;
-    packet->after_ref_frame_invalidation = encoded_frame.after_ref_frame_invalidation;
-    packet->frame_timestamp = frame_timestamp;
+    auto packet = std::make_unique<encoded_packet_t>(
+      std::move(encoded_frame.data), encoded_frame.frame_index, encoded_frame.idr,
+      channel_data, encoded_frame.after_ref_frame_invalidation, frame_timestamp
+    );
     packets->raise(std::move(packet));
 
     return 0;
-  }
-
-  /**
-   * @brief Encode one captured frame and queue packets for transmission.
-   *
-   * @param frame_nr Frame nr.
-   * @param session Active streaming or pairing session for the request.
-   * @param packets Packets queued or emitted by the stream.
-   * @param channel_data Channel data.
-   * @param frame_timestamp Frame timestamp.
-   * @return 0 when the frame is encoded and queued; nonzero on encoder failure.
-   */
-  int encode(int64_t frame_nr, encode_session_t &session, safe::mail_raw_t::queue_t<packet_t> &packets, void *channel_data, std::optional<std::chrono::steady_clock::time_point> frame_timestamp) {
-    if (auto avcodec_session = dynamic_cast<avcodec_encode_session_t *>(&session)) {
-      return encode_avcodec(frame_nr, *avcodec_session, packets, channel_data, frame_timestamp);
-    } else if (auto nvenc_session = dynamic_cast<nvenc_encode_session_t *>(&session)) {
-      return encode_nvenc(frame_nr, *nvenc_session, packets, channel_data, frame_timestamp);
-    }
-
-    return -1;
-  }
-
-  /**
-   * @brief Create an AVCodec encode session.
-   *
-   * @param disp Display being encoded.
-   * @param encoder Selected encoder.
-   * @param config Video configuration.
-   * @param encode_device AVCodec encode device.
-   * @return AVCodec encode session, or nullptr on failure.
-   */
-  std::unique_ptr<avcodec_encode_session_t> make_avcodec_encode_session(
-    platf::display_t *disp,
-    const encoder_t &encoder,
-    const config_t &config,
-    std::unique_ptr<platf::avcodec_encode_device_t> encode_device
-  ) {
-    auto platform_formats = dynamic_cast<const encoder_platform_formats_avcodec *>(encoder.platform_formats.get());
-    if (!platform_formats) {
-      return nullptr;
-    }
-
-    auto &video_format = encoder.codec_from_config(config);
-    if (!video_format[encoder_t::PASSED] || !disp->is_codec_supported(video_format.name, config)) {
-      BOOST_LOG(error) << encoder.name << ": "sv << video_format.name << " mode not supported"sv;
-      return nullptr;
-    }
-
-    if (config.chromaSamplingType == 1) {
-      if (config.dynamicRange) {
-        if (!video_format[encoder_t::TEN_BIT_YUV444]) {
-          BOOST_LOG(error) << video_format.name << ": 10-bit YUV 4:4:4 not supported"sv;
-          return nullptr;
-        }
-      } else if (!video_format[encoder_t::YUV444]) {
-        BOOST_LOG(error) << video_format.name << ": 8-bit YUV 4:4:4 not supported"sv;
-        return nullptr;
-      }
-
-    } else if (config.chromaSamplingType == 2) {
-      if (!(encoder.flags & YUV422_SUPPORT) || !video_format[encoder_t::YUV422]) {
-        BOOST_LOG(error) << video_format.name << ": YUV 4:2:2 not supported"sv;
-        return nullptr;
-      }
-      if (config.dynamicRange && !video_format[encoder_t::TEN_BIT_YUV422]) {
-        BOOST_LOG(error) << video_format.name << ": 10-bit YUV 4:2:2 not supported"sv;
-        return nullptr;
-      }
-    } else {
-      if (config.dynamicRange && !video_format[encoder_t::TEN_BIT]) {
-        BOOST_LOG(error) << video_format.name << ": dynamic range not supported"sv;
-        return nullptr;
-      }
-    }
-
-    auto colorspace = encode_device->colorspace;
-    const std::string &codec_name = video_format.name;
-    auto codec = avcodec_find_encoder_by_name(codec_name.c_str());
-    if (!codec) {
-      BOOST_LOG(error) << "Couldn't open ["sv << codec_name << ']';
-
-      return nullptr;
-    }
-
-#ifdef __linux__
-    if (encoder.name == "software-cuda") {
-      expand_software_encoder_cpu_affinity();
-    }
-#endif
-
-    auto sw_fmt = (colorspace.bit_depth == 8 && config.chromaSamplingType == 0)  ? platform_formats->avcodec_pix_fmt_8bit :
-                  (colorspace.bit_depth == 8 && config.chromaSamplingType == 1)  ? platform_formats->avcodec_pix_fmt_yuv444_8bit :
-                  (colorspace.bit_depth == 10 && config.chromaSamplingType == 0) ? platform_formats->avcodec_pix_fmt_10bit :
-                  (colorspace.bit_depth == 10 && config.chromaSamplingType == 1) ? platform_formats->avcodec_pix_fmt_yuv444_10bit :
-                  (colorspace.bit_depth == 8 && config.chromaSamplingType == 2)  ? platform_formats->avcodec_pix_fmt_yuv422_8bit :
-                  (colorspace.bit_depth == 10 && config.chromaSamplingType == 2) ? platform_formats->avcodec_pix_fmt_yuv422_10bit :
-                                                                                   AV_PIX_FMT_NONE;
-
-    avcodec_ctx_t ctx {avcodec_alloc_context3(codec)};
-    if (!ctx) {
-      return nullptr;
-    }
-    {
-      ctx->width = config.width;
-      ctx->height = config.height;
-      const AVRational fps = video::framerate_to_rational(config);
-      ctx->framerate = fps;
-      ctx->time_base = AVRational {fps.den, fps.num};
-
-      ctx->profile = select_h264_profile(config);
-
-      // B-frames delay decoder output, so never use them
-      ctx->max_b_frames = 0;
-
-      // Use an infinite GOP length since I-frames are generated on demand
-      ctx->gop_size = std::numeric_limits<int>::max();
-      ctx->keyint_min = std::numeric_limits<int>::max();
-
-      // x264 otherwise inherits the effectively infinite minimum keyframe
-      // interval above, which prevents its scene-cut detector from emitting an
-      // adaptive I-frame. Keep the infinite maximum GOP while allowing a hard
-      // cut to reset prediction when explicitly requested.
-      if (config::video.sw.scenecut > 0) {
-        ctx->keyint_min = 1;
-      }
-
-      // Some client decoders have limits on the number of reference frames
-      if (config.numRefFrames) {
-        if (video_format[encoder_t::REF_FRAMES_RESTRICT]) {
-          ctx->refs = config.numRefFrames;
-        } else {
-          BOOST_LOG(warning) << "Client requested reference frame limit, but encoder doesn't support it!"sv;
-        }
-      }
-
-      // We forcefully reset the flags to avoid clash on reuse of AVCodecContext
-      ctx->flags = 0;
-      ctx->flags |= AV_CODEC_FLAG_CLOSED_GOP | AV_CODEC_FLAG_LOW_DELAY;
-
-      ctx->flags2 |= AV_CODEC_FLAG2_FAST;
-
-      auto avcodec_colorspace = avcodec_colorspace_from_sunshine_colorspace(colorspace);
-
-      ctx->color_range = avcodec_colorspace.range;
-      ctx->color_primaries = avcodec_colorspace.primaries;
-      ctx->color_trc = avcodec_colorspace.transfer_function;
-      ctx->colorspace = avcodec_colorspace.matrix;
-
-      // Used by cbs::make_sps_hevc
-      ctx->sw_pix_fmt = sw_fmt;
-
-      ctx->pix_fmt = sw_fmt;
-      ctx->slices = std::max(config.slicesPerFrame, config::video.min_threads);
-
-      ctx->thread_type = FF_THREAD_SLICE;
-      ctx->thread_count = ctx->slices;
-
-      AVDictionary *options {nullptr};
-      if (!config::video.sw.sw_preset.empty()) {
-        av_dict_set(&options, "preset", config::video.sw.sw_preset.c_str(), 0);
-      }
-      if (!config::video.sw.sw_tune.empty()) {
-        av_dict_set(&options, "tune", config::video.sw.sw_tune.c_str(), 0);
-      }
-      av_dict_set_int(&options, "sc_threshold", config::video.sw.scenecut, 0);
-      auto release_options = util::fail_guard([&]() {
-        av_dict_free(&options);
-      });
-
-      const std::int64_t bitrate = config.bitrate * 1000LL;
-      BOOST_LOG(info) << "Streaming bitrate is " << bitrate;
-      const auto sw_rate_control = software_rate_control(
-        bitrate,
-        config.framerate,
-        config::video.sw.vbv_maxrate_percentage,
-        config::video.sw.vbv_buffer_frames
-      );
-      ctx->rc_max_rate = sw_rate_control.peak_rate;
-      ctx->bit_rate = bitrate;
-
-      if (ctx->rc_max_rate == ctx->bit_rate) {
-        ctx->rc_min_rate = bitrate;
-      }
-      {
-        if (config::video.sw.vbv_buffer_frames > 0) {
-          // Express the reservoir in frame units at the requested average
-          // rate. This permits a short peak after a hard cut without raising
-          // the stream's sustained bandwidth target.
-          ctx->rc_buffer_size = sw_rate_control.buffer_size;
-        } else if (ctx->slices > 1) {
-          // Use a larger rc_buffer_size for software encoding when slices are enabled,
-          // because libx264 can severely degrade quality if the buffer is too small.
-          ctx->rc_buffer_size = bitrate / ((config.framerate * 10) / 15);
-        } else {
-          ctx->rc_buffer_size = bitrate / config.framerate;
-        }
-      }
-
-      {
-        BOOST_LOG(info)
-          << "Software rate control: average=" << ctx->bit_rate
-          << ", peak=" << ctx->rc_max_rate
-          << ", vbv=" << ctx->rc_buffer_size
-          << ", slices=" << ctx->slices
-          << ", scenecut=" << config::video.sw.scenecut;
-      }
-
-      if (auto status = avcodec_open2(ctx.get(), codec, &options)) {
-        char error_text[AV_ERROR_MAX_STRING_SIZE] {};
-        BOOST_LOG(error) << "Could not open codec [" << codec_name << "]: "
-                         << av_make_error_string(error_text, sizeof(error_text), status);
-        return nullptr;
-      }
-    }
-
-    avcodec_frame_t frame {av_frame_alloc()};
-    if (!frame) {
-      return nullptr;
-    }
-    frame->format = ctx->pix_fmt;
-    frame->width = ctx->width;
-    frame->height = ctx->height;
-    frame->color_range = ctx->color_range;
-    frame->color_primaries = ctx->color_primaries;
-    frame->color_trc = ctx->color_trc;
-    frame->colorspace = ctx->colorspace;
-    frame->chroma_location = ctx->chroma_sample_location;
-
-    if (encode_device->set_frame(frame.release())) {
-      return nullptr;
-    }
-
-    encode_device->apply_colorspace();
-
-    auto session = std::make_unique<avcodec_encode_session_t>(
-      std::move(ctx),
-      std::move(encode_device),
-
-      // 0 ==> don't inject, 1 ==> inject for h264, 2 ==> inject for hevc
-      config.videoFormat <= 1 ? (1 - static_cast<int>(video_format[encoder_t::VUI_PARAMETERS])) * (1 + config.videoFormat) : 0,
-      encoder.name == "software-cuda"sv
-    );
-
-    return session;
   }
 
   /**
@@ -1313,27 +698,6 @@ namespace video {
     }
 
     return std::make_unique<nvenc_encode_session_t>(std::move(encode_device));
-  }
-
-  /**
-   * @brief Create encode session.
-   *
-   * @param disp Display connection or display handle.
-   * @param encoder Encoder configuration or encoder instance.
-   * @param config Configuration values to apply.
-   * @param encode_device Encode device.
-   * @return Constructed encode session object.
-   */
-  std::unique_ptr<encode_session_t> make_encode_session(platf::display_t *disp, const encoder_t &encoder, const config_t &config, std::unique_ptr<platf::encode_device_t> encode_device) {
-    if (dynamic_cast<platf::avcodec_encode_device_t *>(encode_device.get())) {
-      auto avcodec_encode_device = boost::dynamic_pointer_cast<platf::avcodec_encode_device_t>(std::move(encode_device));
-      return make_avcodec_encode_session(disp, encoder, config, std::move(avcodec_encode_device));
-    } else if (dynamic_cast<platf::nvenc_encode_device_t *>(encode_device.get())) {
-      auto nvenc_encode_device = boost::dynamic_pointer_cast<platf::nvenc_encode_device_t>(std::move(encode_device));
-      return make_nvenc_encode_session(config, std::move(nvenc_encode_device));
-    }
-
-    return nullptr;
   }
 
   /**
@@ -1355,21 +719,16 @@ namespace video {
     img_event_t images,
     config_t &config,
     std::shared_ptr<platf::display_t> disp,
-    std::unique_ptr<platf::encode_device_t> encode_device,
+    std::unique_ptr<platf::nvenc_encode_device_t> encode_device,
     safe::signal_t &reinit_event,
     const encoder_t &encoder,
     void *channel_data
   ) {
-    auto session = make_encode_session(disp.get(), encoder, config, std::move(encode_device));
+    auto session = make_nvenc_encode_session(config, std::move(encode_device));
     if (!session) {
       return;
     }
-    integrated_timing_samples_t timing {
-      encoder.name == "nvenc-direct"sv ? "nvenc_upload_and_conversion"sv :
-      config.capture_source == capture_source_e::x11_native10 ?
-                                         "native10_rgb_to_gbr_conversion"sv :
-                                         "cuda_to_cpu_conversion"sv
-    };
+    integrated_timing_samples_t timing {"nvenc_upload_and_conversion"sv};
 
     // As a workaround for NVENC hangs and to generally speed up encoder reinit,
     // we will complete the encoder teardown in a separate thread if supported.
@@ -1422,29 +781,12 @@ namespace video {
       d.full_range = (config.encoderCscMode & 1) != 0;
       d.target_kbps = config.bitrate;
       d.b_frames = PLANK_B_FRAMES_UNKNOWN;
-      if (auto *nv = dynamic_cast<nvenc_encode_session_t *>(session.get())) {
-        const auto &tuning = nv->applied_tuning();
-        d.preset = tuning.preset;
-        d.pass = tuning.pass;
-        d.lookahead = tuning.lookahead;
-        d.b_frames = tuning.b_frames;
-        d.vbv_bits = tuning.vbv_bits;
-      } else if (auto *sw = dynamic_cast<avcodec_encode_session_t *>(session.get())) {
-        const auto *ctx = sw->avcodec_ctx.get();
-        d.b_frames = ctx->max_b_frames >= 0 ? ctx->max_b_frames : PLANK_B_FRAMES_UNKNOWN;
-        d.vbv_bits = std::max(0, ctx->rc_buffer_size);
-        d.pass = PLANK_PASS_SINGLE;
-        uint8_t *preset = nullptr;
-        if (av_opt_get(ctx->priv_data, "preset", 0, &preset) >= 0 && preset) {
-          for (size_t i = 1; i < std::size(plank_video_x264_presets); ++i) {
-            if (std::string_view(reinterpret_cast<const char *>(preset)) == plank_video_x264_presets[i]) d.preset = i;
-          }
-          av_free(preset);
-        }
-        int64_t lookahead = -1;
-        if (av_opt_get_int(ctx->priv_data, "rc-lookahead", 0, &lookahead) >= 0 && lookahead >= 0)
-          d.lookahead = lookahead ? PLANK_SWITCH_ON : PLANK_SWITCH_OFF;
-      }
+      const auto &tuning = session->applied_tuning();
+      d.preset = tuning.preset;
+      d.pass = tuning.pass;
+      d.lookahead = tuning.lookahead;
+      d.b_frames = tuning.b_frames;
+      d.vbv_bits = tuning.vbv_bits;
       mail->event<PlankVideoDetails>(mail::video_details)->raise(d);
     }
 
@@ -1456,13 +798,7 @@ namespace video {
         requested_bitrate_kbps = bitrate_events->pop(0ms);
       }
       if (requested_bitrate_kbps && *requested_bitrate_kbps != config.bitrate) {
-        // x264 only supports changing an active bitrate when its ABR engine is
-        // operating as CBR. PLANK's qualified bounded-ABR profile
-        // deliberately uses a raised VBV peak, so changing AVCodecContext fields
-        // would update public parameters while leaving x264's real sustained
-        // target unchanged. Return to capture_async(), which preserves the
-        // stream and display while creating a fresh encoder at the new target.
-        BOOST_LOG(info) << "Recreating active PLANK ABR encoder: old="sv
+        BOOST_LOG(info) << "Recreating active PLANK NVENC encoder: old="sv
                         << config.bitrate << " Kbps, new="sv
                         << *requested_bitrate_kbps << " Kbps"sv;
         config.bitrate = *requested_bitrate_kbps;
@@ -1525,7 +861,7 @@ namespace video {
       }
 
       const auto encode_start = std::chrono::steady_clock::now();
-      if (encode(frame_nr++, *session, packets, channel_data, frame_timestamp)) {
+      if (encode_nvenc(frame_nr++, *session, packets, channel_data, frame_timestamp)) {
         BOOST_LOG(error) << "Could not encode video packet"sv;
         return;
       }
@@ -1613,8 +949,8 @@ namespace video {
    * @param config Configuration values to apply.
    * @return Constructed encode device object.
    */
-  std::unique_ptr<platf::encode_device_t> make_encode_device(platf::display_t &disp, const encoder_t &encoder, const config_t &config) {
-    std::unique_ptr<platf::encode_device_t> result;
+  std::unique_ptr<platf::nvenc_encode_device_t> make_encode_device(platf::display_t &disp, const encoder_t &encoder, const config_t &config) {
+    std::unique_ptr<platf::nvenc_encode_device_t> result;
 
     auto colorspace = colorspace_from_client_config(config);
 
@@ -1626,20 +962,15 @@ namespace video {
         return {};
       }
       pix_fmt = (colorspace.bit_depth == 10) ?
-                  encoder.platform_formats->pix_fmt_yuv444_10bit :
-                  encoder.platform_formats->pix_fmt_yuv444_8bit;
+                  encoder.platform_formats.pix_fmt_yuv444_10bit :
+                  encoder.platform_formats.pix_fmt_yuv444_8bit;
     } else if (config.chromaSamplingType == 2) {
-      if (!(encoder.flags & YUV422_SUPPORT)) {
-        return {};
-      }
-      pix_fmt = (colorspace.bit_depth == 10) ?
-                  encoder.platform_formats->pix_fmt_yuv422_10bit :
-                  encoder.platform_formats->pix_fmt_yuv422_8bit;
+      return {};
     } else {
       // YUV 4:2:0
       pix_fmt = (colorspace.bit_depth == 10) ?
-                  encoder.platform_formats->pix_fmt_10bit :
-                  encoder.platform_formats->pix_fmt_8bit;
+                  encoder.platform_formats.pix_fmt_10bit :
+                  encoder.platform_formats.pix_fmt_8bit;
     }
 
     {
@@ -1662,12 +993,7 @@ namespace video {
       BOOST_LOG(info) << "Color range: " << (colorspace.full_range ? "PC" : "TV");
     }
 
-    if (dynamic_cast<const encoder_platform_formats_avcodec *>(encoder.platform_formats.get())) {
-      result = disp.make_avcodec_software_encode_device(pix_fmt);
-    } else if (dynamic_cast<const encoder_platform_formats_nvenc *>(encoder.platform_formats.get())) {
-      result = disp.make_nvenc_encode_device(pix_fmt);
-    }
-
+    result = disp.make_nvenc_encode_device(pix_fmt);
     if (result) {
       result->colorspace = colorspace;
     }
@@ -1779,10 +1105,10 @@ namespace video {
   }
 
   std::vector<platf::display_info_t> output_topology() {
-    if (!chosen_encoder || !chosen_encoder->platform_formats) {
+    if (!chosen_encoder) {
       return {};
     }
-    return platf::display_infos(chosen_encoder->platform_formats->dev_type);
+    return platf::display_infos(chosen_encoder->platform_formats.dev_type);
   }
 
   std::string output_topology_generation(const std::vector<platf::display_info_t> &outputs) {
@@ -1836,7 +1162,7 @@ namespace video {
       return -1;
     }
 
-    auto session = make_encode_session(disp.get(), encoder, config, std::move(encode_device));
+    auto session = make_nvenc_encode_session(config, std::move(encode_device));
     if (!session) {
       return -1;
     }
@@ -1853,47 +1179,20 @@ namespace video {
 
     auto packets = mail::man->queue<packet_t>(mail::video_packets);
     while (!packets->peek()) {
-      if (encode(1, *session, packets, nullptr, {})) {
+      if (encode_nvenc(1, *session, packets, nullptr, {})) {
         return -1;
       }
     }
 
     auto packet = packets->pop();
-    if (!packet->is_idr()) {
+    if (!packet->idr) {
       BOOST_LOG(error) << "First packet type is not an IDR frame"sv;
 
       return -1;
     }
 
-    int flag = 0;
-
-    // This check only applies for H.264 and HEVC
-    if (config.videoFormat <= 1) {
-      if (auto packet_avcodec = dynamic_cast<packet_raw_avcodec *>(packet.get())) {
-        const bool exact_h264_high10_identity =
-          config.videoFormat == 0 && config.dynamicRange == 1 &&
-          config.chromaSamplingType == 1 &&
-          (config.encoderCscMode >> 1) == COLORSPACE_IDENTITY_GBR &&
-          (config.encoderCscMode & 1) != 0;
-        const bool sps_valid = exact_h264_high10_identity ?
-                                 cbs::validate_h264_high10_444_identity(packet_avcodec->av_packet) :
-                                 cbs::validate_sps(
-                                   packet_avcodec->av_packet,
-                                   config.videoFormat ? AV_CODEC_ID_H265 : AV_CODEC_ID_H264
-                                 );
-        if (sps_valid) {
-          flag |= VUI_PARAMS;
-        } else if (exact_h264_high10_identity) {
-          BOOST_LOG(error)
-            << "H.264 encoder probe rejected a stream that was not exact High 10 4:4:4 identity GBR"sv;
-        }
-      } else {
-        // Don't check it for non-avcodec encoders.
-        flag |= VUI_PARAMS;
-      }
-    }
-
-    return flag;
+    return cbs::validate_sps(packet->data.data(), packet->data.size(),
+                             config.videoFormat ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264) ? VUI_PARAMS : 0;
   }
 
   /**
@@ -1915,20 +1214,15 @@ namespace video {
     config_t config_max_ref_frames {"", 1920, 1080, 60, 6000, 1000, 1, 1, 1, 0, 0, 0};
     config_t config_autoselect {"", 1920, 1080, 60, 6000, 1000, 1, 0, 1, 0, 0, 0};
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    if (encoder.platform_formats->dev_type == platf::mem_type_e::cuda) {
+    if (encoder.platform_formats.dev_type == platf::mem_type_e::cuda) {
       config_max_ref_frames.capture_source = capture_source_e::nvfbc_8bit;
       config_autoselect.capture_source = capture_source_e::nvfbc_8bit;
     }
-    if (encoder.name == "software-cuda"sv) {
-      config_max_ref_frames.encoderCscMode = (COLORSPACE_IDENTITY_GBR << 1) | 1;
-      config_max_ref_frames.chromaSamplingType = 1;
-      config_autoselect.encoderCscMode = config_max_ref_frames.encoderCscMode;
-      config_autoselect.chromaSamplingType = 1;
-    }
+
 #endif
 
     // If the encoder isn't supported at all (not even H.264), bail early
-    reset_display(disp, encoder.platform_formats->dev_type, output_name, config_autoselect);
+    reset_display(disp, encoder.platform_formats.dev_type, output_name, config_autoselect);
     if (!disp) {
       return false;
     }
@@ -2005,7 +1299,7 @@ namespace video {
           config.encoderCscMode = (COLORSPACE_IDENTITY_GBR << 1) | 1;
         }
 
-        reset_display(disp, encoder.platform_formats->dev_type, output_name, config);
+        reset_display(disp, encoder.platform_formats.dev_type, output_name, config);
         if (!disp) {
           return;
         }
@@ -2025,7 +1319,7 @@ namespace video {
         }
         const config_t config = {"", 1920, 1080, 60, 6000, 1000, 1, 0, 3, video_format, 1, 0};
 
-        reset_display(disp, encoder.platform_formats->dev_type, output_name, config);
+        reset_display(disp, encoder.platform_formats.dev_type, output_name, config);
         if (!disp) {
           return;
         }
@@ -2052,7 +1346,7 @@ namespace video {
           config.encoderCscMode = (COLORSPACE_IDENTITY_GBR << 1) | 1;
         }
 
-        reset_display(disp, encoder.platform_formats->dev_type, output_name, config);
+        reset_display(disp, encoder.platform_formats.dev_type, output_name, config);
         if (!disp) {
           return;
         }
@@ -2066,31 +1360,7 @@ namespace video {
         }
       };
 
-      auto test_h264_yuv422 = [&](bool ten_bit) {
-        if (!encoder.h264[encoder_t::PASSED] || !(encoder.flags & YUV422_SUPPORT)) {
-          return false;
-        }
-        config_t config = {"", 1920, 1080, 60, 6000, 1000, 1, 0, 3, 0, ten_bit ? 1 : 0, 2};
-        reset_display(disp, encoder.platform_formats->dev_type, output_name, config);
-        if (!disp) {
-          return false;
-        }
-
-        const auto encoder_codec_name = encoder.codec_from_config(config).name;
-        return disp->is_codec_supported(encoder_codec_name, config) &&
-               validate_config(disp, encoder, config) >= 0;
-      };
-
       test_yuv444(encoder.h264, 0);
-      // H.264 dynamic range denotes the PLANK 10-bit 4:4:4 mode.
-      // It remains SDR identity GBR rather than HDR.
-      encoder.h264[encoder_t::TEN_BIT] = false;
-      test_yuv444_10bit(encoder.h264, 0);
-      encoder.h264[encoder_t::YUV422] = test_h264_yuv422(false);
-      encoder.h264[encoder_t::TEN_BIT_YUV422] = test_h264_yuv422(true);
-      encoder.hevc[encoder_t::YUV422] = false;
-      encoder.hevc[encoder_t::TEN_BIT_YUV422] = false;
-
       test_yuv444(encoder.hevc, 1);
       test_yuv420_10bit(encoder.hevc, 1);
       test_yuv444_10bit(encoder.hevc, 1);
@@ -2112,65 +1382,31 @@ namespace video {
 
   int probe_encoders() {
     // If we already have a good encoder, check to see if another probe is required
-    if (chosen_encoder && !(chosen_encoder->flags & ALWAYS_REPROBE) && !platf::needs_encoder_reenumeration()) {
+    if (chosen_encoder && !platf::needs_encoder_reenumeration()) {
       return 0;
     }
 
     // Restart encoder selection
-    auto previous_encoder = chosen_encoder;
     chosen_encoder = nullptr;
     last_encoder_probe_supported_ref_frames_invalidation = false;
-    last_encoder_probe_supported_h264_8bit_422 = false;
-    last_encoder_probe_supported_h264_10bit_422 = false;
 
     BOOST_LOG(info) << "// Testing for available encoders, this may generate errors. You can safely ignore those errors. //"sv;
 
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    // PLANK profiles select their backend per session. Qualify both
-    // exact product backends independently instead of using Sunshine's
-    // inherited global encoder selector or generic fallback order.
-    const bool software_cuda_qualified =
-      validate_encoder(software_cuda, previous_encoder && previous_encoder != &software_cuda, false);
-    nvenc_direct_qualified =
-      validate_encoder(nvenc_direct, previous_encoder && previous_encoder != &nvenc_direct, true);
-    if (!software_cuda_qualified && !nvenc_direct_qualified) {
-      BOOST_LOG(fatal) << "No exact PLANK encoder backend is available."sv;
+    nvenc_direct_qualified = validate_encoder(nvenc_direct, false, true);
+    if (!nvenc_direct_qualified) {
+      BOOST_LOG(error) << "No usable NVIDIA NVENC encoder or capture display was found"sv;
       return -1;
     }
-    chosen_encoder = software_cuda_qualified ? &software_cuda : &nvenc_direct;
+    chosen_encoder = &nvenc_direct;
 #else
     BOOST_LOG(fatal) << "The PLANK Linux Host requires its CUDA-enabled product backends."sv;
     return -1;
 #endif
 
-    if (chosen_encoder == nullptr) {
-      BOOST_LOG(fatal) << "Unable to find display or encoder during startup."sv;
-      if (!config::video.adapter_name.empty()) {
-        BOOST_LOG(fatal) << "Please ensure your manually chosen GPU is connected and available."sv;
-      } else {
-        BOOST_LOG(fatal) << "Please check that a display is connected and powered on."sv;
-      }
-      return -1;
-    }
-
-    BOOST_LOG(info);
-    BOOST_LOG(info) << "// Ignore any errors mentioned above, they are not relevant. //"sv;
-    BOOST_LOG(info);
-
     auto &encoder = *chosen_encoder;
 
     last_encoder_probe_supported_ref_frames_invalidation = (encoder.flags & REF_FRAMES_INVALIDATION);
-    last_encoder_probe_supported_yuv444_for_codec[0] = encoder.h264[encoder_t::PASSED] &&
-                                                       encoder.h264[encoder_t::YUV444];
-    last_encoder_probe_supported_h264_10bit_444 =
-      encoder.h264[encoder_t::PASSED] && encoder.h264[encoder_t::TEN_BIT_YUV444];
-    last_encoder_probe_supported_h264_8bit_422 =
-      encoder.h264[encoder_t::PASSED] && encoder.h264[encoder_t::YUV422];
-    last_encoder_probe_supported_h264_10bit_422 =
-      encoder.h264[encoder_t::PASSED] && encoder.h264[encoder_t::TEN_BIT_YUV422];
-    last_encoder_probe_supported_yuv444_for_codec[1] = encoder.hevc[encoder_t::PASSED] &&
-                                                       encoder.hevc[encoder_t::YUV444];
-
     BOOST_LOG(debug) << "------  h264 ------"sv;
     for (int x = 0; x < encoder_t::MAX_FLAGS; ++x) {
       auto flag = static_cast<encoder_t::flag_e>(x);
@@ -2191,23 +1427,6 @@ namespace video {
     }
 
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    // Advertise the union of exact per-session capabilities rather than the
-    // capabilities of whichever backend was used for display enumeration.
-    last_encoder_probe_supported_ref_frames_invalidation =
-      (software_cuda_qualified && (software_cuda.flags & REF_FRAMES_INVALIDATION)) ||
-      (nvenc_direct_qualified && (nvenc_direct.flags & REF_FRAMES_INVALIDATION));
-    last_encoder_probe_supported_yuv444_for_codec[0] =
-      (software_cuda.h264[encoder_t::PASSED] && software_cuda.h264[encoder_t::YUV444]) ||
-      (nvenc_direct.h264[encoder_t::PASSED] && nvenc_direct.h264[encoder_t::YUV444]);
-    last_encoder_probe_supported_h264_10bit_444 =
-      (software_cuda.h264[encoder_t::PASSED] && software_cuda.h264[encoder_t::TEN_BIT_YUV444]) ||
-      (nvenc_direct.h264[encoder_t::PASSED] && nvenc_direct.h264[encoder_t::TEN_BIT_YUV444]);
-    last_encoder_probe_supported_h264_8bit_422 =
-      software_cuda.h264[encoder_t::PASSED] && software_cuda.h264[encoder_t::YUV422];
-    last_encoder_probe_supported_h264_10bit_422 =
-      software_cuda.h264[encoder_t::PASSED] && software_cuda.h264[encoder_t::TEN_BIT_YUV422];
-    last_encoder_probe_supported_yuv444_for_codec[1] =
-      nvenc_direct.hevc[encoder_t::PASSED] && nvenc_direct.hevc[encoder_t::YUV444];
     BOOST_LOG(info) << "PLANK nvenc-direct modes: h264-444-8="sv
                     << nvenc_direct_supports_h264_444_8bit()
                     << " hevc-444-8="sv << nvenc_direct_supports_hevc_444_8bit()
@@ -2244,39 +1463,6 @@ namespace video {
     capture_thread_ctx.capture_ctx_queue->stop();
 
     capture_thread_ctx.capture_thread.join();
-  }
-
-  /**
-   * @brief Map pix fmt values.
-   */
-  platf::pix_fmt_e map_pix_fmt(AVPixelFormat fmt) {
-    switch (fmt) {
-      case AV_PIX_FMT_VUYX:
-        return platf::pix_fmt_e::ayuv;
-      case AV_PIX_FMT_XV30:
-        return platf::pix_fmt_e::y410;
-      case AV_PIX_FMT_YUV420P10:
-        return platf::pix_fmt_e::yuv420p10;
-      case AV_PIX_FMT_YUV420P:
-        return platf::pix_fmt_e::yuv420p;
-      case AV_PIX_FMT_YUV422P:
-        return platf::pix_fmt_e::yuv422p;
-      case AV_PIX_FMT_YUV422P10:
-        return platf::pix_fmt_e::yuv422p10;
-      case AV_PIX_FMT_NV12:
-        return platf::pix_fmt_e::nv12;
-      case AV_PIX_FMT_P010:
-        return platf::pix_fmt_e::p010;
-      case AV_PIX_FMT_YUV444P:
-        return platf::pix_fmt_e::yuv444p;
-      case AV_PIX_FMT_YUV444P10:
-      case AV_PIX_FMT_YUV444P16:
-        return platf::pix_fmt_e::yuv444p16;
-      default:
-        return platf::pix_fmt_e::unknown;
-    }
-
-    return platf::pix_fmt_e::unknown;
   }
 
 }  // namespace video

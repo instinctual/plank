@@ -10,9 +10,9 @@ if(NOT EXISTS "${FFMPEG_INCLUDE_DIRS}/libavcodec/avcodec.h")
     message(FATAL_ERROR "Prepared Host FFmpeg headers are missing")
 endif()
 
-# Keep static library order: avcodec depends on swscale/avutil and x264.
+# Keep static library order: avcodec depends on swscale/avutil.
 set(FFMPEG_LIBRARIES)
-foreach(library avcodec swscale avutil cbs x264)
+foreach(library avcodec swscale avutil cbs)
     set(archive "${FFMPEG_PREPARED_BINARIES}/lib/lib${library}.a")
     if(NOT EXISTS "${archive}")
         message(FATAL_ERROR "Required prepared Host library is missing: ${archive}")

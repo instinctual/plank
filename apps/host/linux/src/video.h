@@ -22,7 +22,6 @@ extern "C" {
 #include <libavcodec/avcodec.h>
 }
 
-struct AVPacket;
 
 namespace video {
 
@@ -30,27 +29,6 @@ namespace video {
     nvfbc_8bit,
     x11_native10,
   };
-
-  struct software_rate_control_t {
-    std::int64_t average_rate;  ///< Sustained encoder target in bits per second.
-    std::int64_t peak_rate;  ///< Short-term encoder ceiling in bits per second.
-    std::int64_t buffer_size;  ///< VBV reservoir in bits, or zero for legacy automatic sizing.
-  };
-
-  /**
-   * @brief Calculate bounded software-encoder rate-control values.
-   *
-   * @param average_rate Requested sustained rate in bits per second.
-   * @param framerate Requested stream cadence in frames per second.
-   * @param peak_percentage Peak-rate ceiling relative to the average rate.
-   * @param buffer_frames VBV reservoir in average-rate frame units; zero selects legacy sizing.
-   */
-  software_rate_control_t software_rate_control(
-    std::int64_t average_rate,
-    int framerate,
-    int peak_percentage,
-    int buffer_frames
-  );
 
   /**
    * @brief Encoding configuration requested by a remote client.
@@ -77,42 +55,6 @@ namespace video {
   };
 
   /**
-   * @brief Select the effective FFmpeg H.264 profile for an encoder configuration.
-   *
-   * @param config Encoding configuration requested by the remote client.
-   * @return FFmpeg H.264 profile applied to the codec context.
-   */
-  int select_h264_profile(const config_t &config);
-
-  /**
-   * @brief Map an FFmpeg pixel format to Sunshine's pixel format enum.
-   *
-   * @param fmt FFmpeg pixel format to convert.
-   * @return Sunshine pixel format used by display and encoder backends.
-   */
-  platf::pix_fmt_e map_pix_fmt(AVPixelFormat fmt);
-
-  /**
-   * @brief Release an FFmpeg codec context.
-   *
-   * @param ctx Codec context allocated by FFmpeg.
-   */
-  void free_ctx(AVCodecContext *ctx);
-  /**
-   * @brief Release an FFmpeg frame allocated by the capture or conversion backend.
-   *
-   * @param frame Video or graphics frame being processed.
-   */
-  void free_frame(AVFrame *frame);
-  /**
-   * @brief Owning pointer for an FFmpeg codec context.
-   */
-  using avcodec_ctx_t = util::safe_ptr<AVCodecContext, free_ctx>;
-  /**
-   * @brief Owning pointer for an FFmpeg frame.
-   */
-  using avcodec_frame_t = util::safe_ptr<AVFrame, free_frame>;
-  /**
    * @brief Shared event that transports captured images between capture and encode threads.
    */
   using img_event_t = std::shared_ptr<safe::event_t<std::shared_ptr<platf::img_t>>>;
@@ -121,90 +63,13 @@ namespace video {
    * @brief Pixel formats supported by one encoder backend.
    */
   struct encoder_platform_formats_t {
-    virtual ~encoder_platform_formats_t() = default;
     platf::mem_type_e dev_type;  ///< Platform memory type required by this encoder.
     platf::pix_fmt_e pix_fmt_8bit;  ///< 8-bit 4:2:0 input format accepted by this encoder.
     platf::pix_fmt_e pix_fmt_10bit;  ///< 10-bit 4:2:0 input format accepted by this encoder.
     platf::pix_fmt_e pix_fmt_yuv444_8bit;  ///< 8-bit 4:4:4 input format accepted by this encoder.
     platf::pix_fmt_e pix_fmt_yuv444_10bit;  ///< 10-bit 4:4:4 input format accepted by this encoder.
-    platf::pix_fmt_e pix_fmt_yuv422_8bit;  ///< 8-bit 4:2:2 input format accepted by this encoder.
-    platf::pix_fmt_e pix_fmt_yuv422_10bit;  ///< 10-bit 4:2:2 input format accepted by this encoder.
   };
 
-  /**
-   * @brief AVCodec-specific pixel formats supported by a platform.
-   */
-  struct encoder_platform_formats_avcodec: encoder_platform_formats_t {
-    /**
-     * @brief Construct AVCodec platform format mappings.
-     *
-     * @param avcodec_pix_fmt_8bit AVCodec 8-bit pixel format.
-     * @param avcodec_pix_fmt_10bit AVCodec 10-bit pixel format.
-     * @param avcodec_pix_fmt_yuv444_8bit AVCodec 8-bit YUV444 pixel format.
-     * @param avcodec_pix_fmt_yuv444_10bit AVCodec 10-bit YUV444 pixel format.
-     * @param capture_dev_type Optional capture-memory override for a software encoder.
-     */
-    encoder_platform_formats_avcodec(
-      const AVPixelFormat &avcodec_pix_fmt_8bit,
-      const AVPixelFormat &avcodec_pix_fmt_10bit,
-      const AVPixelFormat &avcodec_pix_fmt_yuv444_8bit,
-      const AVPixelFormat &avcodec_pix_fmt_yuv444_10bit,
-      const platf::mem_type_e capture_dev_type = platf::mem_type_e::unknown,
-      const AVPixelFormat &avcodec_pix_fmt_yuv422_8bit = AV_PIX_FMT_NONE,
-      const AVPixelFormat &avcodec_pix_fmt_yuv422_10bit = AV_PIX_FMT_NONE
-    ):
-        avcodec_pix_fmt_8bit {avcodec_pix_fmt_8bit},
-        avcodec_pix_fmt_10bit {avcodec_pix_fmt_10bit},
-        avcodec_pix_fmt_yuv444_8bit {avcodec_pix_fmt_yuv444_8bit},
-        avcodec_pix_fmt_yuv444_10bit {avcodec_pix_fmt_yuv444_10bit},
-        avcodec_pix_fmt_yuv422_8bit {avcodec_pix_fmt_yuv422_8bit},
-        avcodec_pix_fmt_yuv422_10bit {avcodec_pix_fmt_yuv422_10bit} {
-      dev_type = capture_dev_type;
-      pix_fmt_8bit = map_pix_fmt(avcodec_pix_fmt_8bit);
-      pix_fmt_10bit = map_pix_fmt(avcodec_pix_fmt_10bit);
-      pix_fmt_yuv444_8bit = map_pix_fmt(avcodec_pix_fmt_yuv444_8bit);
-      pix_fmt_yuv444_10bit = map_pix_fmt(avcodec_pix_fmt_yuv444_10bit);
-      pix_fmt_yuv422_8bit = map_pix_fmt(avcodec_pix_fmt_yuv422_8bit);
-      pix_fmt_yuv422_10bit = map_pix_fmt(avcodec_pix_fmt_yuv422_10bit);
-    }
-
-    AVPixelFormat avcodec_pix_fmt_8bit;  ///< FFmpeg 8-bit 4:2:0 software pixel format for this encoder.
-    AVPixelFormat avcodec_pix_fmt_10bit;  ///< FFmpeg 10-bit 4:2:0 software pixel format for this encoder.
-    AVPixelFormat avcodec_pix_fmt_yuv444_8bit;  ///< FFmpeg 8-bit 4:4:4 software pixel format for this encoder.
-    AVPixelFormat avcodec_pix_fmt_yuv444_10bit;  ///< FFmpeg 10-bit 4:4:4 software pixel format for this encoder.
-    AVPixelFormat avcodec_pix_fmt_yuv422_8bit;  ///< FFmpeg 8-bit 4:2:2 software pixel format for this encoder.
-    AVPixelFormat avcodec_pix_fmt_yuv422_10bit;  ///< FFmpeg 10-bit 4:2:2 software pixel format for this encoder.
-  };
-
-  /**
-   * @brief NVENC-specific pixel formats supported by a platform.
-   */
-  struct encoder_platform_formats_nvenc: encoder_platform_formats_t {
-    /**
-     * @brief Construct NVENC platform format mappings.
-     *
-     * @param dev_type Platform memory type.
-     * @param pix_fmt_8bit Platform 8-bit pixel format.
-     * @param pix_fmt_10bit Platform 10-bit pixel format.
-     * @param pix_fmt_yuv444_8bit Platform 8-bit YUV444 pixel format.
-     * @param pix_fmt_yuv444_10bit Platform 10-bit YUV444 pixel format.
-     */
-    encoder_platform_formats_nvenc(
-      const platf::mem_type_e &dev_type,
-      const platf::pix_fmt_e &pix_fmt_8bit,
-      const platf::pix_fmt_e &pix_fmt_10bit,
-      const platf::pix_fmt_e &pix_fmt_yuv444_8bit,
-      const platf::pix_fmt_e &pix_fmt_yuv444_10bit
-    ) {
-      encoder_platform_formats_t::dev_type = dev_type;
-      encoder_platform_formats_t::pix_fmt_8bit = pix_fmt_8bit;
-      encoder_platform_formats_t::pix_fmt_10bit = pix_fmt_10bit;
-      encoder_platform_formats_t::pix_fmt_yuv444_8bit = pix_fmt_yuv444_8bit;
-      encoder_platform_formats_t::pix_fmt_yuv444_10bit = pix_fmt_yuv444_10bit;
-      encoder_platform_formats_t::pix_fmt_yuv422_8bit = platf::pix_fmt_e::unknown;
-      encoder_platform_formats_t::pix_fmt_yuv422_10bit = platf::pix_fmt_e::unknown;
-    }
-  };
 
   /**
    * @brief Encoder name and feature flags advertised by Sunshine.
@@ -221,8 +86,6 @@ namespace video {
       TEN_BIT,  ///< 10-bit support.
       YUV444,  ///< YUV 4:4:4 support.
       TEN_BIT_YUV444,  ///< YUV 4:4:4 ten-bit support.
-      YUV422,  ///< YUV 4:2:2 support.
-      TEN_BIT_YUV422,  ///< 10-bit YUV 4:2:2 support.
       VUI_PARAMETERS,  ///< AMD encoder with VAAPI doesn't add VUI parameters to SPS.
       MAX_FLAGS  ///< Maximum number of flags.
     };
@@ -245,8 +108,6 @@ namespace video {
         _CONVERT(TEN_BIT);
         _CONVERT(YUV444);
         _CONVERT(TEN_BIT_YUV444);
-        _CONVERT(YUV422);
-        _CONVERT(TEN_BIT_YUV422);
         _CONVERT(VUI_PARAMETERS);
         _CONVERT(MAX_FLAGS);
       }
@@ -255,7 +116,7 @@ namespace video {
       return {"unknown"};
     }
 
-    const std::unique_ptr<const encoder_platform_formats_t> platform_formats;  ///< Platform-specific memory and pixel formats accepted by the encoder.
+    const encoder_platform_formats_t platform_formats;  ///< Platform-specific memory and pixel formats accepted by the encoder.
 
     /**
      * @brief Codec capabilities for HEVC or H.264.
@@ -309,225 +170,23 @@ namespace video {
     uint32_t flags;  ///< Encoder execution and format capability flags.
   };
 
-  /**
-   * @brief Encoder session state shared by capture and encoding threads.
-   */
-  struct encode_session_t {
-    virtual ~encode_session_t() = default;
-
-    /**
-     * @brief Convert a captured frame into the encoder's required input representation.
-     *
-     * @param img Captured image supplied by the platform display backend.
-     * @return Zero when the frame was converted or imported successfully.
-     */
-    virtual int convert(platf::img_t &img) = 0;
-
-    /**
-     * @brief Mark the frame as a request for an IDR frame.
-     */
-    virtual void request_idr_frame() = 0;
-
-    /**
-     * @brief Mark the frame as a request for a normal inter frame.
-     */
-    virtual void request_normal_frame() = 0;
-
-    /**
-     * @brief Mark the frame range whose references must be invalidated.
-     *
-     * @param first_frame First frame.
-     * @param last_frame Last frame.
-     */
-    virtual void invalidate_ref_frames(int64_t first_frame, int64_t last_frame) = 0;
-  };
-
   // Product encoder descriptors exposed for hardware qualification.
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-  extern encoder_t software_cuda;
   extern encoder_t nvenc_direct;
 #endif
 
-  /**
-   * @brief Encoded packet wrapper used by the streaming pipeline.
-   */
-  struct packet_raw_t {
-    virtual ~packet_raw_t() = default;
-
-    /**
-     * @brief Report whether this packet starts an IDR frame.
-     *
-     * @return True when this frame is an IDR frame.
-     */
-    virtual bool is_idr() = 0;
-
-    /**
-     * @brief Return the frame index associated with this encoded packet.
-     *
-     * @return Monotonic frame index assigned to this frame.
-     */
-    virtual int64_t frame_index() = 0;
-
-    /**
-     * @brief Return writable access to the encoded packet bytes.
-     *
-     * @return Pointer to the first byte of encoded frame data.
-     */
-    virtual uint8_t *data() = 0;
-
-    /**
-     * @brief Return the encoded payload length.
-     *
-     * @return Size of the encoded frame payload in bytes.
-     */
-    virtual size_t data_size() = 0;
-
-    /**
-     * @brief Packet byte-range replacement descriptor.
-     */
-    struct replace_t {
-      std::string_view old;  ///< Byte sequence to find in the encoded packet.
-      std::string_view _new;  ///< Byte sequence that replaces `old` before transmission.
-
-      KITTY_DEFAULT_CONSTR_MOVE(replace_t)
-
-      /**
-       * @brief Store an encoded-byte replacement rule.
-       *
-       * @param old Byte sequence to replace in encoded packets.
-       * @param _new Replacement byte sequence inserted into encoded packets.
-       */
-      replace_t(std::string_view old, std::string_view _new) noexcept:
-          old {std::move(old)},
-          _new {std::move(_new)} {
-      }
-    };
-
-    std::vector<replace_t> *replacements = nullptr;  ///< Optional encoded-byte substitutions applied before packetization.
-    void *channel_data = nullptr;  ///< Platform or protocol state carried with this packet.
-    bool after_ref_frame_invalidation = false;  ///< Whether the frame follows reference-frame invalidation.
-    std::optional<std::chrono::steady_clock::time_point> frame_timestamp;  ///< Capture timestamp associated with the frame.
+  struct encoded_packet_t {
+    std::vector<uint8_t> data;
+    int64_t frame_index;
+    bool idr;
+    void *channel_data;
+    bool after_ref_frame_invalidation;
+    std::optional<std::chrono::steady_clock::time_point> frame_timestamp;
   };
 
-  /**
-   * @brief AVCodec packet wrapper with codec-specific metadata.
-   */
-  struct packet_raw_avcodec: packet_raw_t {
-    packet_raw_avcodec() {
-      av_packet = av_packet_alloc();
-    }
-
-    ~packet_raw_avcodec() {
-      av_packet_free(&this->av_packet);
-    }
-
-    /**
-     * @brief Report whether the FFmpeg packet is marked as a key frame.
-     *
-     * @return True when this frame is an IDR frame.
-     */
-    bool is_idr() override {
-      return av_packet->flags & AV_PKT_FLAG_KEY;
-    }
-
-    /**
-     * @brief Return the FFmpeg packet PTS used as Sunshine's frame index.
-     *
-     * @return Monotonic frame index assigned to this frame.
-     */
-    int64_t frame_index() override {
-      return av_packet->pts;
-    }
-
-    /**
-     * @brief Return writable access to the FFmpeg packet payload.
-     *
-     * @return Pointer to the first encoded byte in the FFmpeg packet.
-     */
-    uint8_t *data() override {
-      return av_packet->data;
-    }
-
-    /**
-     * @brief Return the FFmpeg packet payload length.
-     *
-     * @return Size of the encoded frame payload in bytes.
-     */
-    size_t data_size() override {
-      return av_packet->size;
-    }
-
-    AVPacket *av_packet;  ///< FFmpeg packet that owns encoded data and frame metadata.
-  };
-
-  /**
-   * @brief Generic encoded packet bytes and metadata.
-   */
-  struct packet_raw_generic: packet_raw_t {
-    /**
-     * @brief Wrap generic encoded frame bytes in Sunshine packet metadata.
-     *
-     * @param frame_data Encoded frame bytes produced by a non-FFmpeg encoder.
-     * @param frame_index Monotonic frame index assigned to the encoded frame.
-     * @param idr Whether the packet begins an IDR frame.
-     */
-    packet_raw_generic(std::vector<uint8_t> &&frame_data, int64_t frame_index, bool idr):
-        frame_data {std::move(frame_data)},
-        index {frame_index},
-        idr {idr} {
-    }
-
-    /**
-     * @brief Report whether the generic packet starts an IDR frame.
-     *
-     * @return True when this frame is an IDR frame.
-     */
-    bool is_idr() override {
-      return idr;
-    }
-
-    /**
-     * @brief Return the stored frame index for this generic packet.
-     *
-     * @return Monotonic frame index assigned to this frame.
-     */
-    int64_t frame_index() override {
-      return index;
-    }
-
-    /**
-     * @brief Return writable access to the generic packet payload.
-     *
-     * @return Pointer to the first encoded byte in `frame_data`.
-     */
-    uint8_t *data() override {
-      return frame_data.data();
-    }
-
-    /**
-     * @brief Return the generic packet payload length.
-     *
-     * @return Size of the encoded frame payload in bytes.
-     */
-    size_t data_size() override {
-      return frame_data.size();
-    }
-
-    std::vector<uint8_t> frame_data;  ///< Encoded frame bytes owned by this packet.
-    int64_t index;  ///< Monotonic frame index assigned to this packet.
-    bool idr;  ///< Whether the packet belongs to an IDR frame.
-  };
-
-  /**
-   * @brief Owning pointer to an encoded packet abstraction.
-   */
-  using packet_t = std::unique_ptr<packet_raw_t>;
+  using packet_t = std::unique_ptr<encoded_packet_t>;
 
   extern bool last_encoder_probe_supported_ref_frames_invalidation;
-  extern std::array<bool, 2> last_encoder_probe_supported_yuv444_for_codec;  // 0 - H.264, 1 - HEVC
-  extern bool last_encoder_probe_supported_h264_10bit_444;  ///< Whether the selected encoder accepts H.264 10-bit 4:4:4 input.
-  extern bool last_encoder_probe_supported_h264_8bit_422;  ///< Whether the selected encoder accepts H.264 8-bit 4:2:2 input.
-  extern bool last_encoder_probe_supported_h264_10bit_422;  ///< Whether the selected encoder accepts H.264 10-bit 4:2:2 input.
 
   void capture(
     safe::mail_t mail,

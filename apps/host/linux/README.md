@@ -35,12 +35,8 @@ source are not automatically supported PLANK configurations.
   enabled, HEVC NVENC can take completed compositor frames directly from GPU
   memory. Native X11 uses XShm for software H.264 and when compositor capture
   is unavailable. [Capture setup and qualification](https://github.com/instinctual/plank/blob/main/docs/hardware/nvidia-595-desktop-capture.md)
-- **Encoding:** software x264 and direct NVIDIA NVENC paths, selected by the
-  Client's per-bookmark profile. Supported choices include H.264/HEVC and
-  8/10-bit 4:4:4 workflows; each encoder has its own format and resolution limits.
-- **Color:** full-range RGB-identity 4:4:4 profiles and explicit profile-specific
-  conversion. Encoding an NvFBC capture as 10-bit does not turn its 8-bit source
-  into native 10-bit capture. H.264 10-bit uses x264, not NVENC.
+- **Encoding:** NVIDIA NVENC provides H.264 8-bit 4:4:4 and HEVC 8- or 10-bit 4:4:4. Native X11 uses 10-bit HEVC.
+- **Color:** all three profiles preserve full-range RGB identity. NvFBC supplies 8-bit pixels. Native X11 supports a 10-bit desktop source.
 - **Displays:** physical and virtual/headless layouts, supported multi-display
   canvases, and authenticated layout changes for remote sessions.
 - **Input:** keyboard, absolute mouse positioning, buttons, scrolling,

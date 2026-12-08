@@ -102,14 +102,6 @@ TEST(VideoColorspaceTest, H264TenBit422RemainsSdrRec709OnHdrDisplay) {
   EXPECT_EQ(colorspace.bit_depth, 10);
 }
 
-TEST(VideoEncoderTest, SoftwareRateControlAllowsBoundedSceneCutBursts) {
-  const auto rate_control = video::software_rate_control(78988000, 60, 200, 4);
-
-  EXPECT_EQ(rate_control.average_rate, 78988000);
-  EXPECT_EQ(rate_control.peak_rate, 157976000);
-  EXPECT_EQ(rate_control.buffer_size, 5265866);
-}
-
 TEST(VideoOutputTopologyTest, ResolvesOpaqueIdentityWithoutEnumerationIndex) {
   const std::vector<platf::display_info_t> outputs {
     {.id = "x11:DP-1", .name = "DP-1", .capture_name = "DP-1"},
@@ -138,13 +130,6 @@ TEST(VideoOutputTopologyTest, GenerationTracksTopologyNotEnumerationOrder) {
   EXPECT_NE(video::output_topology_generation(outputs), video::output_topology_generation(changed));
 }
 
-TEST(VideoEncoderTest, SoftwareRateControlRetainsLegacyBufferSizingWhenDisabled) {
-  const auto rate_control = video::software_rate_control(78988000, 60, 100, 0);
-
-  EXPECT_EQ(rate_control.average_rate, rate_control.peak_rate);
-  EXPECT_EQ(rate_control.buffer_size, 0);
-}
-
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
 TEST(VideoColorspaceTest, IdentityGbrCudaKernelProducesExact8BitPlanes) {
   EXPECT_TRUE(cuda::test_identity_gbr_8bit_conversion());
@@ -156,73 +141,14 @@ TEST(VideoColorspaceTest, IdentityGbrCudaKernelProducesExact10BitPlanes) {
 #endif
 
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-struct EncoderTest: PlatformTestSuite, testing::WithParamInterface<video::encoder_t *> {
-  void SetUp() override {
-    BaseTest::SetUp();
-    auto &encoder = *GetParam();
-    // Use the same codec eligibility as the product's backend probes.
-    const bool probe_hevc = encoder.name == "nvenc-direct";
-    if (!video::validate_encoder(encoder, false, probe_hevc)) {
-      // Encoder failed validation,
-      // if it's software - fail, otherwise skip
-      if (encoder.name == "software") {
-        FAIL() << "Software encoder not available";
-      } else {
-        GTEST_SKIP() << "Encoder not available";
-      }
-    }
+TEST_F(PlatformTestSuite, QualifiesHardwareEncoding) {
+  if (!video::validate_encoder(video::nvenc_direct, false, true)) {
+    GTEST_SKIP() << "NVENC hardware unavailable";
   }
-};
-
-INSTANTIATE_TEST_SUITE_P(
-  EncoderVariants,
-  EncoderTest,
-  testing::Values(
-  #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    &video::software_cuda,
-    &video::nvenc_direct
-
-  #endif
-  ),
-  [](const auto &info) {
-    auto name = std::string(info.param->name);
-    std::ranges::replace(name, '-', '_');
-    return name;
-  }
-);
-
-TEST_P(EncoderTest, ValidateEncoder) {
-  #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-  if (GetParam() == &video::software_cuda) {
-    EXPECT_TRUE(video::software_cuda.h264[video::encoder_t::YUV444]);
-    EXPECT_TRUE(video::software_cuda.h264[video::encoder_t::TEN_BIT_YUV444]);
-  }
-  #endif
+  EXPECT_TRUE(video::nvenc_direct.h264[video::encoder_t::YUV444]);
+  EXPECT_TRUE(video::nvenc_direct.hevc[video::encoder_t::TEN_BIT_YUV444]);
 }
 #endif
-
-/**
- * @brief Parameterized coverage for effective H.264 profile selection.
- */
-struct H264ProfileTest: testing::TestWithParam<std::tuple<int, int>> {};
-
-TEST_P(H264ProfileTest, SelectProfile) {
-  const auto &[chroma_sampling_type, expected_profile] = GetParam();
-  video::config_t config {};
-  config.chromaSamplingType = chroma_sampling_type;
-
-  EXPECT_EQ(expected_profile, video::select_h264_profile(config));
-}
-
-INSTANTIATE_TEST_SUITE_P(
-  H264ProfileTests,
-  H264ProfileTest,
-  testing::Values(
-    std::make_tuple(0, AV_PROFILE_H264_HIGH),
-    std::make_tuple(1, AV_PROFILE_H264_HIGH_444_PREDICTIVE),
-    std::make_tuple(2, AV_PROFILE_H264_HIGH_422)
-  )
-);
 
 struct FramerateX100Test: BaseTest, testing::WithParamInterface<std::tuple<std::int32_t, AVRational>> {};
 

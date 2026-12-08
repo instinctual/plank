@@ -875,7 +875,9 @@ namespace nvhttp {
           session.encoding_mode
         )) {
       tree.put("root.<xmlattr>.status_code", 400);
-      tree.put("root.<xmlattr>.status_message", "Unsupported PLANK capture and encoding mode combination");
+      tree.put("root.<xmlattr>.status_message", session.encoder_backend == "software-cuda"
+        ? "The Linux Host no longer supports x264. Edit the bookmark and select an NVENC encoding profile."
+        : "Unsupported PLANK capture and encoding mode combination");
       return false;
     }
     if (session.capture_source == "nvfbc" && nvenc_hevc10_mode &&
@@ -1133,27 +1135,16 @@ namespace nvhttp {
    */
   uint32_t get_codec_mode_flags() {
     uint32_t codec_mode_flags = SCM_H264;
-    if (video::last_encoder_probe_supported_yuv444_for_codec[0] ||
-        video::nvenc_direct_supports_h264_444_8bit()) {
+    if (video::nvenc_direct_supports_h264_444_8bit()) {
       codec_mode_flags |= SCM_H264_HIGH8_444;
     }
-    if (video::last_encoder_probe_supported_h264_10bit_444) {
-      codec_mode_flags |= SCM_H264_HIGH10_444;
-    }
-    if (video::last_encoder_probe_supported_yuv444_for_codec[0] ||
-        video::last_encoder_probe_supported_h264_10bit_444 ||
-        video::nvenc_direct_supports_h264_444_8bit() ||
+
+    if (video::nvenc_direct_supports_h264_444_8bit() ||
         video::nvenc_direct_supports_hevc_444_8bit() ||
         video::nvenc_direct_supports_hevc_444_10bit()) {
 #if defined(SUNSHINE_BUILD_CUDA)
       codec_mode_flags |= SCM_IDENTITY_GBR_444;
 #endif
-    }
-    if (video::last_encoder_probe_supported_h264_8bit_422) {
-      codec_mode_flags |= SCM_H264_HIGH8_422;
-    }
-    if (video::last_encoder_probe_supported_h264_10bit_422) {
-      codec_mode_flags |= SCM_H264_HIGH10_422;
     }
     if (video::nvenc_direct_supports_hevc_444_8bit() ||
         video::nvenc_direct_supports_hevc_444_10bit()) {
@@ -1226,7 +1217,7 @@ namespace nvhttp {
     tree.put("root.PlankDisplayPolicyVersion", 1);
     tree.put("root.PlankDisplayPolicy", config::sunshine.startup_layout);
     tree.put("root.PlankCaptureSources", "nvfbc,x11-native10");
-    tree.put("root.PlankEncoderBackends", "software-cuda,nvenc-direct");
+    tree.put("root.PlankEncoderBackends", "nvenc-direct");
     tree.put("root.PlankEncodingModes", get_plank_encoding_modes());
     tree.put("root.MaxLumaPixelsHEVC", video::nvenc_direct_supports_hevc_444_8bit() || video::nvenc_direct_supports_hevc_444_10bit() ? "1869449984" : "0");
 

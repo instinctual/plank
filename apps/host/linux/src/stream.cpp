@@ -149,30 +149,7 @@ namespace stream {
 
   static auto broadcast = safe::make_shared<broadcast_ctx_t>(start_broadcast, end_broadcast);
 
-  /**
-   * @brief Replace a byte sequence in an encoded packet.
-   *
-   * @param original Original text value used when reporting a parsing failure.
-   * @param old Byte sequence to replace in encoded packets.
-   * @param _new Replacement byte sequence inserted into encoded packets.
-   * @return Copy of the original buffer with each matching byte sequence replaced.
-   */
-  std::vector<uint8_t> replace(const std::string_view &original, const std::string_view &old, const std::string_view &_new) {
-    std::vector<uint8_t> replaced;
-    replaced.reserve(original.size() + _new.size() - old.size());
 
-    auto begin = std::begin(original);
-    auto end = std::end(original);
-    auto next = std::search(begin, end, std::begin(old), std::end(old));
-
-    std::copy(begin, next, std::back_inserter(replaced));
-    if (next != end) {
-      std::copy(std::begin(_new), std::end(_new), std::back_inserter(replaced));
-      std::copy(next + old.size(), end, std::back_inserter(replaced));
-    }
-
-    return replaced;
-  }
 
   /**
    * @brief Send a native event to the connected Client.
@@ -681,7 +658,7 @@ namespace stream {
   int send_video_bitrate_applied(session_t *session, const int requested_kbps) {
 #ifdef PLANK_TRANSPORT
     const int applied_kbps = requested_kbps;
-    const int peak_kbps = applied_kbps * config::video.sw.vbv_maxrate_percentage / 100;
+    const int peak_kbps = applied_kbps * config::stream.transport_peak_percentage / 100;
     if (!session->plank_transport_endpoint) {
       return -1;
     }
@@ -973,20 +950,9 @@ namespace stream {
 
       auto *session = static_cast<session_t *>(packet->channel_data);
       std::string_view payload {
-        reinterpret_cast<char *>(packet->data()),
-        packet->data_size()
+        reinterpret_cast<const char *>(packet->data.data()),
+        packet->data.size()
       };
-      std::vector<std::uint8_t> replaced_payload;
-      if (packet->is_idr() && packet->replacements) {
-        for (const auto &replacement : *packet->replacements) {
-          replaced_payload = replace(payload, replacement.old, replacement._new);
-          payload = {
-            reinterpret_cast<char *>(replaced_payload.data()),
-            replaced_payload.size()
-          };
-        }
-      }
-
 #ifdef PLANK_TRANSPORT
       if (!session->plank_transport_endpoint) {
         BOOST_LOG(error) << "Native video frame has no PlankTransport endpoint"sv;
@@ -1007,8 +973,8 @@ namespace stream {
         continue;
       }
 
-      frame_info.flags = packet->is_idr() ? PLANK_TRANSPORT_NATIVE_VIDEO_FLAG_KEY : 0;
-      frame_info.frame_number = static_cast<std::uint64_t>(packet->frame_index());
+      frame_info.flags = packet->idr ? PLANK_TRANSPORT_NATIVE_VIDEO_FLAG_KEY : 0;
+      frame_info.frame_number = static_cast<std::uint64_t>(packet->frame_index);
       const auto frame_time = packet->frame_timestamp.value_or(
         std::chrono::steady_clock::now()
       );

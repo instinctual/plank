@@ -43,22 +43,6 @@ namespace config {
    * @brief Video encoder tuning and color settings loaded from configuration.
    */
   struct video_t {
-    // ffmpeg params
-    /**
-     * @brief Quantization parameter used by encoders where higher values trade quality for compression.
-     */
-    int qp;  // higher == more compression and less quality
-
-    int min_threads;  ///< Minimum number of threads or slices for CPU encoding.
-
-    struct {
-      std::string sw_preset;
-      std::string sw_tune;
-      int vbv_maxrate_percentage;  ///< Peak software-encoder rate as a percentage of the requested average rate.
-      int vbv_buffer_frames;  ///< Software-encoder VBV reservoir in average-rate frame units; zero keeps legacy sizing.
-      int scenecut;  ///< x264 scene-change threshold; zero disables adaptive keyframes.
-    } sw;  ///< Software encoder options.
-
     nvenc::nvenc_config nv;  ///< NVIDIA NVENC encoder settings.
     std::string adapter_name;  ///< Display adapter selected in configuration.
 
@@ -88,6 +72,7 @@ namespace config {
    */
   struct stream_t {
     std::chrono::milliseconds ping_timeout;  ///< Timeout used when waiting for client ping responses.
+    int transport_peak_percentage;  ///< Transport headroom relative to the encoder target.
   };
 
   /**
