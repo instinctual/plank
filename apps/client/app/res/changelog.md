@@ -1,3 +1,9 @@
+## 1.5.08 — Linux Host capture stability
+
+### Host
+
+- Fixed a crash when the Host cleaned up a Native X11 encoder while another GPU operation was starting.
+
 ## 1.5.07 — Live NVIDIA bitrate changes
 
 ### Host
