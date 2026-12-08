@@ -1,43 +1,17 @@
-## 1.5.08 — Linux Host capture stability
-
-### Host
-
-- Fixed a crash when the Host cleaned up a Native X11 encoder while another GPU operation was starting.
-
-## 1.5.07 — Live NVIDIA bitrate changes
-
-### Host
-
-- Adjusting the toolbar bitrate keeps the Linux video encoder running on both Native X11 and NvFBC. Video Details shows the target and buffer size the encoder accepted.
-
-## 1.5.06 — Linux hardware encoding
+## 1.5.09 — 10-bit capture and live video controls
 
 ### Client
 
-- Native X11 uses H.265 NVENC 10-bit 4:4:4. NvFBC offers three NVENC profiles.
-- H.264 streams can still use software decoding on Clients that need it.
+- Click **Video** in the session toolbar to see the active capture source, source precision, encoder settings and bitrate target on Linux and macOS Hosts.
+- Native X11 bookmarks select H.265 NVENC 10-bit 4:4:4. NvFBC bookmarks offer three NVIDIA encoding profiles.
+- On Ubuntu, choose which Tangent Element panels or KnobX1 to forward in each bookmark. Panels start unselected. Wacom pen input stays automatic.
 
 ### Host
 
-- The Linux Host uses NVIDIA NVENC for desktop video and skips the retired x264 encoder probes at startup.
-
-## 1.5.05 — Native X11 bookmarks
-
-### Client
-
-- Selecting **Native X11 — 10-bit source** now defaults to H.265 10-bit 4:4:4 NVENC. You can still select x264, and existing bookmarks keep their saved profile.
-
-## 1.5.04 — Live video details
-
-### Client
-
-- On Ubuntu, select individual Tangent Element panels or KnobX1 in each bookmark. Existing and new bookmarks start with none selected. Wacom pen input stays automatic.
-- Click **Video** in the session toolbar to see the active capture source, source precision and encoder settings. The bitrate below Video is the measured stream rate.
-
-### Host
-
-- A Native X11 bookmark can use NvFBC at sign-in and switch to the 10-bit GNOME compositor after login. The Host can pick up the compositor during an open session.
-- Supported GNOME desktops enable the packaged capture extension at login and respect explicit extension settings.
+- On a supported GNOME/Xorg desktop, Native X11 captures complete 10-bit frames from the compositor. With an updated Client, the Host can use NvFBC at sign-in and switch to 10-bit capture after login.
+- The Rocky Host uses NVIDIA hardware encoding. Adjusting bitrate during playback keeps the encoder running on both Native X11 and NvFBC.
+- Fixed a crash when closing or replacing a CUDA encoder.
+- Tangent forwarding on Rocky uses ELRepo’s USB/IP driver. Enable ELRepo before installing the Host RPM.
 
 ## 1.5.01 — Linux Host encoding
 
