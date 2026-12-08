@@ -30,8 +30,11 @@ x86-64, with NVIDIA graphics and an X11 desktop**, packaged for the RHEL 9 famil
 Other operating systems, capture stacks and GPU vendors present in inherited
 source are not automatically supported PLANK configurations.
 
-- **Capture:** NvFBC for the established 8-bit source path, and experimental
-  native X11/XShm capture for a properly configured 10-bit desktop.
+- **Capture.** NvFBC supplies an 8-bit source. Native X11 supplies a 10-bit
+  source on a depth-30 X11 desktop. With the packaged GNOME Shell extension
+  enabled, HEVC NVENC can take completed compositor frames directly from GPU
+  memory. Native X11 uses XShm for software H.264 and when compositor capture
+  is unavailable. [Capture setup and qualification](https://github.com/instinctual/plank/blob/main/docs/hardware/nvidia-595-desktop-capture.md)
 - **Encoding:** software x264 and direct NVIDIA NVENC paths, selected by the
   Client's per-bookmark profile. Supported choices include H.264/HEVC and
   8/10-bit 4:4:4 workflows; each encoder has its own format and resolution limits.
