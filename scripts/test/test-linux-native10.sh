@@ -22,6 +22,8 @@ import sys
 config = configparser.ConfigParser(interpolation=None)
 with open(sys.argv[1], encoding="utf-8") as source:
     config.read_file(source)
+if config["nvenc-encoder"].getint("nvenc_vbv_increase") != 250:
+    sys.exit("Packaged Host NVENC VBV increase must be 250")
 print(config["nvenc-encoder"]["nvenc_twopass"])
 PY
 )

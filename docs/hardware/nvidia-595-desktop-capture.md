@@ -278,8 +278,17 @@ in both encodes. With a priority on fine texture and latency, keep AQ off.
 NVIDIA describes how this setting redistributes bits toward flat regions.
 [Spatial AQ](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvenc-video-encoder-api-prog-guide/index.html#spatial-aq)
 
-Keep the one-frame VBV for the interactive default. A larger VBV increased
-quality at the cost of larger picture bursts. On this clip the single
+The one-frame VBV was the 1.5.00 control. A larger VBV increased quality
+at the cost of larger picture bursts. At +400 the rate controller
+can budget five average pictures. The measured median encode time stayed
+within 0.02 ms of the one-frame setting. The additional 218 KiB in a
+99th-percentile picture takes about 18 ms to transmit at 100 Mbps or 1.8 ms
+at 1 Gbps, before FEC and transport overhead. This calculation describes
+wire time. End-to-end input latency requires a separate measurement.
+NVIDIA recommends a small VBV for low-latency streaming. [NVENC settings
+by use case](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvenc-video-encoder-api-prog-guide/index.html#recommended-nvenc-settings)
+
+On this clip the single
 largest picture was 1,577 KiB in single-pass, 247
 KiB in quarter-resolution two-pass and 177 KiB in full-resolution two-pass.
 The single-pass outlier was a predicted picture. Administrators with
@@ -301,3 +310,89 @@ matched actual rates around 41 Mbps, single-pass scored 0.27 dB higher
 than quarter-resolution two-pass. The H.264 default favors image quality
 at the chosen interactive target and smaller peak pictures. Single-pass
 is available for installations that prioritize encode time.
+
+### Whole-system playback and compositor frame rate
+
+The Rocky 1.5.00 Host candidate and Ubuntu 1.4.27 Client streamed a looping
+Flare segment at 5120×2160, 60 fps, HEVC 10-bit 4:4:4, 75 Mbps, P1 single-pass.
+Both virtual outputs ran at 60 Hz. The first comparison used
+`nvenc_vbv_increase = 400`. Each row covers 70 seconds after 10 seconds of
+warm-up. NvFBC ran continuously for its two consecutive windows. The Host
+verified a 10-bit Mutter surface on each Native connection. NvFBC supplied
+8-bit source pixels to the same encoder profile.
+
+| Capture | Host busy CPU cores | GPU busy | NVENC busy | Client received / decoded fps | Client rendered fps | Mean Host processing |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Flare playing, disconnected | 5.21 | 33.2% | 0% | — | — | — |
+| Native, first connection | 5.63 | 33.2% | 26.0% | 58.69 | 57.91 | 21.27 ms |
+| NvFBC, first window | 4.96 | 35.8% | 25.6% | 60.00 | 59.13 | 18.42 ms |
+| NvFBC, second window | 4.92 | 33.5% | 25.6% | 59.91 | 59.22 | 18.01 ms |
+| Native, second connection | 5.79 | 32.3% | 13.4% | 39.84 | 39.76 | 39.20 ms |
+
+Flare used 3.98–4.01 CPU cores throughout. GNOME Shell averaged 0.88–1.02 cores
+with Native and 0.10 with NvFBC. The Host GPU graphics clock averaged 2,505 MHz
+in all connected windows and 625 MHz while disconnected. GPU memory use
+averaged 3,846–3,847 MiB with Native and 3,489 MiB with NvFBC.
+
+In the second Native window all 70 one-second readings were below 45 fps.
+The Client reported zero network frame drops in 68 of them. At session close,
+the Host reported zero video send-queue drops. Its median time to obtain a
+compositor frame was 50.00 ms, compared with 16.66 ms in the first Native
+session. Median encoding and packetization took 4.24 and 4.17 ms respectively.
+These medians cover the last 2,048 samples in each session. When the encoder
+waits 33.3 ms for a fresh capture it can send the previous image again, so
+Client fps can exceed the rate of newly captured desktop images.
+
+An earlier 67-second Native run delivered 60.0 decoded fps. To repeat the
+source switches, the Host was restarted once with the packaged VBV setting
+of `0`. The same Host process ran all three passes below. The NvFBC control
+window lasted 40 seconds. Each Native window lasted 70 seconds after warm-up.
+
+| Capture, in order | Host busy CPU cores | GPU busy | Client decoded fps | Client rendered fps | Mean Host processing |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native | 5.31 | 35.1% | 59.98 | 59.57 | 7.50 ms |
+| NvFBC | 5.58 | 31.0% | 60.00 | 59.53 | 13.03 ms |
+| Native after returning from NvFBC | 5.33 | 35.8% | 59.99 | 59.58 | 16.45 ms |
+
+All three control windows recorded zero network frame drops. During the
+final Native pass, 1,196 measured intervals between fresh compositor frames
+averaged 16.67 ms. Median request-to-paint time was 14.23 ms. Median paint
+submission took 0.39 ms, and the wait from submitting the GPU copy until
+notifying the Host was 1.45 ms. These stage measurements cover 20 seconds
+of the healthy run. The slow run has only the combined capture timing.
+
+Reapplying +400 with a fresh Host process and repeating the same source
+switches also sustained 60 fps. All three windows recorded zero network
+frame drops. The Client received 72.4–73.1 Mbps. The corresponding windows
+at VBV 0 received 58.0–58.5 Mbps.
+
+| Repeated +400 comparison | Host busy CPU cores | GPU busy | Client decoded fps | Client rendered fps | Mean Host processing |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Native | 4.96 | 31.2% | 59.99 | 59.38 | 8.58 ms |
+| NvFBC | 4.84 | 38.6% | 60.01 | 59.43 | 17.68 ms |
+| Native after returning from NvFBC | 5.43 | 30.8% | 59.98 | 59.00 | 18.03 ms |
+
+The two 75-second Native traces recorded 4,496 and 4,492 fresh frame
+intervals, averaging 16.67 and 16.68 ms. Median request-to-paint time moved
+from 14.26 to 5.19 ms after reconnect, while the wait from GPU submission
+to notification moved from 1.44 to 10.70 ms. Paint submission itself took
+0.39 ms in both. The notification timing includes GPU completion and when
+the GNOME main loop next checks it. These changes occurred with the same
+VBV and frame rate. The slow session needs its own stage trace.
+
+Across the two controlled repeats the Host used about 357 MiB more GPU
+memory for Native. Relative whole-GPU utilization and total CPU use varied
+between runs, with both sources sustaining the same frame rate. Flare used
+3.94–4.06 CPU cores and the Client used 0.38–0.43 across those windows.
+
+For 1.5.01 the Linux Host default is `nvenc_vbv_increase = 250`. Its
+3.5-frame rate-control budget is 30% smaller than the five-frame budget
+at +400. This is a deliberate midpoint between the tested +100 and +400
+settings. The 623-frame quality measurements cover the values in the
+table above. The installed Host initialized both H.264 and HEVC at +250.
+Administrators can retain a one-frame budget with an explicit `0`.
+
+The original sustained slowdown occurred before encoding. Both repeat
+sequences sustained 5K60, including the return from NvFBC at +400.
+Collect the per-stage timings during a recurrence before attributing the
+delay to a particular part of the capture path.

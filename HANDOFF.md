@@ -5,6 +5,14 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Linux NVENC default for 1.5.01
+
+The Linux Host's packaged and compiled `nvenc_vbv_increase` default is 250.
+H.264 and HEVC both use the resulting 3.5-frame bitrate budget for Native
+X11 and NvFBC. An explicit setting, including `0`, takes precedence. The
+installed 1.5.00 Host also accepted 250 through the administrator's config
+and initialized both hardware codecs at that value.
+
 ## Native10 candidate 1.5.00
 
 Candidate source `d239da0513cdd6a58027bf0a2fc78f3c9ee31260` pins Linux
@@ -25,9 +33,15 @@ and bookmark value are unchanged.
 
 The installed Rocky candidate's startup probes logged single-pass HEVC
 and quarter-resolution H.264. The qualification GPU encoded the complete
-623-frame DPX sequence for the settings review. The next comparison
-measures whole-system load, frame delivery and latency during live Flare
-playback with each capture source. [NVENC settings results](docs/hardware/nvidia-595-desktop-capture.md#linux-host-nvenc-settings)
+623-frame DPX sequence for the settings review. [NVENC settings results](docs/hardware/nvidia-595-desktop-capture.md#linux-host-nvenc-settings)
+
+At 5K60, a live Flare loop delivered 59.98–60.00 decoded fps through Native,
+NvFBC and Native again with the packaged VBV setting. At VBV +400, one
+Native session fell to 39.84 decoded fps. Median fresh capture took 50.00 ms
+and encoding took 4.24 ms. Repeating the same three source selections at
++400 yielded 59.99, 60.01 and 59.98 decoded fps. Two 75-second traces
+confirmed fresh Native captures every 16.67–16.68 ms. The intermittent
+capture delay remains the qualification gate. [Whole-system and compositor timings](docs/hardware/nvidia-595-desktop-capture.md#whole-system-playback-and-compositor-frame-rate)
 
 ## Native10 Host candidate 1.4.28
 
@@ -62,7 +76,7 @@ rates within 1% per excerpt, single-pass scored slightly higher on all three.
 On a full 623-frame 10-bit re-export, single-pass used 8.3% less payload
 at the same target with comparable image quality. Median encode time fell
 from 4.99 to 4.16 ms. The 95th percentile varied with GPU load.
-The running Host retains its quarter-resolution two-pass configuration.
+The 1.4.28 test used quarter-resolution two-pass before the 1.5.00 upgrade.
 [Installed results](docs/hardware/nvidia-595-desktop-capture.md#installed-performance-and-color)
 
 ## Native10 compositor prototype

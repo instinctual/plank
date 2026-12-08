@@ -24,6 +24,18 @@ namespace {
   static_assert(selects("full_res", mode::full_resolution, mode::full_resolution));
   static_assert(!nvenc::parse_two_pass("unknown"));
   static_assert(!nvenc::parse_two_pass(""));
+
+  constexpr auto vbv_bits(int increase, std::uint32_t frame_bits) {
+    nvenc::nvenc_config config;
+    config.vbv_percentage_increase = increase;
+    return config.vbv_buffer_bits(frame_bits);
+  }
+
+  static_assert(nvenc::nvenc_config {}.vbv_percentage_increase == 250);
+  static_assert(nvenc::nvenc_config {}.vbv_buffer_bits(1'250'000) == 4'375'000);  // 75 Mbps at 60 fps
+  static_assert(vbv_bits(0, 1'250'000) == 1'250'000);
+  static_assert(vbv_bits(250, 500'000'000) == 1'750'000'000);  // 500 Mbps at 1 fps
+  static_assert(vbv_bits(400, 500'000'000) == 2'500'000'000U);
 }
 
 int main(int argc, char **argv) {
