@@ -44,17 +44,6 @@ cd build-deps
 git submodule update --init --recursive
 ```
 
-### Line Endings
-
-ℹ️ On Windows, you must copy the `.gitattributes` file to `.git/modules/third-party/FFmpeg/x264/info/attributes`,
-see https://stackoverflow.com/a/23671157/11214013 for more info.
-
-Then run the following commands:
-```bash
-cd third-party/FFmpeg/x264
-git checkout HEAD -- .
-```
-
 ### Dependencies
 
 #### FreeBSD
