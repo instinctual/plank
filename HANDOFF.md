@@ -5,15 +5,46 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Mainline 1.5.10
+## Staged mainline 1.5.10
 
-Ubuntu and macOS Clients now save Window Mode in each bookmark. Both new and
-existing bookmarks default to Borderless. A toolbar toggle or command-line
-override applies only to the current session. This replaces the unpublished
-1.5.09 staging build. Rocky Host and macOS Host use the same release version.
-The Rocky Host RPM prints a reboot reminder at the end of an install or upgrade.
-The 1.5.08 installed Linux capture and encoder results are recorded below.
+The four verified installers are in `artifacts/packages/releases/1.5.10/`.
+GitHub publication is on hold. The Rocky RPM and both Apple Silicon PKGs
+use main `0a63460e1e86ab5a53e12c5a14a44a5f5666edc6`. The Ubuntu DEB uses
+`e1578e00aac6127c7b7c1afae6b4e92b805ecb5a`, which updates the Ubuntu
+packaging check to follow the shared scrollable bookmark form. All four
+share Client `88f2f7ebdd2baf6743988742204a76987ea2ffc7`, Linux Host
+`262565f42d31c4f184d321cf74666c3f4f0053a7`, Host build dependencies
+`2c41dbaff9745a52b4e3f4533db97124310074a7` and Kymux
+`4ee4654d6f15ae30e39056f97b51761fe15322fe`.
 [Release notes and Rocky prerequisites](docs/releases/1.5.10.md)
+
+| Installer | Package | SHA-256 |
+| --- | --- | --- |
+| Rocky Host | plank-host-1.5.10-1.el9.x86_64.rpm | `ae0aae166253c855c777cb4a5411a107a1a205a076ddf0f9b43160e1e96c37fb` |
+| Ubuntu Client | plank-client_1.5.10_amd64.deb | `d221217f344c906ffa23878ca2d3b4f5b2244b36a53587e403b37ca0903b4914` |
+| macOS Host | plank-host_1.5.10_arm64.pkg | `c2deada0c54c42e246b80c0c05f112f9076c2c9751c86b3e3cce58b957421fb0` |
+| macOS Client | plank-client_1.5.10_arm64.pkg | `a6dd58f12cff4c1937572b818944c4f7747fcf0de7b544a758d2b9c6d96dde9c` |
+
+Ubuntu and macOS now save Window Mode per bookmark. New and existing
+bookmarks default to Borderless. The session toolbar and command-line
+overrides last for the current launch. Hosted tests cover older bookmarks,
+two bookmarks on one Host, editing and reopening them, and the selector at
+100% and 125% scaling. Both packaged Client executables contain the new
+controls. [Client and package checks](https://github.com/instinctual/plank/actions/runs/48172508094)
+
+Rocky DNF displayed the reboot notice exactly once for install, upgrade and
+reinstall in an isolated transaction fixture. The finished Host RPM contains
+the identical post-transaction script. The macOS Host PKG targets 26.7 and
+newer, and the Client PKG targets 15 and newer. Apple notarization, stapling
+and Gatekeeper verification passed on both.
+[Rocky RPM build](https://github.com/instinctual/plank/actions/runs/48168881608/job/147841306940) · [Signed Mac Host](https://github.com/instinctual/plank/actions/runs/48168893724) · [Signed Mac Client](https://github.com/instinctual/plank/actions/runs/48168900721)
+
+The qualified Mac passed three consecutive 150 Mbps transport matrices
+(0–5% induced loss, 2,700 frames). The tested 1.5.10 revision and the
+installers have identical native transport and Mac Host inputs. The earlier
+installed Linux capture and bitrate results are below. Installed sessions
+with the final installers remain a separate acceptance step.
+[Transport qualification build](https://github.com/instinctual/plank/actions/runs/48167409753)
 
 ## Linux capture and live bitrate candidate
 
