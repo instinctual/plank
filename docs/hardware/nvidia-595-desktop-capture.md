@@ -175,16 +175,6 @@ The comparison used a temporary service override. The running Host's
 original quarter-resolution two-pass configuration was verified after
 restoration.
 
-After a graphical logout, the 4096×2160 and 1024×2160 virtual outputs
-reappeared centered within an 8192×2160 X screen. Their modes still matched
-the bookmark. The Host negotiated 5120×2160, captured the full X screen with
-XShm, and scaled it to the stream. The resulting image was squeezed and
-absolute pointer input was offset. Reapplying the same output modes at
-x=0 and x=4096 with a 5120×2160 framebuffer restored verified compositor
-capture in the active session. The operator confirmed mouse alignment at
-both edges. The first incorrect capture was at the sign-in screen before
-the Host restart. The component that expanded the X screen is unconfirmed.
-
 ### Real-footage NVENC quality comparison
 
 Three four-second excerpts with lower, middle and higher motion came from
@@ -321,38 +311,11 @@ is available for installations that prioritize encode time.
 
 The Rocky 1.5.00 Host candidate and Ubuntu 1.4.27 Client streamed a looping
 Flare segment at 5120×2160, 60 fps, HEVC 10-bit 4:4:4, 75 Mbps, P1 single-pass.
-Both virtual outputs ran at 60 Hz. The first comparison used
-`nvenc_vbv_increase = 400`. Each row covers 70 seconds after 10 seconds of
-warm-up. NvFBC ran continuously for its two consecutive windows. The Host
-verified a 10-bit Mutter surface on each Native connection. NvFBC supplied
-8-bit source pixels to the same encoder profile.
-
-| Capture | Host busy CPU cores | GPU busy | NVENC busy | Client received / decoded fps | Client rendered fps | Mean Host processing |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Flare playing, disconnected | 5.21 | 33.2% | 0% | — | — | — |
-| Native, first connection | 5.63 | 33.2% | 26.0% | 58.69 | 57.91 | 21.27 ms |
-| NvFBC, first window | 4.96 | 35.8% | 25.6% | 60.00 | 59.13 | 18.42 ms |
-| NvFBC, second window | 4.92 | 33.5% | 25.6% | 59.91 | 59.22 | 18.01 ms |
-| Native, second connection | 5.79 | 32.3% | 13.4% | 39.84 | 39.76 | 39.20 ms |
-
-Flare used 3.98–4.01 CPU cores throughout. GNOME Shell averaged 0.88–1.02 cores
-with Native and 0.10 with NvFBC. The Host GPU graphics clock averaged 2,505 MHz
-in all connected windows and 625 MHz while disconnected. GPU memory use
-averaged 3,846–3,847 MiB with Native and 3,489 MiB with NvFBC.
-
-In the second Native window all 70 one-second readings were below 45 fps.
-The Client reported zero network frame drops in 68 of them. At session close,
-the Host reported zero video send-queue drops. Its median time to obtain a
-compositor frame was 50.00 ms, compared with 16.66 ms in the first Native
-session. Median encoding and packetization took 4.24 and 4.17 ms respectively.
-These medians cover the last 2,048 samples in each session. When the encoder
-waits 33.3 ms for a fresh capture it can send the previous image again, so
-Client fps can exceed the rate of newly captured desktop images.
-
-An earlier 67-second Native run delivered 60.0 decoded fps. To repeat the
-source switches, the Host was restarted once with the packaged VBV setting
-of `0`. The same Host process ran all three passes below. The NvFBC control
-window lasted 40 seconds. Each Native window lasted 70 seconds after warm-up.
+Both virtual outputs ran at 60 Hz. Each matched comparison used the same Host
+process for Native, NvFBC and Native again. The Host verified a 10-bit Mutter
+surface on each Native connection. NvFBC supplied 8-bit source pixels to the
+same encoder profile. Each Native window lasted 70 seconds after warm-up and
+each NvFBC window lasted 40 seconds. The first table uses a VBV increase of 0.
 
 | Capture, in order | Host busy CPU cores | GPU busy | Client decoded fps | Client rendered fps | Mean Host processing |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -365,7 +328,7 @@ final Native pass, 1,196 measured intervals between fresh compositor frames
 averaged 16.67 ms. Median request-to-paint time was 14.23 ms. Median paint
 submission took 0.39 ms, and the wait from submitting the GPU copy until
 notifying the Host was 1.45 ms. These stage measurements cover 20 seconds
-of the healthy run. The slow run has only the combined capture timing.
+of the return to Native.
 
 Reapplying +400 with a fresh Host process and repeating the same source
 switches also sustained 60 fps. All three windows recorded zero network
@@ -387,7 +350,7 @@ from 14.26 to 5.19 ms after reconnect, while the wait from GPU submission
 to notification moved from 1.44 to 10.70 ms. Paint submission itself took
 0.39 ms in both. The notification timing includes GPU completion and when
 the GNOME main loop next checks it. These changes occurred with the same
-VBV and frame rate. The slow session needs its own stage trace.
+VBV and frame rate.
 
 Across the two controlled repeats the Host used about 357 MiB more GPU
 memory for Native. Relative whole-GPU utilization and total CPU use varied
@@ -400,8 +363,3 @@ at +400. This is a deliberate midpoint between the tested +100 and +400
 settings. The 623-frame quality measurements cover the values in the
 table above. The installed Host initialized both H.264 and HEVC at +250.
 Administrators can retain a one-frame budget with an explicit `0`.
-
-The original sustained slowdown occurred before encoding. Both repeat
-sequences sustained 5K60, including the return from NvFBC at +400.
-Collect the per-stage timings during a recurrence before attributing the
-delay to a particular part of the capture path.

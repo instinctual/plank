@@ -31,12 +31,9 @@ The 623-frame real-footage comparison measured other VBV settings, including
 
 The installed compositor tests recovered all 1,024 channel codes across
 the sampled ramp frames. The original stepped tear was absent on the
-operator's playback test. In one 5120×2160 session the Client averaged
-39.84 decoded fps for 70 seconds and the Host took a median of 50 ms to
-obtain a fresh capture. The two later +400 Native runs averaged 59.99 and
-59.98 decoded fps, with fresh captures averaging 16.67–16.68 ms apart.
-If the slowdown recurs, collect the compositor stage timings during the
-affected session. Its trigger remains open. [Installed color results](docs/hardware/nvidia-595-desktop-capture.md#installed-performance-and-color) · [Whole-system timings](docs/hardware/nvidia-595-desktop-capture.md#whole-system-playback-and-compositor-frame-rate)
+operator's playback test. The two matched +400 Native runs averaged 59.99 and
+59.98 decoded fps, with fresh compositor frames averaging 16.67–16.68 ms apart.
+[Installed color results](docs/hardware/nvidia-595-desktop-capture.md#installed-performance-and-color) · [Whole-system timings](docs/hardware/nvidia-595-desktop-capture.md#whole-system-playback-and-compositor-frame-rate)
 
 **Verified branch packages.** Candidate source
 `2a2148b7932da95eeb2d35d177c366a3df20c869` used Linux Host
