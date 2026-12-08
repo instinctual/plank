@@ -924,15 +924,16 @@ namespace platf {
       }
 
       if (config.encoder_backend == "nvenc-direct" && mem_type == mem_type_e::cuda) {
+        upgrade_geometry.emplace();
+        upgrade_geometry->x = offset_x;
+        upgrade_geometry->y = offset_y;
+        upgrade_geometry->width = width;
+        upgrade_geometry->height = height;
+        upgrade_geometry->desktop_width = env_width;
+        upgrade_geometry->desktop_height = env_height;
+        upgrade_generation = plank::session::desktop_generation();
         if (auto uid = plank::session::attached_desktop_uid()) {
-          plank_capture_record geometry {};
-          geometry.x = offset_x;
-          geometry.y = offset_y;
-          geometry.width = width;
-          geometry.height = height;
-          geometry.desktop_width = env_width;
-          geometry.desktop_height = env_height;
-          int status = plank_capture_receiver_open(&receiver, *uid, DisplayString(xdisplay.get()), geometry);
+          int status = plank_capture_receiver_open(&receiver, *uid, DisplayString(xdisplay.get()), *upgrade_geometry);
           if (status > 0) {
             actual_source = PLANK_VIDEO_MUTTER;
             capture_gpu = std::shared_ptr<plank_capture_gpu>(receiver.gpu, plank_capture_gpu_free);
@@ -940,9 +941,6 @@ namespace platf {
                             << " first compositor frame verified"sv;
             return 0;
           }
-          upgrade_uid = uid;
-          upgrade_generation = plank::session::desktop_generation();
-          upgrade_geometry = geometry;
           fallback_reason = status < 0 ? PLANK_FALLBACK_MUTTER_FRAME : PLANK_FALLBACK_MUTTER_ABSENT;
           if (status < 0) {
             BOOST_LOG(warning) << "Native10 compositor handoff unavailable; selecting XShm"sv;
@@ -1302,7 +1300,7 @@ namespace platf {
     };
     std::optional<uid_t> upgrade_uid;  ///< Only a confirmed user desktop can promote XShm.
     std::uint64_t upgrade_generation {};
-    plank_capture_record upgrade_geometry {};
+    std::optional<plank_capture_record> upgrade_geometry;
     std::chrono::steady_clock::time_point next_upgrade_check {std::chrono::steady_clock::now() + 5s};
     std::future<std::unique_ptr<pending_capture_t>> verifying;
     std::unique_ptr<pending_capture_t> prepared;
@@ -1310,7 +1308,7 @@ namespace platf {
     /** @brief Verify a late producer in the background while continuing XShm delivery. */
     bool upgrade_ready() {
       const auto now = std::chrono::steady_clock::now();
-      if (!upgrade_uid || now < next_upgrade_check) return false;
+      if (!upgrade_geometry || now < next_upgrade_check) return false;
       next_upgrade_check = now + 5s;
       if (verifying.valid()) {
         if (verifying.wait_for(0s) != std::future_status::ready) {
@@ -1320,14 +1318,16 @@ namespace platf {
         prepared = verifying.get();
         return prepared != nullptr;
       }
-      if (plank::session::attached_desktop_uid() != upgrade_uid) return false;
+      if (plank::session::desktop_generation() != upgrade_generation) return false;
+      upgrade_uid = plank::session::attached_desktop_uid();
+      if (!upgrade_uid) return false;
       int peer = plank_capture_receiver_connect(*upgrade_uid, DisplayString(xdisplay.get()));
       if (peer < 0) return false;
       // The RAII owner closes the descriptor even if thread creation fails.
       auto attempt = std::make_unique<pending_capture_t>();
       attempt->receiver.peer = peer;
       try {
-        verifying = std::async(std::launch::async, [attempt = std::move(attempt), geometry = upgrade_geometry]() mutable {
+        verifying = std::async(std::launch::async, [attempt = std::move(attempt), geometry = *upgrade_geometry]() mutable {
           if (plank_capture_receiver_start(&attempt->receiver, attempt->receiver.peer, geometry) <= 0) attempt.reset();
           return std::move(attempt);
         });
@@ -1346,7 +1346,8 @@ namespace platf {
       prepared->receiver.gpu = nullptr;
       prepared.reset();
       capture_gpu = std::shared_ptr<plank_capture_gpu>(receiver.gpu, plank_capture_gpu_free);
-      first_frame = true;
+      // XShm continued sending while we verified. Request a fresh frame after promotion.
+      first_frame = false;
       connection.reset();
       x11::DestroyWindow(xdisplay.get(), compositor_keepalive);
       compositor_keepalive = 0;
@@ -1354,6 +1355,7 @@ namespace platf {
       overlay_window = 0;
       x11::Sync(xdisplay.get(), False);
       actual_source = PLANK_VIDEO_MUTTER;
+      desktop_stage = PLANK_STAGE_DESKTOP;
       fallback_reason = PLANK_FALLBACK_NONE;
       upgrade_uid.reset();
       BOOST_LOG(info) << "Native10 capture source=mutter-gpu RGB10; first compositor frame verified after XShm fallback"sv;
