@@ -213,6 +213,22 @@ namespace stream {
     );
   }
 
+  /** @brief Coalesce snapshots until the negotiated session can queue its latest one. */
+  static void send_pending_video_details(session_t *session) {
+    auto &control = session->control;
+    if (!control.details_ready.load(std::memory_order_acquire)) return;
+    if (auto latest = control.video_details->try_pop()) control.pending_details = *latest;
+    if (!control.pending_details) return;
+
+    std::array<std::uint8_t, PLANK_VIDEO_DETAILS_SIZE> payload {};
+    if (!plank_video_details_encode(&*control.pending_details, payload.data()) ||
+        send_plank_transport_event(session, PLANK_TRANSPORT_EVENT_VIDEO_DETAILS, payload.data(),
+                                   payload.size()) != PLANK_TRANSPORT_TIMEOUT) {
+      control.pending_details.reset();
+    }
+  }
+
+
   int send_host_termination(session_t *session, const std::uint32_t reason) {
     if (!session || !session->plank_transport_endpoint) {
       return -1;
@@ -875,15 +891,7 @@ namespace stream {
           }
 
           auto &control = session->control;
-          if (control.details_ready.load(std::memory_order_acquire)) {
-            if (auto details = control.video_details->try_pop()) control.pending_details = *details;
-            if (control.pending_details) {
-              std::array<uint8_t, PLANK_VIDEO_DETAILS_SIZE> bytes {};
-              if (!plank_video_details_encode(&*control.pending_details, bytes.data()) ||
-                  send_plank_transport_event(session, PLANK_TRANSPORT_EVENT_VIDEO_DETAILS, bytes.data(), bytes.size()) != PLANK_TRANSPORT_TIMEOUT)
-                control.pending_details.reset();
-            }
-          }
+          send_pending_video_details(session);
           if (auto frames = control.clipboard_offer_queue->try_pop()) {
             control.clipboard_pending = std::move(*frames);
             control.clipboard_next = 0;
