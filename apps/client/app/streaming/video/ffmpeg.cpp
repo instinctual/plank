@@ -638,7 +638,7 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
                        m_CaptureSource == DecoderCaptureSource::ScreenCaptureKit ?
                            "ScreenCaptureKit" :
                        m_CaptureSource == DecoderCaptureSource::NativeX11_10Bit ?
-                           "Native X11/XShm (10-bit)" :
+                           "Native X11 (10-bit)" :
                            "NvFBC (8-bit)");
         if (ret < 0 || ret >= length - offset) {
             Q_ASSERT(false);

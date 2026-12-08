@@ -27,7 +27,7 @@ PlankComboBox {
         choices.clear()
         if (hostPlatform !== 2) {
             choices.append({text: qsTr("NvFBC — 8-bit source"), val: StreamingPreferences.PLANK_CAPTURE_NVFBC_8BIT})
-            choices.append({text: qsTr("Native X11/XShm — 10-bit (Experimental)"), val: StreamingPreferences.PLANK_CAPTURE_X11_NATIVE10})
+            choices.append({text: qsTr("Native X11 — 10-bit source"), val: StreamingPreferences.PLANK_CAPTURE_X11_NATIVE10})
         }
         if (hostPlatform !== 1) {
             choices.append({text: qsTr("ScreenCaptureKit — macOS"), val: StreamingPreferences.PLANK_CAPTURE_SCREENCAPTUREKIT})

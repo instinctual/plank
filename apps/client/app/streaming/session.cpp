@@ -362,7 +362,7 @@ int Session::drSetup(int videoFormat, int width, int height, int frameRate, void
                     StreamingPreferences::PLANK_CAPTURE_X11_NATIVE10;
             qInfo("Video precision: %s -> 10-bit %s 4:4:4 -> "
                         "10-bit RGB identity presentation",
-                        native10 ? "native 10-bit X11/XShm" :
+                        native10 ? "Native X11 10-bit source" :
                                    "8-bit NvFBC source/up-converted",
                         videoFormat == VIDEO_FORMAT_H264_HIGH10_444 ? "H.264" : "HEVC");
         }

@@ -158,7 +158,7 @@ private slots:
         QCOMPARE(box->property("captureSource").toInt(), 0);
         box->setProperty("currentIndex", 1);
         QCOMPARE(box->property("captureSource").toInt(), 1);
-        QCOMPARE(box->property("currentText").toString(), QStringLiteral("Native X11/XShm — 10-bit (Experimental)"));
+        QCOMPARE(box->property("currentText").toString(), QStringLiteral("Native X11 — 10-bit source"));
         box->setProperty("hostAddress", "offline.test");
         QCOMPARE(box->property("hostDisplayPolicy").toInt(), -1);
         QTRY_COMPARE(manager.sequence, 3);

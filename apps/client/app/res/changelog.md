@@ -1,3 +1,14 @@
+## 1.4.29 — Linux capture and encoding
+
+### Client
+
+- The 10-bit Linux capture option is now called **Native X11 — 10-bit source**. Existing bookmarks keep their selection.
+
+### Host
+
+- Native X11 can capture 10-bit frames directly from the GNOME compositor when the Host extension is enabled.
+- HEVC defaults to single-pass NVENC for NvFBC and Native X11. An explicit multipass setting in the Host configuration takes precedence.
+
 ## 1.4.27 — Window resizing
 
 ### Client
