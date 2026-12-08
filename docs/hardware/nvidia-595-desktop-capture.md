@@ -43,9 +43,7 @@ The `native10-compositor-capture` branch contains an uninstalled Mutter 40.9 tes
 | 5120×2160 fullscreen | 1.17 / 1.43 / 1.49 | 7.73 / 7.81 / 7.99 | 59.86 / 42.40 |
 | 5120×2160 overlapping actors | 0.90 / 1.33 / 1.60 | 7.86 / 7.99 / 8.28 | 59.86 / 39.66 |
 
-An additional 300 GPU frames at each size passed per-frame pixel checks while encoding. The synthetic 4K and 5K access units both decoded independently to full-range `gbrp10le`, matrix coefficient 0. The RAM control used the same compositor's GL readback into pinned shared memory. The shipping XShm path also involves an X server request and a different capture source. Its measured improvement and the effect on the visible Flame tear remain open.
-
-The operator deferred live Flame testing. The next qualification requires a scheduled native depth-30 NVIDIA Xorg session with the same footage, resolutions and encoder settings for both acquisition paths. Keep the existing Host packages and bookmark choices until that comparison passes.
+An additional 300 GPU frames at each size passed per-frame pixel checks while encoding. The synthetic 4K and 5K access units both decoded independently to full-range `gbrp10le`, matrix coefficient 0. The RAM control used the same compositor's GL readback into pinned shared memory. The shipping XShm path also involves an X server request and a different capture source. The installed comparison below measures that path directly.
 
 ## Compare the two sources in a Flame session
 
@@ -92,6 +90,44 @@ Xorg desktop and rejected connections from an ordinary desktop process. On
 NVIDIA 595.104.02, the packaged compositor library and the candidate's Ada
 conversion kernel completed two consecutive 120-frame HEVC encodes at each
 of 3840×2160 and 5120×2160. The source pixel checks passed and FFmpeg decoded
-a sample at each size as full-range identity `gbrp10le`. The installed Flame
-A/B is the remaining check for the visible stepped tear.
+a sample at each size as full-range identity `gbrp10le`.
 [Candidate build and artifact](https://github.com/instinctual/plank/actions/runs/47915972950)
+
+## Installed performance and color
+
+The installed 1.4.28 Rocky Host and 1.4.27 Ubuntu Client streamed a Flare loop
+at 5120×2160 with a 60 fps target, 75 Mbps and full-range HEVC 10-bit 4:4:4
+identity. The Host log confirmed the active capture source for each pass.
+
+| Host measurement | XShm | Compositor |
+| --- | ---: | ---: |
+| Average whole-GPU utilization | 72.0% | 35.3% |
+| Average PLANK Host CPU, percent of one core | 38.4% | 19.6% |
+| NVENC input preparation, median | 2.02 ms | 0.11 ms |
+| Capture timestamp to encoded packet, median / p95 | 14.80 / 21.71 ms | 16.68 / 23.65 ms |
+| Interval between encoded frames, p95 | 24.71 ms | 23.76 ms |
+
+Utilization samples cover 70 seconds of XShm and 66 seconds of compositor
+capture on the same moving loop. Timing percentiles use the final 2,048
+frames of each pass. The Host timestamps XShm just before readback and
+the compositor just before repaint. Both paths averaged about 60 fps over
+their full passes. The operator reported clean playback on this loop.
+The original clip that showed a stepped tear remains the visual acceptance test.
+
+For each ramp, the Client recorded 60 received HEVC frames at decoder input.
+The frames decoded as full-range `gbrp10le`. Corresponding pixels on 33
+scanlines per ramp were compared against stable depth-30 source samples. In
+the gray ramp, 99.935% of channel values were within one code and every value
+was within two. The gray ramp and each active RGB stripe yielded all 1,024
+decoded values when pooled across the sampled positions and frames.
+
+| Stripe interior | Within one code of the source | Maximum absolute error |
+| --- | ---: | ---: |
+| Red | 99.703% | 2 codes |
+| Green | 99.9997% | 2 codes |
+| Blue | 99.942% | 4 codes |
+
+Both inactive channels stayed exactly zero throughout the sampled stripe
+interiors. In eight scanlines straddling each sharp boundary, the largest
+signal in a source-zero channel was 4 codes at red–green and 8 at green–blue,
+on a scale of 0–1,023. These comparisons measure decoded video pixels.

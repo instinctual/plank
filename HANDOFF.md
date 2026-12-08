@@ -23,9 +23,13 @@ isolated NVIDIA 595.104.02 hardware checks, the packaged producer and the
 candidate RPM's Ada NVENC conversion kernel processed 480 synthetic frames
 across two successive connections at each of 3840×2160 and 5120×2160.
 Verified samples from both resolutions decoded as full-range identity
-`gbrp10le`. Production installation and the Flame tearing comparison remain
-scheduled for the operator's test window.
-[Candidate setup and comparison](docs/hardware/nvidia-595-desktop-capture.md#compare-the-two-sources-in-a-flame-session)
+`gbrp10le`. The candidate has also streamed a 5120×2160 Flare loop to an
+Ubuntu Client. Compared with XShm, average GPU utilization fell from 72% to
+35% and median Host capture-to-packet time rose from 14.80 to 16.68 ms.
+Received gray and RGB stripe ramps yielded all 1,024 codes per channel across
+the sampled frames. The original clip that exposed the stepped tear still
+needs a visual comparison.
+[Installed results](docs/hardware/nvidia-595-desktop-capture.md#installed-performance-and-color)
 
 ## Native10 compositor prototype
 
