@@ -40,6 +40,7 @@ inline QJsonObject request(const NvOutputTopology& topology, int bitrateKbps,
 struct Reply {
     QByteArray transportToken;
     PLANK_NATIVE_SESSION_CONFIGURATION configuration {};
+    bool videoDetails = false;
     bool clipboard = false;
     bool microphone = false;
     unsigned microphoneSchema = 2;
@@ -84,6 +85,7 @@ inline bool parseReply(const QJsonObject& object, const NvOutputTopology& topolo
     const auto decoded = QByteArray::fromBase64Encoding(encoded, QByteArray::AbortOnBase64DecodingErrors);
     if (!decoded || decoded.decoded.size() != 32 || decoded.decoded.toBase64() != encoded) return false;
     reply.transportToken = encoded;
+    reply.videoDetails = features.value("video_details").isObject();
     reply.clipboard = clipboard;
     reply.microphone = microphone;
     if (microphone)

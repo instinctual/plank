@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/qt-session">
         <file>SessionSurface.qml</file>
+        <file>icons/info.svg</file>
         <file>icons/pin.svg</file>
         <file>icons/pin-off.svg</file>
         <file>icons/fullscreen-enter.svg</file>

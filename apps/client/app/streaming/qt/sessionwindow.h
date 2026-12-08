@@ -23,7 +23,7 @@ class QtSessionWindow : public QQuickWindow
     Q_PROPERTY(bool fullscreen READ fullscreen NOTIFY fullscreenChanged)
     Q_PROPERTY(bool canSpanDisplays READ canSpanDisplays NOTIFY displayModeChanged)
     Q_PROPERTY(bool spanningDisplays READ spanningDisplays NOTIFY displayModeChanged)
-    Q_PROPERTY(bool displayMenuOpen READ displayMenuOpen WRITE setDisplayMenuOpen NOTIFY displayMenuChanged)
+    Q_PROPERTY(bool toolbarPopupOpen READ toolbarPopupOpen WRITE setToolbarPopupOpen NOTIFY toolbarPopupChanged)
     Q_PROPERTY(bool pinned READ pinned WRITE setPinned NOTIFY toolbarChanged)
     Q_PROPERTY(qreal toolbarPosition READ toolbarPosition NOTIFY toolbarChanged)
     Q_PROPERTY(bool waiting READ waiting WRITE setWaiting NOTIFY waitingChanged)
@@ -48,9 +48,9 @@ public:
     bool fullscreen() const { return m_Fullscreen; }
     bool canSpanDisplays() const { return m_CanSpanDisplays; }
     bool spanningDisplays() const { return m_SpanningDisplays; }
-    bool displayMenuOpen() const { return m_DisplayMenuOpen; }
+    bool toolbarPopupOpen() const { return m_ToolbarPopupOpen; }
     void setDisplayMode(bool canSpan, bool spanning);
-    void setDisplayMenuOpen(bool open);
+    void setToolbarPopupOpen(bool open);
     bool pinned() const { return m_Pinned; }
     qreal toolbarPosition() const { return m_ToolbarPosition; }
     bool waiting() const { return m_Waiting; }
@@ -107,7 +107,7 @@ signals:
     void fullscreenRequested();
     void fullscreenChanged();
     void displayModeChanged();
-    void displayMenuChanged();
+    void toolbarPopupChanged();
     void fullscreenDisplaysRequested(bool span);
     void minimizeRequested();
     void microphoneRequested();
@@ -164,7 +164,7 @@ private:
     QtSessionGeometry m_Geometry;
     bool m_CanSpanDisplays = false;
     bool m_SpanningDisplays = false;
-    bool m_DisplayMenuOpen = false;
+    bool m_ToolbarPopupOpen = false;
     std::function<bool(QPointF, QPointF&)> m_DragMapper;
     std::function<bool()> m_NativeKeyCapture;
     QPointer<QQuickItem> m_Toolbar;

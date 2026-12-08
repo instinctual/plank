@@ -1,3 +1,4 @@
+#include "videodetails.h"
 #include <QtGlobal>
 #include <QDebug>
 #include <QThread>
@@ -358,13 +359,8 @@ int Session::drSetup(int videoFormat, int width, int height, int frameRate, void
                         "8-bit HEVC 4:4:4 -> 8-bit RGB identity presentation");
         }
         else {
-            const bool native10 = s_ActiveSession->m_PlankCaptureSource ==
-                    StreamingPreferences::PLANK_CAPTURE_X11_NATIVE10;
-            qInfo("Video precision: %s -> 10-bit %s 4:4:4 -> "
-                        "10-bit RGB identity presentation",
-                        native10 ? "Native X11 10-bit source" :
-                                   "8-bit NvFBC source/up-converted",
-                        videoFormat == VIDEO_FORMAT_H264_HIGH10_444 ? "H.264" : "HEVC");
+            qInfo("Video precision: 10-bit %s 4:4:4 RGB identity stream",
+                  videoFormat == VIDEO_FORMAT_H265_REXT10_444 ? "HEVC" : "H.264");
         }
     }
     else if (videoFormat == VIDEO_FORMAT_H264_HIGH8_422 ||
@@ -780,6 +776,7 @@ bool Session::negotiatePlankTransportSession(quint16 sessionPort, QString& error
             {QStringLiteral("fps"), m_StreamConfig.fps},
             {QStringLiteral("fps_x100"), m_StreamConfig.clientRefreshRateX100},
             {QStringLiteral("slices_per_frame"), slicesPerFrame},
+            {QStringLiteral("details_version"), PLANK_VIDEO_DETAILS_VERSION},
             {QStringLiteral("reference_frames"), referenceFrames},
             {QStringLiteral("encoder_csc_mode"),
              (m_StreamConfig.colorSpace << 1) | m_StreamConfig.colorRange},
@@ -874,6 +871,7 @@ bool Session::negotiatePlankTransportSession(quint16 sessionPort, QString& error
         return false;
     }
 
+    m_VideoDetailsNegotiated = response.value(QStringLiteral("video_details_version")) == QJsonValue(PLANK_VIDEO_DETAILS_VERSION);
     const QJsonObject audio = response.value(QStringLiteral("audio")).toObject();
     const QJsonArray mapping = audio.value(QStringLiteral("mapping")).toArray();
     const int responseVideoFormat = response.value(
@@ -1020,6 +1018,11 @@ void Session::stopPlankTransportDataPlane()
         }
     }
     stopPlankTransportMediaReceivers();
+    {
+        std::lock_guard<std::mutex> lock(m_VideoDetailsMutex);
+        m_VideoDetails.clear();
+    }
+    m_VideoDetailsNegotiated = false;
     {
         std::lock_guard<std::mutex> guard(m_MicrophoneMutex);
         m_Microphone.reset();
@@ -1367,6 +1370,18 @@ void Session::plankTransportDataReceiveLoop()
             return;
         }
         switch (event.type) {
+        case PLANK_TRANSPORT_EVENT_VIDEO_DETAILS: {
+            PlankVideoDetails details {};
+            if (!m_VideoDetailsNegotiated || !plank_video_details_decode(event.payload, event.payload_size, &details) ||
+                    details.profile != static_cast<int>(m_PlankVideoProfile)) {
+                qWarning("Ignoring unsupported or invalid Host video details");
+                break;
+            }
+            const auto fields = PlankVideoInfo::fields(details);
+            std::lock_guard<std::mutex> lock(m_VideoDetailsMutex);
+            m_VideoDetails = fields;
+            break;
+        }
         case PLANK_TRANSPORT_EVENT_RAW_HID_WACOM:
             if (event.payload_size < sizeof(PLANK_RAW_HID_WIRE_HEADER) ||
                     event.payload_size > sizeof(PLANK_RAW_HID_WIRE_HEADER) +
@@ -2380,6 +2395,7 @@ bool Session::startConnectionAsync(bool reconnecting,
     plankTransportToken.fill(QChar('\0'));
 
     QString nativeNegotiationError;
+    if (macCapture) m_VideoDetailsNegotiated = macLaunch.videoDetails;
     const bool negotiated = macCapture ?
                 LiSetPlankNativeSessionConfiguration(&macLaunch.configuration) == 0 :
                 negotiatePlankTransportSession(plankTransportPort, nativeNegotiationError);

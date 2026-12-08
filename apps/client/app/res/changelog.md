@@ -1,3 +1,14 @@
+## 1.5.04 — Live video details
+
+### Client
+
+- Click **Video** in the session toolbar to see the active capture source, source precision and encoder settings. The bitrate below Video is the measured stream rate.
+
+### Host
+
+- A Native X11 bookmark can use NvFBC at sign-in and switch to the 10-bit GNOME compositor after login. The Host can pick up the compositor during an open session.
+- Supported GNOME desktops enable the packaged capture extension at login and respect explicit extension settings.
+
 ## 1.5.01 — Linux Host encoding
 
 ### Host

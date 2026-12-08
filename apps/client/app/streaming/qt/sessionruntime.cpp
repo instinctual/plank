@@ -42,7 +42,7 @@ QtSessionRuntime::QtSessionRuntime(Session* session) : QObject(session), m_Sessi
     m_Input->setNativeFocus([this] {
         if (m_Session->m_Lifecycle.stopping()) return false;
         for (const auto& shell : m_Windows)
-            if (!shell->surface().displayMenuOpen() && shell->ownsKeyboard()) return true;
+            if (!shell->surface().toolbarPopupOpen() && shell->ownsKeyboard()) return true;
         return false;
     });
 #endif
@@ -262,7 +262,7 @@ void QtSessionRuntime::start(QWindow* launcher)
         connect(&surface, &QtSessionWindow::fullscreenDisplaysRequested, this, [this, owner = shell.get()](bool span) {
             selectFullscreenDisplays(span, owner);
         });
-        connect(&surface, &QtSessionWindow::displayMenuChanged, this, &QtSessionRuntime::updateFocus);
+        connect(&surface, &QtSessionWindow::toolbarPopupChanged, this, &QtSessionRuntime::updateFocus);
         connect(&surface, &QtSessionWindow::minimizeRequested, this, &QtSessionRuntime::minimize);
         connect(&surface, &QtSessionWindow::inputRecaptureRequested, this, [this] {
             if (!m_Session->m_Lifecycle.streaming() || m_Session->m_Lifecycle.stopping() || m_ReconnectNoticeDeadline) return;
@@ -614,7 +614,7 @@ void QtSessionRuntime::updateFocus()
     auto* focused = QGuiApplication::focusWindow();
     bool active = false;
     for (const auto& shell : m_Windows)
-        active |= !shell->surface().displayMenuOpen() &&
+        active |= !shell->surface().toolbarPopupOpen() &&
                   (focused == shell.get() || focused == &shell->surface());
     m_Input->setFocused(active && !m_Session->m_Lifecycle.stopping());
 #ifdef Q_OS_MACOS
@@ -789,5 +789,12 @@ void QtSessionRuntime::tick()
             telemetry.insert(QStringLiteral("cameraState"), int(m_Session->m_Camera ? m_Session->m_Camera->state() : PlankCamera::State::Off));
         }
     }
+    {
+        std::lock_guard<std::mutex> lock(m_Session->m_VideoDetailsMutex);
+        telemetry.insert(QStringLiteral("videoDetails"), m_Session->m_VideoDetails);
+    }
+    telemetry.insert(QStringLiteral("bookmarkCapture"), m_Session->m_PlankCaptureSource == StreamingPreferences::PLANK_CAPTURE_X11_NATIVE10
+        ? QStringLiteral("Native X11") : m_Session->m_PlankCaptureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT
+        ? QStringLiteral("ScreenCaptureKit") : QStringLiteral("NvFBC"));
     for (auto& shell : m_Windows) shell->surface().setTelemetry(telemetry);
 }

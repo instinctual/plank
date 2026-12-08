@@ -634,7 +634,7 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
 
         ret = snprintf(&output[offset],
                        length - offset,
-                       "Capture source: %s\n",
+                       "Bookmark capture source: %s\n",
                        m_CaptureSource == DecoderCaptureSource::ScreenCaptureKit ?
                            "ScreenCaptureKit" :
                        m_CaptureSource == DecoderCaptureSource::NativeX11_10Bit ?

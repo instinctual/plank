@@ -10,7 +10,7 @@
 namespace MacMediaFeatures {
 inline QString transport() { return QStringLiteral("plank-native/2"); }
 inline QJsonArray required() { return {"desktop", "audio", "input"}; }
-inline QStringList names() { return {"desktop", "audio", "input", "clipboard", "microphone", "camera"}; }
+inline QStringList names() { return {"desktop", "audio", "input", "clipboard", "microphone", "camera", "video_details"}; }
 inline bool cameraSupported()
 {
 #if defined(Q_OS_LINUX)
@@ -32,7 +32,7 @@ inline QJsonObject profile(const QString& name, const QString& mode)
         {"sample_rate", 48000}, {"channels", 2}, {"packet_duration_ms", 5}};
     if (name == QLatin1String("input")) return {{"schema_version", 1}, {"keyboard", true},
         {"mouse", "absolute"}, {"pen", "normalized"}};
-    if (name == QLatin1String("clipboard")) return {{"schema_version", 1}};
+    if (name == QLatin1String("clipboard") || name == QLatin1String("video_details")) return {{"schema_version", 1}};
     if (name == QLatin1String("microphone")) return {{"schema_version", 2}, {"codec", "opus"},
         {"sample_rate", 48000}, {"channels", 2}, {"packet_duration_ms", 10}};
     if (name == QLatin1String("camera")) return {{"schema_version", 1},

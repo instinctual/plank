@@ -6,6 +6,7 @@
 #include <QSemaphore>
 #include <QSize>
 #include <QStringList>
+#include <QVariantMap>
 #include <QVector>
 #include <QWindow>
 
@@ -352,6 +353,9 @@ private:
     bool m_IsFullScreen;
     SupportedVideoFormatList m_SupportedVideoFormats; // Sorted in order of descending priority
     STREAM_CONFIGURATION m_StreamConfig;
+    bool m_VideoDetailsNegotiated = false;
+    std::mutex m_VideoDetailsMutex;
+    QVariantMap m_VideoDetails;
     bool m_MacClipboardNegotiated = false;
     bool m_CameraNegotiated = false;
     std::atomic<bool> m_CameraRequested {false};

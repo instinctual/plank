@@ -99,8 +99,9 @@ Item {
         required property string label
         required property string value
         required property string widthSample
+        property bool information: false
         property color valueColor: "#f6f8fa"
-        implicitWidth: Math.max(labelText.implicitWidth, valueText.implicitWidth, Math.ceil(valueMetrics.advanceWidth))
+        implicitWidth: Math.max(labelText.implicitWidth + (information ? 16 : 0), valueText.implicitWidth, Math.ceil(valueMetrics.advanceWidth))
         implicitHeight: labelText.implicitHeight + valueText.implicitHeight
         Text {
             id: labelText
@@ -116,6 +117,13 @@ Item {
             text: stat.value
             color: stat.valueColor
             font.pixelSize: 13
+        }
+        ToolbarIcon {
+            visible: stat.information
+            width: 13; height: 13
+            x: labelText.implicitWidth + 3
+            anchors.verticalCenter: labelText.verticalCenter
+            source: "icons/info.svg"
         }
         TextMetrics {
             id: valueMetrics
@@ -172,10 +180,25 @@ Item {
                 widthSample: "999.9"
             }
             StatReadout {
+                id: videoStat
                 objectName: "videoStat"
-                label: "Video Mbps"
-                value: (sessionWindow.telemetry.videoMbps || 0).toFixed(1)
-                widthSample: "999.9"
+                label: qsTr("Video")
+                information: true
+                value: (sessionWindow.telemetry.videoMbps || 0).toFixed(1) + " Mbps"
+                widthSample: "999.9 Mbps"
+                T.Button {
+                    anchors.fill: parent
+                    anchors.topMargin: -3
+                    anchors.bottomMargin: -3
+                    objectName: "videoDetailsButton"
+                    focusPolicy: Qt.NoFocus
+                    hoverEnabled: true
+                    background: Rectangle { radius: 3; color: parent.hovered ? "#18ffffff" : "transparent" }
+                    Accessible.name: qsTr("Video details")
+                    ToolTip.text: qsTr("Video details")
+                    ToolTip.visible: hovered && !videoDetailsPopup.visible
+                    onClicked: videoDetailsPopup.open()
+                }
             }
             StatReadout {
                 objectName: "lossStat"
@@ -270,8 +293,7 @@ Item {
                         y: displayMenuButton.height
                         width: Math.max(singleDisplayItem.implicitWidth, spanDisplayItem.implicitWidth) + leftPadding + rightPadding
                         popupType: Popup.Item
-                        onAboutToShow: sessionWindow.displayMenuOpen = true
-                        onClosed: sessionWindow.displayMenuOpen = false
+
                         MenuItem {
                             id: singleDisplayItem
                             objectName: "fullscreenThisMonitor"
@@ -303,6 +325,84 @@ Item {
                     iconSource: "icons/close.svg"
                     ToolTip.text: "Disconnect"
                     onClicked: sessionWindow.disconnectSession()
+                }
+            }
+        }
+    }
+
+    Binding {
+        target: sessionWindow
+        property: "toolbarPopupOpen"
+        value: displayMenu.visible || videoDetailsPopup.visible
+    }
+
+    Popup {
+        id: videoDetailsPopup
+        objectName: "videoDetailsPopup"
+        parent: surface
+        x: Math.max(0, Math.min(toolbar.x + row.x + videoStat.x, surface.width - width))
+        y: toolbar.height + 3
+        width: Math.min(382, surface.width)
+        height: Math.min(detailsColumn.implicitHeight + 2 * padding, Math.max(1, surface.height - y))
+        padding: 14
+        popupType: Popup.Item
+        focus: true
+        modal: true
+        dim: false
+        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+        readonly property var details: sessionWindow.telemetry.videoDetails || ({})
+        Connections {
+            target: sessionWindow
+            function onWaitingChanged() { if (sessionWindow.waiting) videoDetailsPopup.close() }
+        }
+        background: Rectangle { color: "#2b3038"; radius: 5; border.color: "#4a525e" }
+        contentItem: Flickable {
+            clip: true
+            contentWidth: width
+            contentHeight: detailsColumn.implicitHeight
+            boundsBehavior: Flickable.StopAtBounds
+            ColumnLayout {
+                id: detailsColumn
+                width: parent.width
+                spacing: 4
+                Label { text: qsTr("Video details"); color: "#f6f8fa"; font.bold: true; font.pixelSize: 15 }
+                Repeater {
+                    model: [
+                        [qsTr("Bookmark"), sessionWindow.telemetry.bookmarkCapture],
+                        [qsTr("Session"), videoDetailsPopup.details.stage],
+                        [qsTr("Capture"), videoDetailsPopup.details.source],
+                        [qsTr("Fallback"), videoDetailsPopup.details.fallback],
+                        [qsTr("Stream"), videoDetailsPopup.details.stream],
+                        [qsTr("Format"), videoDetailsPopup.details.format],
+                        [qsTr("Encoder"), videoDetailsPopup.details.encoder],
+                        [qsTr("Target"), videoDetailsPopup.details.target],
+                        [qsTr("Preset"), videoDetailsPopup.details.preset],
+                        [qsTr("Pass mode"), videoDetailsPopup.details.passes],
+                        [qsTr("VBV buffer"), videoDetailsPopup.details.vbv],
+                        [qsTr("Lookahead"), videoDetailsPopup.details.lookahead],
+                        [qsTr("B-frames"), videoDetailsPopup.details.bFrames]
+                    ]
+                    RowLayout {
+                        required property var modelData
+                        visible: !!modelData[1]
+                        Layout.fillWidth: true
+                        Label { text: modelData[0]; Layout.preferredWidth: 88; color: "#aeb9c6" }
+                        Label {
+                            text: modelData[1] || ""
+                            Layout.fillWidth: true
+                            textFormat: Text.PlainText
+                            wrapMode: Text.Wrap
+                            color: "#f6f8fa"
+                        }
+                    }
+                }
+                Label {
+                    objectName: "videoDetailsUnavailable"
+                    visible: !videoDetailsPopup.details.source
+                    text: qsTr("The Host has not reported live video details.")
+                    color: "#bec9d5"
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
                 }
             }
         }

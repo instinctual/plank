@@ -243,7 +243,7 @@ private slots:
         const auto menuButton = controlCenter(window, "displayMenuButton");
         mouse(window, QEvent::MouseButtonPress, menuButton, Qt::LeftButton, Qt::LeftButton);
         mouse(window, QEvent::MouseButtonRelease, menuButton, Qt::LeftButton);
-        QTRY_VERIFY(window.displayMenuOpen());
+        QTRY_VERIFY(window.toolbarPopupOpen());
         auto* menu = window.rootObject()->findChild<QObject*>("displayMenu");
         QVERIFY(menu);
         QTRY_VERIFY(menu->property("opened").toBool());
@@ -264,7 +264,7 @@ private slots:
         mouse(window, QEvent::MouseButtonRelease, span, Qt::LeftButton);
         QTRY_COMPARE(selection.count(), 1);
         QCOMPARE(selection.at(0).at(0).toBool(), true);
-        QTRY_VERIFY(!window.displayMenuOpen());
+        QTRY_VERIFY(!window.toolbarPopupOpen());
         QVERIFY(buttons.isEmpty());
         window.setDisplayMode(true, true);
         mouse(window, QEvent::MouseButtonPress, menuButton, Qt::LeftButton, Qt::LeftButton);
@@ -275,12 +275,46 @@ private slots:
         mouse(window, QEvent::MouseButtonRelease, single, Qt::LeftButton);
         QTRY_COMPARE(selection.count(), 2);
         QCOMPARE(selection.at(1).at(0).toBool(), false);
-        QTRY_VERIFY(!window.displayMenuOpen());
+        QTRY_VERIFY(!window.toolbarPopupOpen());
         QVERIFY(buttons.isEmpty());
         // Closing the menu restores ordinary remote input.
         mouse(window, QEvent::MouseButtonPress, {200, 400}, Qt::LeftButton, Qt::LeftButton);
         mouse(window, QEvent::MouseButtonRelease, {200, 400}, Qt::LeftButton);
         QCOMPARE(buttons.count(), 2);
+    }
+
+    void liveVideoDetailsStayLocal()
+    {
+        QtSessionWindow window;
+        prepare(window);
+        window.setPinned(true);
+        window.setTelemetry({{"bookmarkCapture", "Native X11"}});
+        QVERIFY(!window.grabWindow().isNull());
+        const auto button = controlCenter(window, "videoDetailsButton");
+        auto click = [&](QPointF at) {
+            mouse(window, QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton);
+            mouse(window, QEvent::MouseButtonRelease, at, Qt::LeftButton);
+        };
+        QSignalSpy buttons(&window, &QtSessionWindow::remoteButton);
+        QSignalSpy keys(&window, &QtSessionWindow::remoteKey);
+        click(button);
+        auto* popup = window.rootObject()->findChild<QObject*>("videoDetailsPopup");
+        QVERIFY(popup);
+        QTRY_VERIFY(window.toolbarPopupOpen() && popup->property("opened").toBool());
+        auto* missing = window.rootObject()->findChild<QQuickItem*>("videoDetailsUnavailable");
+        QVERIFY(missing && missing->isVisible());
+        const QVariantMap details{{"source", "Mutter GPU · 10-bit"}, {"stage", "Desktop"}, {"encoder", "NVIDIA NVENC"}};
+        window.setTelemetry({{"bookmarkCapture", "Native X11"}, {"videoDetails", details}});
+        QTRY_VERIFY(!missing->isVisible());
+        QVERIFY(saveUiSnapshot(window, QStringLiteral("video-details")));
+        click({8, window.height() - 8.0});
+        QTRY_VERIFY(!window.toolbarPopupOpen());
+        click(button);
+        QTRY_VERIFY(window.toolbarPopupOpen());
+        QTest::keyClick(&window, Qt::Key_Escape);
+        QTRY_VERIFY(!window.toolbarPopupOpen());
+        QVERIFY(keys.isEmpty());
+        QVERIFY(buttons.isEmpty());
     }
 
     void coordinateScale_data()
@@ -401,8 +435,8 @@ private slots:
         const qreal originalWidth = toolbar->width();
         const auto fullscreen = controlCenter(window, "fullscreenButton");
         const QStringList names{"fpsStat", "videoStat", "lossStat", "rttStat"};
-        const QStringList labels{"FPS", "Video Mbps", "Loss", "RTT"};
-        const QStringList values{"59.9", "76.5", "1.550%", "12 ms"};
+        const QStringList labels{"FPS", "Video", "Loss", "RTT"};
+        const QStringList values{"59.9", "76.5 Mbps", "1.550%", "12 ms"};
         for (int i = 0; i < names.size(); ++i) {
             const auto stat = toolbar->findChild<QQuickItem*>(names[i]);
             QVERIFY(stat);

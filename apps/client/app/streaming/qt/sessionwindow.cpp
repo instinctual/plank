@@ -77,7 +77,7 @@ QtSessionWindow::QtSessionWindow(QWindow* parent, QQuickRenderControl* renderCon
         }
     });
     connect(&m_HideTimer, &QTimer::timeout, this, [this] {
-        if (!m_Pinned && !m_DisplayMenuOpen && !m_LocalButtons &&
+        if (!m_Pinned && !m_ToolbarPopupOpen && !m_LocalButtons &&
                 (!m_PointerPresent || !overToolbar(m_Pointer))) {
             setToolbarVisible(false);
         }
@@ -153,7 +153,7 @@ void QtSessionWindow::updateTabletCursor()
 {
     if (!m_TabletCursor) return;
     QPointF point;
-    const bool visible = m_RemoteInputEnabled && !m_Waiting && !m_DisplayMenuOpen && m_TabletActive && !m_EmbeddedCursor &&
+    const bool visible = m_RemoteInputEnabled && !m_Waiting && !m_ToolbarPopupOpen && m_TabletActive && !m_EmbeddedCursor &&
         m_HostCursorVisible && m_HostPositionValid && !m_CursorImage.isNull() &&
         m_Geometry.fromStream(m_HostCursorPosition, point);
     m_TabletCursor->setVisible(visible);
@@ -234,14 +234,14 @@ void QtSessionWindow::setDisplayMode(bool canSpan, bool spanning)
     emit displayModeChanged();
 }
 
-void QtSessionWindow::setDisplayMenuOpen(bool open)
+void QtSessionWindow::setToolbarPopupOpen(bool open)
 {
-    if (m_DisplayMenuOpen == open) return;
-    m_DisplayMenuOpen = open;
+    if (m_ToolbarPopupOpen == open) return;
+    m_ToolbarPopupOpen = open;
     if (open) cancelInput();
     scheduleHide();
     updateCursor();
-    emit displayMenuChanged();
+    emit toolbarPopupChanged();
 }
 
 QWindow* QtSessionWindow::controlWindow()
@@ -265,7 +265,7 @@ bool QtSessionWindow::overToolbar(const QPointF& position) const
 
 bool QtSessionWindow::localPointer(const QPointF& position) const
 {
-    return m_DisplayMenuOpen || m_LocalButtons || (!m_RemoteButtons && overToolbar(position));
+    return m_ToolbarPopupOpen || m_LocalButtons || (!m_RemoteButtons && overToolbar(position));
 }
 
 void QtSessionWindow::setToolbarVisible(bool visible)
@@ -278,7 +278,7 @@ void QtSessionWindow::setToolbarVisible(bool visible)
 
 void QtSessionWindow::scheduleHide()
 {
-    if (m_Pinned || m_DisplayMenuOpen || m_LocalButtons || (m_PointerPresent && overToolbar(m_Pointer))) {
+    if (m_Pinned || m_ToolbarPopupOpen || m_LocalButtons || (m_PointerPresent && overToolbar(m_Pointer))) {
         m_HideTimer.stop();
     } else if (m_ToolbarVisible && !m_HideTimer.isActive()) {
         m_HideTimer.start();
@@ -307,7 +307,7 @@ void QtSessionWindow::observePointer(const QPointF& position)
 void QtSessionWindow::updateCursor()
 {
     QPointF ignored;
-    const bool local = !m_RemoteInputEnabled || m_Waiting || m_DisplayMenuOpen ||
+    const bool local = !m_RemoteInputEnabled || m_Waiting || m_ToolbarPopupOpen ||
         (!m_TabletActive && (localPointer(m_Pointer) || !m_Geometry.toStream(m_Pointer, ignored)));
     const auto cursor = local ? QCursor(Qt::ArrowCursor) :
         (m_TabletActive || m_EmbeddedCursor || !m_HostCursorVisible) ? QCursor(Qt::BlankCursor) : m_RemoteCursor;
@@ -434,7 +434,7 @@ void QtSessionWindow::wheelEvent(QWheelEvent* event)
 bool QtSessionWindow::remoteKeyboard() const
 {
     // Toolbar controls explicitly use NoFocus. Recovery dialog keys remain local.
-    return m_RemoteInputEnabled && !m_Waiting && !m_DisplayMenuOpen;
+    return m_RemoteInputEnabled && !m_Waiting && !m_ToolbarPopupOpen;
 }
 
 quint64 QtSessionWindow::keyIdentity(const QKeyEvent* event)
