@@ -199,7 +199,6 @@ NvComputer::NvComputer(QSettings& settings, const PlankClientPolicy& policy)
     const int defaultProfile = plankCaptureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT
             ? StreamingPreferences::PLANK_PROFILE_APPLE_HEVC_10BIT_420
             : StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444;
-    // Keep stored IDs, including retired profiles, until the user saves an edit.
     bool validProfile = false;
     const int storedProfile = settings.value(SER_VIDEOPROFILE, defaultProfile).toInt(&validProfile);
     plankVideoProfile = validProfile ? storedProfile : -1;

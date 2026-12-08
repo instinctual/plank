@@ -60,7 +60,6 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(box.data(), "selectProfile", Q_ARG(QVariant, QVariant(8))));
         QCOMPARE(box->property("currentValue").toInt(), 8);
         QVERIFY(box->setProperty("captureSource", int(StreamingPreferences::PLANK_CAPTURE_NVFBC_8BIT)));
-        QVERIFY(QMetaObject::invokeMethod(box.data(), "selectProfile", Q_ARG(QVariant, QVariant(0))));
         QCOMPARE(box->property("currentValue").toInt(), 6);
     }
 

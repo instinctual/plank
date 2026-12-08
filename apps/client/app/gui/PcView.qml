@@ -625,13 +625,6 @@ CenteredGridView {
                 text: qsTr("Encoding profile")
                 font.bold: true
             }
-            Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                visible: StreamingPreferences.plankEncodingProfileRetired(editBookmarkDialog.originalProfile)
-                text: qsTr("This bookmark uses the retired x264 encoder. Save a replacement encoding profile to reconnect.")
-            }
-
             PlankEncodingProfileBox {
                 id: editEncodingProfile
                 Layout.fillWidth: true

@@ -1545,10 +1545,6 @@ bool Session::initialize(IFFmpegRendererFactory* presenter)
     Q_ASSERT(presenter);
     m_RendererFactory = presenter;
 
-    if (plank_encoding_profile_retired(m_PlankVideoProfile)) {
-        emit displayLaunchError(tr("This bookmark uses the retired x264 encoder. Edit the bookmark and save an NVENC encoding profile."));
-        return false;
-    }
     if (!StreamingPreferences::isPlankProfileValidForCaptureSource(
                 m_PlankVideoProfile,
                 m_PlankCaptureSource)) {

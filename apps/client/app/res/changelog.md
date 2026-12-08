@@ -2,7 +2,7 @@
 
 ### Client
 
-- Native X11 uses H.265 NVENC 10-bit 4:4:4. NvFBC offers three NVENC profiles. If a bookmark used x264, open Edit and save a replacement profile to reconnect.
+- Native X11 uses H.265 NVENC 10-bit 4:4:4. NvFBC offers three NVENC profiles.
 - H.264 streams can still use software decoding on Clients that need it.
 
 ### Host

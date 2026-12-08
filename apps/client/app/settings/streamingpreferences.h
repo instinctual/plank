@@ -262,11 +262,6 @@ public:
     Q_PROPERTY(Language language MEMBER language NOTIFY languageChanged);
 
     Q_INVOKABLE bool retranslate();
-    Q_INVOKABLE bool plankEncodingProfileRetired(int profile) const
-    {
-        return plank_encoding_profile_retired(profile);
-    }
-
     Q_INVOKABLE int plankDefaultBitrateKbps(int profile) const
     {
         return plankDefaultBitrateForProfile(profile);
