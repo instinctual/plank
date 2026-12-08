@@ -4,16 +4,41 @@
  */
 #pragma once
 
+#include <optional>
+#include <string_view>
+
 namespace nvenc {
 
   /**
-   * @brief Enumerates supported nVENC two pass options.
+   * @brief Enumerates supported NVENC multipass policies.
    */
   enum class nvenc_two_pass {
-    disabled,  ///< Single pass, the fastest and no extra vram
-    quarter_resolution,  ///< Larger motion vectors being caught, faster and uses less extra vram
-    full_resolution,  ///< Better overall statistics, slower and uses more extra vram
+    disabled,  ///< Encode the frame in a single pass.
+    quarter_resolution,  ///< Analyze the frame at quarter resolution before encoding it.
+    full_resolution,  ///< Analyze the frame at full resolution before encoding it.
+    automatic,  ///< Select the Host default for the negotiated codec.
   };
+
+  /**
+   * @brief Read an administrator's NVENC multipass setting.
+   * @param value The value of nvenc_twopass.
+   * @return The requested policy, or an empty value for an unrecognized setting.
+   */
+  constexpr std::optional<nvenc_two_pass> parse_two_pass(std::string_view value) {
+    if (value == "auto") {
+      return nvenc_two_pass::automatic;
+    }
+    if (value == "disabled") {
+      return nvenc_two_pass::disabled;
+    }
+    if (value == "quarter_res") {
+      return nvenc_two_pass::quarter_resolution;
+    }
+    if (value == "full_res") {
+      return nvenc_two_pass::full_resolution;
+    }
+    return std::nullopt;
+  }
 
   /**
    * @brief Enumerates supported nVENC split frame encoding options.
@@ -31,8 +56,19 @@ namespace nvenc {
     // Quality preset from 1 to 7, higher is slower
     int quality_preset = 1;  ///< Quality preset.
 
-    // Use optional preliminary pass for better motion vectors, bitrate distribution and stricter VBV(HRD), uses CUDA cores
-    nvenc_two_pass two_pass = nvenc_two_pass::quarter_resolution;  ///< Two pass.
+    nvenc_two_pass two_pass = nvenc_two_pass::automatic;  ///< Multipass policy from the Host configuration.
+
+    /**
+     * @brief Resolve the configured multipass policy for an encoder session.
+     * @param hevc Whether the session uses HEVC.
+     * @return The concrete multipass setting for the driver.
+     */
+    constexpr nvenc_two_pass two_pass_for_codec(bool hevc) const {
+      if (two_pass == nvenc_two_pass::automatic) {
+        return hevc ? nvenc_two_pass::disabled : nvenc_two_pass::quarter_resolution;
+      }
+      return two_pass;
+    }
 
     // Percentage increase of VBV/HRD from the default single frame, allows low-latency variable bitrate
     int vbv_percentage_increase = 0;  ///< Vbv percentage increase.

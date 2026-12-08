@@ -151,9 +151,8 @@ profile uses `16`.
 
 ## NVIDIA NVENC
 
-These settings tune both the qualified direct NVENC path and the retained
-NVIDIA compatibility encoder where applicable. They do not select a codec or
-backend; the bookmark's encoding profile does that.
+NvFBC and Native X11 capture use the same NVENC settings. The bookmark
+selects the codec.
 
 ### nvenc_preset
 
@@ -161,8 +160,11 @@ NVENC quality preset number from `1` through `7`. Default: `1`.
 
 ### nvenc_twopass
 
-NVENC multipass mode: `disabled`, `quarter_res`, or `full_res`. Default:
-`quarter_res`.
+The default, `auto`, selects single-pass for HEVC and quarter-resolution
+two-pass for H.264. Set `disabled`, `quarter_res` or `full_res` to select
+that mode for both codecs. The encoder creation log records the mode used.
+RPM preserves locally edited Host configurations on upgrade. To adopt the
+codec defaults in an existing custom file, set `nvenc_twopass = auto`.
 
 ### nvenc_spatial_aq
 

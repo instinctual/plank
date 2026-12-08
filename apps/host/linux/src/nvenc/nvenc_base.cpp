@@ -257,9 +257,10 @@ namespace NVENC_NAMESPACE {
     enc_config.rcParams.lowDelayKeyFrameScale = 1;
 
     using enum ::nvenc::nvenc_two_pass;
-    if (config.two_pass == quarter_resolution) {
+    const auto pass = config.two_pass_for_codec(client_config.videoFormat == 1);
+    if (pass == quarter_resolution) {
       enc_config.rcParams.multiPass = NV_ENC_TWO_PASS_QUARTER_RESOLUTION;
-    } else if (config.two_pass == full_resolution) {
+    } else if (pass == full_resolution) {
       enc_config.rcParams.multiPass = NV_ENC_TWO_PASS_FULL_RESOLUTION;
     } else {
       enc_config.rcParams.multiPass = NV_ENC_MULTI_PASS_DISABLED;
@@ -464,8 +465,16 @@ namespace NVENC_NAMESPACE {
     if (buffer_is_10bit(buffer_format)) {
       extra += " 10-bit";
     }
-    if (enc_config.rcParams.multiPass != NV_ENC_MULTI_PASS_DISABLED) {
-      extra += " two-pass";
+    switch (enc_config.rcParams.multiPass) {
+      case NV_ENC_TWO_PASS_QUARTER_RESOLUTION:
+        extra += " quarter-resolution two-pass";
+        break;
+      case NV_ENC_TWO_PASS_FULL_RESOLUTION:
+        extra += " full-resolution two-pass";
+        break;
+      default:
+        extra += " single-pass";
+        break;
     }
     if (config.vbv_percentage_increase > 0 && get_encoder_cap(init_params.encodeGUID, NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE)) {
       extra += std::format(" vbv+{}", config.vbv_percentage_increase);

@@ -48,17 +48,11 @@ namespace config {
      * @return Parsed enum value, or the setting-specific default when the text is unknown.
      */
     nvenc::nvenc_two_pass twopass_from_view(const std::string_view &preset) {
-      if (preset == "disabled") {
-        return nvenc::nvenc_two_pass::disabled;
+      if (const auto policy = nvenc::parse_two_pass(preset)) {
+        return *policy;
       }
-      if (preset == "quarter_res") {
-        return nvenc::nvenc_two_pass::quarter_resolution;
-      }
-      if (preset == "full_res") {
-        return nvenc::nvenc_two_pass::full_resolution;
-      }
-      BOOST_LOG(warning) << "config: unknown nvenc_twopass value: " << preset;
-      return nvenc::nvenc_two_pass::quarter_resolution;
+      BOOST_LOG(warning) << "config: unknown nvenc_twopass value: " << preset << ", using auto";
+      return nvenc::nvenc_two_pass::automatic;
     }
 
     /**
