@@ -350,7 +350,7 @@ Item {
         modal: true
         dim: false
         closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
-        readonly property var details: sessionWindow.telemetry.videoDetails || ({})
+        readonly property var details: sessionWindow.videoDetails
         Connections {
             target: sessionWindow
             function onWaitingChanged() { if (sessionWindow.waiting) videoDetailsPopup.close() }
@@ -368,7 +368,7 @@ Item {
                 Label { text: qsTr("Video details"); color: "#f6f8fa"; font.bold: true; font.pixelSize: 15 }
                 Repeater {
                     model: [
-                        [qsTr("Bookmark"), sessionWindow.telemetry.bookmarkCapture],
+                        [qsTr("Bookmark"), sessionWindow.bookmarkCapture],
                         [qsTr("Session"), videoDetailsPopup.details.stage],
                         [qsTr("Capture"), videoDetailsPopup.details.source],
                         [qsTr("Fallback"), videoDetailsPopup.details.fallback],

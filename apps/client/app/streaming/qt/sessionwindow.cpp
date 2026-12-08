@@ -234,6 +234,19 @@ void QtSessionWindow::setDisplayMode(bool canSpan, bool spanning)
     emit displayModeChanged();
 }
 
+void QtSessionWindow::setTelemetry(const QVariantMap& values)
+{
+    if (m_Telemetry == values) return;
+    // The stationary details panel should only relayout when its contents change.
+    const auto detailsKey = QStringLiteral("videoDetails");
+    const auto bookmarkKey = QStringLiteral("bookmarkCapture");
+    const bool changed = m_Telemetry.value(detailsKey) != values.value(detailsKey) ||
+                         m_Telemetry.value(bookmarkKey) != values.value(bookmarkKey);
+    m_Telemetry = values;
+    emit telemetryChanged();
+    if (changed) emit videoDetailsChanged();
+}
+
 void QtSessionWindow::setToolbarPopupOpen(bool open)
 {
     if (m_ToolbarPopupOpen == open) return;

@@ -306,6 +306,9 @@ private slots:
         const QVariantMap details{{"source", "Mutter GPU · 10-bit"}, {"stage", "Desktop"}, {"encoder", "NVIDIA NVENC"}};
         window.setTelemetry({{"bookmarkCapture", "Native X11"}, {"videoDetails", details}});
         QTRY_VERIFY(!missing->isVisible());
+        QSignalSpy detailsChanged(&window, &QtSessionWindow::videoDetailsChanged);
+        window.setTelemetry({{"bookmarkCapture", "Native X11"}, {"videoDetails", details}, {"videoMbps", 75.2}});
+        QVERIFY(detailsChanged.isEmpty());
         QVERIFY(saveUiSnapshot(window, QStringLiteral("video-details")));
         click({8, window.height() - 8.0});
         QTRY_VERIFY(!window.toolbarPopupOpen());

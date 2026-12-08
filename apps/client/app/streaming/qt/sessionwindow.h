@@ -35,6 +35,8 @@ class QtSessionWindow : public QQuickWindow
     Q_PROPERTY(bool liveSession READ liveSession WRITE setLiveSession NOTIFY statusChanged)
     Q_PROPERTY(QString statusText READ statusText WRITE setStatusText NOTIFY statusChanged)
     Q_PROPERTY(QVariantMap telemetry READ telemetry WRITE setTelemetry NOTIFY telemetryChanged)
+    Q_PROPERTY(QVariantMap videoDetails READ videoDetails NOTIFY videoDetailsChanged)
+    Q_PROPERTY(QString bookmarkCapture READ bookmarkCapture NOTIFY videoDetailsChanged)
     Q_PROPERTY(QString statisticsText READ statisticsText WRITE setStatisticsText NOTIFY statisticsChanged)
     Q_PROPERTY(bool statisticsVisible READ statisticsVisible WRITE setStatisticsVisible NOTIFY statisticsChanged)
 public:
@@ -64,7 +66,9 @@ public:
     void setLiveSession(bool live) { m_LiveSession = live; emit statusChanged(); }
     void setStatusText(const QString& text) { if (text != m_StatusText) { m_StatusText = text; emit statusChanged(); } }
     QVariantMap telemetry() const { return m_Telemetry; }
-    void setTelemetry(const QVariantMap& values) { if (m_Telemetry != values) { m_Telemetry = values; emit telemetryChanged(); } }
+    QVariantMap videoDetails() const { return m_Telemetry.value(QStringLiteral("videoDetails")).toMap(); }
+    QString bookmarkCapture() const { return m_Telemetry.value(QStringLiteral("bookmarkCapture")).toString(); }
+    void setTelemetry(const QVariantMap& values);
     QString statisticsText() const { return m_StatisticsText; }
     void setStatisticsText(const QString& text) { m_StatisticsText = text; emit statisticsChanged(); }
     bool statisticsVisible() const { return m_StatisticsVisible; }
@@ -101,6 +105,7 @@ public:
 signals:
     void statusChanged();
     void telemetryChanged();
+    void videoDetailsChanged();
     void statisticsChanged();
     void physicalMouseActivity();
     void inputRecaptureRequested();
