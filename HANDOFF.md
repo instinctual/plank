@@ -5,6 +5,23 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Capture and video details candidate
+
+`capture-video-details` builds 1.5.04 on top of the ELRepo candidate. Native
+X11 with an updated Client prefers NvFBC on a confirmed Rocky sign-in screen.
+On the user desktop, the direct HEVC NVENC path verifies a Mutter RGB10 frame
+before switching. XShm continues during late extension verification. The
+GNOME/Xorg login helper respects explicit extension disables and settings
+locks. The **Video** readout in the shared toolbar opens actual Host capture
+and encoder settings; an older Host displays the bookmark and a status message.
+
+The Linux loopback failure on the preceding ELRepo branch occurred after the
+full test frame was recovered. The original run saw 74 missing original
+symbols against its zero-loss assertion. The same commit and assertion passed
+on a single retry. Both attempts reported a 2 MiB UDP receive buffer for a
+4 MiB request. The buffer reading does not establish the cause. Transport and
+the assertion are unchanged. [Run and retry](https://github.com/instinctual/plank/actions/runs/48118108066)
+
 ## Rocky Host 1.5.03 ELRepo driver candidate
 
 Candidate source `df100da5da1018dcbe1defd3aca01325a1e50247` on
