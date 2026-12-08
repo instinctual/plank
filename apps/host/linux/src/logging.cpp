@@ -338,13 +338,7 @@ namespace logging {
       << "    Note: The configuration will be created if it doesn't exist."sv << std::endl
       << std::endl
       << "    --help                    | print help"sv << std::endl
-      << "    --version                 | print the PLANK host version"sv << std::endl
-      << std::endl
-      << "    flags"sv << std::endl
-      << "        -1 | Do not load previously saved state and do retain any state after shutdown"sv << std::endl
-      << "           | Effectively start with a temporary workstation identity"sv << std::endl
-      << "        -2 | Force replacement of headers in video stream"sv << std::endl
-      << std::endl;
+      << "    --version                 | print the PLANK host version"sv << std::endl;
   }
 
   std::string bracket(const std::string &input) {
