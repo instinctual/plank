@@ -831,7 +831,11 @@ namespace video {
               }
             }
 #ifdef __linux__
-            attached_generation = plank::session::desktop_generation();
+            const auto new_generation = plank::session::desktop_generation();
+            if (new_generation != attached_generation && !capture_ctxs.empty()) {
+              capture_ctxs.front().config.greeter_nvfbc_failed = false;
+            }
+            attached_generation = new_generation;
 #endif
             reinit_event.raise(true);
 

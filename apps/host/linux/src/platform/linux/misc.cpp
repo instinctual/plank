@@ -1053,8 +1053,11 @@ namespace platf {
       if (sources[source::X11]) {
         auto capture = x11_display(hwdevice_type, display_name, config);
         if (capture) {
-          capture->desktop_stage = stage;
-          if (greeter_nvfbc) capture->fallback_reason = PLANK_FALLBACK_NVFBC;
+          // A verified Mutter frame belongs to an attached desktop even if
+          // the greeter handed off while the fallback display was opening.
+          capture->desktop_stage = capture->actual_source == PLANK_VIDEO_MUTTER ? PLANK_STAGE_DESKTOP : stage;
+          if (greeter_nvfbc && capture->actual_source == PLANK_VIDEO_XSHM)
+            capture->fallback_reason = PLANK_FALLBACK_NVFBC;
         }
         return capture;
       }
