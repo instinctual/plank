@@ -5,7 +5,16 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Native10 Host candidate
+## Native10 candidate 1.4.29
+
+The Linux Host and desktop Clients are being qualified on
+`native10-compositor-capture`. In `[nvenc-encoder]`, `nvenc_twopass = auto`
+selects single-pass HEVC and quarter-resolution H.264 for both NvFBC and
+Native X11. An existing explicit value applies to both codecs. The Clients
+label the saved Native source **Native X11 — 10-bit source**. Its wire ID
+and bookmark value are unchanged.
+
+## Native10 Host candidate 1.4.28
 
 The Rocky Host candidate is **1.4.28-native10-compositor-capture**, built from
 parent `db4ea55114f6d1410fcc6fa71bf7426a8754f145` and Linux Host

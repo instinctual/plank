@@ -907,9 +907,9 @@ for required_backend_invariant in \
 done
 echo "host_global_video_selector_absence_gate=pass"
 
-# PLANK exposes exactly two Linux capture paths: qualified NvFBC
-# 8-bit capture and the experimental owner-restricted Native X11/XShm 10-bit
-# path. Keep Sunshine's dormant generic X11 SHM/XGetImage fallbacks out of the
+# Linux bookmarks offer NvFBC 8-bit source and Native X11 10-bit source.
+# Native X11 retains its owner-restricted XShm backend. Keep Sunshine's
+# dormant generic X11 SHM/XGetImage fallbacks out of the
 # first-party host source, including their world-accessible SysV SHM mode.
 x11_capture_source="${source_dir}/src/platform/linux/x11grab.cpp"
 linux_platform_source="${source_dir}/src/platform/linux/misc.cpp"

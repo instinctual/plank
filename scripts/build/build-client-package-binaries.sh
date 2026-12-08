@@ -978,7 +978,7 @@ if rg -n 'NVENC \(Experimental\)' \
   exit 1
 fi
 for native_capture_label in \
-  'Native X11/XShm — 10-bit (Experimental)'; do
+  'Native X11 — 10-bit source'; do
   rg -Fq "$native_capture_label" \
     "$source_dir/app/gui/PlankCaptureSourceBox.qml" || {
     echo "native X11 capture must retain its Experimental label" >&2

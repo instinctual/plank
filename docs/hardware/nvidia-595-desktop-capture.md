@@ -1,6 +1,11 @@
 # 10-bit desktop capture on NVIDIA R595
 
-PLANK 1.4.27 already captures all ten bits per RGB channel from the Linux desktop when the bookmark selects **Native X11/XShm — 10-bit (Experimental)**. **NvFBC — 8-bit source** remains the lower-overhead choice for moving footage. The outstanding goal is to capture a complete, tear-free 10-bit frame on the GPU while keeping NVIDIA's Xorg driver and the existing HEVC NVENC encoder.
+Linux bookmarks offer **Native X11 — 10-bit source** and **NvFBC — 8-bit source**.
+With the Host's GNOME extension enabled, Native X11 can send a complete
+10-bit compositor frame to HEVC NVENC on the GPU. Native X11 uses XShm for
+software H.264 and when compositor capture is unavailable. Both capture
+choices use NVIDIA's Xorg driver. The table below records the 1.4.27
+baseline, followed by the compositor measurements.
 
 ## What the two capture paths deliver
 
@@ -49,7 +54,8 @@ An additional 300 GPU frames at each size passed per-frame pixel checks while en
 
 The 1.4.28 Linux Host candidate installs a GNOME Shell 40 extension. It starts
 disabled. Use a depth-30 GNOME/Xorg desktop on R595 and the existing PLANK Client.
-In the bookmark choose **Native X11/XShm** and **HEVC NVENC 10-bit 4:4:4**.
+In the bookmark choose **Native X11 — 10-bit source** and **HEVC NVENC 10-bit 4:4:4**.
+Clients through 1.4.28 label the same saved source **Native X11/XShm**.
 Keep the same display layout, resolution, bitrate, frame rate and moving clip
 for both connections. The extension switch belongs to the **Host desktop user**.
 
@@ -141,6 +147,10 @@ target, whole-GPU utilization averaged 34.5% with compositor capture and
 delivered 60.0 decoded fps. NvFBC supplied an 8-bit source for its 10-bit
 HEVC stream. With the same loop playing after disconnect, the GPU averaged
 39.4% utilization at 568 MHz. Compare clocks alongside utilization.
+
+Over the same 67-second runs, PLANK Host, GNOME Shell and Xorg together
+averaged 0.39 CPU core with compositor capture and 0.37 with NvFBC.
+The playback application averaged 4.10 and 4.09 cores respectively.
 
 On the original tear-test segment, the only encoder setting changed was
 NVENC multipass. Both runs used HEVC P1, full-range 10-bit 4:4:4,

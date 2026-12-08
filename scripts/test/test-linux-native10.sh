@@ -14,6 +14,18 @@ for fixture in capture registration pool; do
     "${CXX:-c++}" "${flags[@]}" "$root/tests/video/native10/$fixture.cpp" -o "$output/$fixture"
     "$output/$fixture"
 done
+"${CXX:-c++}" "${flags[@]}" "$root/tests/video/nvenc-multipass.cpp" -o "$output/nvenc-multipass"
+packaged_multipass=$(python3 - "$root/packaging/host/linux/config/plank-host.conf" <<'PY'
+import configparser
+import sys
+
+config = configparser.ConfigParser(interpolation=None)
+with open(sys.argv[1], encoding="utf-8") as source:
+    config.read_file(source)
+print(config["nvenc-encoder"]["nvenc_twopass"])
+PY
+)
+"$output/nvenc-multipass" "$packaged_multipass"
 native="$root/apps/host/linux/src/platform/linux/native10"
 cflags=(-std=gnu11 -O2 -Wall -Wextra -Werror)
 if [[ ${PLANK_NATIVE10_SANITIZERS:-0} == 1 ]]; then

@@ -1301,9 +1301,9 @@ The build also prints `host_legacy_x11_capture_absence_gate=pass`. This keeps
 Sunshine's dormant generic `XGetImage` and generic MIT-SHM framebuffer readers
 out of the first-party host, including their former world-accessible SysV SHM
 mode and silent configured-source X11 fallback. Do not interpret this as
-removing X11 support: XRandR discovery, XFixes cursor transport, and the
-experimental Native X11/XShm depth-30 backend remain. Native capture must keep
-its owner-restricted `0600` segment, checked XCB attach, and immediate
+removing X11 support. XRandR discovery, XFixes cursor transport and Native
+X11 depth-30 capture remain. The XShm backend must keep its
+owner-restricted `0600` segment, checked XCB attach, and immediate
 `IPC_RMID`; Linux CUDA startup probes must select NvFBC explicitly.
 Its x264 mode must also retain the direct packed-RGB10-to-planar-GBR10 path,
 the one-pass center-aligned scaler for differing encode sizes, and the strict
