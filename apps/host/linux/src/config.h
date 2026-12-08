@@ -129,22 +129,11 @@ namespace config {
     };
   }
 
-  namespace flag {
-    /**
-     * @brief Enumerates supported flag options.
-     */
-    enum flag_e : std::size_t {
-      FORCE_VIDEO_HEADER_REPLACE = 0,  ///< force replacing headers inside video data
-      FLAG_SIZE  ///< Number of flags
-    };
-  }  // namespace flag
-
   /**
    * @brief Top-level Sunshine configuration and credential state.
    */
   struct sunshine_t {
     int min_log_level;  ///< Minimum severity level written to the configured log sink.
-    std::bitset<flag::FLAG_SIZE> flags;  ///< Runtime flags parsed from command-line options.
     std::string config_file;  ///< Path to the active Sunshine configuration file.
 
     /**

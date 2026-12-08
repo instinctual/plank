@@ -1366,8 +1366,6 @@ namespace video {
       test_yuv444_10bit(encoder.hevc, 1);
     }
 
-    encoder.h264[encoder_t::VUI_PARAMETERS] = encoder.h264[encoder_t::VUI_PARAMETERS] && !config::sunshine.flags[config::flag::FORCE_VIDEO_HEADER_REPLACE];
-    encoder.hevc[encoder_t::VUI_PARAMETERS] = encoder.hevc[encoder_t::VUI_PARAMETERS] && !config::sunshine.flags[config::flag::FORCE_VIDEO_HEADER_REPLACE];
 
     if (!encoder.h264[encoder_t::VUI_PARAMETERS]) {
       BOOST_LOG(warning) << encoder.name << ": h264 missing sps->vui parameters"sv;
@@ -1381,7 +1379,7 @@ namespace video {
   }
 
   int probe_encoders() {
-    // If we already have a good encoder, check to see if another probe is required
+    // Keep the successful probe until the platform requests re-enumeration.
     if (chosen_encoder && !platf::needs_encoder_reenumeration()) {
       return 0;
     }
@@ -1390,7 +1388,7 @@ namespace video {
     chosen_encoder = nullptr;
     last_encoder_probe_supported_ref_frames_invalidation = false;
 
-    BOOST_LOG(info) << "// Testing for available encoders, this may generate errors. You can safely ignore those errors. //"sv;
+    BOOST_LOG(info) << "Probing NVIDIA NVENC capture and encoding modes"sv;
 
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
     nvenc_direct_qualified = validate_encoder(nvenc_direct, false, true);

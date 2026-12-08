@@ -1134,9 +1134,9 @@ namespace nvhttp {
    * @return Codec capability bitmask for the exact PLANK profiles.
    */
   uint32_t get_codec_mode_flags() {
-    uint32_t codec_mode_flags = SCM_H264;
+    uint32_t codec_mode_flags = 0;
     if (video::nvenc_direct_supports_h264_444_8bit()) {
-      codec_mode_flags |= SCM_H264_HIGH8_444;
+      codec_mode_flags |= SCM_H264 | SCM_H264_HIGH8_444;
     }
 
     if (video::nvenc_direct_supports_h264_444_8bit() ||
@@ -1217,7 +1217,7 @@ namespace nvhttp {
     tree.put("root.PlankDisplayPolicyVersion", 1);
     tree.put("root.PlankDisplayPolicy", config::sunshine.startup_layout);
     tree.put("root.PlankCaptureSources", "nvfbc,x11-native10");
-    tree.put("root.PlankEncoderBackends", "nvenc-direct");
+    tree.put("root.PlankEncoderBackends", video::encoder_backend_available("nvenc-direct") ? "nvenc-direct" : "");
     tree.put("root.PlankEncodingModes", get_plank_encoding_modes());
     tree.put("root.MaxLumaPixelsHEVC", video::nvenc_direct_supports_hevc_444_8bit() || video::nvenc_direct_supports_hevc_444_10bit() ? "1869449984" : "0");
 

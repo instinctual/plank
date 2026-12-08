@@ -127,7 +127,6 @@ namespace config {
    */
   sunshine_t sunshine {
     2,  // min_log_level
-    0,  // flags
     "/etc/plank/host.conf",  // config file
     {},  // cmd args
     28989,  // Base port number
@@ -736,29 +735,6 @@ namespace config {
     }
   }
 
-  /**
-   * @brief Apply single-character command-line flags to the global Sunshine flags bitset.
-   *
-   * @param line Configuration line being parsed.
-   * @return 0 when all flags are recognized; -1 when at least one flag is unknown.
-   */
-  int apply_flags(const char *line) {
-    int ret = 0;
-    while (*line != '\0') {
-      switch (*line) {
-        case '2':
-          config::sunshine.flags[config::flag::FORCE_VIDEO_HEADER_REPLACE].flip();
-          break;
-        default:
-          BOOST_LOG(warning) << "config: Unrecognized flag: ["sv << *line << ']' << std::endl;
-          ret = -1;
-      }
-
-      ++line;
-    }
-
-    return ret;
-  }
 
   /**
    * @brief Log parsed configuration entries and optionally record them as modified.
@@ -919,10 +895,8 @@ namespace config {
 
           break;
         }
-        if (apply_flags(line + 1)) {
-          logging::print_help(*argv);
-          return -1;
-        }
+        logging::print_help(*argv);
+        return -1;
       } else {
         auto line_end = line + strlen(line);
 
