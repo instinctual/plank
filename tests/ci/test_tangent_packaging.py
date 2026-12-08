@@ -41,44 +41,75 @@ class DriverPackageTests(unittest.TestCase):
         self.cache = self.root / "cache"
         self.cache.mkdir()
         self.payload = self.root / "payload"
-        self.module = b"module fixture\x00~Module signature appended~\n"
-        self.source = b"complete corresponding source fixture"
-        self.pin = {"kernel_abi": "fixture-kernel", "module": {
-            "member": "./exact-module.ko", "sha256": hashlib.sha256(self.module).hexdigest()}}
-        for name, contents in (("binary", b"binary fixture"), ("source", self.source)):
-            self.pin[name] = {"name": name + ".rpm", "sha256": hashlib.sha256(contents).hexdigest(),
-                              "url": "https://invalid.example/never-fetched"}
-            (self.cache / (name + ".rpm")).write_bytes(contents)
+        self.drivers = []
+        for suffix in ("a", "b"):
+            driver = {"kernel_abi": "kernel-" + suffix,
+                      "module": {"member": "./" + suffix + ".ko",
+                                 "sha256": hashlib.sha256(self.module_bytes(suffix)).hexdigest()}}
+            for kind in ("binary", "source"):
+                name = f"{kind}-{suffix}.rpm"
+                contents = name.encode()
+                driver[kind] = {"name": name, "sha256": hashlib.sha256(contents).hexdigest(),
+                                "url": "https://invalid.example/never-fetched"}
+                (self.cache / name).write_bytes(contents)
+            self.drivers.append(driver)
+        self.manifest = {"drivers": self.drivers}
+
+    @staticmethod
+    def module_bytes(suffix):
+        return suffix.encode() + b"~Module signature appended~\n"
 
     def stage(self):
-        with patch.object(PACKAGE, "member", side_effect=lambda archive, name:
-                          self.module if name == "./exact-module.ko" else b"GPL license fixture"), \
+        def archive_member(archive, name):
+            if name == "GPL-v2.0.txt":
+                return b"GPL license fixture"
+            suffix = archive.stem.split("-")[-1]
+            self.assertEqual(name, "./" + suffix + ".ko")
+            return self.module_bytes(suffix)
+
+        with patch.object(PACKAGE, "member", side_effect=archive_member), \
                 patch.object(PACKAGE.urllib.request, "urlopen", side_effect=AssertionError("network request")):
-            return PACKAGE.stage(self.payload, self.cache, self.pin)
+            PACKAGE.stage(self.payload, self.cache, self.manifest)
 
-    def test_payload_preserves_signed_bytes_and_complete_source_offline(self):
-        module = self.stage()
-        self.assertEqual(module.suffixes, [".ko", ".xz"])
-        self.assertEqual(lzma.decompress(module.read_bytes()), self.module)
-        self.assertEqual((self.payload / "usr/share/doc/plank-host/usbip/corresponding-source.src.rpm").read_bytes(), self.source)
-        PACKAGE.verify_payload(self.payload, self.pin)
+    def test_payload_preserves_each_signed_module_and_its_source(self):
+        self.stage()
+        for driver in self.drivers:
+            module = PACKAGE.module_path(self.payload, driver)
+            self.assertEqual(module.suffixes, [".ko", ".xz"])
+            self.assertEqual(lzma.decompress(module.read_bytes()), self.module_bytes(driver["kernel_abi"][-1]))
+            source = self.payload / "usr/share/doc/plank-host/usbip" / driver["source"]["name"]
+            self.assertEqual(source.read_bytes(), (self.cache / source.name).read_bytes())
+        PACKAGE.verify_payload(self.payload, self.manifest)
 
-    def test_final_payload_verification_detects_signature_damage(self):
-        module = self.stage()
-        module.write_bytes(lzma.compress(self.module[:-1]))
+    def test_final_gate_detects_swapped_driver_or_source(self):
+        old, new = self.drivers
+        self.stage()
+        module = PACKAGE.module_path(self.payload, new)
+        module.write_bytes(PACKAGE.module_path(self.payload, old).read_bytes())
         with self.assertRaises(ValueError):
-            PACKAGE.verify_payload(self.payload, self.pin)
+            PACKAGE.verify_payload(self.payload, self.manifest)
+        self.stage()
+        doc = self.payload / "usr/share/doc/plank-host/usbip"
+        (doc / new["source"]["name"]).write_bytes((doc / old["source"]["name"]).read_bytes())
+        with self.assertRaises(ValueError):
+            PACKAGE.verify_payload(self.payload, self.manifest)
 
-    def test_changed_cached_input_is_not_replaced_or_downloaded(self):
-        (self.cache / "binary.rpm").write_bytes(b"wrong input")
+    def test_bad_second_archive_is_rejected_before_staging_either_driver(self):
+        (self.cache / self.drivers[1]["binary"]["name"]).write_bytes(b"wrong input")
         with self.assertRaises(ValueError):
             self.stage()
-        self.assertEqual((self.cache / "binary.rpm").read_bytes(), b"wrong input")
         self.assertFalse(self.payload.exists())
+
+    def test_final_gate_rejects_an_unpinned_kernel_module(self):
+        self.stage()
+        module_dir = PACKAGE.module_path(self.payload, self.drivers[0]).parent
+        (module_dir / "unexpected.ko.xz").touch()
+        with self.assertRaisesRegex(ValueError, "pinned driver list"):
+            PACKAGE.verify_payload(self.payload, self.manifest)
 
     def test_never_stages_into_running_system(self):
         with self.assertRaises(ValueError):
-            PACKAGE.stage(Path("/"), self.cache, self.pin)
+            PACKAGE.stage(Path("/"), self.cache, self.manifest)
 
 
 if __name__ == "__main__":

@@ -1,40 +1,26 @@
-# Bundled Linux USB/IP controller
+# Tangent USB/IP controller for Rocky Linux
 
-TangentHub uses libusb to discover USB devices. The Linux Host needs the standard
-USB/IP VHCI controller to present a Client panel as USB. Rocky 9.7 does not ship
-that controller even though its kernel configuration selects it.
+The PLANK Host RPM includes the signed `vhci-hcd` driver that lets TangentHub
+see a forwarded Element panel as a USB device. The RPM carries two builds for
+the Rocky Linux 9.7 and 9.9 kernel families. Installing the Host works offline.
 
-The operator selected shipping the actual driver in the ordinary PLANK Host RPM.
-The pinned ELRepo 9.7 build passed the initial installed module/KnobX1/TangentHub
-qualification. Both its binary and corresponding source RPM signatures were
-verified against ELRepo's independently published signing-key fingerprint before
-recording [these immutable inputs](inputs.json).
+| Kernel family | Driver build | Kernel used to build the module |
+| --- | --- | --- |
+| EL9.7 | `0.0-12.el9_7.elrepo` | `5.14.0-611.5.1.el9_7.x86_64` |
+| EL9.9 | `0.0-14.el9_9.elrepo` | `5.14.0-741.20.1.el9_9.x86_64` |
 
-The build-time staging script compresses the module without changing its signed
-contents. This also protects its embedded signature from RPM's normal ELF
-stripping. A finished-package check verifies the decompressed bytes. It includes
-the **complete corresponding source RPM**, containing
-the source archive, build spec, Makefile, patch and GPLv2 license, in the product
-documentation. No source offer, external repository enablement or download at
-installation time is needed to obtain those sources. The public ELRepo source
-and binary archives are small, checksum-pinned build inputs and must be cached.
+On installation, Rocky's `weak-modules` checks each driver against the
+versioned symbols exported by each installed kernel. A compatible update can
+use the module even when its patch version differs. The running kernel then
+loads the selected module. If neither build matches or loading fails, the
+installer reports which kernel is affected in `/var/log/plank/host-install.log`.
+Ordinary remote desktop sessions remain available. Secure Boot remains an
+outstanding installed qualification.
 
-The module is GPLv2, from the Linux USB/IP project and ELRepo. Its copyright and
-license notices are preserved in the corresponding source archive. PLANK's
-application license does not replace the module's license. The original RPM's
-scriptlets are never executed during extraction or product installation.
-
-The module targets the recorded Rocky 9.7 kernel ABI. Kernel symbol/version
-checks remain enabled. Never force-load it, update the Host kernel/NVIDIA driver
-to satisfy it, or silently substitute a module built for another EL minor.
-Secure Boot-enabled installation is not yet qualified. Module availability and
-load failures must disable panel forwarding with a useful diagnostic, rather
-than preventing ordinary PLANK sessions.
-
-The product packaging owns the module and corresponding source/license
-files, refreshes only its module links at upgrade/removal, and preserves unrelated
-USB/IP users. Installing a driver does not authorize opening arbitrary USB
-devices or running an unauthenticated USB/IP listener.
-
-For implementation and acceptance status, see
-`docs/development/plans/tangent-panel-forwarding.plan` in the PLANK source tree.
+For each build, the RPM includes the complete corresponding ELRepo source RPM
+in `/usr/share/doc/plank-host/usbip/` and the GPLv2 license in
+`/usr/share/licenses/plank-host/`. The binary and source RPM signatures were
+verified with the published ELRepo key before pinning their digests. The
+packager extracts only the selected module and preserves its signed bytes
+through lossless XZ compression. Finished-RPM checks verify each module and
+its corresponding source. [Build inputs](inputs.json) · [ELRepo signing key](https://www.elrepo.org/wiki/doku.php?id=key)

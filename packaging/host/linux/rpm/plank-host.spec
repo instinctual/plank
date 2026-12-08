@@ -1,6 +1,6 @@
 %{!?plank_version:%{error:plank_version must be defined by the package builder}}
 %{!?plank_release:%{error:plank_release must be defined by the package builder}}
-%{!?plank_usbip_kernel:%{error:plank_usbip_kernel must be defined by the package builder}}
+%{!?plank_usbip_kernels:%{error:plank_usbip_kernels must be defined by the package builder}}
 
 Name:           plank-host
 Version:        %{plank_version}
@@ -63,13 +63,20 @@ if [ -r /proc/sys/net/core/rmem_max ] && \
 fi
 /usr/bin/udevadm control --reload-rules >/dev/null 2>&1 || :
 /usr/sbin/modprobe uhid >/dev/null 2>&1 || :
-# Only our exact module participates in weak-module installation. No repository,
-# driver download, forced ABI override or initramfs rebuild is needed.
-printf '%%s\n' '/lib/modules/%{plank_usbip_kernel}/extra/plank/vhci-hcd.ko.xz' | \
-  /usr/sbin/weak-modules --add-modules --no-initramfs \
-  >>/var/log/plank/host-install.log 2>&1 || :
-/usr/sbin/modprobe vhci-hcd >>/var/log/plank/host-install.log 2>&1 || \
-  echo 'PLANK: Tangent forwarding unavailable; see /var/log/plank/host-install.log' >&2
+# Register each build separately. Both share a module name, so weak-modules
+# must validate one candidate at a time for each installed kernel.
+for abi in %{plank_usbip_kernels}; do
+  printf '%%s\n' "/lib/modules/$abi/extra/plank/vhci-hcd.ko.xz" | \
+    /usr/sbin/weak-modules --add-modules --no-initramfs \
+    >>/var/log/plank/host-install.log 2>&1 || :
+done
+if [ ! -d /sys/module/vhci_hcd ]; then
+  if ! /usr/sbin/modinfo -n vhci-hcd >/dev/null 2>&1; then
+    echo "PLANK Tangent forwarding is unavailable. No compatible vhci-hcd module was found for $(uname -r). This RPM bundles drivers for %{plank_usbip_kernels}." | /usr/bin/tee -a /var/log/plank/host-install.log >&2
+  elif ! /usr/sbin/modprobe vhci-hcd >>/var/log/plank/host-install.log 2>&1; then
+    echo "PLANK Tangent forwarding is unavailable. The vhci-hcd module for $(uname -r) could not load. See /var/log/plank/host-install.log." | /usr/bin/tee -a /var/log/plank/host-install.log >&2
+  fi
+fi
 /usr/bin/udevadm trigger --action=change --subsystem-match=misc --sysname-match=uhid >/dev/null 2>&1 || :
 
 %preun
@@ -81,8 +88,10 @@ fi
 %postun
 # The standard helper preserves a replacement still present during an upgrade
 # and removes only symlinks targeting this module after uninstall.
-printf '%%s\n' '/lib/modules/%{plank_usbip_kernel}/extra/plank/vhci-hcd.ko.xz' | \
-  /usr/sbin/weak-modules --remove-modules --no-initramfs >/dev/null 2>&1 || :
+for abi in %{plank_usbip_kernels}; do
+  printf '%%s\n' "/lib/modules/$abi/extra/plank/vhci-hcd.ko.xz" | \
+    /usr/sbin/weak-modules --remove-modules --no-initramfs >/dev/null 2>&1 || :
+done
 %systemd_postun plank-display-prepare.service
 %systemd_postun_with_restart plank-pam-broker.service plank-host.service
 
@@ -93,10 +102,10 @@ printf '%%s\n' '/lib/modules/%{plank_usbip_kernel}/extra/plank/vhci-hcd.ko.xz' |
 %license /usr/share/licenses/plank-host/LICENSE-USBIP-GPLv2
 %doc /usr/share/doc/plank-host/README.md
 %doc /usr/share/doc/plank-host/usbip/
-%dir /usr/lib/modules/%{plank_usbip_kernel}
-%dir /usr/lib/modules/%{plank_usbip_kernel}/extra
-%dir /usr/lib/modules/%{plank_usbip_kernel}/extra/plank
-/usr/lib/modules/%{plank_usbip_kernel}/extra/plank/vhci-hcd.ko.xz
+%dir /usr/lib/modules/*
+%dir /usr/lib/modules/*/extra
+%dir /usr/lib/modules/*/extra/plank
+/usr/lib/modules/*/extra/plank/vhci-hcd.ko.xz
 /etc/pam.d/plank-host
 %config(noreplace) /etc/plank/host.conf
 %config(noreplace) /etc/sysctl.d/10-plank-receive-buffer.conf

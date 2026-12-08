@@ -11,10 +11,10 @@ case $role in
     export PLANK_HOST_FFMPEG_BUILD="$PLANK_SOURCE_ROOT/apps/host/linux/third-party/build-deps/build"
     export PLANK_HOST_FFMPEG_ROOT="$PLANK_DEP_ROOT/host-ffmpeg"
     export PLANK_BOOST_SOURCE_DIR="$PLANK_DEP_ROOT/boost-1.92.0"
-    # Test-only runtimes, installed after dependency bootstrap/cache sealing:
-    # neither FFmpeg nor Boost is built with sanitizer instrumentation.
+    # Sanitizer runtimes and the real Rocky module-selection tools for RPM tests.
+    # These do not affect prepared media dependencies.
     dnf install -y --setopt=install_weak_deps=False \
-      gcc-toolset-14-libasan-devel gcc-toolset-14-libubsan-devel
+      gcc-toolset-14-libasan-devel gcc-toolset-14-libubsan-devel kmod
     python3 "$PLANK_SOURCE_ROOT/tests/packaging/test-host-build-version.py"
     CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc CXX=/opt/rh/gcc-toolset-14/root/usr/bin/g++ PLANK_NATIVE10_SANITIZERS=1 \
       bash "$PLANK_SOURCE_ROOT/scripts/test/test-linux-native10.sh" "$PLANK_WORK_ROOT/native10-sanitizers"
