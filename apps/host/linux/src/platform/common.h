@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include "../../../../../protocol/plank-transport/include/plank_video_details.h"
+
 // standard includes
 #include <bitset>
 #include <filesystem>
@@ -427,6 +429,13 @@ namespace platf {
     virtual bool is_codec_supported(std::string_view name, const ::video::config_t &config) {
       return true;
     }
+
+    uint8_t actual_source {};  ///< Verified backend selected for this capture object.
+    uint8_t desktop_stage {};  ///< Graphical session owning the capture source.
+    uint8_t fallback_reason {};  ///< Reason for selecting the fallback, if applicable.
+
+    /** @brief Activate a verified replacement after all previous image and encoder owners have drained. */
+    virtual bool activate_prepared_capture() { return false; }
 
     virtual ~display_t() = default;
 

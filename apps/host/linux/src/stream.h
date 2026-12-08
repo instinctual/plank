@@ -82,6 +82,8 @@ namespace stream {
      */
     void stop(session_t &session, std::uint32_t termination_reason);
     void notify_desktop_handoff(session_t &session);
+    /** @brief Allow negotiated video detail events after the Client's setup response is queued. */
+    void enable_video_details(session_t &session);
     /**
      * @brief Wait for worker threads owned by the session to exit.
      *

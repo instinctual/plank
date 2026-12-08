@@ -608,6 +608,13 @@ namespace NVENC_NAMESPACE {
     BOOST_LOG(debug) << "NvEnc: requested encoded frame size "
                      << frame_size_format % (client_config.bitrate / 8. / client_config.framerate) << " kB";
     log_created_encoder(init_params, enc_config, config, client_config, buffer_format);
+    const auto preset = quality_preset_string_from_guid(init_params.presetGUID);
+    tuning.preset = preset[0] == 'P' ? preset[1] - '0' : 0;
+    tuning.pass = enc_config.rcParams.multiPass == NV_ENC_TWO_PASS_FULL_RESOLUTION ? PLANK_PASS_FULL :
+                  enc_config.rcParams.multiPass == NV_ENC_TWO_PASS_QUARTER_RESOLUTION ? PLANK_PASS_QUARTER : PLANK_PASS_SINGLE;
+    tuning.lookahead = enc_config.rcParams.enableLookahead ? PLANK_SWITCH_ON : PLANK_SWITCH_OFF;
+    tuning.b_frames = enc_config.frameIntervalP > 0 ? enc_config.frameIntervalP - 1 : 0;
+    tuning.vbv_bits = enc_config.rcParams.vbvBufferSize;
 
     encoder_state = {};
     fail_guard.disable();

@@ -1249,6 +1249,8 @@ namespace cuda {
           }
         }
 
+        if (config.capture_source == ::video::capture_source_e::x11_native10 && !display_name.empty() && streamedMonitor < 0)
+          return -1;
         delay = ::video::capture_frame_interval(config);
 
         capture_params = NVFBC_CREATE_CAPTURE_SESSION_PARAMS {NVFBC_CREATE_CAPTURE_SESSION_PARAMS_VER};

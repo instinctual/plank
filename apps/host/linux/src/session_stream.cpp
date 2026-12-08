@@ -185,6 +185,7 @@ namespace session_stream {
     int status {PLANK_TRANSPORT_SETUP_STATUS_INTERNAL_ERROR};
     std::string message;
     nlohmann::json response;
+    std::shared_ptr<stream::session_t> details_session;  ///< Event delivery waits for the setup response.
   };
 
   std::optional<std::uint32_t> negotiated_video_format_for_mode(
@@ -245,6 +246,13 @@ namespace session_stream {
     try {
       const auto &video_request = request.at("video");
       const auto &audio_request = request.at("audio");
+      const auto details_version = video_request.find("details_version");
+      if (details_version != video_request.end() && details_version->is_number_integer() &&
+          *details_version == PLANK_VIDEO_DETAILS_VERSION) {
+        const auto &mode = launch_session->encoding_mode;
+        if (const auto *profile = plank_encoding_profile_named(mode.data(), mode.size()))
+          config.monitor.details_profile = profile->id;
+      }
       config.monitor.width = video_request.at("width").get<int>();
       config.monitor.height = video_request.at("height").get<int>();
       config.monitor.framerate = video_request.at("fps").get<int>();
@@ -461,6 +469,10 @@ namespace session_stream {
         {"mapping", nlohmann::json::array()},
       }},
     };
+    if (config.monitor.details_profile >= 0) {
+      result.response["video_details_version"] = PLANK_VIDEO_DETAILS_VERSION;
+      result.details_session = stream_session;
+    }
     for (int index = 0; index < opus.channelCount; ++index) {
       result.response["audio"]["mapping"].push_back(opus.mapping[index]);
     }
@@ -563,6 +575,8 @@ namespace session_stream {
         plank_transport_native_data_send(endpoint, packet.data(), response_size) !=
           PLANK_TRANSPORT_OK) {
       BOOST_LOG(error) << "Unable to return native session negotiation result"sv;
+    } else if (start_result.details_session) {
+      stream::session::enable_video_details(*start_result.details_session);
     }
   }
 

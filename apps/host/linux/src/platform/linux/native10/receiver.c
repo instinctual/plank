@@ -37,21 +37,34 @@ void plank_capture_receiver_disconnect(struct plank_capture_receiver *r) {
     r->peer = -1;
 }
 
+int plank_capture_receiver_connect(uid_t uid, const char *display) {
+    struct sockaddr_un address;
+    socklen_t len = plank_capture_address(&address, uid, display);
+    if (!len) return -ENOENT;
+    int peer = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
+    if (peer < 0) return -errno;
+    if (connect(peer, (struct sockaddr *)&address, len)) {
+        int error = errno;
+        close(peer);
+        return -error;
+    }
+    if (!plank_capture_peer(peer, uid)) { close(peer); return -EACCES; }
+    return peer;
+}
+
 int plank_capture_receiver_open(struct plank_capture_receiver *r, uid_t uid, const char *display,
                                struct plank_capture_record geometry) {
     *r = (struct plank_capture_receiver){.peer = -1};
-    struct sockaddr_un address;
-    socklen_t len = plank_capture_address(&address, uid, display);
-    if (!len || !plank_capture_geometry(&geometry)) return 0;
-    r->peer = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
-    if (r->peer < 0) return -1;
-    if (connect(r->peer, (struct sockaddr *)&address, len)) {
-        int absent = errno == ECONNREFUSED || errno == ENOENT;
-        plank_capture_receiver_disconnect(r);
-        return absent ? 0 : -1;
-    }
-    if (!plank_capture_peer(r->peer, uid)) goto fail;
+    if (!plank_capture_geometry(&geometry)) return -1;
+    int peer = plank_capture_receiver_connect(uid, display);
+    if (peer < 0) return peer == -ECONNREFUSED || peer == -ENOENT ? 0 : -1;
+    return plank_capture_receiver_start(r, peer, geometry);
+}
+
+int plank_capture_receiver_start(struct plank_capture_receiver *r, int peer, struct plank_capture_record geometry) {
+    *r = (struct plank_capture_receiver){.peer = peer, .sequence = 0, .captured_us = 0, .gpu = NULL};
     int fd = -1;
+    if (!plank_capture_geometry(&geometry)) goto fail;
     r->gpu = plank_capture_gpu_create((size_t)geometry.width * geometry.height * 4, &fd);
     if (!r->gpu) goto fail;
     /* CUDA supplies an OS file descriptor. Do not inherit it across exec. */

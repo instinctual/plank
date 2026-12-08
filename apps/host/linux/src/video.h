@@ -72,6 +72,8 @@ namespace video {
     bool span_desktop {};  ///< Capture and scale the complete virtual desktop rather than one output.
     capture_source_e capture_source {capture_source_e::nvfbc_8bit};  ///< Exact capture path negotiated for this session, or configured during probes.
     std::string encoder_backend;  ///< Exact PLANK encoder backend selected for this session.
+    bool greeter_nvfbc_failed {};  ///< Retry the same greeter through XShm after NvFBC startup or grab failure.
+    int details_profile {-1};  ///< Negotiated video details profile; negative for probes and older Clients.
   };
 
   /**

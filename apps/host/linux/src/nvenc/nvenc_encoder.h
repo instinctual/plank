@@ -31,6 +31,10 @@ namespace nvenc {
      * @brief Destroy the SDK-neutral encoder interface.
      */
     virtual ~nvenc_encoder() = default;
+    struct applied_tuning_t {
+      uint8_t preset {}, pass {}, lookahead {}, b_frames {};
+      uint32_t vbv_bits {};
+    } tuning;  ///< Driver parameters from the initialized encoding session.
 
     /**
      * @brief Create the encoder.

@@ -44,6 +44,7 @@ namespace mail {
   MAIL(idr);  ///< IDR.
   MAIL(invalidate_ref_frames);  ///< Invalidate ref frames.
   MAIL(raw_hid_feedback);  ///< Raw HID tablet control requests.
+  MAIL(video_details);  ///< Latest applied source and encoder snapshot for this stream.
   MAIL(video_bitrate);  ///< Active-session video bitrate requests in kilobits per second.
   MAIL(cursor_shape);  ///< Complete local-cursor wire chunks awaiting reliable transmission.
   MAIL(cursor_position);  ///< Latest host-authoritative cursor position awaiting transmission.

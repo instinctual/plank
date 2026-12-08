@@ -113,6 +113,9 @@ namespace stream {
       std::optional<std::vector<std::uint8_t>> raw_hid_pending;  ///< Unsent reliable tablet request, retained across transport backpressure.
       safe::mail_raw_t::queue_t<std::vector<std::vector<std::uint8_t>>> cursor_shape_queue;
       safe::mail_raw_t::event_t<PLANK_CURSOR_POSITION_WIRE_MESSAGE> cursor_position_event;
+      safe::mail_raw_t::event_t<PlankVideoDetails> video_details;
+      std::optional<PlankVideoDetails> pending_details;
+      std::atomic_bool details_ready {false};  ///< Set only after the reliable setup response is queued.
       safe::mail_raw_t::event_t<std::vector<std::vector<std::uint8_t>>> clipboard_offer_queue;  ///< Latest local offer only.
       std::vector<std::vector<std::uint8_t>> clipboard_pending;  ///< Control-thread-owned in-flight offer.
       std::size_t clipboard_next = 0;  ///< First chunk not yet accepted by transport.
@@ -872,6 +875,15 @@ namespace stream {
           }
 
           auto &control = session->control;
+          if (control.details_ready.load(std::memory_order_acquire)) {
+            if (auto details = control.video_details->try_pop()) control.pending_details = *details;
+            if (control.pending_details) {
+              std::array<uint8_t, PLANK_VIDEO_DETAILS_SIZE> bytes {};
+              if (!plank_video_details_encode(&*control.pending_details, bytes.data()) ||
+                  send_plank_transport_event(session, PLANK_TRANSPORT_EVENT_VIDEO_DETAILS, bytes.data(), bytes.size()) != PLANK_TRANSPORT_TIMEOUT)
+                control.pending_details.reset();
+            }
+          }
           if (auto frames = control.clipboard_offer_queue->try_pop()) {
             control.clipboard_pending = std::move(*frames);
             control.clipboard_next = 0;
@@ -1288,6 +1300,10 @@ namespace stream {
 #endif
     }
 
+    void enable_video_details(session_t &session) {
+      session.control.details_ready.store(true, std::memory_order_release);
+    }
+
     void notify_desktop_handoff(session_t &session) {
 #ifdef PLANK_TRANSPORT
       if (state(session) != state_e::RUNNING || !session.plank_transport_endpoint) {
@@ -1470,6 +1486,7 @@ namespace stream {
       session->control.raw_hid_feedback_queue = mail->queue<std::vector<std::uint8_t>>(mail::raw_hid_feedback);
       session->control.cursor_shape_queue =
         mail->queue<std::vector<std::vector<std::uint8_t>>>(mail::cursor_shape);
+      session->control.video_details = mail->event<PlankVideoDetails>(mail::video_details);
       session->control.cursor_position_event =
         mail->event<PLANK_CURSOR_POSITION_WIRE_MESSAGE>(mail::cursor_position);
       session->control.clipboard_offer_queue =

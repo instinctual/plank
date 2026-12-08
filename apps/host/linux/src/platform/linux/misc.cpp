@@ -59,6 +59,8 @@
 #include "src/logging.h"
 #include "src/platform/common.h"
 #include "src/video.h"
+#include "src/session/session_context.h"
+#include "native10/selection.h"
 
 #ifdef __GNUC__
   #define SUNSHINE_GNUC_EXTENSION __extension__
@@ -1022,21 +1024,39 @@ namespace platf {
   }
 
   std::shared_ptr<display_t> display(mem_type_e hwdevice_type, const std::string &display_name, const video::config_t &config) {
-    if (config.capture_source == video::capture_source_e::nvfbc_8bit) {
+    const auto session = config.encoder_backend.empty() ? std::string {} : plank::session::confirmed_desktop_stage();
+    const auto stage = session == "greeter" ? PLANK_STAGE_GREETER : session == "user" ? PLANK_STAGE_DESKTOP : PLANK_STAGE_UNKNOWN;
+    // Only an opted-in Client can display an 8-bit greeter under a Native10 bookmark.
+    const bool greeter_nvfbc = native10::prefer_greeter_nvfbc(
+      config.capture_source == video::capture_source_e::x11_native10, config.details_profile >= 0,
+      stage == PLANK_STAGE_GREETER, hwdevice_type == mem_type_e::cuda);
+    if (config.capture_source == video::capture_source_e::nvfbc_8bit || (greeter_nvfbc && !config.greeter_nvfbc_failed)) {
 #ifdef SUNSHINE_BUILD_CUDA
       if (sources[source::NVFBC] && hwdevice_type == mem_type_e::cuda) {
         BOOST_LOG(info) << "Screencasting with NvFBC"sv;
-        return nvfbc_display(hwdevice_type, display_name, config);
+        if (auto capture = nvfbc_display(hwdevice_type, display_name, config)) {
+          capture->actual_source = PLANK_VIDEO_NVFBC;
+          capture->desktop_stage = stage;
+          return capture;
+        }
       }
 #endif
-      BOOST_LOG(error) << "NvFBC capture was requested but is unavailable"sv;
-      return nullptr;
+      if (!greeter_nvfbc) {
+        BOOST_LOG(error) << "NvFBC capture was requested but is unavailable"sv;
+        return nullptr;
+      }
+      BOOST_LOG(info) << "NvFBC unavailable at sign-in; trying verified XShm capture"sv;
     }
 
     if (config.capture_source == video::capture_source_e::x11_native10) {
 #ifdef SUNSHINE_BUILD_X11
       if (sources[source::X11]) {
-        return x11_display(hwdevice_type, display_name, config);
+        auto capture = x11_display(hwdevice_type, display_name, config);
+        if (capture) {
+          capture->desktop_stage = stage;
+          if (greeter_nvfbc) capture->fallback_reason = PLANK_FALLBACK_NVFBC;
+        }
+        return capture;
       }
 #endif
       BOOST_LOG(error) << "Native X11 10-bit capture was requested but is unavailable"sv;

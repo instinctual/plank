@@ -31,6 +31,7 @@
 #include "cuda.h"
 #include "cursor_image.h"
 #include "misc.h"
+#include <future>
 #include "native10/image.h"
 #include "native10/receiver.h"
 #include "src/session/session_context.h"
@@ -933,17 +934,23 @@ namespace platf {
           geometry.desktop_height = env_height;
           int status = plank_capture_receiver_open(&receiver, *uid, DisplayString(xdisplay.get()), geometry);
           if (status > 0) {
+            actual_source = PLANK_VIDEO_MUTTER;
             capture_gpu = std::shared_ptr<plank_capture_gpu>(receiver.gpu, plank_capture_gpu_free);
             BOOST_LOG(info) << "Native10 capture source=mutter-gpu RGB10 "sv << width << 'x' << height
                             << " first compositor frame verified"sv;
             return 0;
           }
+          upgrade_uid = uid;
+          upgrade_generation = plank::session::desktop_generation();
+          upgrade_geometry = geometry;
+          fallback_reason = status < 0 ? PLANK_FALLBACK_MUTTER_FRAME : PLANK_FALLBACK_MUTTER_ABSENT;
           if (status < 0) {
             BOOST_LOG(warning) << "Native10 compositor handoff unavailable; selecting XShm"sv;
           }
         }
       }
 
+      actual_source = PLANK_VIDEO_XSHM;
       overlay_window = x11::composite::GetOverlayWindow(xdisplay.get(), xwindow);
       if (overlay_window == 0 ||
           !x11::GetWindowAttributes(xdisplay.get(), overlay_window, &overlay_attr) ||
@@ -1114,6 +1121,7 @@ namespace platf {
       if (record_timing) {
         pool_acquire.push_back(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - started).count());
       }
+      if (record_timing && !capture_gpu && upgrade_ready()) return capture_e::reinit;
       if (capture_gpu) {
         auto *image = dynamic_cast<compositor_image_t *>(img_out.get());
         if (!image || image->owner != capture_gpu) {
@@ -1283,6 +1291,73 @@ namespace platf {
     std::uint32_t frame_size() const {
       return static_cast<std::uint32_t>(width) *
              static_cast<std::uint32_t>(height) * 4U;
+    }
+
+    struct pending_capture_t {
+      plank_capture_receiver receiver {.peer = -1, .sequence = 0, .captured_us = 0, .gpu = nullptr};
+      ~pending_capture_t() {
+        plank_capture_receiver_disconnect(&receiver);
+        plank_capture_gpu_free(receiver.gpu);
+      }
+    };
+    std::optional<uid_t> upgrade_uid;  ///< Only a confirmed user desktop can promote XShm.
+    std::uint64_t upgrade_generation {};
+    plank_capture_record upgrade_geometry {};
+    std::chrono::steady_clock::time_point next_upgrade_check {std::chrono::steady_clock::now() + 5s};
+    std::future<std::unique_ptr<pending_capture_t>> verifying;
+    std::unique_ptr<pending_capture_t> prepared;
+
+    /** @brief Verify a late producer in the background while continuing XShm delivery. */
+    bool upgrade_ready() {
+      const auto now = std::chrono::steady_clock::now();
+      if (!upgrade_uid || now < next_upgrade_check) return false;
+      next_upgrade_check = now + 5s;
+      if (verifying.valid()) {
+        if (verifying.wait_for(0s) != std::future_status::ready) {
+          next_upgrade_check = now + 100ms;
+          return false;
+        }
+        prepared = verifying.get();
+        return prepared != nullptr;
+      }
+      if (plank::session::attached_desktop_uid() != upgrade_uid) return false;
+      int peer = plank_capture_receiver_connect(*upgrade_uid, DisplayString(xdisplay.get()));
+      if (peer < 0) return false;
+      // The RAII owner closes the descriptor even if thread creation fails.
+      auto attempt = std::make_unique<pending_capture_t>();
+      attempt->receiver.peer = peer;
+      try {
+        verifying = std::async(std::launch::async, [attempt = std::move(attempt), geometry = upgrade_geometry]() mutable {
+          if (plank_capture_receiver_start(&attempt->receiver, attempt->receiver.peer, geometry) <= 0) attempt.reset();
+          return std::move(attempt);
+        });
+        next_upgrade_check = now + 100ms;
+      } catch (const std::system_error &) {
+        BOOST_LOG(warning) << "Native10 compositor verification thread unavailable"sv;
+      }
+      return false;
+    }
+
+    bool activate_prepared_capture() override {
+      if (!prepared || plank::session::desktop_generation() != upgrade_generation ||
+          plank::session::attached_desktop_uid() != upgrade_uid) return false;
+      receiver = prepared->receiver;
+      prepared->receiver.peer = -1;
+      prepared->receiver.gpu = nullptr;
+      prepared.reset();
+      capture_gpu = std::shared_ptr<plank_capture_gpu>(receiver.gpu, plank_capture_gpu_free);
+      first_frame = true;
+      connection.reset();
+      x11::DestroyWindow(xdisplay.get(), compositor_keepalive);
+      compositor_keepalive = 0;
+      x11::composite::ReleaseOverlayWindow(xdisplay.get(), xwindow);
+      overlay_window = 0;
+      x11::Sync(xdisplay.get(), False);
+      actual_source = PLANK_VIDEO_MUTTER;
+      fallback_reason = PLANK_FALLBACK_NONE;
+      upgrade_uid.reset();
+      BOOST_LOG(info) << "Native10 capture source=mutter-gpu RGB10; first compositor frame verified after XShm fallback"sv;
+      return true;
     }
 
     plank_capture_receiver receiver {.peer = -1, .sequence = 0, .captured_us = 0, .gpu = nullptr};

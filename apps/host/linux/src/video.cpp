@@ -370,6 +370,11 @@ namespace video {
       }
     }
 
+    /** @brief Return the settings applied when this encoder was initialized. */
+    const nvenc::nvenc_encoder::applied_tuning_t &applied_tuning() const {
+      return device->nvenc->tuning;
+    }
+
     /**
      * @brief Submit the next frame to NVENC and return the encoded payload.
      *
@@ -789,6 +794,12 @@ namespace video {
       }
 
 #ifdef __linux__
+      if ((status == platf::capture_e::error || status == platf::capture_e::reinit) &&
+          disp->actual_source == PLANK_VIDEO_NVFBC && disp->desktop_stage == PLANK_STAGE_GREETER &&
+          !capture_ctxs.empty() && capture_ctxs.front().config.capture_source == capture_source_e::x11_native10) {
+        capture_ctxs.front().config.greeter_nvfbc_failed = true;
+        status = platf::capture_e::reinit;
+      }
       if (status == platf::capture_e::error &&
           getenv("PLANK_SESSION_CONTROL_FD") != nullptr) {
         const auto deadline = std::chrono::steady_clock::now() + 10s;
@@ -806,12 +817,12 @@ namespace video {
       if (artificial_reinit && status != platf::capture_e::error) {
         status = platf::capture_e::reinit;
 
-        artificial_reinit = false;
       }
 
       switch (status) {
         case platf::capture_e::reinit:
           {
+            const bool switch_requested = switch_display_event->peek() || desktop_reattach_event->peek();
             while (desktop_reattach_event->peek()) {
               const auto generation = desktop_reattach_event->pop();
               if (generation) {
@@ -827,10 +838,10 @@ namespace video {
             // Some classes of images contain references to the display --> display won't delete unless img is deleted
             images.clear();
 
-            // display_wp is modified in this thread only
-            // Wait for the other shared_ptr's of display to be destroyed.
-            // New displays will only be created in this thread.
-            while (display_wp->use_count() != 1) {
+            // Withdraw the display before waiting. An encoder that already passed
+            // the reinit check must not acquire it while its backend is changing.
+            display_wp = std::weak_ptr<platf::display_t> {};
+            while (disp.use_count() != 1) {
               // Free images that weren't consumed by the encoders. These can reference the display and prevent
               // the ref count from reaching 1. We do this here rather than on the encoder thread to avoid race
               // conditions where the encoding loop might free a good frame after reinitializing if we capture
@@ -850,7 +861,16 @@ namespace video {
               std::this_thread::sleep_for(20ms);
             }
 
+            if (!artificial_reinit && !switch_requested && !switch_display_event->peek() &&
+                !desktop_reattach_event->peek() && disp->activate_prepared_capture()) {
+              display_wp = disp;
+              images.set_retention(disp->capture_pool_retention_count());
+              reinit_event.reset();
+              continue;
+            }
+
             while (capture_ctx_queue->running()) {
+              if (capture_ctxs.empty()) return;
               // Release the display before reenumerating displays, since some capture backends
               // only support a single display session per device/application.
               disp.reset();
@@ -1386,6 +1406,44 @@ namespace video {
       }
     }
 
+    if (config.details_profile >= 0) {
+      PlankVideoDetails d {};
+      d.source = disp->actual_source;
+      d.stage = disp->desktop_stage;
+      d.fallback = disp->fallback_reason;
+      d.profile = config.details_profile;
+      d.width = config.width;
+      d.height = config.height;
+      d.fps_x100 = config.framerateX100 > 0 ? config.framerateX100 : config.framerate * 100;
+      d.full_range = (config.encoderCscMode & 1) != 0;
+      d.target_kbps = config.bitrate;
+      d.b_frames = PLANK_B_FRAMES_UNKNOWN;
+      if (auto *nv = dynamic_cast<nvenc_encode_session_t *>(session.get())) {
+        const auto &tuning = nv->applied_tuning();
+        d.preset = tuning.preset;
+        d.pass = tuning.pass;
+        d.lookahead = tuning.lookahead;
+        d.b_frames = tuning.b_frames;
+        d.vbv_bits = tuning.vbv_bits;
+      } else if (auto *sw = dynamic_cast<avcodec_encode_session_t *>(session.get())) {
+        const auto *ctx = sw->avcodec_ctx.get();
+        d.b_frames = ctx->max_b_frames >= 0 ? ctx->max_b_frames : PLANK_B_FRAMES_UNKNOWN;
+        d.vbv_bits = std::max(0, ctx->rc_buffer_size);
+        d.pass = PLANK_PASS_SINGLE;
+        uint8_t *preset = nullptr;
+        if (av_opt_get(ctx->priv_data, "preset", 0, &preset) >= 0 && preset) {
+          for (size_t i = 1; i < std::size(plank_video_x264_presets); ++i) {
+            if (std::string_view(reinterpret_cast<const char *>(preset)) == plank_video_x264_presets[i]) d.preset = i;
+          }
+          av_free(preset);
+        }
+        int64_t lookahead = -1;
+        if (av_opt_get_int(ctx->priv_data, "rc-lookahead", 0, &lookahead) >= 0 && lookahead >= 0)
+          d.lookahead = lookahead ? PLANK_SWITCH_ON : PLANK_SWITCH_OFF;
+      }
+      mail->event<PlankVideoDetails>(mail::video_details)->raise(d);
+    }
+
     while (true) {
       bool requested_idr_frame = false;
 
@@ -1586,7 +1644,7 @@ namespace video {
       BOOST_LOG(info) << "Creating encoder " << logging::bracket(encoder_name);
 
       const bool native_x11_10bit =
-        config.capture_source == capture_source_e::x11_native10;
+        disp.actual_source == PLANK_VIDEO_MUTTER || disp.actual_source == PLANK_VIDEO_XSHM;
       auto color_coding = colorspace.colorspace == colorspace_e::rec601                                    ? "SDR (Rec. 601)" :
                           colorspace.colorspace == colorspace_e::rec709                                    ? "SDR (Rec. 709)" :
                           colorspace.colorspace == colorspace_e::bt2020sdr                                 ? "SDR (Rec. 2020)" :
