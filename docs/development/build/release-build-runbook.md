@@ -1457,6 +1457,26 @@ retained qualification reports during candidate cleanup.
 
 ## Release recording
 
+For every GitHub release from 1.5.03 onward, start the versioned release notes
+from the [release template](../../releases/template.md). It includes the two
+ELRepo signing keys, the repository setup, and the Rocky Host install command
+with the release's exact RPM filename. From the repository root, run
+
+```bash
+version=$(cat packaging/VERSION)
+notes="docs/releases/$version.md"
+(
+  set -o noclobber
+  sed "s/@VERSION@/$version/g" docs/releases/template.md > "$notes"
+)
+```
+
+If the file already exists, keep its release notes and copy in the rendered
+Rocky Host section. Add the release highlights and verification results as
+usual. Commit the finished file and pass `--notes-file "$notes"` to
+`gh release create`. If publishing through the GitHub website, paste that
+file into the release description so the commands appear on the release page.
+
 Keep the Client's bundled `apps/client/app/res/changelog.md` current. Use short,
 plain-language bullets under separate Client and Host headings for each version;
 omit empty sections. The current candidate's notes may use "This build" until

@@ -80,6 +80,8 @@ forwarding, firmware-programming commands or a public USB/IP listener. The
 Rocky Host RPM requires ELRepo's `kmod-usbip` at runtime. Workstation
 provisioning configures the repository before DNF installs PLANK. ELRepo
 supplies the module files and handles kernel compatibility and updates.
+Include the [Rocky Host installation steps](docs/releases/template.md#install-or-upgrade-the-rocky-linux-9-host)
+in every GitHub release from 1.5.03 onward.
 
 UPnP/NAT traversal is not a PLANK capability. Do not restore the
 removed miniupnpc dependency, automatic gateway port mappings, IPv6 pinholes,
