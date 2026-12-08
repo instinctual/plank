@@ -5,46 +5,60 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Capture, video details and bookmark USB forwarding candidate
+## Linux capture and live bitrate candidate
 
-`capture-video-details` builds 1.5.04 on top of the ELRepo candidate. Native
-X11 with an updated Client prefers NvFBC on a confirmed Rocky sign-in screen.
-On the user desktop, the direct HEVC NVENC path verifies a Mutter RGB10 frame
-before switching. XShm continues during late extension verification. The
-GNOME/Xorg login helper respects explicit extension disables and settings
-locks. The **Video** readout in the shared toolbar opens actual Host capture
-and encoder settings. An older Host displays the bookmark and a status message.
-Ubuntu bookmarks select individual Element Mf/KnobX1, Tk, Kb and Bt panels.
-Existing and new bookmarks start empty. Wacom input keeps its automatic path.
+`capture-video-details` package source `4604402434589738672cb7e47a371b9c09c6b5ba`
+for 1.5.08 pins Linux Host `262565f42d31c4f184d321cf74666c3f4f0053a7`,
+Client `e38604bf48d8e564be70457976f6cf06812cac30`, Host build dependencies
+`2c41dbaff9745a52b4e3f4533db97124310074a7` and Kymux
+`4ee4654d6f15ae30e39056f97b51761fe15322fe`.
 
-Package source is `2e7e71c32187f2854ac046339480ffea6aaf2222`.
-It pins Client `6193ae502ffe9764fbeac1077f696a0be8567514`, Linux Host
-`c35f7fcf04b6881601c3203d59440a83640ea937` and Kymux
-`4ee4654d6f15ae30e39056f97b51761fe15322fe`. Both Linux installers and
-their verified checksums are under
-`artifacts/packages/candidates/1.5.04-capture-video-details/linux/`.
-The Qt popup and USB picker passed offscreen, GNOME at 100% and 125%, and
-sanitizers. Ubuntu verified old bookmarks default to no panel selection.
-An authorized Client upgrade from 1.4.27 matched the candidate executable.
-Both Mac products passed unsigned compilation and component tests.
-The remaining installed checks are a full GDM login/logout handoff and
-selected and unselected panel controls on a live Rocky session.
-[Combined build](https://github.com/instinctual/plank/actions/runs/48141373946) ·
-[Native10 component qualification](https://github.com/instinctual/plank/actions/runs/48139439225)
+The Rocky Host uses NVENC for all supported encoding profiles. Native X11
+selects HEVC 10-bit 4:4:4. NvFBC offers three NVENC profiles. Client H.264
+software decoding remains available. Valid toolbar changes update the running
+encoder and its VBV between frames. The control thread reports the accepted
+target, including the previous target when a driver declines a change.
+The Host now publishes one initialized CUDA driver table and destroys encoders
+on the thread that owns their CUDA context. An installed 1.5.04 crash during
+bitrate-triggered teardown reached a null CUDA event-destruction entry.
+[Rate negotiation](protocol/dynamic-bitrate.md) · [Hardware test procedure](docs/hardware/nvidia-595-desktop-capture.md#live-bitrate-qualification)
 
-The Rocky zero-loss loopback test timed out waiting five seconds for a
-1,600,013-byte keyframe in the combined run. A separate Rocky build of
-the identical source passed the original test and all package gates.
-Both runners granted 8 MiB in the separate UDP socket check. On the
-local builder, restricting the unchanged test process to one CPU yielded
-four timeouts in four runs, with 64–94 kernel UDP receive-buffer errors
-during each test. Seven of eight four-CPU runs passed. This demonstrates
-sensitivity to scheduling. The specific hosted timeout remains unexplained.
-An earlier ELRepo run recovered the full frame but counted 74 missing
-original symbols. Its retry passed at the same reported 2 MiB buffer size.
-[Failed job](https://github.com/instinctual/plank/actions/runs/48141373946/job/147744076422) ·
-[Verified Rocky RPM](https://github.com/instinctual/plank/actions/runs/48143744450/job/147752250265) ·
-[Earlier ELRepo run](https://github.com/instinctual/plank/actions/runs/48118108066)
+On NVIDIA 595.104.02, an independent 60 fps encoder test replayed the same
+24 real 4K RGB10 DPX frames at each target. HEVC at 5120×2160 delivered
+75.30, 24.64 and 75.30 Mbps. H.264 at 3840×2160 delivered 75.16, 24.57 and
+75.13 Mbps. Each run returned 720 consecutive pictures and only the startup
+IDR. The H.264 probe exceeded its 8 ms p95 encoder timing target in both the
+varying-rate and constant-rate runs. Eight workers completed 512 CUDA context
+cycles and destroyed 1,536 real GPU events. The driver-retry and bitrate
+fixtures passed normal and sanitizer runs. [Hosted component tests](https://github.com/instinctual/plank/actions/runs/48159622352)
+
+The verified Rocky RPM (SHA-256
+`67f39a85effa7b907cc0a4866eb70e2a8aba6977634fdc8a774fec2a443233ec`)
+upgraded the test Host from 1.5.04. The installed executable matched the
+package; DNF changed only PLANK. Configuration, certificate and the running
+VFX application survived the upgrade. The session reconnected on verified
+Mutter RGB10. A 1.5.04 Ubuntu Client tested 6 changes on Mutter and 9 on
+NvFBC with the same HEVC 10-bit 4:4:4 profile. Targets ranged from 10 to
+150 Mbps. The operator confirmed smooth playback on both. The encoder stayed
+open through all 15 changes. In one-second Client samples within 1.8 seconds
+of the adjustments, decoding averaged 60.01 fps on Mutter (18 samples) and
+60.02 fps on NvFBC (22 samples), with zero network or overflow frame drops.
+[Rocky package build](https://github.com/instinctual/plank/actions/runs/48159549469/job/147808542493)
+
+The Ubuntu DEB SHA-256 is
+`9fcc05e61b8f0eed25bd6d49b4d97c62021cc09cb469cb057cb342a23f9e0191`.
+Both Linux installers are in
+`artifacts/packages/candidates/1.5.08-capture-video-details/linux/`.
+Both macOS products passed unsigned build and component checks. [Combined build](https://github.com/instinctual/plank/actions/runs/48159549469)
+
+The same branch carries the NvFBC sign-in to verified Mutter RGB10 handoff,
+XShm fallback, the **Video** toolbar details and per-bookmark selection of
+Element panels on Ubuntu. Bookmarks start with no panels selected. Wacom input
+is automatic. GDM login/logout and physical controls for selected/unselected
+panels remain installed acceptance items. [Earlier installed Client work](https://github.com/instinctual/plank/blob/4473db90/HANDOFF.md)
+
+The previous checkpoint records the earlier zero-loss loopback timeout and its
+passing rerun with the original thresholds. [Transport gate history](https://github.com/instinctual/plank/blob/4473db90/HANDOFF.md#capture-video-details-and-bookmark-usb-forwarding-candidate)
 
 ## Rocky Host 1.5.03 ELRepo driver candidate
 
