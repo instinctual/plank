@@ -1,3 +1,9 @@
+## 1.5.07 — Live NVIDIA bitrate changes
+
+### Host
+
+- Adjusting the toolbar bitrate keeps the Linux video encoder running on both Native X11 and NvFBC. Video Details shows the target and buffer size the encoder accepted.
+
 ## 1.5.06 — Linux hardware encoding
 
 ### Client
