@@ -1239,9 +1239,10 @@ rg -U -q 'id: addPcDialog(.|\n)*width: Math\.min\(640, parent\.width - 40\)(.|\n
   echo "connection dialog must remain wide without dimming the launcher" >&2
   exit 1
 }
-rg -U -q 'id: addPcDialog(.|\n)*ColumnLayout \{\n[[:space:]]+width: parent\.width' \
-  "$source_dir/app/gui/main.qml" || {
-  echo "connection fields must fill the dialog width" >&2
+bookmark_form="$source_dir/app/gui/PlankBookmarkForm.qml"
+rg -Fq 'contentWidth: availableWidth' "$bookmark_form" &&
+  rg -Fq 'width: scroll.availableWidth' "$bookmark_form" || {
+  echo "bookmark fields must fill the scrollable viewport" >&2
   exit 1
 }
 if rg -q 'placeholderText: qsTr\("hardware-test-host(\.plank\.io)?"\)' \
@@ -1261,6 +1262,12 @@ echo "client_offline_bookmark_gate=pass"
 for bookmark_ui in \
   "$source_dir/app/gui/main.qml" \
   "$source_dir/app/gui/PcView.qml"; do
+  rg -Fq 'contentItem: PlankBookmarkForm {' "$bookmark_ui" &&
+    rg -Uq 'id: (addressText|editAddressText)\s+Layout\.fillWidth: true' "$bookmark_ui" &&
+    rg -Uq 'id: (nicknameText|editNicknameText)\b[^}]*Layout\.fillWidth: true' "$bookmark_ui" || {
+    echo "bookmark address and nickname must fill the shared form in $bookmark_ui" >&2
+    exit 1
+  }
   rg -Fq 'property var virtualModeChoices: ComputerManager.plankVirtualModeChoices()' \
     "$bookmark_ui" || {
     echo "bookmark resolution UI does not use the canonical backend list: ${bookmark_ui}" >&2
