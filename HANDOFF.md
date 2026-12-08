@@ -5,13 +5,17 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Staged mainline 1.5.10
+## Published 1.5.10 release
 
-The four verified installers are in `artifacts/packages/releases/1.5.10/`.
-GitHub publication is on hold. The Rocky RPM and both Apple Silicon PKGs
-use main `0a63460e1e86ab5a53e12c5a14a44a5f5666edc6`. The Ubuntu DEB uses
-`e1578e00aac6127c7b7c1afae6b4e92b805ecb5a`, which updates the Ubuntu
-packaging check to follow the shared scrollable bookmark form. All four
+PLANK 1.5.10 was published on December 8, 2026. All six public downloads
+were verified by byte count and SHA-256 against the staged installers,
+checksum list and build manifest. The local installers are in
+`artifacts/packages/releases/1.5.10/`. [Official GitHub release](https://github.com/instinctual/plank/releases/tag/v1.5.10)
+
+The annotated tag `v1.5.10` points to the Ubuntu DEB source,
+`e1578e00aac6127c7b7c1afae6b4e92b805ecb5a`. The Rocky RPM and both Apple
+Silicon PKGs use main `0a63460e1e86ab5a53e12c5a14a44a5f5666edc6`.
+The difference is the Ubuntu packaging check for the shared bookmark form. All four
 share Client `88f2f7ebdd2baf6743988742204a76987ea2ffc7`, Linux Host
 `262565f42d31c4f184d321cf74666c3f4f0053a7`, Host build dependencies
 `2c41dbaff9745a52b4e3f4533db97124310074a7` and Kymux
