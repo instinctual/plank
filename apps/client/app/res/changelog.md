@@ -1,4 +1,4 @@
-## 1.4.29 — Linux capture and encoding
+## 1.5.00 — Linux capture and encoding
 
 ### Client
 
