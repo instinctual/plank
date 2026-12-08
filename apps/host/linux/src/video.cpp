@@ -91,7 +91,6 @@ namespace video {
     DEFAULT = 0,  ///< Default flags
     REF_FRAMES_INVALIDATION = 1 << 8,  ///< Support reference frames invalidation
     YUV444_SUPPORT = 1 << 10,  ///< Encoder may support 4:4:4 chroma sampling depending on hardware
-    ASYNC_TEARDOWN = 1 << 11,  ///< Encoder supports async teardown on a different thread
   };
 
   /**
@@ -233,7 +232,7 @@ namespace video {
     },
     {"hevc_nvenc"s},
     {"h264_nvenc"s},
-    REF_FRAMES_INVALIDATION | YUV444_SUPPORT | ASYNC_TEARDOWN
+    REF_FRAMES_INVALIDATION | YUV444_SUPPORT
   };
 #endif
 
@@ -716,7 +715,6 @@ namespace video {
    * @param disp Display being encoded.
    * @param encode_device Platform encode device.
    * @param reinit_event Signal raised while the encoder/display is reinitializing.
-   * @param encoder Selected encoder.
    * @param channel_data Opaque channel data passed to packets.
    */
   void encode_run(
@@ -727,31 +725,14 @@ namespace video {
     std::shared_ptr<platf::display_t> disp,
     std::unique_ptr<platf::nvenc_encode_device_t> encode_device,
     safe::signal_t &reinit_event,
-    const encoder_t &encoder,
     void *channel_data
   ) {
+    // CUDA context push/pop are thread-local. Release this session on its owning thread.
     auto session = make_nvenc_encode_session(config, std::move(encode_device));
     if (!session) {
       return;
     }
     integrated_timing_samples_t timing {"nvenc_upload_and_conversion"sv};
-
-    // As a workaround for NVENC hangs and to generally speed up encoder reinit,
-    // we will complete the encoder teardown in a separate thread if supported.
-    // This will move expensive processing off the encoder thread to allow us
-    // to restart encoding as soon as possible. For cases where the NVENC driver
-    // hang occurs, this thread may probably never exit, but it will allow
-    // streaming to continue without requiring a full restart of Sunshine.
-    auto fail_guard = util::fail_guard([&encoder, &session] {
-      if (encoder.flags & ASYNC_TEARDOWN) {
-        std::jthread encoder_teardown_thread {[session = std::move(session)]() mutable {
-          BOOST_LOG(info) << "Starting async encoder teardown";
-          session.reset();
-          BOOST_LOG(info) << "Async encoder teardown complete";
-        }};
-        encoder_teardown_thread.detach();
-      }
-    });
 
     // set max frame time based on client-requested target framerate.
     double minimum_fps_target = (config::video.minimum_fps_target > 0.0) ? config::video.minimum_fps_target : (config.framerate / 2);
@@ -1080,7 +1061,6 @@ namespace video {
         display,
         std::move(encode_device),
         ref->reinit_event,
-        *ref->encoder_p,
         channel_data
       );
     }

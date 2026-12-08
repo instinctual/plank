@@ -15,7 +15,6 @@
 #include <thread>
 
 // lib includes
-#include <ffnvcodec/dynlink_loader.h>
 #include <NvFBC.h>
 
 extern "C" {
@@ -25,6 +24,7 @@ extern "C" {
 
 // local includes
 #include "cuda.h"
+#include "cuda_driver.h"
 #include "cuda_host_registration.h"
 #include "misc.h"
 #include "native10/image.h"
@@ -78,21 +78,17 @@ namespace cuda {
     BOOST_LOG(error) << sv << name << ':' << description;
   }
 
-  /**
-   * @brief Release a Core Foundation object when the wrapper is destroyed.
-   *
-   * @param cf Core Foundation object passed to the scoped releaser.
-   */
-  void cff(CudaFunctions *cf) {
-    cuda_free_functions(&cf);
+  static driver_functions cdf;  ///< Shared by capture, conversion and the encoder.
+
+  /** @brief Initialize the driver, allowing another attempt after an early startup failure. */
+  int init() {
+    const auto status = cdf.initialize();
+    if (status != CUDA_SUCCESS) {
+      BOOST_LOG(error) << "Couldn't initialize CUDA driver: "sv << status;
+      return -1;
+    }
+    return 0;
   }
-
-  /**
-   * @brief Handle to a CUDA dynamic-library function table.
-   */
-  using cdf_t = util::safe_ptr<CudaFunctions, cff>;
-
-  static cdf_t cdf;
 
   inline static int check(CUresult result, const std::string_view &sv) {
     if (result != CUDA_SUCCESS) {
@@ -129,7 +125,7 @@ namespace cuda {
   }  // namespace
 
   std::unique_ptr<platf::deinit_t> register_host_memory(void *data, std::size_t size) {
-    if (!cdf || !data || !size || size > native10_pin_budget) {
+    if (!data || !size || size > native10_pin_budget || init()) {
       return nullptr;
     }
     auto owner = std::make_unique<host_registration_t>();
@@ -183,24 +179,6 @@ namespace cuda {
   };
 
   /**
-   * @brief Map CUDA graphics resources for use as an image.
-   *
-   * @return 0 on success; nonzero or negative platform status on failure.
-   */
-  int init() {
-    auto status = cuda_load_functions(&cdf, nullptr);
-    if (status) {
-      BOOST_LOG(error) << "Couldn't load cuda: "sv << status;
-
-      return -1;
-    }
-
-    CU_CHECK(cdf->cuInit(0), "Couldn't initialize cuda");
-
-    return 0;
-  }
-
-  /**
    * CUDA conversion surface registered directly with NVENC.
    */
   class cuda_nvenc_t final: public platf::nvenc_encode_device_t {
@@ -221,20 +199,15 @@ namespace cuda {
       }
       encoder.reset();
       nvenc = nullptr;
-      if (native10_source && cdf) {
+      if (native10_source) {
         CU_CHECK_IGNORE(cdf->cuMemFree(native10_source), "Couldn't free native X11 CUDA upload surface");
       }
-      if (surface && cdf) {
+      if (surface) {
         CU_CHECK_IGNORE(cdf->cuMemFree(surface), "Couldn't free direct NVENC surface");
       }
     }
 
     int init(int in_width, int in_height, platf::pix_fmt_e format, bool force_primary = false) {
-      if (!cdf) {
-        BOOST_LOG(warning) << "cuda not initialized"sv;
-        return -1;
-      }
-
       input_width = in_width;
       input_height = in_height;
       buffer_format = format;
@@ -475,7 +448,7 @@ namespace cuda {
 
     struct primary_context_t {
       ~primary_context_t() {
-        if (retained && cdf) {
+        if (retained) {
           if (pushed) {
             CUcontext popped = nullptr;
             CU_CHECK_IGNORE(cdf->cuCtxPopCurrent(&popped), "Couldn't pop CUDA primary context");
@@ -550,6 +523,8 @@ namespace cuda {
      * @return 0 on success; nonzero or negative platform status on failure.
      */
     int init() {
+      static std::mutex load_mutex;
+      std::lock_guard lock {load_mutex};
       static bool funcs_loaded = false;
 
       if (funcs_loaded) {
@@ -673,6 +648,7 @@ namespace cuda {
        * @return Created backend object, or null when creation fails.
        */
       static std::optional<handle_t> make() {
+        if (cuda::init() || cuda::nvfbc::init()) return std::nullopt;
         NVFBC_CREATE_HANDLE_PARAMS params {NVFBC_CREATE_HANDLE_PARAMS_VER};
 
         // Set privateData to allow NvFBC on consumer NVIDIA GPUs.
@@ -1172,10 +1148,6 @@ namespace platf {
    * @return NvFBC display names, or an empty list when enumeration fails.
    */
   std::vector<std::string> nvfbc_display_names() {
-    if (cuda::init() || cuda::nvfbc::init()) {
-      return {};
-    }
-
     std::vector<std::string> display_names;
 
     auto handle = cuda::nvfbc::handle_t::make();
