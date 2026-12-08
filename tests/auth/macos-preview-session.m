@@ -68,6 +68,13 @@ PLANKMacAuthenticationResult PLANKMacVerifyAccountIsolated(
     if (self.deferBitrate) self.pendingBitrate = completion;
     else completion(self.failBitrate ? 0 : 2 * bitrate);
 }
+- (BOOL)videoDetails:(PlankVideoDetails *)details target:(uint32_t)target {
+    CHECK(self.bitrate == target);
+    *details = (PlankVideoDetails){.source=PLANK_VIDEO_SCK, .stage=PLANK_STAGE_DESKTOP,
+        .profile=PLANK_ENCODING_APPLE_HEVC_10_420, .full_range=1, .width=3840, .height=2160,
+        .fps_x100=6000, .target_kbps=target};
+    return YES;
+}
 - (void)stopWithCompletion:(void (^)(void))completion {
     CHECK(atomic_load(&displayAssertions)==0); // release before a potentially stuck framework drain
     self.revokedBeforeStop = [self.video sendSample:NULL processingLatency:0] == PLANK_TRANSPORT_ERROR_INVALID_STATE;
@@ -133,6 +140,18 @@ static NSString *authenticate(PLANKMacAuthenticationSession *auth, NSData *peer)
     return token;
 }
 
+static void checkVideoDetails(PlankTransportNativeEndpoint *client, uint32_t target) {
+    uint8_t data[PLANK_TRANSPORT_EVENT_HEADER_SIZE + PLANK_VIDEO_DETAILS_SIZE];
+    size_t size = 0;
+    PlankTransportEventPacket event;
+    PlankVideoDetails details;
+    CHECK(plank_transport_native_data_receive(client, data, sizeof(data), &size, 5000) == PLANK_TRANSPORT_OK);
+    CHECK(!plank_transport_event_decode(data, size, &event) && event.type == PLANK_TRANSPORT_EVENT_VIDEO_DETAILS);
+    CHECK(plank_video_details_decode(event.payload, event.payload_size, &details));
+    CHECK(details.source == PLANK_VIDEO_SCK && details.stage == PLANK_STAGE_DESKTOP &&
+          details.profile == PLANK_ENCODING_APPLE_HEVC_10_420 && details.target_kbps == target);
+}
+
 int main(int argc, const char **argv) {
     if (argc != 5) return 2; // cert, key, pin, shared request fixture
     alarm(90);
@@ -150,6 +169,11 @@ int main(int argc, const char **argv) {
         NSData *fixture = [NSData dataWithContentsOfFile:[NSString stringWithUTF8String:argv[4]]];
         NSDictionary *request = fixture ? [NSJSONSerialization JSONObjectWithData:fixture options:0 error:NULL] : nil;
         CHECK(PLANKMacPreviewRequestMatchesTopology(request, topology));
+        NSMutableDictionary *withoutDetails = [request mutableCopy];
+        NSMutableDictionary *oldFeatures = [request[@"features"] mutableCopy];
+        [oldFeatures removeObjectForKey:@"video_details"];
+        withoutDetails[@"features"] = oldFeatures;
+        CHECK(PLANKMacPreviewRequestMatchesTopology(withoutDetails, topology));
         NSMutableDictionary *fullRequest = [request mutableCopy];
         NSMutableDictionary *fullFeatures = [request[@"features"] mutableCopy];
         NSMutableDictionary *fullDesktop = [fullFeatures[@"desktop"] mutableCopy];
@@ -221,7 +245,7 @@ int main(int argc, const char **argv) {
             source.deferBitrate = scenario == 16 || scenario == 18;
             source.failBitrate = scenario == 17;
             PLANKMacPreviewSession *session = [[PLANKMacPreviewSession alloc] initWithSessions:auth token:token peer:peer
-                request:request topology:snapshot config:&cfg capture:source input:input microphoneGeneration:0];
+                request:(scenario == 0 ? request : withoutDetails) topology:snapshot config:&cfg capture:source input:input microphoneGeneration:0];
             CHECK(session && session.state == PLANKMacPreviewPrepared);
             CHECK(atomic_load(&displayAssertions)==0);
             __block atomic_uint stopNotifications = 0;
@@ -245,6 +269,7 @@ int main(int argc, const char **argv) {
             if (scenario < 4 || scenario >= 6) {
                 CHECK(until(^BOOL { return session.state == PLANKMacPreviewStreaming; }));
                 CHECK(source.starts == 1 && source.bitrate == 50000);
+                if (scenario == 0) checkVideoDetails(client, 50000);
                 CHECK(atomic_load(&displayAssertions)==1);
                 CHECK(plank_transport_native_input_send(client, 5, (uint8_t[]){0x80, 0x41, 1, 0, 0}, 5) == PLANK_TRANSPORT_OK);
                 CHECK(plank_transport_native_input_send(client, 2, (uint8_t[]){1, 1}, 2) == PLANK_TRANSPORT_OK);
@@ -324,6 +349,7 @@ int main(int argc, const char **argv) {
                     plank_transport_control_read_u32(ack.payload + 4) == bitrate &&
                     plank_transport_control_read_u32(ack.payload + 8) == 2 * bitrate);
                 CHECK(source.bitrate == bitrate);
+                checkVideoDetails(client, bitrate);
                 CHECK(!plank_transport_control_encode(PLANK_TRANSPORT_CONTROL_CLIENT_DISCONNECT, NULL, 0, control, sizeof(control), &length));
                 CHECK(plank_transport_native_data_send(client, control, length) == PLANK_TRANSPORT_OK);
             } else if (scenario == 1) {
