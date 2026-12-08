@@ -1039,7 +1039,7 @@ namespace platf {
         return x11_display(hwdevice_type, display_name, config);
       }
 #endif
-      BOOST_LOG(error) << "Native 10-bit X11/XShm capture was requested but is unavailable"sv;
+      BOOST_LOG(error) << "Native X11 10-bit capture was requested but is unavailable"sv;
       return nullptr;
     }
 
@@ -1069,7 +1069,7 @@ namespace platf {
     }
 #endif
 #ifdef SUNSHINE_BUILD_X11
-    // Native X11/XShm is an independent per-bookmark source and may also be
+    // Native X11 is an independent per-bookmark source and may also be
     // needed as a software-encoder fallback. Always discover it on X11.
     if (verify_x11()) {
       sources[source::X11] = true;
