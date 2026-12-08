@@ -233,3 +233,71 @@ utilization of 100% and 4.30 ms in a run at 3%. Both two-pass runs
 measured 5.13 ms at 1–3%.
 The repeated encodes were byte-identical within each mode. The difference
 in background load limits conclusions about worst-case latency.
+
+### Linux Host NVENC settings
+
+The 1.5.00 candidate ships `nvenc_twopass = auto` in the
+`[nvenc-encoder]` section of `/etc/plank/host.conf`. This selects single-pass
+for HEVC and quarter-resolution two-pass for H.264 at encoder initialization.
+An explicit `disabled`, `quarter_res` or `full_res` selects that mode for both
+codecs. The same encoder handles NvFBC and Native X11. The Host creation log
+reports the active pass mode. Lookahead and B-frames remain disabled.
+
+All of the following HEVC runs used the complete 623-frame 10-bit sequence,
+the same 75 Mbps target, the same 60 fps stream clock and the same R595 Ada
+GPU. Each row changes one setting from P1 single-pass with spatial AQ off,
+a one-frame VBV and driver-selected splitting. RGB PSNR is measured over
+the source picture area. The payload rate and picture sizes precede FEC.
+
+| Configuration | Payload (Mbps) | Median encode (ms) | RGB PSNR (dB) | 99th percentile picture (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| P1 single-pass | 59.51 | 4.19 | 34.86 | 201.5 |
+| P2 | 59.14 | 4.97 | 34.91 | 202.9 |
+| P3 | 58.06 | 5.57 | 34.91 | 203.7 |
+| P4 | 58.18 | 5.84 | 34.91 | 207.8 |
+| P5 / P6 | 48.82 | 14.45–14.47 | 34.63 | 154.8 |
+| P7 | 48.64 | 14.45 | 34.64 | 155.1 |
+| Spatial AQ on | 59.74 | 5.13 | 34.71 | 200.6 |
+| VBV +50% | 69.66 | 4.17 | 35.08 | 263.1 |
+| VBV +100% | 72.40 | 4.17 | 35.14 | 297.9 |
+| VBV +400% | 72.58 | 4.17 | 35.41 | 419.3 |
+| Split encoding disabled | 49.70 | 8.00 | 34.58 | 155.2 |
+| Split encoding forced | 59.51 | 4.17 | 34.86 | 201.5 |
+| Full-resolution two-pass | 65.42 | 6.96 | 34.81 | 147.9 |
+
+P1 leaves the most encode-time headroom here. The driver reported three
+NVENC engines. At 2160 pixels high, `driver_decides` and forced splitting
+produced byte-identical HEVC streams at P1. NVIDIA documents that automatic
+splitting depends on the GPU, frame height, tuning, and preset. [NVIDIA SDK
+13.0 encoder guide](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvenc-video-encoder-api-prog-guide/index.html#multi-nvenc-split-frame-encoding-in-hevc-and-av1)
+
+Spatial AQ improved PSNR in sampled flat areas from 40.20 to 40.32 dB and
+reduced it in textured areas from 30.36 to 29.78 dB. These measurements
+used the first presentation of every source frame and identical 8×8 regions
+in both encodes. With a priority on fine texture and latency, keep AQ off.
+NVIDIA describes how this setting redistributes bits toward flat regions.
+[Spatial AQ](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/nvenc-video-encoder-api-prog-guide/index.html#spatial-aq)
+
+Keep the one-frame VBV for the interactive default. A larger VBV increased
+quality at the cost of larger picture bursts. On this clip the single
+largest picture was 1,577 KiB in single-pass, 247
+KiB in quarter-resolution two-pass and 177 KiB in full-resolution two-pass.
+The single-pass outlier was a predicted picture. Administrators with
+bandwidth-constrained links can select two-pass when suppressing peaks
+matters more than median encode time.
+
+For H.264 at 3840×2160, the test used the Host's planar 8-bit 4:4:4 input.
+The driver advertised CABAC support. Both explicit entropy requests produced
+byte-identical streams, and an independent FFmpeg header trace confirmed
+CAVLC in the picture parameter set. Keep `nvenc_h264_cavlc = false` so
+other supported hardware can honor the CABAC request.
+
+H.264 showed a different pass-mode trade-off from HEVC. At the same
+75 Mbps target, single-pass used 40.97 Mbps and scored 33.41 dB. Quarter
+two-pass used 71.82 Mbps and scored 34.13 dB. Their median encode times
+were 6.99 and 8.65 ms, and their largest pictures were 763 and 492 KiB.
+Full-resolution two-pass also scored 34.13 dB and took 13.09 ms. At
+matched actual rates around 41 Mbps, single-pass scored 0.27 dB higher
+than quarter-resolution two-pass. The H.264 default favors image quality
+at the chosen interactive target and smaller peak pictures. Single-pass
+is available for installations that prioritize encode time.

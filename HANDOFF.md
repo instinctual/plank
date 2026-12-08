@@ -7,12 +7,27 @@ the focused plans and the artifact catalog.
 
 ## Native10 candidate 1.5.00
 
-The Linux Host and desktop Clients are being qualified on
-`native10-compositor-capture`. In `[nvenc-encoder]`, `nvenc_twopass = auto`
+Candidate source `d239da0513cdd6a58027bf0a2fc78f3c9ee31260` pins Linux
+Host `f556e1d253d2a14d5315b7d73ff3b06324922337`, Client
+`b92d75c12d46b227f8c12aac20de3e9e9d7a0633` and Kymux
+`4ee4654d6f15ae30e39056f97b51761fe15322fe`. All four hosted jobs
+passed. The verified RPM and DEB are under
+`artifacts/packages/candidates/1.5.00-native10-compositor-capture/linux/`.
+The RPM SHA-256 is `bc65b1efb69d20bc122bf0fc5f47f01edb2a9d409f78657ad40d8ce90bcb4cd2`.
+The DEB SHA-256 is `61d192075e83b1f98c5e25a26e985502c3e7e4bbf5d3f746388d3f34740d9e57`.
+[Hosted build and package checks](https://github.com/instinctual/plank/actions/runs/48022623396)
+
+In `[nvenc-encoder]`, `nvenc_twopass = auto`
 selects single-pass HEVC and quarter-resolution H.264 for both NvFBC and
 Native X11. An existing explicit value applies to both codecs. The Clients
 label the saved Native source **Native X11 — 10-bit source**. Its wire ID
 and bookmark value are unchanged.
+
+The installed Rocky candidate's startup probes logged single-pass HEVC
+and quarter-resolution H.264. The qualification GPU encoded the complete
+623-frame DPX sequence for the settings review. The next comparison
+measures whole-system load, frame delivery and latency during live Flare
+playback with each capture source. [NVENC settings results](docs/hardware/nvidia-595-desktop-capture.md#linux-host-nvenc-settings)
 
 ## Native10 Host candidate 1.4.28
 
