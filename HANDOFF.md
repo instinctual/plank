@@ -7,6 +7,17 @@ the focused plans and the artifact catalog.
 
 ## Linux NVENC default for 1.5.01
 
+Candidate source `2a2148b7932da95eeb2d35d177c366a3df20c869` pins Linux Host
+`c921a9b1d8aec013596189e23c6f142de7d64163`, Client
+`e25949c8cf4c5bee3f1e4c6eb1b0d1bf11ac9bee` and Kymux
+`4ee4654d6f15ae30e39056f97b51761fe15322fe`.
+The verified Rocky RPM SHA-256 is `19c44f74e9451560583341001afc901b260310ee9b0ca4f6a290a44a19b1422f`.
+The Ubuntu DEB SHA-256 is `fff5fa50f2c62f65738bca7c0f243bcb346b7c646df19ec08cfb3726a1cd887a`.
+Both installers are in `artifacts/packages/candidates/1.5.01-native10-compositor-capture/linux/`.
+All four hosted platform jobs passed. The RPM contains the expected `250`
+and `auto` settings and preserves customized configurations on upgrade.
+[Candidate build](https://github.com/instinctual/plank/actions/runs/48033147042)
+
 The Linux Host's packaged and compiled `nvenc_vbv_increase` default is 250.
 H.264 and HEVC both use the resulting 3.5-frame bitrate budget for Native
 X11 and NvFBC. An explicit setting, including `0`, takes precedence. The

@@ -373,7 +373,10 @@ at VBV 0 received 58.0–58.5 Mbps.
 | Native after returning from NvFBC | 5.43 | 30.8% | 59.98 | 59.00 | 18.03 ms |
 
 The two 75-second Native traces recorded 4,496 and 4,492 fresh frame
-intervals, averaging 16.67 and 16.68 ms. Median request-to-paint time moved
+intervals, averaging 16.67 and 16.68 ms. The longest intervals were 23.12
+and 26.31 ms. None of the four 70-second Native control or repeat windows
+at 0 and +400 contained a one-second reading below 55 decoded fps.
+Median request-to-paint time moved
 from 14.26 to 5.19 ms after reconnect, while the wait from GPU submission
 to notification moved from 1.44 to 10.70 ms. Paint submission itself took
 0.39 ms in both. The notification timing includes GPU completion and when
