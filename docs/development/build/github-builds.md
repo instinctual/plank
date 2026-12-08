@@ -368,7 +368,7 @@ FFmpeg or Boost, and a Mac FFmpeg patch must not redownload Qt.
 | macOS Host | Rust toolchain; Cargo downloads (capture/encoding/audio use Apple frameworks) |
 | macOS Client | Rust toolchain; Cargo downloads; native-library install/source/download tree; Qt |
 
-The Linux Host FFmpeg/x264 build tree is one coupled cache.
+The Linux Host FFmpeg build tree is one coupled cache.
 Mac FFmpeg, OpenSSL, Opus and pkgconf remain a coupled group because
 their current bootstrap shares one installation prefix. Never restore
 overlapping directories from independent keys. Qt is outside that prefix.

@@ -15,10 +15,6 @@ enum PlankVideoPass { PLANK_PASS_UNKNOWN, PLANK_PASS_SINGLE, PLANK_PASS_QUARTER,
 enum PlankVideoSwitch { PLANK_SWITCH_UNKNOWN, PLANK_SWITCH_OFF, PLANK_SWITCH_ON };
 #define PLANK_B_FRAMES_UNKNOWN 255
 
-/* Preset numbers 1..7 identify NVENC P1..P7. x264 uses this one-based list. */
-static const char *const plank_video_x264_presets[] = {
-    "", "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow", "placebo"
-};
 typedef struct PlankVideoDetails {
     uint8_t source, stage, fallback, profile, preset, pass, lookahead, b_frames, full_range;
     uint16_t width, height;
@@ -28,15 +24,13 @@ typedef struct PlankVideoDetails {
 static inline int plank_video_details_valid(const PlankVideoDetails *d) {
     if (!d || d->source < PLANK_VIDEO_NVFBC || d->source > PLANK_VIDEO_SCK ||
         d->stage > PLANK_STAGE_DESKTOP || d->fallback > PLANK_FALLBACK_MUTTER_FRAME ||
-        d->profile >= PLANK_ENCODING_COUNT || d->pass > PLANK_PASS_FULL ||
+        !plank_encoding_profile(d->profile) || d->pass > PLANK_PASS_FULL ||
         d->lookahead > PLANK_SWITCH_ON || (d->b_frames > 16 && d->b_frames != PLANK_B_FRAMES_UNKNOWN) ||
         d->full_range > 1 || !d->width || !d->height || !d->fps_x100 || d->fps_x100 > 24000 ||
         !d->target_kbps || d->target_kbps > 500000) return 0;
-    const int encoder = plank_encoding_profiles[d->profile].encoder;
+    const int encoder = plank_encoding_profile(d->profile)->encoder;
     if ((encoder == PLANK_ENCODER_APPLE) != (d->source == PLANK_VIDEO_SCK)) return 0;
     if (d->fallback != PLANK_FALLBACK_NONE && d->source != PLANK_VIDEO_XSHM) return 0;
-    if (encoder == PLANK_ENCODER_X264)
-        return d->preset < sizeof(plank_video_x264_presets) / sizeof(plank_video_x264_presets[0]);
     return d->preset <= (encoder == PLANK_ENCODER_NVENC ? 7 : 0);
 }
 

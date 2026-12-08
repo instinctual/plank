@@ -42,6 +42,11 @@ int main(void) {
     PlankVideoDetails report;
     CHECK(plank_video_details_encode(&video, bytes));
     CHECK(memcmp(bytes, golden, sizeof(golden)) == 0);
+    for (unsigned retired = 0; retired < 4; ++retired) {
+        bytes[4] = (uint8_t)retired;
+        CHECK(!plank_video_details_decode(bytes, sizeof(bytes), &report));
+    }
+    bytes[4] = video.profile;
     CHECK(plank_transport_event_encode(PLANK_TRANSPORT_EVENT_VIDEO_DETAILS, bytes, sizeof(bytes),
                                       event, sizeof(event), &encoded_size) == 0);
     CHECK(plank_transport_event_decode(event, encoded_size, &decoded) == 0);

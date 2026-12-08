@@ -11,10 +11,16 @@ int main(void) {
     const char embeddedNul[] = "hevc-10-444-videotoolbox\0extra";
     assert(!plank_encoding_profile_named(embeddedNul, sizeof(embeddedNul) - 1));
     assert(!plank_capture_name(-1) && !plank_capture_name(PLANK_SOURCE_COUNT));
+    assert(!plank_encoding_profile_named("h264-10-444-software", strlen("h264-10-444-software")));
     const int formats[] = {0x8, 0x2, 0x4, 0x10, 0x4, 0x400, 0x800, 0x200, 0x800};
     const int captures[] = {3, 1, 1, 1, 1, 1, 3, 4, 4};
     for (int id = 0; id < PLANK_ENCODING_COUNT; ++id) {
         const PlankEncodingProfile* p = plank_encoding_profile(id);
+        if (id < 4) {
+            assert(!p && plank_encoding_profile_retired(id));
+            continue;
+        }
+        assert(p && !plank_encoding_profile_retired(id));
         size_t length = strlen(p->mode);
         assert(p->id == id && plank_encoding_profile_named(p->mode, length) == p);
         assert(!plank_encoding_profile_named(p->mode, length - 1));

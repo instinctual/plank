@@ -57,7 +57,7 @@ hardware acceptance. The [earlier qualification record](../reviews/vulkan-loader
 retains the actual results for the prior Loader, not this upgrade.
 
 The active selection is controlled by the pinned build-deps CMake options and
-therefore may include patches for FFmpeg CBS, Vulkan, x264 integration,
+therefore may include patches for FFmpeg CBS, Vulkan,
 NV codec headers, libva, or SVT-AV1. The PLANK Host
 bootstrap configuration is the authority for which members are selected; no
 selected member may be silently skipped.

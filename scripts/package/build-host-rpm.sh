@@ -21,7 +21,7 @@ if [[ -n $(git -C "$repo_dir" status --porcelain --untracked-files=normal) ]]; t
   exit 1
 fi
 
-for command_name in cmake cpio install python3 readelf rg rpm rpm2cpio rpmbuild tar; do
+for command_name in cmake cpio install nm python3 readelf rg rpm rpm2cpio rpmbuild tar; do
   command -v "$command_name" >/dev/null || {
     echo "required command is unavailable: ${command_name}" >&2
     exit 1
@@ -99,17 +99,17 @@ if rg -n 'fec_percentage|fecPercentage' \
   exit 1
 fi
 echo "host_rpm_network_config_gate=pass"
-rg -Fxq '[x264-encoder]' \
-  "$payload_dir/etc/plank/host.conf" || {
-  echo "host RPM payload is missing the x264-specific encoder section" >&2
-  exit 1
-}
-if rg -Fxq '[software-encoder]' \
-  "$payload_dir/etc/plank/host.conf"; then
-  echo "host RPM payload retains the obsolete generic software-encoder section" >&2
+if rg -n '^\[(x264|software)-encoder\]$' "$payload_dir/etc/plank/host.conf"; then
+  echo "host RPM payload contains retired software encoder settings" >&2
   exit 1
 fi
-echo "host_rpm_x264_config_section_gate=pass"
+rg -Fxq '[nvenc-encoder]' "$payload_dir/etc/plank/host.conf"
+nm --defined-only "$build_dir/plank-host" >"$work_dir/host-symbols"
+if rg -q ' [A-Za-z] (ff_libx264(rgb)?_encoder|x264_encoder_encode)$' "$work_dir/host-symbols"; then
+  echo "host RPM binary links a retired software encoder" >&2
+  exit 1
+fi
+echo "host_rpm_nvenc_only_gate=pass"
 install -d -m 0700 "$payload_dir/etc/plank/tls"
 install -d -m 0750 "$payload_dir/var/lib/plank"
 # systemd 252 opens append: output before creating LogsDirectory=. The RPM

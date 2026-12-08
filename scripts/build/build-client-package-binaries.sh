@@ -878,7 +878,7 @@ if rg -n 'm_SupportedVideoFormats\.append\(VIDEO_FORMAT_' \
 fi
 for required_bookmark_profile_token in \
   '#define SER_VIDEOPROFILE "plank-video-profile"' \
-  'int plankVideoProfile = 0;' \
+  'int plankVideoProfile = StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444;' \
   'settings.value(SER_VIDEOPROFILE,' \
   'settings.setValue(SER_VIDEOPROFILE, plankVideoProfile);' \
   'plankVideoProfile == that.plankVideoProfile' \
@@ -905,11 +905,6 @@ for required_bookmark_profile_ui_token in \
     exit 1
   }
 done
-rg -Fq 'addEncodingProfile.currentIndex = 6' \
-  "$source_dir/app/gui/main.qml" || {
-  echo "new bookmarks do not default to H.265 10-bit 4:4:4 NVENC" >&2
-  exit 1
-}
 if rg -n 'plankVideoProfile|Encoding profile' \
   "$source_dir/app/gui/SettingsView.qml" \
   "$source_dir/app/settings/streamingpreferences.cpp"; then
@@ -974,7 +969,7 @@ if rg -n \
 fi
 if rg -n 'NVENC \(Experimental\)' \
   "$source_dir/app/gui/main.qml" "$source_dir/app/gui/PcView.qml" \
-  "$source_dir/app/gui/PlankNativeEncodingProfiles.qml" \
+  "$source_dir/app/gui/PlankEncodingProfileBox.qml" \
   "$repo_dir/protocol/encoding-profiles.md"; then
   echo "NVENC encoding profiles must not be labeled Experimental" >&2
   exit 1
@@ -988,15 +983,15 @@ for bookmark_dialog in main.qml PcView.qml; do
     echo "bookmark dialog must use the shared host-aware capture selector" >&2
     exit 1
   }
-  rg -Fq 'PlankNativeEncodingProfiles {' "$source_dir/app/gui/$bookmark_dialog" || {
+  rg -Fq 'PlankEncodingProfileBox {' "$source_dir/app/gui/$bookmark_dialog" || {
     echo "$bookmark_dialog must use the shared Native X11 encoding profiles" >&2
     exit 1
   }
 done
-rg -Fq 'H.264 10-bit 4:4:4 (identity GBR) — x264' "$source_dir/app/gui/PlankNativeEncodingProfiles.qml" || {
-  echo "native X11 profile must identify x264 explicitly" >&2
+if rg -n '— x264|PLANK_PROFILE_H264_.*BIT_' "$source_dir/app/gui/PlankEncodingProfileBox.qml"; then
+  echo "retired software encoders must not be offered in bookmarks" >&2
   exit 1
-}
+fi
 for bookmark_layout_token in \
   'height: Math.min(implicitHeight, parent.height - 20)' \
   'id: unreachableActionComboBox' \

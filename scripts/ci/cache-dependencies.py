@@ -64,7 +64,7 @@ def dependency_inputs(root, product, component):
     else:
         paths.update((RECIPES + 'host-ffmpeg.sh',
                       'scripts/build/verify-host-dependency-patches.sh'))
-        # FFmpeg/x264 are one jointly-built source/install tree.
+        # Host FFmpeg uses the pinned build-deps recipe and submodules.
         for entry in output(['git', '-C', str(root / HOST_DEPS), 'ls-files', '--stage']).splitlines():
             metadata, name = entry.split('\t', 1)
             mode, revision, stage = metadata.split()

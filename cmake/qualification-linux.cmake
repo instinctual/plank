@@ -28,13 +28,6 @@ find_path(NVFBC_INCLUDE_DIR NvFBC.h
   PATH_SUFFIXES NvFBC/inc inc)
 find_path(PAM_INCLUDE_DIR security/pam_appl.h REQUIRED)
 find_library(PAM_LIBRARY pam REQUIRED)
-set(X264_ROOT "" CACHE PATH "Path to an x264 installation")
-find_path(X264_INCLUDE_DIR x264.h
-  HINTS "${X264_ROOT}" "${CMAKE_CURRENT_SOURCE_DIR}/build/third-party/prefix"
-  PATH_SUFFIXES include)
-find_library(X264_LIBRARY x264
-  HINTS "${X264_ROOT}" "${CMAKE_CURRENT_SOURCE_DIR}/build/third-party/prefix"
-  PATH_SUFFIXES lib lib64)
 
 if(X11_FOUND AND X11_Xext_FOUND AND XCOMPOSITE_LIBRARY)
   add_executable(plank-probe-x11-native10
@@ -182,18 +175,6 @@ target_compile_options(plank-probe-nvenc PRIVATE -Wall -Wextra -Wpedantic -Werro
 target_include_directories(plank-probe-nvenc PRIVATE ${FFNVCODEC_INCLUDE_DIR})
 target_link_libraries(plank-probe-nvenc PRIVATE ${CMAKE_DL_LIBS})
 
-if(X264_INCLUDE_DIR AND X264_LIBRARY)
-  add_executable(plank-benchmark-x264
-    probes/video/plank-benchmark-x264.cpp)
-  target_compile_features(plank-benchmark-x264 PRIVATE cxx_std_17)
-  target_compile_options(plank-benchmark-x264 PRIVATE
-    -Wall -Wextra -Wpedantic -Werror)
-  target_include_directories(plank-benchmark-x264 PRIVATE ${X264_INCLUDE_DIR})
-  target_link_libraries(plank-benchmark-x264 PRIVATE
-    ${X264_LIBRARY} Threads::Threads ${CMAKE_DL_LIBS} m)
-else()
-  message(STATUS "x264 not found; plank-benchmark-x264 will not be built")
-endif()
 
 if(NVFBC_INCLUDE_DIR)
   add_executable(plank-probe-nvfbc probes/nvfbc/plank-probe-nvfbc.cpp)

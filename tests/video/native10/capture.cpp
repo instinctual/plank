@@ -2,7 +2,6 @@
 // Production-header fixtures: no X server or GPU required.
 #include "src/frame_timing.h"
 #include "src/platform/linux/x11_capture_batch.h"
-#include "src/platform/linux/x11_rgb10.h"
 #include <cassert>
 #include <iostream>
 #include <limits>
@@ -102,41 +101,6 @@ void cached_capture_test() {
     fail_at = 0;
 }
 
-void pixel_test() {
-    std::mt19937 generator(1);
-    for (const std::size_t width : {0U, 1U, 7U, 8U, 9U, 1023U, 1024U, 3840U, 5120U, 7681U}) {
-        for (std::size_t alignment = 0; alignment < 8; ++alignment) {
-            std::vector<uint32_t> pixels(width + alignment);
-            for (auto& pixel : pixels) pixel = generator(); // includes nonzero alpha/padding
-            std::vector<uint16_t> green(width + alignment + 1, 0xeeee), blue = green, red = green;
-            const auto original = pixels;
-            platf::x11::unpack_xrgb10_to_gbr10_row(pixels.data() + alignment,
-                green.data() + alignment, blue.data() + alignment, red.data() + alignment, width);
-            for (std::size_t x = 0; x < width; ++x) {
-                const auto p = pixels[alignment + x];
-                assert(red[alignment + x] == (p & 1023));
-                assert(green[alignment + x] == ((p >> 10) & 1023));
-                assert(blue[alignment + x] == ((p >> 20) & 1023));
-            }
-            assert(pixels == original);
-            for (std::size_t x = 0; x < alignment; ++x) assert(red[x] == 0xeeee && blue[x] == 0xeeee && green[x] == 0xeeee);
-            assert(red.back() == 0xeeee && green.back() == 0xeeee && blue.back() == 0xeeee);
-        }
-    }
-    // Every ten-bit code must remain distinct in each plane.
-    std::vector<uint32_t> ramp(1024); std::vector<uint16_t> r(1024), g(1024), b(1024);
-    for (unsigned i = 0; i < 1024; ++i) ramp[i] = i | i << 10 | i << 20 | 0xc0000000U;
-    platf::x11::unpack_xrgb10_to_gbr10_row(ramp.data(), g.data(), b.data(), r.data(), ramp.size());
-    for (unsigned i = 0; i < 1024; ++i) assert(r[i] == i && g[i] == i && b[i] == i);
-    for (unsigned h = 0; h <= 2161; h += 7) for (unsigned count = 1; count <= 16; ++count) {
-        std::size_t next = 0;
-        for (unsigned i = 0; i < count; ++i) {
-            auto [first, last] = platf::x11::row_range(h, i, count);
-            assert(first == next && last >= first && last <= h); next = last;
-        }
-        assert(next == h);
-    }
-}
 void timing_test() {
     video::timing_samples_t samples;
     static_assert(sizeof(samples) < 17000);
@@ -159,4 +123,9 @@ int main() {
     static_assert(!prefer_greeter_nvfbc(true, false, true, true));
     static_assert(!prefer_greeter_nvfbc(true, true, false, true));
     static_assert(!prefer_greeter_nvfbc(true, true, true, false));
- capture_test(); cached_capture_test(); geometry_events_test(); pixel_test(); timing_test(); std::cout << "native10 capture, RGB10 precision and bounded timing passed\n"; }
+    capture_test();
+    cached_capture_test();
+    geometry_events_test();
+    timing_test();
+    std::cout << "native10 capture and bounded timing passed\n";
+}

@@ -41,18 +41,17 @@ grep -Fq '\$$ORIGIN/../lib/$$PLANK_PRIVATE_LIB_NAME' "${client_project}" || {
   exit 1
 }
 
-grep -Fxq 'sw_vbv_maxrate_percentage = 150' "${host_profile}"
-grep -Fxq 'sw_vbv_buffer_frames = 4' "${host_profile}"
+grep -Fxq 'transport_peak_percentage = 150' "${host_profile}"
 grep -Fxq 'mdns_discovery = false' "${host_profile}"
 grep -Fxq 'ping_timeout = 10000' "${host_profile}"
 if rg -n '^[#[:space:]]*(address_family|bind_address)[[:space:]]*=' "${host_profile}"; then
   echo 'host profile contains removed listener-binding options' >&2
   exit 1
 fi
-for section in network x264-encoder security discovery; do
+for section in network nvenc-encoder security discovery; do
   grep -Fxq "[${section}]" "${host_profile}"
 done
-if grep -Fxq '[software-encoder]' "${host_profile}"; then
+if grep -Eq '^\[(x264|software)-encoder\]$' "${host_profile}"; then
   echo 'host profile contains the obsolete generic software-encoder section' >&2
   exit 1
 fi

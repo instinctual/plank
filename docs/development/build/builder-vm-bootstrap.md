@@ -61,7 +61,7 @@ export PLANK_CLIENT_SUBMODULE_CACHE="$PLANK_DEP_ROOT/client-submodules"
 
 # Host builder only
 export PLANK_HOST_FFMPEG_BUILD="$PLANK_CANONICAL_ROOT/apps/host/linux/third-party/build-deps/build"
-export PLANK_HOST_FFMPEG_ROOT="$PLANK_CANONICAL_ROOT/apps/host/linux/cmake-build-ffmpeg-x264rgb-install/ffmpeg"
+export PLANK_HOST_FFMPEG_ROOT="$PLANK_CANONICAL_ROOT/apps/host/linux/cmake-build-ffmpeg-install/ffmpeg"
 export PLANK_HOST_BOOST_ROOT="$PLANK_DEP_ROOT/boost-1.92.0"
 ```
 

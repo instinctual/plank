@@ -19,31 +19,21 @@ backend or format.
 
 | Capture source | Bookmark profile | Backend | Video format | Chroma | Depth | Color transform |
 | --- | --- | --- | --- | ---: | ---: | --- |
-| NvFBC 8-bit | H.264 8-bit 4:2:2 | `software-cuda` | `0x0002` | 4:2:2 | 8 | Full-range BT.709 YCbCr |
-| NvFBC 8-bit | H.264 8-bit 4:4:4 | `software-cuda` | `0x0004` | 4:4:4 | 8 | Identity GBR |
-| NvFBC 8-bit | H.264 10-bit 4:2:2 | `software-cuda` | `0x0010` | 4:2:2 | 10 | Full-range BT.709 YCbCr; 8-bit source up-converted |
-| NvFBC 8-bit | H.264 10-bit 4:4:4 | `software-cuda` | `0x0008` | 4:4:4 | 10 | Identity GBR; 8-bit source up-converted |
 | NvFBC 8-bit | H.264 8-bit 4:4:4 NVENC | `nvenc-direct` | `0x0004` | 4:4:4 | 8 | Identity GBR |
 | NvFBC 8-bit | H.265 8-bit 4:4:4 NVENC | `nvenc-direct` | `0x0400` | 4:4:4 | 8 | Identity GBR |
 | NvFBC 8-bit | H.265 10-bit 4:4:4 NVENC | `nvenc-direct` | `0x0800` | 4:4:4 | 10 | Identity GBR; 8-bit source up-converted |
 | Native X11 — 10-bit source | H.265 10-bit 4:4:4 NVENC (default) | `nvenc-direct` | `0x0800` | 4:4:4 | 10 | Identity GBR |
-| Native X11 — 10-bit source | H.264 10-bit 4:4:4 — x264 | `software-cuda` | `0x0008` | 4:4:4 | 10 | Identity GBR |
 | ScreenCaptureKit | H.265 10-bit 4:2:0 | `videotoolbox` | `0x0200` | 4:2:0 | 10 | Full-range BT.709 YCbCr |
 | ScreenCaptureKit | H.265 10-bit 4:4:4 | `videotoolbox` | `0x0800` | 4:4:4 | 10 | Full-range BT.709 YCbCr |
 
 Identity GBR is full range with `matrix_coefficients=0`, `Y=G`, `U=B`, and
-`V=R`. Selecting Native X11 in either desktop bookmark editor defaults to
-H.265 NVENC. Users can select x264 instead. Reopening a bookmark restores the
-saved profile by ID. Both Native X11 profiles encode 10-bit 4:4:4.
+`V=R`. Native X11 offers H.265 NVENC 10-bit 4:4:4. NvFBC defaults to the same
+encoding profile and also offers H.264 and H.265 NVENC 8-bit 4:4:4.
 
-The historical `software-cuda` wire token names the shared software-encoder
-backend and remains protocol-stable. For Native X11/XShm capture, the packed
-RGB10 image is already in CPU memory: the host converts it directly into
-x264's planar GBR10 input. If the negotiated encode size differs from the X11
-canvas, the same CPU pass performs center-aligned bilinear scaling and GBR10
-plane generation; the frame is not copied to CUDA and back. The host advertises
-this mode only after its encoder probe produces an H.264 High 4:4:4 Predictive
-10-bit SPS with full-range identity GBR color metadata.
+Linux bookmark profile IDs 0–3 are reserved for the retired x264 encoder. An
+existing bookmark with one of those IDs must be edited and saved with an active
+profile before connecting. Hardware profile IDs and wire tuples keep their
+existing values. A Host advertises only modes qualified on its GPU.
 
 For the NvFBC HEVC 10-bit NVENC tuple, CUDA expands each 8-bit BGRA component
 to the MSB-aligned 10-bit identity plane before NVENC. This preserves all 256
@@ -55,7 +45,7 @@ support it.
 H.264 NVENC is limited to a maximum encoded dimension of `4096x2160`. The
 Client disables `5120x2160` in both bookmark editors while an H.264 NVENC
 profile is selected and moves an existing incompatible selection to
-`4096x2160`. Software x264 and HEVC NVENC profiles retain the qualified
+`4096x2160`. HEVC NVENC profiles retain the qualified
 `5120x2160` mode. Bookmark persistence independently rejects an explicit
 virtual-display mode that exceeds the selected H.264 NVENC profile limit.
 

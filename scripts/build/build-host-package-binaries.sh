@@ -16,7 +16,7 @@ source "${repo_dir}/scripts/package/package-version.sh"
 plank_load_package_version "$repo_dir"
 package_version=$PLANK_PACKAGE_VERSION
 build_dir=$(realpath -m -- "${1:-${repo_dir}/build/package-host}")
-ffmpeg_dir=$(realpath -m -- "${2:-${source_dir}/cmake-build-ffmpeg-x264rgb-install/ffmpeg}")
+ffmpeg_dir=$(realpath -m -- "${2:-${PLANK_HOST_FFMPEG_ROOT:-${source_dir}/cmake-build-ffmpeg-install/ffmpeg}}")
 build_jobs=${PLANK_BUILD_JOBS:-8}
 plank_transport_cargo_features=${PLANK_TRANSPORT_CARGO_FEATURES:-quinn-telemetry}
 case "$plank_transport_cargo_features" in
@@ -46,7 +46,7 @@ for command_name in cargo cmake git nm realpath rg rustc; do
   }
 done
 
-# The retained Host FFmpeg/x264 source is patched by build-deps. This
+# The retained Host FFmpeg source is patched by build-deps. This
 # helper must fail closed: a failed forward check is acceptable only when the
 # exact patch reverses cleanly (already applied). Otherwise a clean bootstrap
 # could silently build incompatible upstream source.
@@ -836,7 +836,7 @@ if rg -n \
 fi
 for required_session_authority in \
   'const int applied_kbps = requested_kbps;' \
-  'const std::int64_t bitrate = config.bitrate * 1000LL;'; do
+  'enc_config.rcParams.averageBitRate = client_config.bitrate * 1000;'; do
   rg -Fq "$required_session_authority" "$source_dir/src" || {
     echo "session bitrate/packet-size authority is missing: ${required_session_authority}" >&2
     exit 1
@@ -844,15 +844,15 @@ for required_session_authority in \
 done
 echo "host_config_surface_cleanup_gate=pass"
 
-rg -Fxq '[x264-encoder]' "$repo_dir/packaging/host/linux/config/plank-host.conf" || {
-  echo "host configuration is missing the x264-specific encoder section" >&2
-  exit 1
-}
-if rg -Fxq '[software-encoder]' "$repo_dir/packaging/host/linux/config/plank-host.conf"; then
-  echo "host configuration retains the obsolete generic software-encoder section" >&2
+if rg -n '^\[(x264|software)-encoder\]$|^sw_(preset|tune|vbv_|scenecut)' "$repo_dir/packaging/host/linux/config/plank-host.conf"; then
+  echo "retired software encoder settings remain in host.conf" >&2
   exit 1
 fi
-echo "host_x264_config_section_gate=pass"
+if [[ -e $ffmpeg_dir/lib/libx264.a ]] || ! rg -qx '#define CONFIG_LIBX264_ENCODER 0' "$PLANK_HOST_FFMPEG_BUILD/FFmpeg/FFmpeg/config_components.h"; then
+  echo "prepared Host FFmpeg must be built without libx264" >&2
+  exit 1
+fi
+echo "host_nvenc_only_gate=pass"
 
 # Capture output is negotiated from the authenticated bookmark session. Keep
 # the old machine-specific global selector out of both the packaged config and
@@ -894,9 +894,8 @@ fi
 for required_backend_invariant in \
   'if (verify_nvfbc())' \
   'if (verify_x11())' \
-  'validate_encoder(software_cuda' \
   'validate_encoder(nvenc_direct' \
-  'No exact PLANK encoder backend is available.' \
+  'No usable NVIDIA NVENC encoder or capture display was found' \
   'Requested PLANK capture source is unavailable' \
   'config.monitor.encoder_backend = launch_session->encoder_backend' \
   'config.monitor.capture_source = video::capture_source_e::nvfbc_8bit' \
@@ -936,18 +935,15 @@ for required_native_x11_token in \
     exit 1
   }
 done
-for required_native_x11_x264_token in \
-  'scale_xrgb10_to_gbr10_rows' \
-  'Native X11 x264 10-bit scaling:' \
-  'validate_h264_high10_444_identity' \
+for required_native_nvenc_token in \
+  'make_nvenc_native10_encode_device' \
   'video::encoding_mode_available(session.encoding_mode)' \
   'PlankEncodingModes", get_plank_encoding_modes()'; do
-  rg -Fq "$required_native_x11_x264_token" "$source_dir/src" || {
-    echo "Native X11 x264 invariant is missing: ${required_native_x11_x264_token}" >&2
+  rg -Fq "$required_native_nvenc_token" "$source_dir/src" || {
+    echo "Native X11 NVENC invariant is missing: ${required_native_nvenc_token}" >&2
     exit 1
   }
 done
-echo "host_native_x11_x264_gate=pass"
 echo "host_legacy_x11_capture_absence_gate=pass"
 
 # Virtual-display preparation augments the Autodesk Xorg baseline before GDM.

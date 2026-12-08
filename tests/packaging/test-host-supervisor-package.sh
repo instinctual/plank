@@ -226,15 +226,15 @@ rg -Fq 'host_global_video_selector_absence_gate=pass' \
   "$repo_dir/scripts/build/build-host-package-binaries.sh"
 rg -Fq 'host_rpm_global_video_selector_absence_gate=pass' \
   "$repo_dir/scripts/package/build-host-rpm.sh"
-rg -Fq 'host_x264_config_section_gate=pass' \
+rg -Fq 'host_nvenc_only_gate=pass' \
   "$repo_dir/scripts/build/build-host-package-binaries.sh"
 rg -Fq 'host_complete_config_template_gate=pass' \
   "$repo_dir/scripts/build/build-host-package-binaries.sh"
-rg -Fq 'host_rpm_x264_config_section_gate=pass' \
+rg -Fq 'host_rpm_nvenc_only_gate=pass' \
   "$repo_dir/scripts/package/build-host-rpm.sh"
-rg -Fxq '[x264-encoder]' \
+rg -Fxq '[nvenc-encoder]' \
   "$repo_dir/packaging/host/linux/config/plank-host.conf"
-if rg -Fxq '[software-encoder]' \
+if rg -q '^\[(x264|software)-encoder\]$' \
   "$repo_dir/packaging/host/linux/config/plank-host.conf"; then
   echo 'packaged host configuration retains the obsolete software-encoder section' >&2
   exit 1

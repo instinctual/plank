@@ -96,7 +96,8 @@ not supported; preserving attribution/history does not require unused code in
 the current checkout.
 
 Selecting Native X11 in a Client bookmark defaults to H.265 NVENC 10-bit
-4:4:4 identity. H.264 10-bit 4:4:4 identity with x264 remains selectable.
+4:4:4 identity. Linux desktop video encoding is NVENC only. Reserve retired
+x264 bookmark IDs 0–3 and require explicit reselection when one is encountered.
 Decoder selection is internal, not a user preference: test exact-format
 hardware decoding first. H.264 may fall back to the FFmpeg software path for the
 same selected bookmark profile; HEVC requires hardware decoding and must fail
@@ -105,9 +106,8 @@ not by Host encoder backend. A hardware path is acceptable only after a
 real profile-specific test frame proves the requested codec profile, bit depth,
 chroma sampling, range, and identity mapping. On the qualified Intel NUC, HEVC
 Rext 10-bit 4:4:4 identity is hardware-decoded through VA-API to a Y410 surface
-and presented through the EGL Y410/XR30 identity path. H.264 High 10 4:4:4 is
-not supported by that VA-API implementation and therefore uses the exact-format
-FFmpeg software path. Never silently substitute H.264 High 8 4:4:4, 4:2:0,
+and presented through the EGL Y410/XR30 identity path. H.264 NVENC 8-bit 4:4:4 can use the exact-format FFmpeg software decoder
+when the Client GPU lacks that H.264 profile. Never silently substitute H.264 High 8 4:4:4, 4:2:0,
 another codec, or any other profile. If neither exact hardware nor exact
 software decoding works for an eligible H.264 profile, fail the connection clearly.
 

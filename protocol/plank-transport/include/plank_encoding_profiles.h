@@ -8,12 +8,11 @@
 /* Bookmark IDs and wire values are append-only. This catalog describes product
  * policy, not hardware support: every backend must still qualify the exact
  * requested format at runtime. Keep C/Objective-C and C++ consumers identical. */
-enum PlankEncodingBackend { PLANK_ENCODER_X264, PLANK_ENCODER_NVENC, PLANK_ENCODER_APPLE };
+enum PlankEncodingBackend { PLANK_ENCODER_NVENC = 1, PLANK_ENCODER_APPLE };
 enum PlankCapture { PLANK_SOURCE_NVFBC, PLANK_SOURCE_X11, PLANK_SOURCE_SCK, PLANK_SOURCE_COUNT };
 enum PlankEncodingId {
-    PLANK_ENCODING_H264_10_444, PLANK_ENCODING_H264_8_422,
-    PLANK_ENCODING_H264_8_444, PLANK_ENCODING_H264_10_422,
-    PLANK_ENCODING_NVENC_H264_8_444, PLANK_ENCODING_NVENC_HEVC_8_444,
+    /* Bookmark IDs 0 through 3 belonged to retired Linux x264 profiles. */
+    PLANK_ENCODING_NVENC_H264_8_444 = 4, PLANK_ENCODING_NVENC_HEVC_8_444,
     PLANK_ENCODING_NVENC_HEVC_10_444, PLANK_ENCODING_APPLE_HEVC_10_420,
     PLANK_ENCODING_APPLE_HEVC_10_444, PLANK_ENCODING_COUNT
 };
@@ -33,10 +32,6 @@ typedef struct PlankEncodingProfile {
 #define PLANK_PROFILE_CONST const
 #endif
 static PLANK_PROFILE_CONST PlankEncodingProfile plank_encoding_profiles[] = {
-    {0, "h264-10-444-software", "software-cuda", "h264", "high444", "4:4:4", "identity", PLANK_ENCODER_X264, 10, 0x0008, 3, 1, 0, 0, 1, 80000},
-    {1, "h264-8-422-software", "software-cuda", "h264", "high422", "4:2:2", "bt709", PLANK_ENCODER_X264, 8, 0x0002, 1, 0, 0, 0, 1, 80000},
-    {2, "h264-8-444-software", "software-cuda", "h264", "high444", "4:4:4", "identity", PLANK_ENCODER_X264, 8, 0x0004, 1, 1, 0, 0, 1, 80000},
-    {3, "h264-10-422-software", "software-cuda", "h264", "high422", "4:2:2", "bt709", PLANK_ENCODER_X264, 10, 0x0010, 1, 0, 0, 0, 1, 80000},
     {4, "h264-8-444-nvenc", "nvenc-direct", "h264", "high444", "4:4:4", "identity", PLANK_ENCODER_NVENC, 8, 0x0004, 1, 1, 4096, 2160, 1, 80000},
     {5, "hevc-8-444-nvenc", "nvenc-direct", "hevc", "rext", "4:4:4", "identity", PLANK_ENCODER_NVENC, 8, 0x0400, 1, 1, 0, 0, 1, 50000},
     {6, "hevc-10-444-nvenc", "nvenc-direct", "hevc", "rext", "4:4:4", "identity", PLANK_ENCODER_NVENC, 10, 0x0800, 3, 1, 0, 0, 1, 50000},
@@ -46,11 +41,15 @@ static PLANK_PROFILE_CONST PlankEncodingProfile plank_encoding_profiles[] = {
 #undef PLANK_PROFILE_CONST
 
 static inline const PlankEncodingProfile *plank_encoding_profile(int id) {
-    return id >= 0 && id < PLANK_ENCODING_COUNT ? &plank_encoding_profiles[id] : NULL;
+    return id >= PLANK_ENCODING_NVENC_H264_8_444 && id < PLANK_ENCODING_COUNT
+        ? &plank_encoding_profiles[id - PLANK_ENCODING_NVENC_H264_8_444] : NULL;
+}
+static inline int plank_encoding_profile_retired(int id) {
+    return id >= 0 && id < PLANK_ENCODING_NVENC_H264_8_444;
 }
 static inline const PlankEncodingProfile *plank_encoding_profile_named(const char *mode, size_t length) {
     if (!mode) return NULL;
-    for (int i = 0; i < PLANK_ENCODING_COUNT; ++i)
+    for (size_t i = 0; i < sizeof(plank_encoding_profiles) / sizeof(plank_encoding_profiles[0]); ++i)
         if (strlen(plank_encoding_profiles[i].mode) == length &&
             memcmp(mode, plank_encoding_profiles[i].mode, length) == 0) return &plank_encoding_profiles[i];
     return NULL;

@@ -1029,10 +1029,10 @@ git -C "$root_worktree" submodule absorbgitdirs apps/host/linux
   "$source_root/apps/host/linux" \
   "$root_worktree/apps/host/linux"
 
-mkdir -p "$root_worktree/apps/host/linux/cmake-build-ffmpeg-x264rgb-install"
+mkdir -p "$root_worktree/apps/host/linux/cmake-build-ffmpeg-install"
 ln -s \
   "$PLANK_HOST_FFMPEG_ROOT" \
-  "$root_worktree/apps/host/linux/cmake-build-ffmpeg-x264rgb-install/ffmpeg"
+  "$root_worktree/apps/host/linux/cmake-build-ffmpeg-install/ffmpeg"
 
 test -z "$(git -C "$root_worktree" status --porcelain)"
 test "$(git -C "$root_worktree" rev-parse HEAD:apps/host/linux)" = \
@@ -1310,9 +1310,9 @@ removing X11 support. XRandR discovery, XFixes cursor transport and Native
 X11 depth-30 capture remain. The XShm backend must keep its
 owner-restricted `0600` segment, checked XCB attach, and immediate
 `IPC_RMID`; Linux CUDA startup probes must select NvFBC explicitly.
-Its x264 mode must also retain the direct packed-RGB10-to-planar-GBR10 path,
-the one-pass center-aligned scaler for differing encode sizes, and the strict
-High 4:4:4 Predictive 10-bit identity SPS capability gate.
+The Native X11 bookmark uses NVENC HEVC 10-bit 4:4:4. Verify that the Host
+FFmpeg configuration disables libx264 and its archive is absent. The Host
+continues to qualify the GPU path independently from the Client H.264 decoder.
 
 When `BUILD_TESTS=ON`, Sunshine currently builds `tests/test_sunshine` but does
 not register it with CTest. `ctest` therefore reports `No tests were found`.
@@ -1417,7 +1417,7 @@ Reconfigure the already-gated production build as shown so its compilers,
 feature flags, Boost source, and exact candidate FFmpeg link remain in the
 CMake cache. Do not substitute a guessed `third-party/ffmpeg-*` path: the host
 candidate's retained FFmpeg input is the linked
-`cmake-build-ffmpeg-x264rgb-install/ffmpeg` tree, and a wrong directory can be
+`cmake-build-ffmpeg-install/ffmpeg` tree, and a wrong directory can be
 accepted at configure time but fail later when test-only targets compile.
 
 The Codecov Vite plugin may emit three `400 - Bad Request` telemetry retries on
