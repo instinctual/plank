@@ -196,21 +196,13 @@ NvComputer::NvComputer(QSettings& settings, const PlankClientPolicy& policy)
             settings.value(SER_CAPTURESOURCE,
                            static_cast<int>(StreamingPreferences::PLANK_CAPTURE_NVFBC_8BIT)).toInt(),
             static_cast<int>(StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT));
-    const int defaultProfile = plankCaptureSource == StreamingPreferences::PLANK_CAPTURE_X11_NATIVE10
-            ? StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444
-            : StreamingPreferences::PLANK_PROFILE_H264_10BIT_444;
-    this->plankVideoProfile = qBound(
-            static_cast<int>(StreamingPreferences::PLANK_PROFILE_H264_10BIT_444),
-            settings.value(SER_VIDEOPROFILE, defaultProfile).toInt(),
-            static_cast<int>(StreamingPreferences::PLANK_PROFILE_COUNT) - 1);
-    if (!StreamingPreferences::isPlankProfileValidForCaptureSource(
-                this->plankVideoProfile,
-                this->plankCaptureSource)) {
-        if (this->plankCaptureSource != StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT &&
-                !StreamingPreferences::isPlankAppleProfile(this->plankVideoProfile)) {
-            this->plankVideoProfile = defaultProfile;
-        }
-    }
+    const int defaultProfile = plankCaptureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT
+            ? StreamingPreferences::PLANK_PROFILE_APPLE_HEVC_10BIT_420
+            : StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444;
+    // Keep stored IDs, including retired profiles, until the user saves an edit.
+    bool validProfile = false;
+    const int storedProfile = settings.value(SER_VIDEOPROFILE, defaultProfile).toInt(&validProfile);
+    plankVideoProfile = validProfile ? storedProfile : -1;
     if (this->plankCaptureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT &&
             this->plankHostLayout != NvOutputTopology::MatchClientHostLayout) {
         this->plankHostLayout = QStringLiteral("fixed");

@@ -28,10 +28,6 @@ public:
 
     enum PlankVideoProfile
     {
-        PLANK_PROFILE_H264_10BIT_444 = PLANK_ENCODING_H264_10_444,
-        PLANK_PROFILE_H264_8BIT_422 = PLANK_ENCODING_H264_8_422,
-        PLANK_PROFILE_H264_8BIT_444 = PLANK_ENCODING_H264_8_444,
-        PLANK_PROFILE_H264_10BIT_422 = PLANK_ENCODING_H264_10_422,
         PLANK_PROFILE_NVENC_H264_8BIT_444 = PLANK_ENCODING_NVENC_H264_8_444,
         PLANK_PROFILE_NVENC_HEVC_8BIT_444 = PLANK_ENCODING_NVENC_HEVC_8_444,
         PLANK_PROFILE_NVENC_HEVC_10BIT_444 = PLANK_ENCODING_NVENC_HEVC_10_444,
@@ -122,7 +118,7 @@ public:
     {
         QVector<int> bitrates;
         bitrates.reserve(PLANK_PROFILE_COUNT);
-        for (int profile = PLANK_PROFILE_H264_10BIT_444;
+        for (int profile = 0;
              profile < PLANK_PROFILE_COUNT;
              ++profile) {
             bitrates.append(plankDefaultBitrateForProfile(profile));
@@ -135,7 +131,7 @@ public:
     {
         QVariantList values;
         values.reserve(PLANK_PROFILE_COUNT);
-        for (int profile = PLANK_PROFILE_H264_10BIT_444;
+        for (int profile = 0;
              profile < PLANK_PROFILE_COUNT;
              ++profile) {
             values.append(plankBitrateForProfile(bitrates, profile));
@@ -172,8 +168,7 @@ public:
     static int plankBitrateForProfile(
             const QVector<int>& bitrates, int profile)
     {
-        if (isPlankVideoProfileValid(profile) &&
-                profile < bitrates.size()) {
+        if (profile >= 0 && profile < PLANK_PROFILE_COUNT && profile < bitrates.size()) {
             return clampPlankBitrate(bitrates.at(profile));
         }
         return plankDefaultBitrateForProfile(profile);
@@ -267,6 +262,11 @@ public:
     Q_PROPERTY(Language language MEMBER language NOTIFY languageChanged);
 
     Q_INVOKABLE bool retranslate();
+    Q_INVOKABLE bool plankEncodingProfileRetired(int profile) const
+    {
+        return plank_encoding_profile_retired(profile);
+    }
+
     Q_INVOKABLE int plankDefaultBitrateKbps(int profile) const
     {
         return plankDefaultBitrateForProfile(profile);

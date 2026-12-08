@@ -26,7 +26,10 @@ public:
     Q_ENUM(Capture)
     enum Profile {
         PLANK_PROFILE_NVENC_HEVC_10BIT_444 = StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444,
-        PLANK_PROFILE_H264_10BIT_444 = StreamingPreferences::PLANK_PROFILE_H264_10BIT_444
+        PLANK_PROFILE_NVENC_H264_8BIT_444 = StreamingPreferences::PLANK_PROFILE_NVENC_H264_8BIT_444,
+        PLANK_PROFILE_NVENC_HEVC_8BIT_444 = StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_8BIT_444,
+        PLANK_PROFILE_APPLE_HEVC_10BIT_420 = StreamingPreferences::PLANK_PROFILE_APPLE_HEVC_10BIT_420,
+        PLANK_PROFILE_APPLE_HEVC_10BIT_444 = StreamingPreferences::PLANK_PROFILE_APPLE_HEVC_10BIT_444
     };
     Q_ENUM(Profile)
 };
@@ -37,26 +40,28 @@ private slots:
         qmlRegisterUncreatableType<FakePreferences>("StreamingPreferences", 1, 0, "StreamingPreferences", "enums only");
     }
 
-    void nativeEncodingProfiles() {
+    void bookmarkEncodingProfiles() {
         const QString gui = QString::fromUtf8(qgetenv("PLANK_CLIENT_SOURCE")) + "/app/gui/";
         QQmlEngine engine;
-        QQmlComponent component(&engine);
-        component.setData(R"(import QtQuick
-            import "."
-            PlankComboBox {
-                textRole: "text"
-                valueRole: "val"
-                model: PlankNativeEncodingProfiles {}
-            }
-        )", QUrl::fromLocalFile(gui + "NativeProfilesTest.qml"));
+        QQmlComponent component(&engine, QUrl::fromLocalFile(gui + "PlankEncodingProfileBox.qml"));
         QScopedPointer<QObject> box(component.create());
         QVERIFY2(box, qPrintable(component.errorString()));
+        QCOMPARE(box->property("count").toInt(), 3);
+        QCOMPARE(box->property("currentValue").toInt(), 6);
+        QVERIFY(QMetaObject::invokeMethod(box.data(), "selectProfile", Q_ARG(QVariant, QVariant(4))));
+        QCOMPARE(box->property("currentValue").toInt(), 4);
+        QVERIFY(box->setProperty("captureSource", int(StreamingPreferences::PLANK_CAPTURE_X11_NATIVE10)));
+        QCOMPARE(box->property("count").toInt(), 1);
+        QCOMPARE(box->property("currentValue").toInt(), 6);
+        QVERIFY(!box->property("enabled").toBool());
+        QVERIFY(box->setProperty("captureSource", int(StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT)));
         QCOMPARE(box->property("count").toInt(), 2);
-        QCOMPARE(box->property("currentValue").toInt(), int(StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444));
-        QVERIFY(box->property("currentText").toString().contains("NVENC"));
-        QVERIFY(box->setProperty("currentIndex", 1));
-        QCOMPARE(box->property("currentValue").toInt(), int(StreamingPreferences::PLANK_PROFILE_H264_10BIT_444));
-        QVERIFY(box->property("currentText").toString().contains("x264"));
+        QVERIFY(box->property("enabled").toBool());
+        QVERIFY(QMetaObject::invokeMethod(box.data(), "selectProfile", Q_ARG(QVariant, QVariant(8))));
+        QCOMPARE(box->property("currentValue").toInt(), 8);
+        QVERIFY(box->setProperty("captureSource", int(StreamingPreferences::PLANK_CAPTURE_NVFBC_8BIT)));
+        QVERIFY(QMetaObject::invokeMethod(box.data(), "selectProfile", Q_ARG(QVariant, QVariant(0))));
+        QCOMPARE(box->property("currentValue").toInt(), 6);
     }
 
     void bookmarkLayoutLabels_data() {

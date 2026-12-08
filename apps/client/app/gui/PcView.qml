@@ -470,7 +470,7 @@ CenteredGridView {
         property int virtualMode1Index: 9
         property int virtualMode2Index: 1
         property var virtualModeChoices: ComputerManager.plankVirtualModeChoices()
-        property int originalProfile: StreamingPreferences.PLANK_PROFILE_H264_10BIT_444
+        property int originalProfile: StreamingPreferences.PLANK_PROFILE_NVENC_HEVC_10BIT_444
         property int originalCaptureSource: StreamingPreferences.PLANK_CAPTURE_NVFBC_8BIT
         property var originalProfileBitratesKbps: []
         property var profileBitratesKbps: []
@@ -488,7 +488,7 @@ CenteredGridView {
                 return editEncodingProfile.model.get(
                             editEncodingProfile.currentIndex).val
             }
-            return StreamingPreferences.PLANK_PROFILE_H264_10BIT_444
+            return StreamingPreferences.PLANK_PROFILE_NVENC_HEVC_10BIT_444
         }
 
         function applyProfileBitrate() {
@@ -543,12 +543,7 @@ CenteredGridView {
             editHostLayout.selectLayout(hostLayoutIndex)
             editVirtualMode1.currentIndex = virtualMode1Index
             editVirtualMode2.currentIndex = virtualMode2Index
-            for (var i = 0; i < editEncodingProfile.model.count; i++) {
-                if (editEncodingProfile.model.get(i).val === originalProfile) {
-                    editEncodingProfile.currentIndex = i
-                    break
-                }
-            }
+            editEncodingProfile.selectProfile(originalProfile)
             var loadedBitrates = []
             for (var bitrateIndex = 0;
                  bitrateIndex < originalProfileBitratesKbps.length;
@@ -622,7 +617,6 @@ CenteredGridView {
                 probingEnabled: editBookmarkDialog.visible
                 onCaptureSourceChanged: {
                     editHostLayout.selectLayout(0)
-                    editEncodingProfile.currentIndex = captureSource === 0 ? 3 : 0
                     Qt.callLater(editBookmarkDialog.applyProfileBitrate)
                 }
             }
@@ -631,64 +625,22 @@ CenteredGridView {
                 text: qsTr("Encoding profile")
                 font.bold: true
             }
-            PlankComboBox {
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                visible: StreamingPreferences.plankEncodingProfileRetired(editBookmarkDialog.originalProfile)
+                text: qsTr("This bookmark uses the retired x264 encoder. Save a replacement encoding profile to reconnect.")
+            }
+
+            PlankEncodingProfileBox {
                 id: editEncodingProfile
                 Layout.fillWidth: true
-                textRole: "text"
-                model: editCaptureSource.captureSource === 2 ? editAppleEncodingProfileModel :
-                       editCaptureSource.captureSource === 0 ?
-                           editNvfbcEncodingProfileModel : editNativeEncodingProfileModel
+                captureSource: editCaptureSource.captureSource
                 onActivated: {
                     editBookmarkDialog.applyProfileBitrate()
                     editBookmarkDialog.ensureVirtualModesCompatible()
                 }
             }
-
-            ListModel {
-                id: editNvfbcEncodingProfileModel
-                ListElement {
-                    text: qsTr("H.264 8-bit 4:2:2")
-                    val: StreamingPreferences.PLANK_PROFILE_H264_8BIT_422
-                }
-                ListElement {
-                    text: qsTr("H.264 8-bit 4:4:4 (identity GBR)")
-                    val: StreamingPreferences.PLANK_PROFILE_H264_8BIT_444
-                }
-                ListElement {
-                    text: qsTr("H.264 10-bit 4:2:2")
-                    val: StreamingPreferences.PLANK_PROFILE_H264_10BIT_422
-                }
-                ListElement {
-                    text: qsTr("H.264 10-bit 4:4:4 (identity GBR)")
-                    val: StreamingPreferences.PLANK_PROFILE_H264_10BIT_444
-                }
-                ListElement {
-                    text: qsTr("H.264 8-bit 4:4:4 (identity GBR) — NVENC")
-                    val: StreamingPreferences.PLANK_PROFILE_NVENC_H264_8BIT_444
-                }
-                ListElement {
-                    text: qsTr("H.265 8-bit 4:4:4 (identity GBR) — NVENC")
-                    val: StreamingPreferences.PLANK_PROFILE_NVENC_HEVC_8BIT_444
-                }
-                ListElement {
-                    text: qsTr("H.265 10-bit 4:4:4 (identity GBR) — NVENC")
-                    val: StreamingPreferences.PLANK_PROFILE_NVENC_HEVC_10BIT_444
-                }
-            }
-
-            ListModel {
-                id: editAppleEncodingProfileModel
-                ListElement {
-                    text: qsTr("HEVC 10-bit 4:2:0 — Apple VideoToolbox")
-                    val: StreamingPreferences.PLANK_PROFILE_APPLE_HEVC_10BIT_420
-                }
-                ListElement {
-                    text: qsTr("HEVC 10-bit 4:4:4 — Apple VideoToolbox")
-                    val: StreamingPreferences.PLANK_PROFILE_APPLE_HEVC_10BIT_444
-                }
-            }
-
-            PlankNativeEncodingProfiles { id: editNativeEncodingProfileModel }
 
             Label {
                 text: qsTr("Startup encoder target: %1 Mbps").arg(

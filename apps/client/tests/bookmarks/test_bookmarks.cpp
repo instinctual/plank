@@ -56,11 +56,10 @@ private slots:
         QTest::addColumn<int>("saved");
         QTest::addColumn<int>("expected");
         const int nvenc = Preferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444;
-        const int x264 = Preferences::PLANK_PROFILE_H264_10BIT_444;
         QTest::newRow("missing profile") << -1 << nvenc;
         QTest::newRow("explicit NVENC") << nvenc << nvenc;
-        QTest::newRow("explicit x264") << x264 << x264;
-        QTest::newRow("unsupported Linux profile") << int(Preferences::PLANK_PROFILE_H264_8BIT_422) << nvenc;
+        for (int retired = 0; retired < 4; ++retired)
+            QTest::newRow(qPrintable(QString("retired x264 %1").arg(retired))) << retired << retired;
     }
 
     void nativeEncodingProfileSurvivesReload()
@@ -96,7 +95,7 @@ private slots:
             ComputerManager manager(nullptr); // No polling or network requests.
             QSignalSpy added(&manager, &ComputerManager::computerAddCompleted);
             manager.addNewHostManually(QStringLiteral("host.example.test"), QStringLiteral("Office"),
-                2, 9, 1, 0, Preferences::PLANK_PROFILE_H264_8BIT_444,
+                2, 9, 1, 0, Preferences::PLANK_PROFILE_NVENC_H264_8BIT_444,
                 Preferences::PLANK_CAPTURE_NVFBC_8BIT, bitrates(85000));
             manager.addNewHostManually(QStringLiteral("host.example.test"), QStringLiteral("Home"),
                 3, 6, 1, 1, Preferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444,
@@ -145,7 +144,7 @@ private slots:
             QCOMPARE(second->plankClientDisplays, QStringLiteral("span"));
             QVERIFY(first->plankTangentPanels.isEmpty());
             QCOMPARE(second->plankTangentPanels, panels);
-            QCOMPARE(first->plankVideoProfile, int(Preferences::PLANK_PROFILE_H264_8BIT_444));
+            QCOMPARE(first->plankVideoProfile, int(Preferences::PLANK_PROFILE_NVENC_H264_8BIT_444));
             QCOMPARE(second->plankVideoProfile, int(Preferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444));
             QCOMPARE(first->plankProfileBitratesKbps.at(0), 85000);
             QCOMPARE(second->plankProfileBitratesKbps.at(0), 45000);

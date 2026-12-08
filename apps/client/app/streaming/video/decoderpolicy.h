@@ -4,7 +4,7 @@
 
 // HEVC must pass the exact-profile hardware probe. H.264 profiles such as
 // High 10 4:4:4 still need software decoding on otherwise qualified Clients.
-// The Host encoder (x264, NVENC or VideoToolbox) does not define decoder support.
+// The Host encoder does not define decoder support.
 inline constexpr bool plankSoftwareDecodingAllowed(int videoFormat)
 {
     switch (videoFormat) {

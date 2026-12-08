@@ -18,18 +18,9 @@ private slots:
 
 void TestPlankBitrate::selectsCodecFamilyDefaults()
 {
-    const int h264Profiles[] = {
-        StreamingPreferences::PLANK_PROFILE_H264_10BIT_444,
-        StreamingPreferences::PLANK_PROFILE_H264_8BIT_422,
-        StreamingPreferences::PLANK_PROFILE_H264_8BIT_444,
-        StreamingPreferences::PLANK_PROFILE_H264_10BIT_422,
-        StreamingPreferences::PLANK_PROFILE_NVENC_H264_8BIT_444,
-    };
-    for (const int profile : h264Profiles) {
-        QCOMPARE(
-            StreamingPreferences::plankDefaultBitrateForProfile(profile),
-            StreamingPreferences::PlankH264DefaultBitrateKbps);
-    }
+    QCOMPARE(StreamingPreferences::plankDefaultBitrateForProfile(
+                 StreamingPreferences::PLANK_PROFILE_NVENC_H264_8BIT_444),
+             StreamingPreferences::PlankH264DefaultBitrateKbps);
 
     QCOMPARE(
         StreamingPreferences::plankDefaultBitrateForProfile(
@@ -52,9 +43,7 @@ void TestPlankBitrate::validatesNvencH264VirtualModes()
     QVERIFY(!StreamingPreferences::isPlankVirtualModeValidForProfile(
                 QStringLiteral("4096x2161"),
                 StreamingPreferences::PLANK_PROFILE_NVENC_H264_8BIT_444));
-    QVERIFY(StreamingPreferences::isPlankVirtualModeValidForProfile(
-                QStringLiteral("5120x2160"),
-                StreamingPreferences::PLANK_PROFILE_H264_10BIT_444));
+    QVERIFY(!StreamingPreferences::isPlankVirtualModeValidForProfile(QStringLiteral("5120x2160"), 0));
     QVERIFY(StreamingPreferences::isPlankVirtualModeValidForProfile(
                 QStringLiteral("5120x2160"),
                 StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_8BIT_444));
@@ -83,13 +72,13 @@ void TestPlankBitrate::retainsIndependentProfileValues()
 {
     QVector<int> bitrates =
             StreamingPreferences::plankDefaultProfileBitrates();
-    bitrates[StreamingPreferences::PLANK_PROFILE_H264_10BIT_444] = 76500;
+    bitrates[0] = 76500;
     bitrates[StreamingPreferences::PLANK_PROFILE_NVENC_H264_8BIT_444] = 68000;
     bitrates[StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_8BIT_444] = 42500;
     bitrates[StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444] = 51000;
 
     QCOMPARE(StreamingPreferences::plankBitrateForProfile(
-                 bitrates, StreamingPreferences::PLANK_PROFILE_H264_10BIT_444),
+                 bitrates, 0),
              76500);
     QCOMPARE(StreamingPreferences::plankBitrateForProfile(
                  bitrates, StreamingPreferences::PLANK_PROFILE_NVENC_H264_8BIT_444),
@@ -128,7 +117,7 @@ void TestPlankBitrate::isolatesAppleProfile()
     for (int profile = 0; profile < P::PLANK_PROFILE_COUNT; ++profile) {
         const bool apple = P::isPlankAppleProfile(profile);
         QCOMPARE(P::isPlankProfileValidForCaptureSource(profile, P::PLANK_CAPTURE_SCREENCAPTUREKIT), apple);
-        QCOMPARE(P::isPlankProfileValidForCaptureSource(profile, P::PLANK_CAPTURE_NVFBC_8BIT), !apple);
+        QCOMPARE(P::isPlankProfileValidForCaptureSource(profile, P::PLANK_CAPTURE_NVFBC_8BIT), P::isPlankNvencProfile(profile));
     }
     QVERIFY(!P::isPlankNvencProfile(P::PLANK_PROFILE_APPLE_HEVC_10BIT_420));
     QVERIFY(!P::isPlankProfileValidForCaptureSource(P::PLANK_PROFILE_APPLE_HEVC_10BIT_420, P::PLANK_CAPTURE_X11_NATIVE10));
@@ -145,7 +134,7 @@ void TestPlankBitrate::isolatesAppleProfile()
     QCOMPARE(P::plankDefaultBitrateForProfile(P::PLANK_PROFILE_APPLE_HEVC_10BIT_420), P::PlankHevcDefaultBitrateKbps);
     QCOMPARE(P::plankDefaultBitrateForProfile(P::PLANK_PROFILE_APPLE_HEVC_10BIT_444), P::PlankHevcDefaultBitrateKbps);
     QVERIFY(!P::isPlankNvencProfile(P::PLANK_PROFILE_APPLE_HEVC_10BIT_444));
-    QVERIFY(P::plankAppleEncodingMode(P::PLANK_PROFILE_H264_10BIT_444).isEmpty());
+    QVERIFY(P::plankAppleEncodingMode(0).isEmpty());
 }
 
 void TestPlankBitrate::retainsValuesWhenAProfileIsAdded()

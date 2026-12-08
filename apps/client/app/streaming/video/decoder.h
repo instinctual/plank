@@ -18,7 +18,6 @@ enum class DecoderCaptureSource
 
 enum class DecoderEncoderBackend
 {
-    SoftwareCuda,
     NvencDirect,
     VideoToolbox,
 };

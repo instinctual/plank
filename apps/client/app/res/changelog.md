@@ -1,3 +1,14 @@
+## 1.5.06 — Linux hardware encoding
+
+### Client
+
+- Native X11 uses H.265 NVENC 10-bit 4:4:4. NvFBC offers three NVENC profiles. If a bookmark used x264, open Edit and save a replacement profile to reconnect.
+- H.264 streams can still use software decoding on Clients that need it.
+
+### Host
+
+- The Linux Host uses NVIDIA NVENC for desktop video and skips the retired x264 encoder probes at startup.
+
 ## 1.5.05 — Native X11 bookmarks
 
 ### Client

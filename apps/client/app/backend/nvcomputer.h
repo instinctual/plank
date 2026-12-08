@@ -158,7 +158,7 @@ public:
     QString plankHostLayout;
     QString plankVirtualMode1;
     QString plankVirtualMode2;
-    int plankVideoProfile = 0;
+    int plankVideoProfile = StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_10BIT_444;
     int plankCaptureSource = 0;
     QVector<int> plankProfileBitratesKbps =
             StreamingPreferences::plankDefaultProfileBitrates();

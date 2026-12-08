@@ -428,8 +428,7 @@ DecoderEncoderBackend Session::decoderEncoderBackend() const
     if (StreamingPreferences::isPlankAppleProfile(m_PlankVideoProfile)) {
         return DecoderEncoderBackend::VideoToolbox;
     }
-    return StreamingPreferences::isPlankNvencProfile(m_PlankVideoProfile) ?
-                DecoderEncoderBackend::NvencDirect : DecoderEncoderBackend::SoftwareCuda;
+    return DecoderEncoderBackend::NvencDirect;
 }
 
 bool Session::populateDecoderProperties()
@@ -495,10 +494,7 @@ Session::Session(NvComputer* computer, NvApp& app,
     : m_Preferences(preferences ? preferences : StreamingPreferences::get()),
       m_IsFullScreen(m_Preferences->windowMode != StreamingPreferences::WM_WINDOWED || !WMUtils::isRunningDesktopEnvironment()),
       m_Computer(computer),
-      m_PlankVideoProfile(static_cast<StreamingPreferences::PlankVideoProfile>(
-              qBound(static_cast<int>(StreamingPreferences::PLANK_PROFILE_H264_10BIT_444),
-                     computer->plankVideoProfile,
-                     static_cast<int>(StreamingPreferences::PLANK_PROFILE_COUNT) - 1))),
+      m_PlankVideoProfile(computer->plankVideoProfile),
       m_PlankCaptureSource(static_cast<StreamingPreferences::PlankCaptureSource>(
               qBound(static_cast<int>(StreamingPreferences::PLANK_CAPTURE_NVFBC_8BIT),
                      computer->plankCaptureSource,
@@ -545,15 +541,9 @@ Session::Session(NvComputer* computer, NvApp& app,
         // profile. The selected value is a session-local copy, and the toolbar
         // never writes changes back to the bookmark.
         m_Preferences->fps = 60;
-        m_Preferences->identityGbrBitDepth =
-                (m_PlankVideoProfile ==
-                     StreamingPreferences::PLANK_PROFILE_H264_8BIT_422 ||
-                 m_PlankVideoProfile ==
-                     StreamingPreferences::PLANK_PROFILE_H264_8BIT_444 ||
-                 m_PlankVideoProfile ==
-                     StreamingPreferences::PLANK_PROFILE_NVENC_H264_8BIT_444 ||
-                 m_PlankVideoProfile ==
-                     StreamingPreferences::PLANK_PROFILE_NVENC_HEVC_8BIT_444) ? 8 : 10;
+        if (const auto* profile = plank_encoding_profile(m_PlankVideoProfile)) {
+            m_Preferences->identityGbrBitDepth = profile->bit_depth;
+        }
         // Decoder selection is internal and exact-profile constrained. Hardware
         // is accepted only after a test frame proves the requested bit depth,
         // chroma sampling, and identity mapping; otherwise the same profile
@@ -1555,6 +1545,10 @@ bool Session::initialize(IFFmpegRendererFactory* presenter)
     Q_ASSERT(presenter);
     m_RendererFactory = presenter;
 
+    if (plank_encoding_profile_retired(m_PlankVideoProfile)) {
+        emit displayLaunchError(tr("This bookmark uses the retired x264 encoder. Edit the bookmark and save an NVENC encoding profile."));
+        return false;
+    }
     if (!StreamingPreferences::isPlankProfileValidForCaptureSource(
                 m_PlankVideoProfile,
                 m_PlankCaptureSource)) {

@@ -613,8 +613,7 @@ void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, i
             const char* encoderBackend =
                     m_EncoderBackend == DecoderEncoderBackend::VideoToolbox ?
                         "Apple VideoToolbox, full-range BT.709/sRGB" :
-                    m_EncoderBackend == DecoderEncoderBackend::NvencDirect ?
-                        "NVENC" : "x264";
+                    "NVENC";
             ret = snprintf(&output[offset],
                            length - offset,
                            "Video stream: %dx%d %.2f FPS (Codec: %s%s, %s)\n",

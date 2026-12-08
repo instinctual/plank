@@ -290,7 +290,7 @@ private:
                        DecoderCaptureSource captureSource =
                            DecoderCaptureSource::Nvfbc8Bit,
                        DecoderEncoderBackend encoderBackend =
-                           DecoderEncoderBackend::SoftwareCuda,
+                           DecoderEncoderBackend::NvencDirect,
                        IFFmpegRendererFactory* presenter = nullptr);
 
     static QString decoderFailureMessage(int videoFormat);
@@ -369,7 +369,7 @@ private:
     DECODER_RENDERER_CALLBACKS m_VideoCallbacks;
     AUDIO_RENDERER_CALLBACKS m_AudioCallbacks;
     NvComputer* m_Computer;
-    StreamingPreferences::PlankVideoProfile m_PlankVideoProfile;
+    int m_PlankVideoProfile;
     StreamingPreferences::PlankCaptureSource m_PlankCaptureSource;
 #ifdef PLANK_TRANSPORT
     PlankTransportNativeEndpoint* m_PlankTransportEndpoint = nullptr;
