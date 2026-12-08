@@ -30,10 +30,8 @@ Identity GBR is full range with `matrix_coefficients=0`, `Y=G`, `U=B`, and
 `V=R`. Native X11 offers H.265 NVENC 10-bit 4:4:4. NvFBC defaults to the same
 encoding profile and also offers H.264 and H.265 NVENC 8-bit 4:4:4.
 
-Linux bookmark profile IDs 0–3 are reserved for the retired x264 encoder. An
-existing bookmark with one of those IDs must be edited and saved with an active
-profile before connecting. Hardware profile IDs and wire tuples keep their
-existing values. A Host advertises only modes qualified on its GPU.
+Linux bookmark profile IDs 0–3 are reserved. Hardware profiles keep their
+existing IDs and wire tuples. A Host advertises only modes qualified on its GPU.
 
 For the NvFBC HEVC 10-bit NVENC tuple, CUDA expands each 8-bit BGRA component
 to the MSB-aligned 10-bit identity plane before NVENC. This preserves all 256

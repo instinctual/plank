@@ -21,10 +21,10 @@ int main(void) {
     for (int id = 0; id < PLANK_ENCODING_COUNT; ++id) {
         const PlankEncodingProfile* p = plank_encoding_profile(id);
         if (id < 4) {
-            assert(!p && plank_encoding_profile_retired(id));
+            assert(!p);
             continue;
         }
-        assert(p && !plank_encoding_profile_retired(id));
+        assert(p);
         size_t length = strlen(p->mode);
         assert(p->id == id && plank_encoding_profile_named(p->mode, length) == p);
         assert(!plank_encoding_profile_named(p->mode, length - 1));

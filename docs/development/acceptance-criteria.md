@@ -132,7 +132,7 @@ produce the same capture source, encoder backend, codec, bit depth, chroma
 sampling, range, and color transform defined in
 `protocol/encoding-profiles.md`. Silent substitution is a failure.
 
-The qualified default is H.264 High 10 4:4:4 full-range identity GBR. Decoder
+The default Linux desktop bookmark uses HEVC NVENC 10-bit 4:4:4 full-range identity GBR. Decoder
 selection is internal and profile-specific: the Client validates a real
 exact-format hardware test frame first. H.264 may use the exact software decoder
 for the same profile; HEVC requires hardware decoding. If the permitted paths
@@ -147,7 +147,7 @@ Every supported profile must pass:
   encoder surface is expanded to 10-bit;
 - the **Native X11 — 10-bit source** bookmark label and its 10-bit-only
   profile restriction. For Native X11 hardware qualification, record which
-  backend the Host selected (`mutter-gpu` or `xshm`).
+  desktop backend the Host selected (`mutter-gpu` or `xshm`). Record the actual source separately for the sign-in screen.
 - grayscale ramps, near-black/near-white values, saturated single-pixel colors,
   color charts, and representative moving Flame footage;
 - full-range and identity-GBR metadata verification, including `Y=G`, `U=B`,

@@ -96,8 +96,7 @@ not supported; preserving attribution/history does not require unused code in
 the current checkout.
 
 Selecting Native X11 in a Client bookmark defaults to H.265 NVENC 10-bit
-4:4:4 identity. Linux desktop video encoding is NVENC only. Reserve retired
-x264 bookmark IDs 0–3 and require explicit reselection when one is encountered.
+4:4:4 identity. Linux desktop video encoding is NVENC only. Stored profile IDs remain stable.
 Decoder selection is internal, not a user preference: test exact-format
 hardware decoding first. H.264 may fall back to the FFmpeg software path for the
 same selected bookmark profile; HEVC requires hardware decoding and must fail

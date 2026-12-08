@@ -172,15 +172,13 @@ encoded frame.
 Each bookmark also sends `plankCaptureSource=nvfbc` or
 `plankCaptureSource=x11-native10`. The host echoes the accepted value as
 `PlankCaptureSource`; the client fails the launch if it is absent or
-different. The client also sends `plankEncoderBackend=software-cuda` or
-`nvenc-direct` and an exact `plankEncodingMode`. The host echoes both values as
-`PlankEncoderBackend` and `PlankEncodingMode`; a missing or
-different acknowledgement fails the launch. `x11-native10` is experimental
-and accepts only a 10-bit 4:4:4 identity profile. It never falls back to NvFBC
-or accepts an 8-bit profile. Its x264 path converts a same-size packed RGB10
-canvas directly to planar GBR10, or performs center-aligned bilinear scaling
-and plane generation in that same CPU pass when the negotiated encode size is
-different. See `protocol/encoding-profiles.md` for the exact allowed tuples.
+different. For a Linux Host the Client sends `plankEncoderBackend=nvenc-direct` and the
+exact `plankEncodingMode`. The Host echoes both values. A missing or different
+acknowledgement fails the launch. Native X11 uses the 10-bit 4:4:4 HEVC
+identity profile. With negotiated capture reporting, it can use 8-bit NvFBC on
+the sign-in screen and switch to Mutter 10-bit GPU capture on the desktop.
+XShm supplies 10-bit frames when the compositor source is unavailable. The
+toolbar reports the actual source. See [encoding profiles](encoding-profiles.md).
 
 Protocol version 13 has one data plane: native PlankTransport. The removed
 `plankDataPlane` request and `PlankDataPlane` acknowledgement are not

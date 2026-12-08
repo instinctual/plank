@@ -44,9 +44,6 @@ static inline const PlankEncodingProfile *plank_encoding_profile(int id) {
     return id >= PLANK_ENCODING_NVENC_H264_8_444 && id < PLANK_ENCODING_COUNT
         ? &plank_encoding_profiles[id - PLANK_ENCODING_NVENC_H264_8_444] : NULL;
 }
-static inline int plank_encoding_profile_retired(int id) {
-    return id >= 0 && id < PLANK_ENCODING_NVENC_H264_8_444;
-}
 static inline const PlankEncodingProfile *plank_encoding_profile_named(const char *mode, size_t length) {
     if (!mode) return NULL;
     for (size_t i = 0; i < sizeof(plank_encoding_profiles) / sizeof(plank_encoding_profiles[0]); ++i)

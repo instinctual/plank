@@ -854,7 +854,6 @@ if rg -n \
   exit 1
 fi
 for required_profile_token in \
-  'plank_encoding_profile_retired(m_PlankVideoProfile)' \
   'PLANK_PROFILE_NVENC_H264_8BIT_444' \
   'PLANK_PROFILE_NVENC_HEVC_8BIT_444' \
   'PLANK_PROFILE_NVENC_HEVC_10BIT_444' \

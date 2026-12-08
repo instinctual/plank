@@ -31,21 +31,19 @@ The host's configured `max_bitrate` remains an authoritative ceiling.
 After accepting a `0x5505` request, the host replies on the
 reliable encrypted control stream with type `0x5506`. Its 12-byte payload is
 three unsigned 32-bit little-endian values: the requested target, the target
-after the host's bitrate ceiling, and the configured encoder peak. The client
+as applied by the Host, and the transport peak bitrate. The client
 retries an unconfirmed current target no more often than once per second. An
 acknowledgement for an older slider position never suppresses the latest
 position. This response confirms host acceptance and scheduled application at
 the next encoder frame boundary; a subsequent encoder failure still terminates
 the stream normally.
 
-On the qualified H.264 4:4:4 path, Sunshine drains pending requests at a frame
-boundary and applies only the newest value. The selected bounded-ABR x264
-profile cannot change its sustained average target with
-`x264_encoder_reconfig()`; that API only changes the active bitrate when x264
-is operating in CBR mode. Sunshine therefore keeps capture, RTP sequencing,
-input, and the authenticated stream active while replacing only the encoder
-instance. The first frame from the replacement encoder is an IDR frame with
-fresh parameter sets.
+The Linux Host updates the transport when it accepts a target. At the next frame
+boundary the encoder takes the newest pending target and restarts NVENC while
+keeping the authenticated stream, capture and input active. The replacement
+encoder starts with an IDR frame and fresh parameter sets. The Host's
+`[network] transport_peak_percentage` setting supplies transport headroom at
+startup and after toolbar changes. Its default is 150.
 
 While the slider is moving, the client waits for 250 ms of inactivity before
 sending the latest snapped value. Releasing the slider sends its final value
