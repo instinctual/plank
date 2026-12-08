@@ -16,7 +16,10 @@ int main()
                (std::strcmp(profile->codec, "h264") == 0));
     }
     assert(plankSoftwareDecodingAllowed(VIDEO_FORMAT_H264));
-    assert(plankSoftwareDecodingAllowed(VIDEO_FORMAT_H264_HIGH10_444));
+    for (int format : {VIDEO_FORMAT_H264_HIGH8_422, VIDEO_FORMAT_H264_HIGH8_444,
+                       VIDEO_FORMAT_H264_HIGH10_422, VIDEO_FORMAT_H264_HIGH10_444}) {
+        assert(plankSoftwareDecodingAllowed(format));
+    }
     assert(!plankSoftwareDecodingAllowed(VIDEO_FORMAT_H265));
     assert(!plankSoftwareDecodingAllowed(0));
     assert(!plankSoftwareDecodingAllowed(VIDEO_FORMAT_H264 | VIDEO_FORMAT_H265));

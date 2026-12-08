@@ -325,12 +325,14 @@ cmake -S "$host_build_deps" -B "$PLANK_HOST_FFMPEG_BUILD" \
   -DPARALLEL_BUILDS=24
 cmake --build "$PLANK_HOST_FFMPEG_BUILD" --parallel 24
 cmake --install "$PLANK_HOST_FFMPEG_BUILD"
-for library in avcodec avutil cbs swscale x264; do
+for library in avcodec avutil cbs swscale; do
   test -f "$PLANK_HOST_FFMPEG_ROOT/lib/lib${library}.a"
 done
+test ! -e "$PLANK_HOST_FFMPEG_ROOT/lib/libx264.a"
+rg -Fxq '#define CONFIG_LIBX264_ENCODER 0' "$PLANK_HOST_FFMPEG_BUILD/FFmpeg/FFmpeg/config_components.h"
 ```
 
-PLANK uses x264 and direct NVENC on the Linux Host. Keep the four unused
+PLANK uses direct NVENC on the Linux Host. Keep the four unused
 SVT-AV1, AMF, VA-API and Vulkan encoder switches explicitly off; their upstream
 defaults are on. NV Codec Headers remain required for CUDA interoperability.
 The dependency preflight rejects older prepared trees with those backends
@@ -360,7 +362,7 @@ the generated FFmpeg source. Do not preserve a dependency build that
 cannot pass it.
 
 The retained gitlink currently resolves FFmpeg `946fcce0` (9.0.2), NV codec
-headers `e844e5b2` (13.0.19.0), x264 `0480cb05`; x265 is not built.
+headers `e844e5b2` (13.0.19.0). Both software encoder libraries are excluded.
 Recursive gitlinks, rather than this prose, are authoritative after an
 intentional update.
 
