@@ -35,7 +35,7 @@ Rectangle {
         ToolButton {
             objectName: "closePerformanceStatistics"
             implicitWidth: 27; implicitHeight: 26; focusPolicy: Qt.NoFocus
-            icon.source: "icons/close.svg"; icon.width: 15; icon.height: 15
+            icon.source: "icons/close.svg"; icon.width: 15; icon.height: 15; icon.color: theme.textSecondary
             Accessible.name: qsTr("Hide performance statistics")
             onClicked: panel.dismiss()
         }
@@ -69,14 +69,15 @@ Rectangle {
                 spacing: 3
                 Rectangle { Layout.fillWidth: true; height: 1; color: theme.borderSubtle }
                 Label { text: headingText; Layout.topMargin: 4; font.pixelSize: 12; font.weight: Font.DemiBold; color: theme.textSecondary }
-                RowLayout {
+                Row {
                     Layout.fillWidth: true
                     Repeater {
                         model: group.labels
-                        ColumnLayout {
+                        Column {
                             required property string modelData
                             required property int index
-                            Layout.fillWidth: true; Layout.preferredWidth: 1; spacing: 0
+                            width: group.width / Math.max(1, group.labels.length)
+                            spacing: 1
                             Label { text: modelData; font.pixelSize: 11; color: theme.textSecondary }
                             Label { text: group.values[index]; font.features: ({ "tnum": 1 }); font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textPrimary }
                         }

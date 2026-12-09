@@ -2,7 +2,7 @@ import QtQuick 2.9
 
 QtObject {
     readonly property color field: "#1c2024"
-    readonly property color onAccent: "#2b2017"
+    readonly property color accentText: "#2b2017"
     readonly property color canvas: "#1b1e21"
     readonly property color chrome: "#1e2124"
     readonly property color surface: "#24282c"

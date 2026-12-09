@@ -21,6 +21,7 @@ NavigableDialog {
         width: dialog.availableWidth
         spacing: 12
         Label {
+            visible: dialog.endpoint !== dialog.workstationAddress
             text: dialog.endpoint
             textFormat: Text.PlainText
             font.weight: Font.DemiBold

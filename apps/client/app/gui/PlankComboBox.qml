@@ -8,6 +8,7 @@ ComboBox {
         id: theme
     }
 
+    font.pixelSize: 13
     leftPadding: 12
     rightPadding: 34
     implicitHeight: 36

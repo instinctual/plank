@@ -6,7 +6,8 @@ import Session 1.0
 
 Item {
     property Session session
-    property string bookmarkContext
+    property string bookmarkName
+    property string bookmarkAddress
     property string publishedSessionUser
     property string appName
     property string stageText : isResume ? qsTr("Resuming %1...").arg(appName) :
@@ -60,7 +61,8 @@ Item {
     {
         // Display the error dialog after Session::exec() returns
         streamSegueErrorDialog.transferred = !!transferred
-        streamSegueErrorDialog.subtitle = bookmarkContext
+        streamSegueErrorDialog.workstationName = bookmarkName
+        streamSegueErrorDialog.workstationAddress = bookmarkAddress
         streamSegueErrorDialog.text = text
         console.error(text)
     }
@@ -142,7 +144,8 @@ Item {
 
     SessionTakeoverDialog {
         id: activeSessionTakeoverDialog
-        subtitle: bookmarkContext
+        workstationName: bookmarkName
+        workstationAddress: bookmarkAddress
         sessionUser: publishedSessionUser
 
         onAccepted: session.respondToActiveSessionTakeover(true)

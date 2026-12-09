@@ -45,7 +45,7 @@ Control {
                         width: 15; height: 15
                     }
                     Text {
-                        width: parent.width; text: choice.text; font.pixelSize: 12
+                        width: parent.width; text: model.val === 3 ? qsTr("Two virtual displays") : choice.text; font.pixelSize: 12
                         color: theme.textPrimary; elide: Text.ElideRight
                     }
                 }

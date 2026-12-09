@@ -5,6 +5,7 @@ Button {
     id: control
     property bool primary: false
     PlankTheme { id: theme }
+    topInset: 0; bottomInset: 0; leftInset: 0; rightInset: 0
     leftPadding: 14
     rightPadding: 14
     topPadding: 7
@@ -14,7 +15,7 @@ Button {
         text: control.text
         textFormat: Text.PlainText
         font: control.font
-        color: !control.enabled ? theme.textDisabled : control.primary ? theme.onAccent : theme.textPrimary
+        color: !control.enabled ? theme.textDisabled : control.primary ? theme.accentText : theme.textPrimary
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
     }

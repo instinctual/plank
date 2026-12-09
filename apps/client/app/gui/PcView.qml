@@ -88,7 +88,8 @@ CenteredGridView {
                                                "appName": qsTr("Desktop"),
                                                "session": session,
                                                "isResume": false,
-                                               "bookmarkContext": loginDialog.subtitle,
+                                               "bookmarkName": loginDialog.workstationName,
+                                               "bookmarkAddress": loginDialog.workstationAddress,
                                                "publishedSessionUser": loginDialog.publishedSessionUser
                                            })
         stackView.push(segue)
@@ -345,7 +346,8 @@ CenteredGridView {
 
         onClicked: {
             if (model.online) {
-                loginDialog.subtitle = [model.name, model.address].filter(Boolean).join(" · ")
+                loginDialog.workstationName = model.name
+                loginDialog.workstationAddress = model.address || ""
                 loginDialog.publishedSessionUser = model.inSession ? (model.sessionUser || "") : ""
                 loginDialog.signInError = ""
                 loginDialog.retryUsername = ""
@@ -412,14 +414,16 @@ CenteredGridView {
 
     SessionTakeoverDialog {
         id: authenticationTakeoverDialog
-        subtitle: loginDialog.subtitle
+        workstationName: loginDialog.workstationName
+        workstationAddress: loginDialog.workstationAddress
         onAccepted: computerModel.respondToAuthenticationTakeover(true)
         onRejected: computerModel.respondToAuthenticationTakeover(false)
     }
 
     HostTrustDialog {
         id: hostTrustDialog
-        subtitle: loginDialog.subtitle
+        workstationName: loginDialog.workstationName
+        workstationAddress: loginDialog.workstationAddress
         onAccepted: computerModel.respondToHostTrust(true)
         onRejected: computerModel.respondToHostTrust(false)
         onClosed: computerModel.respondToHostTrust(false)

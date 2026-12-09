@@ -202,6 +202,13 @@ private slots:
         QTRY_VERIFY(!dialog->property("visible").toBool());
         QCOMPARE(root->property("attempts").toInt(), 1);
         QCOMPARE(root->property("submittedUsername").toString(), QStringLiteral("different-user"));
+        dialog->setProperty("signInError", QStringLiteral("Sign-in failed"));
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(password->property("activeFocus").toBool());
+        QCOMPARE(username->property("text").toString(), QStringLiteral("different-user"));
+        QVERIFY(password->property("text").toString().isEmpty());
+        QCOMPARE(root->property("attempts").toInt(), 1);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
         QVERIFY(password->property("text").toString().isEmpty());
         QCOMPARE(warnings.count(), 0);
     }

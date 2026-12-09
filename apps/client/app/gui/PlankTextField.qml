@@ -14,7 +14,7 @@ TextField {
     color: theme.textPrimary
     placeholderTextColor: theme.textDisabled
     selectionColor: theme.accent
-    selectedTextColor: theme.onAccent
+    selectedTextColor: theme.accentText
 
     background: Rectangle {
         color: theme.field

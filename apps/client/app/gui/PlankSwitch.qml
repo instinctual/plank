@@ -16,7 +16,7 @@ Switch {
         Rectangle {
             x: control.checked ? parent.width - width - 3 : 3
             y: 3; width: 14; height: 14; radius: 7
-            color: control.checked ? theme.onAccent : theme.textSecondary
+            color: control.checked ? theme.accentText : theme.textSecondary
         }
     }
     contentItem: null

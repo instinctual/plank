@@ -47,7 +47,8 @@ FocusScope {
                         required property int index
                         Layout.fillWidth: true
                         implicitHeight: 38
-                        text: modelData[0]; icon.source: "qrc:/res/interface/" + modelData[1] + ".svg"
+                        text: modelData[0].replace(/&/g, "&&"); Accessible.name: modelData[0]
+                        icon.source: "qrc:/res/interface/" + modelData[1] + ".svg"
                         icon.width: 16; icon.height: 16
                         icon.color: highlighted ? theme.accent : theme.textSecondary
                         highlighted: settingsPage.category === index
@@ -627,7 +628,7 @@ FocusScope {
                         PlankSettingLabel { text: qsTr("Enable microphone") }
 
                         PlankSegmented {
-                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignRight
                             model: [qsTr("Automatic"), qsTr("Manual")]
                             currentIndex: StreamingPreferences.microphoneAutomatic ? 0 : 1
                             onActivated: index => StreamingPreferences.microphoneAutomatic = index === 0
@@ -640,7 +641,7 @@ FocusScope {
                         PlankSettingLabel { text: qsTr("Select PLANK Microphone as host input") }
 
                         PlankSegmented {
-                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignRight
                             model: [qsTr("Automatic"), qsTr("Manual")]
                             currentIndex: StreamingPreferences.microphoneAutomaticInput ? 0 : 1
                             onActivated: index => StreamingPreferences.microphoneAutomaticInput = index === 0
@@ -699,85 +700,14 @@ FocusScope {
                             text: qsTr("Capture system keyboard shortcuts")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            spacing: theme.spaceMedium
-
-                            PlankSwitch {
-                                id: captureSysKeysCheck
-                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                                hoverEnabled: true
-                                text: ""
-                                Accessible.name: qsTr("Capture system keyboard shortcuts")
-                                enabled: SystemProperties.hasDesktopEnvironment
-                                checked: StreamingPreferences.captureSysKeysMode !== StreamingPreferences.CSK_OFF || !SystemProperties.hasDesktopEnvironment
-
-                                ToolTip.delay: 1000
-                                ToolTip.timeout: 10000
-                                ToolTip.visible: hovered
-                                ToolTip.text: qsTr("This enables the capture of system-wide keyboard shortcuts like Alt+Tab that would normally be handled by the client OS while streaming.") + "\n\n" +
-                                              (Qt.platform.os === "osx" ?
-                                               qsTr("Requires Accessibility permission for PLANK Client in System Settings > Privacy & Security. Capture applies only to the focused stream. Ctrl+Alt+Shift+Z releases capture; trackpad Spaces gestures stay local.") :
-                                               qsTr("NOTE: Certain keyboard shortcuts like Ctrl+Alt+Del on Windows cannot be intercepted by any application, including PLANK Client."))
-                            }
-
-                            AutoResizingComboBox {
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                // ignore setting the index at first, and actually set it when the component is loaded
-                                Component.onCompleted: {
-                                    if (!visible) {
-                                        // Do nothing if the control won't even be visible
-                                        return
-                                    }
-
-                                    var saved_syskeysmode = StreamingPreferences.captureSysKeysMode
-                                    currentIndex = 0
-                                    for (var i = 0; i < captureSysKeysModeListModel.count; i++) {
-                                        var el_syskeysmode = captureSysKeysModeListModel.get(i).val;
-                                        if (saved_syskeysmode === el_syskeysmode) {
-                                            currentIndex = i
-                                            break
-                                        }
-                                    }
-
-                                    activated(currentIndex)
-                                }
-
-                                enabled: captureSysKeysCheck.checked && captureSysKeysCheck.enabled
-                                textRole: "text"
-                                model: ListModel {
-                                    id: captureSysKeysModeListModel
-                                    ListElement {
-                                        text: qsTr("in fullscreen")
-                                        val: StreamingPreferences.CSK_FULLSCREEN
-                                    }
-                                    ListElement {
-                                        text: qsTr("always")
-                                        val: StreamingPreferences.CSK_ALWAYS
-                                    }
-                                }
-
-                                function updatePref() {
-                                    if (!enabled) {
-                                        StreamingPreferences.captureSysKeysMode = StreamingPreferences.CSK_OFF
-                                    }
-                                    else {
-                                        StreamingPreferences.captureSysKeysMode = captureSysKeysModeListModel.get(currentIndex).val
-                                    }
-                                }
-
-                                // ::onActivated must be used, as it only listens for when the index is changed by a human
-                                onActivated: {
-                                    updatePref()
-                                }
-
-                                // This handles transition of the checkbox state
-                                onEnabledChanged: {
-                                    updatePref()
-                                }
-                            }
+                        PlankSegmented {
+                            Layout.alignment: Qt.AlignRight
+                            readonly property var modes: [StreamingPreferences.CSK_OFF, StreamingPreferences.CSK_FULLSCREEN, StreamingPreferences.CSK_ALWAYS]
+                            model: [qsTr("Off"), qsTr("Fullscreen"), qsTr("Always")]
+                            enabled: SystemProperties.hasDesktopEnvironment
+                            currentIndex: Math.max(0, modes.indexOf(StreamingPreferences.captureSysKeysMode))
+                            onActivated: index => StreamingPreferences.captureSysKeysMode = modes[index]
+                            Accessible.name: qsTr("Capture system keyboard shortcuts")
                         }
                     }
                 }

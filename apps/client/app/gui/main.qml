@@ -259,7 +259,7 @@ ApplicationWindow {
 
                 Shortcut {
                     id: newPcShortcut
-                    sequence: StandardKey.New
+                    sequences: [StandardKey.New]
                     onActivated: addPcButton.clicked()
                 }
 
@@ -287,7 +287,7 @@ ApplicationWindow {
 
                 Shortcut {
                     id: settingsShortcut
-                    sequence: StandardKey.Preferences
+                    sequences: [StandardKey.Preferences]
                     onActivated: settingsButton.clicked()
                 }
 
@@ -350,7 +350,8 @@ ApplicationWindow {
             // start streaming, so fake it by wiping out the text each time.
             text = ""
             transferred = false
-            subtitle = ""
+            workstationName = ""
+            workstationAddress = ""
         }
     }
 
