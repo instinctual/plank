@@ -133,7 +133,7 @@ private slots:
         QQmlComponent component(&engine);
         component.setData(R"(
             import QtQuick
-            PlankBookmarkForm {
+            PlankFormScroll {
                 width: 480
                 height: 120
                 PlankWindowModeBox { objectName: "mode" }

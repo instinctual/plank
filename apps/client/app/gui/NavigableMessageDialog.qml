@@ -31,43 +31,45 @@ NavigableDialog {
         }
     }
 
-    RowLayout {
-        spacing: 16
+    contentItem: PlankFormScroll {
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 16
 
-        BusyIndicator {
-            id: dialogSpinner
-            visible: false
-            running: visible
-        }
-
-        Image {
-            id: dialogImage
-            source: (standardButtons & Dialog.Yes) ?
-                        "qrc:/res/baseline-help_outline-24px.svg" :
-                        "qrc:/res/baseline-error_outline-24px.svg"
-            sourceSize {
-                // The icon should be square so use the height as the width too
-                width: 36
-                height: 36
+            BusyIndicator {
+                id: dialogSpinner
+                visible: false
+                running: visible
             }
-            visible: !showSpinner && source.toString() !== ""
-        }
 
-        Label {
-            property string dialogText
+            Image {
+                id: dialogImage
+                source: (standardButtons & Dialog.Yes) ?
+                            "qrc:/res/baseline-help_outline-24px.svg" :
+                            "qrc:/res/baseline-error_outline-24px.svg"
+                sourceSize {
+                    // The icon should be square so use the height as the width too
+                    width: 36
+                    height: 36
+                }
+                visible: !showSpinner && source.toString() !== ""
+            }
 
-            id: dialogLabel
-            textFormat: Text.PlainText
-            text: dialogText
-            color: messageTheme.textPrimary
-            font.pointSize: 11
-            wrapMode: Text.Wrap
-            elide: Label.ElideRight
+            Label {
+                property string dialogText
 
-            // Cap the width so the dialog doesn't grow horizontally forever. This
-            // will cause word wrap to kick in.
-            Layout.maximumWidth: 400
-            Layout.maximumHeight: 400
+                id: dialogLabel
+                textFormat: Text.PlainText
+                text: dialogText
+                color: messageTheme.textPrimary
+                font.pointSize: 11
+                wrapMode: Text.Wrap
+
+                // Cap the width so the dialog doesn't grow horizontally forever. This
+                // will cause word wrap to kick in.
+                Layout.maximumWidth: 400
+                Layout.fillWidth: true
+            }
         }
     }
 

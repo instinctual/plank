@@ -480,9 +480,8 @@ GridView {
 
         onRejected: { signInError = ""; retryUsername = "" }
 
-        ColumnLayout {
-            width: loginDialog.availableWidth
-            spacing: 8
+        contentItem: PlankFormScroll {
+            fieldSpacing: 8
 
             Label {
                 text: qsTr("Use your workstation username and password.")
@@ -545,7 +544,6 @@ GridView {
         footerNote: qsTr("Applies to this bookmark")
         subtitle: originalNickname + " · " + originalAddress
         width: Math.min(720, parent.width - 32)
-        height: Math.min(545, parent.height - 20)
         dim: false
         modal: true
         closePolicy: Popup.CloseOnEscape
@@ -910,7 +908,7 @@ GridView {
             }
         }
 
-        ColumnLayout {
+        contentItem: PlankFormScroll {
             Label {
                 text: renamePcDialog.label
                 font.bold: true

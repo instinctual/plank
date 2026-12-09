@@ -39,9 +39,12 @@ ColumnLayout {
     StackLayout {
         Layout.fillWidth: true; Layout.fillHeight: true
         currentIndex: tabs.currentIndex
-        PlankBookmarkForm { id: connection }
-        PlankBookmarkForm { id: displays }
-        PlankBookmarkForm { id: video }
-        PlankBookmarkForm { id: usb }
+        // StackLayout normally measures the largest of all four pages.
+        Layout.preferredHeight: [connection, displays, video, usb][currentIndex]?.implicitHeight ?? 0
+        Layout.minimumHeight: 0
+        PlankFormScroll { id: connection }
+        PlankFormScroll { id: displays }
+        PlankFormScroll { id: video }
+        PlankFormScroll { id: usb }
     }
 }

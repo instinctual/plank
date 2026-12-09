@@ -8,7 +8,7 @@ import ComputerManager 1.0
 import StreamingPreferences 1.0
 import SystemProperties 1.0
 
-ApplicationWindow {
+PlankLauncherWindow {
     property bool pollingActive: false
 
     id: window
@@ -16,32 +16,10 @@ ApplicationWindow {
     width: Math.min(1040, Screen.desktopAvailableWidth)
     height: minimumHeight
     minimumWidth: Math.min(550, Screen.desktopAvailableWidth)
-    minimumHeight: Math.min(440, bookmarkHeightLimit > 0 ? bookmarkHeightLimit : Screen.height)
-    property int bookmarkHeightLimit: 0
-    property int lastBookmarkHeight: 0
-    property bool autoBookmarkHeight: true
-    readonly property int bookmarkListHeight: stackView.currentItem && stackView.currentItem.bookmarkListHeight !== undefined
-        ? toolBar.height + stackView.currentItem.bookmarkListHeight : 0
-
-    function fitBookmarkWindow() {
-        const limit = SystemProperties.launcherHeightLimit(window)
-        if (limit <= 0) return
-        if (visibility !== Window.Windowed && (visible || lastBookmarkHeight)) return
-        // A native resize takes precedence over later arrivals and navigation.
-        if (lastBookmarkHeight && height !== lastBookmarkHeight) autoBookmarkHeight = false
-        bookmarkHeightLimit = limit
-        if (!bookmarkListHeight || !autoBookmarkHeight) return
-        lastBookmarkHeight = Math.min(limit, Math.max(minimumHeight, bookmarkListHeight))
-        height = lastBookmarkHeight
-    }
-
-    onBookmarkListHeightChanged: Qt.callLater(fitBookmarkWindow)
-    onScreenChanged: Qt.callLater(fitBookmarkWindow)
-    onVisibilityChanged: if (visibility === Window.Windowed) Qt.callLater(fitBookmarkWindow)
-    Connections {
-        target: SystemProperties
-        function onClientDisplaysChanged() { Qt.callLater(window.fitBookmarkWindow) }
-    }
+    minimumHeight: Math.min(440, heightLimit || Screen.height)
+    showingBookmarkList: !!stackView.currentItem && stackView.currentItem.bookmarkListHeight !== undefined
+    pageContentHeight: showingBookmarkList ? stackView.currentItem.bookmarkListHeight :
+                       stackView.currentItem ? stackView.currentItem.implicitHeight : 0
 
     PlankTheme {
         id: theme
@@ -55,7 +33,6 @@ ApplicationWindow {
 
     Component.onCompleted: {
         // The PLANK launcher is always a normal desktop window.
-        fitBookmarkWindow()
         window.show()
 
         // Display any modal dialogs for configuration warnings
@@ -399,7 +376,6 @@ ApplicationWindow {
         // keeping the dialog inside smaller launcher windows. The dialog still
         // blocks the launcher, but it must not wash out the UI behind it.
         width: Math.min(720, parent.width - 32)
-        height: Math.min(545, parent.height - 20)
         dim: false
 
         function suggestedNickname(address) {

@@ -13,8 +13,8 @@ NavigableDialog {
     closePolicy: Popup.CloseOnEscape
     onOpened: cancelButton.forceActiveFocus(Qt.TabFocus)
     PlankTheme { id: paletteTheme }
-    contentItem: ColumnLayout {
-        spacing: 14
+    contentItem: PlankFormScroll {
+        fieldSpacing: 14
         Label { text: dialog.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true }
         Rectangle {
             Layout.fillWidth: true

@@ -19,6 +19,8 @@
         <file>res/interface/trash-2.svg</file>
         <file alias="res/interface/close.svg">streaming/qt/icons/close.svg</file>
         <file>gui/main.qml</file>
+        <file>gui/PlankLauncherWindow.qml</file>
+        <file>gui/PlankSizedDialog.qml</file>
         <file>gui/PcView.qml</file>
         <file>gui/PlankCaptureSourceBox.qml</file>
         <file>gui/PlankEncodingProfileBox.qml</file>
@@ -32,7 +34,7 @@
         <file>gui/PlankBookmarkPages.qml</file>
         <file>gui/PlankSegmented.qml</file>
         <file>gui/PlankSwitch.qml</file>
-        <file>gui/PlankBookmarkForm.qml</file>
+        <file>gui/PlankFormScroll.qml</file>
         <file>gui/SettingsView.qml</file>
         <file>gui/MacPermissionsDialog.qml</file>
         <file>gui/MacPermissionSetup.qml</file>

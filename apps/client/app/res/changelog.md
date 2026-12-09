@@ -1,3 +1,9 @@
+## 1.6.3 — Client window sizing
+
+### Client
+
+- Bookmark editors and Preferences grow to fit the selected tab or category. Long forms scroll with their action buttons in view. Closing a dialog restores the launcher’s size.
+
 ## 1.6.2 — Bookmark display preview
 
 ### Client

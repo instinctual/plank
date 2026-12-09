@@ -39,7 +39,7 @@ NavigableToolButton {
         dim: false
         focus: true
         width: Math.max(0, Math.min(660, parent.width - 32))
-        height: Math.max(0, Math.min(640, parent.height - 32))
+        verticalMargin: 16
         standardButtons: Dialog.Close
         closePolicy: Popup.CloseOnEscape
 
@@ -66,6 +66,8 @@ NavigableToolButton {
                 objectName: "changelogScroll"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
+                Layout.preferredHeight: notes.implicitHeight
+                Layout.minimumHeight: 0
                 clip: true
                 contentWidth: availableWidth
                 ScrollBar.horizontal.policy: ScrollBar.AlwaysOff

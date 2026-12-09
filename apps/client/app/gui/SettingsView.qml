@@ -12,6 +12,8 @@ FocusScope {
     objectName: qsTr("Preferences")
     property int category: 0
     readonly property bool narrowNavigation: width < 720
+    implicitHeight: Math.max(narrowNavigation ? 0 : navigation.implicitHeight + 24,
+                             fields.implicitHeight + scroll.topPadding + scroll.bottomPadding)
     signal languageChanged()
     readonly property var categories: [
         [qsTr("General"), "sliders-horizontal"], [qsTr("Video"), "monitor"],
@@ -37,6 +39,7 @@ FocusScope {
             color: theme.chrome
             Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: theme.borderSubtle }
             ColumnLayout {
+                id: navigation
                 anchors.fill: parent
                 anchors.margins: 12
                 spacing: 5
@@ -77,6 +80,7 @@ FocusScope {
                 function onCategoryChanged() { scroll.contentItem.contentY = 0 }
             }
             ColumnLayout {
+                id: fields
                 width: scroll.availableWidth
                 spacing: 16
                 RowLayout {
@@ -382,7 +386,7 @@ FocusScope {
                                         }
                                     }
 
-                                    ColumnLayout {
+                                    contentItem: PlankFormScroll {
                                         Label {
                                             text: qsTr("Enter a custom frame rate:")
                                             font.bold: true

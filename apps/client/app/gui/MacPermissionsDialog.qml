@@ -1,11 +1,10 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 
-Dialog {
+PlankSizedDialog {
     id: dialog
     objectName: "permissionsDialog"
-    parent: Overlay.overlay
-    anchors.centerIn: parent
     width: Math.min(680, parent.width - 40)
     title: qsTr("PLANK Client permissions")
     modal: true
@@ -20,7 +19,9 @@ Dialog {
         border.width: 1
         border.color: theme.border
     }
-    contentItem: MacPermissionsPane { objectName: "permissions"; showHeading: false }
+    contentItem: PlankFormScroll {
+        MacPermissionsPane { objectName: "permissions"; showHeading: false; Layout.fillWidth: true }
+    }
     footer: DialogButtonBox {
         background: Rectangle { color: theme.surfaceRaised }
         Button {

@@ -163,6 +163,7 @@ HEADERS += \
     streaming/plankreconnectpolicy.h \
     streaming/audio/renderers/renderer.h \
     gui/computermodel.h \
+    gui/launcherscreen.h \
     streaming/video/decoder.h \
     streaming/video/decoderpolicy.h \
     streaming/bandwidth.h \

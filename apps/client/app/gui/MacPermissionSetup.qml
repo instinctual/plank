@@ -3,11 +3,11 @@ import QtQuick.Controls.macOS
 import QtQuick.Layouts
 
 // Installer-only process uses native macOS controls, with no bookmark or stream.
-ApplicationWindow {
+PlankLauncherWindow {
     id: window
     title: qsTr("PLANK Client setup")
     width: Math.min(650, screen.desktopAvailableWidth)
-    height: Math.min(permissions.implicitHeight + 44 + actions.implicitHeight, screen.desktopAvailableHeight)
+    pageContentHeight: permissions.implicitHeight + scroll.topPadding + scroll.bottomPadding
     visible: true
     color: palette.window
 

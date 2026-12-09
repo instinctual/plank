@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-Dialog {
+PlankSizedDialog {
     id: control
     PlankTheme { id: theme }
     property string subtitle: ""
@@ -14,9 +14,6 @@ Dialog {
     property string footerNote: ""
     property string acceptText: ""
 
-    parent: ApplicationWindow.contentItem
-    x: Math.round((parent.width - width) / 2)
-    y: Math.round((parent.height - height) / 2)
     padding: 20
     Overlay.modal: Rectangle { color: "#99101316" }
     background: Rectangle {

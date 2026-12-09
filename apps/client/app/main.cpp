@@ -61,6 +61,7 @@
 #include "path.h"
 #include "utils.h"
 #include "gui/computermodel.h"
+#include "gui/launcherscreen.h"
 #include "backend/computermanager.h"
 #include <QSslSocket>
 #include "backend/systemproperties.h"
@@ -614,6 +615,7 @@ int main(int argc, char *argv[])
 
     // Register our C++ types for QML
     qmlRegisterType<ComputerModel>("ComputerModel", 1, 0, "ComputerModel");
+    qmlRegisterType<LauncherScreen>("LauncherScreen", 1, 0, "LauncherScreen");
     qmlRegisterUncreatableType<InternetConnectivity>("InternetConnectivity", 1, 0,
         "InternetConnectivity", "The application owns the connectivity monitor");
     qmlRegisterUncreatableType<Session>("Session", 1, 0, "Session", "Session cannot be created from QML");

@@ -72,7 +72,7 @@ NavigableToolButton {
         focus: true
         bottomPadding: 4
         width: Math.max(0, Math.min(600, parent.width - 32))
-        height: Math.max(0, Math.min(implicitHeight, parent.height - 32))
+        verticalMargin: 16
         closePolicy: Popup.CloseOnEscape
 
         onClosed: {

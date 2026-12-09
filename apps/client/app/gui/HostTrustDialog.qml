@@ -17,9 +17,8 @@ NavigableDialog {
         cancelButton.forceActiveFocus(Qt.TabFocus)
     }
 
-    ColumnLayout {
-        width: dialog.availableWidth
-        spacing: 12
+    contentItem: PlankFormScroll {
+        fieldSpacing: 12
         Label {
             visible: dialog.endpoint !== dialog.workstationAddress
             text: dialog.endpoint
