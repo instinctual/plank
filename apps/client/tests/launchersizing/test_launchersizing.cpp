@@ -79,6 +79,7 @@ private slots:
         const int displayHeight = window->height();
         QVERIFY(QMetaObject::invokeMethod(confirmation, "open"));
         QTRY_VERIFY(confirmation->property("opened").toBool());
+        QCOMPARE(window->height(), displayHeight);
         QVERIFY(QMetaObject::invokeMethod(confirmation, "close"));
         QTRY_VERIFY(!confirmation->property("visible").toBool());
         QTRY_COMPARE(window->height(), displayHeight);

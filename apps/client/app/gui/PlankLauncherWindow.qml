@@ -8,8 +8,8 @@ ApplicationWindow {
     property bool showingBookmarkList: false
     readonly property int heightLimit: screenGeometry.heightLimit
     property var openDialogs: []
-    readonly property var topDialog: openDialogs.length ? openDialogs[openDialogs.length - 1] : null
-    readonly property int dialogSpace: topDialog ? Math.ceil(topDialog.implicitHeight + 2 * topDialog.verticalMargin) : 0
+    readonly property int dialogSpace: openDialogs.reduce((height, dialog) =>
+        dialog ? Math.max(height, Math.ceil(dialog.implicitHeight + 2 * dialog.verticalMargin)) : height, 0)
     readonly property int chromeHeight: (header && header.visible ? header.height : 0) +
                                         (footer && footer.visible ? footer.height : 0)
     property int assignedHeight: 0
@@ -35,7 +35,7 @@ ApplicationWindow {
     }
 
     onHeightChanged: {
-        if (assignedHeight && height !== assignedHeight && visibility === Window.Windowed && !topDialog) {
+        if (assignedHeight && height !== assignedHeight && visibility === Window.Windowed && !openDialogs.length) {
             manualHeight = height
             manuallySizedPageHeight = pageContentHeight
         }
@@ -45,6 +45,6 @@ ApplicationWindow {
     onDialogSpaceChanged: Qt.callLater(fitContents)
     onChromeHeightChanged: Qt.callLater(fitContents)
     onHeightLimitChanged: Qt.callLater(fitContents)
-    onVisibilityChanged: if (visibility === Window.Windowed) Qt.callLater(fitContents)
+    onVisibilityChanged: if (launcherWindow.visibility === Window.Windowed) Qt.callLater(fitContents)
     Component.onCompleted: fitContents()
 }
