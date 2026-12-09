@@ -6,7 +6,7 @@ Choose a workstation row to connect. Its address, Host version and connection st
 
 Use the plus button to add a bookmark. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
 
-The launcher fits its bookmark rows up to 66% of the usable height of its current monitor. Scroll the list to reach additional bookmarks. Resizing the window yourself sets its height for the rest of that launch.
+The launcher, bookmark editor and Preferences fit the displayed content up to 66% of the current monitor’s usable height. If a form needs more room, scroll its contents. The bookmark tabs and Save and Cancel buttons remain visible. Closing an editor returns the launcher to its list height, including a height you chose by hand.
 
 | Bookmark tab | Settings |
 | --- | --- |

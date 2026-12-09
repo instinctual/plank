@@ -75,14 +75,23 @@ bash scripts/build/build-client-package-binaries.sh "$PLANK_SOURCE_ROOT/apps/cli
 navigation="$PLANK_WORK_ROOT/client-navigation-smoke.so"
 c++ -std=c++17 -shared -fPIC tests/protocol/client-navigation-smoke.cpp -o "$navigation" \
     $(pkg-config --cflags --libs Qt6Quick Qt6Qml Qt6Test)
-for scale in 1 1.25; do
+# Exercise both a desktop where the full Displays form fits and one where it must scroll.
+desktop="$PLANK_WORK_ROOT/launcher-screen.json"
+echo '{"screens":[{"name":"Desktop","width":1920,"height":1440}]}' > "$desktop"
+for layout in 1 1.25 compact; do
+    scale=$layout
+    platform="offscreen:configfile=$desktop"
+    extra_env=()
+    if [[ $layout == compact ]]; then
+        scale=1.25; platform=offscreen; extra_env+=(PLANK_UI_COMPACT_SCREEN=1)
+    fi
     profile=$(mktemp -d)
-    destination="$reports/navigation-$scale"
+    destination="$reports/navigation-$layout"
     mkdir -p "$destination" "$profile/runtime"
     chmod 700 "$profile/runtime"
     env XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" \
         XDG_CACHE_HOME="$profile/cache" XDG_STATE_HOME="$profile/state" XDG_RUNTIME_DIR="$profile/runtime" \
-        QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" \
+        QT_QPA_PLATFORM="$platform" QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" "${extra_env[@]}" \
         PLANK_UI_REPORT="$destination" timeout 60 env LD_PRELOAD="$navigation" \
         "$PLANK_WORK_ROOT/client-build/app/plank-client" >"$destination/launcher.log" 2>&1 || {
         cat "$destination/launcher.log"

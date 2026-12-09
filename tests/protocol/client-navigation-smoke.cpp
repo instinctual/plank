@@ -55,19 +55,43 @@ void capture(QQuickWindow* window, const QString& name)
     require(image.save(qEnvironmentVariable("PLANK_UI_REPORT") + "/" + name + ".png"), "save screenshot");
 }
 
-void revealPreview(QObject* diagram)
+QQuickItem* scrollingViewport(QQuickItem* item)
 {
-    auto* item = qobject_cast<QQuickItem*>(diagram);
-    require(item, "preview item");
     for (auto* view = item->parentItem(); view; view = view->parentItem()) {
-        if (view->metaObject()->indexOfProperty("contentY") < 0) continue;
-        const qreal origin = view->property("originY").toReal();
-        const qreal last = origin + qMax(0.0, view->property("contentHeight").toReal() - view->height());
-        const qreal top = view->property("contentY").toReal() + item->mapToItem(view, QPointF()).y();
-        view->setProperty("contentY", qBound(origin, top, last));
-        return;
+        if (view->metaObject()->indexOfProperty("contentY") >= 0) return view;
     }
-    require(false, "scrollable bookmark form");
+    qFatal("No scrolling viewport in the bookmark form");
+}
+
+void checkDisplayFit(QQuickWindow* window, QObject* editor, QObject* windowMode)
+{
+    auto* lastControl = qobject_cast<QQuickItem*>(windowMode);
+    require(lastControl, "window mode control");
+    auto* view = scrollingViewport(lastControl);
+    auto* footer = editor->property("footer").value<QQuickItem*>();
+    require(footer, "editor footer");
+    const bool compact = qEnvironmentVariableIsSet("PLANK_UI_COMPACT_SCREEN");
+    const auto frame = window->frameMargins();
+    const int ceiling = window->screen()->availableGeometry().height() * 66 / 100 - frame.top() - frame.bottom();
+    qInfo() << "Display tab sizing" << window->size() << "ceiling" << ceiling
+            << "dialog natural height" << editor->property("implicitHeight")
+            << "form content/viewport" << view->property("contentHeight") << view->height();
+    await([&] {
+        const qreal overflow = view->property("contentHeight").toReal() - view->height();
+        return window->height() <= ceiling && (compact ? window->height() == ceiling && overflow > 1 :
+                                                window->height() > 440 && overflow <= 1);
+    }, "displays fit the active monitor or scroll at the ceiling");
+    require(view->property("contentY").toReal() == view->property("originY").toReal(), "form starts at the top");
+    if (compact) {
+        view->setProperty("contentY", view->property("originY").toReal() +
+                          view->property("contentHeight").toReal() - view->height());
+    }
+    const auto bottom = lastControl->mapToScene({0, lastControl->height()}).y();
+    require(lastControl->mapToScene({}).y() >= view->mapToScene({}).y() && bottom <= footer->mapToScene({}).y(),
+            "window mode is reachable above the footer");
+    require(footer->mapToScene({0, footer->height()}).y() <= window->height(), "footer stays visible");
+    if (compact) capture(window, "bookmark-scrolled-to-window-mode");
+    view->setProperty("contentY", view->property("originY"));
 }
 
 void navigate()
@@ -85,6 +109,7 @@ void navigate()
     auto* grid = stack->property("currentItem").value<QObject*>();
     require(grid && grid->property("count").toInt() == 0, "empty isolated profile");
     auto* add = named(context, "addPcDialog");
+    const int listHeight = window->height();
     for (const bool windowed : {false, true}) {
         invoke(named(context, "addPcButton"), "clicked");
         await([&] { return add->property("opened").toBool(); }, "add opened");
@@ -102,9 +127,8 @@ void navigate()
             await([&] { return preview().value("streamSize").toSize() == QSize(5120, 2160); }, "two-display preview");
             const QVariantList expectedRects{QRect(0, 0, 3840, 2160), QRect(3840, 0, 1280, 2160)};
             require(preview().value("hostRects").toList() == expectedRects, "asymmetric Host displays");
+            checkDisplayFit(window, add, named(context, "addWindowMode"));
             capture(window, "bookmark-displays");
-            revealPreview(diagram);
-            capture(window, "bookmark-display-preview");
             named(context, "addScalingChoice")->setProperty("currentIndex", 1);
             await([&] {
                 const auto stream = preview().value("streamSize").toSize();
@@ -135,6 +159,7 @@ void navigate()
         }
         invoke(add, "accept");
         await([&] { return !add->property("visible").toBool() && grid->property("count").toInt() == (windowed ? 2 : 1); }, "save independent bookmark");
+        await([&] { return window->height() == listHeight; }, "restore the short bookmark list");
     }
     capture(window, "workstations");
     auto* pc = qmlContext(grid);
@@ -164,7 +189,7 @@ void navigate()
         const auto rectangles = editPreview->property("geometry").toMap().value("hostRects").toList();
         return rectangles.size() == 2 && rectangles[1].toRect() == QRect(3840, 0, 1920, 1080);
     }, "edit preview responds to unequal monitor heights");
-    revealPreview(editPreview);
+    checkDisplayFit(window, edit, named(pc, "editWindowMode"));
     capture(window, "bookmark-displays-mixed-height");
     named(pc, "editPages")->setProperty("currentPage", 2);
     await([&] { return named(pc, "editBitrateSlider")->property("value").toInt() == 42500; },
@@ -210,6 +235,10 @@ void navigate()
     auto* settings = stack->property("currentItem").value<QObject*>();
     for (int category = 0; category != 5; ++category) {
         require(settings->setProperty("category", category), "select preferences category");
+        await([&] {
+            const int requested = qCeil(qobject_cast<QQuickItem*>(settings)->implicitHeight() + bar->height());
+            return window->height() == qBound(window->minimumHeight(), requested, ceiling);
+        }, "Preferences fit the active category");
         capture(window, QStringLiteral("preferences-%1").arg(category));
     }
     window->resize(550, 440);

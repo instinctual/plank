@@ -13,10 +13,11 @@ for framework in QtCore QtGui QtQml QtQuick; do
     qt_headers+=("-I$PLANK_QT_ROOT/lib/$framework.framework/Headers")
 done
 "$PLANK_QT_ROOT/libexec/moc" "$client/app/backend/macpermissions.h" -o "$output/moc_macpermissions.cpp"
+"$PLANK_QT_ROOT/libexec/moc" "$client/app/gui/launcherscreen.h" -o "$output/moc_launcherscreen.cpp"
 xcrun clang++ -std=c++17 -fobjc-arc -include arm_acle.h -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
     -Wall -Wextra -Werror -F"$PLANK_QT_ROOT/lib" -I"$PLANK_QT_ROOT/include" "${qt_headers[@]}" \
     -I"$client/app" "$source_root/tests/packaging/macos-client-permissions.mm" "$output/moc_macpermissions.cpp" \
-    "$client/app/cli/commandlineparser.cpp" \
+    "$client/app/cli/commandlineparser.cpp" "$output/moc_launcherscreen.cpp" \
     -framework QtCore -framework QtGui -framework QtQml -framework QtQuick \
     -framework Foundation -framework ApplicationServices -framework IOKit \
     -Wl,-rpath,"$PLANK_QT_ROOT/lib" -o "$output/client-permissions-test"

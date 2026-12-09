@@ -12,6 +12,7 @@
 #import <ApplicationServices/ApplicationServices.h>
 #import <IOKit/hidsystem/IOHIDLib.h>
 #include "../../apps/client/app/backend/macpermissions.h"
+#include "../../apps/client/app/gui/launcherscreen.h"
 #include "../../apps/client/app/cli/commandlineparser.h"
 #include "../../apps/client/app/streaming/input/macrawwacom.h"
 #include <cassert>
@@ -97,6 +98,7 @@ int main(int argc, char** argv)
 
     assert(argc >= 2);
     QQmlApplicationEngine engine;
+    qmlRegisterType<LauncherScreen>("LauncherScreen", 1, 0, "LauncherScreen");
     engine.rootContext()->setContextProperty("macPermissions", &permissions);
     const QUrl source = QUrl::fromLocalFile(QDir(QString::fromLocal8Bit(argv[1])).absolutePath() + "/");
     QObject::connect(&engine, &QQmlApplicationEngine::warnings, &app, [](const QList<QQmlError>& errors) {
