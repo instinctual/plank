@@ -62,6 +62,7 @@ QtSessionWindow::QtSessionWindow(QWindow* parent, QQuickRenderControl* renderCon
     connect(this, &QWindow::widthChanged, this, &QtSessionWindow::synchronizeSceneSize);
     connect(this, &QWindow::heightChanged, this, &QtSessionWindow::synchronizeSceneSize);
     if (rootObject()) {
+        m_StatisticsPanel = rootObject()->findChild<QQuickItem*>(QStringLiteral("performanceStatistics"));
         m_Toolbar = rootObject()->findChild<QQuickItem*>(QStringLiteral("sessionToolbar"));
         m_TabletCursor = new QtTabletCursorItem(rootObject());
         m_TabletCursor->setVisible(false);
@@ -276,9 +277,20 @@ bool QtSessionWindow::overToolbar(const QPointF& position) const
             m_Toolbar->contains(m_Toolbar->mapFromScene(position));
 }
 
+void QtSessionWindow::setStatisticsVisible(bool visible)
+{
+    if (m_StatisticsVisible == visible) return;
+    m_StatisticsVisible = visible;
+    emit statisticsVisibilityChanged(visible);
+    if (visible) emit statisticsChanged();
+    updateCursor();
+}
+
 bool QtSessionWindow::localPointer(const QPointF& position) const
 {
-    return m_ToolbarPopupOpen || m_LocalButtons || (!m_RemoteButtons && overToolbar(position));
+    const bool overStatistics = m_StatisticsPanel && m_StatisticsPanel->isVisible() &&
+            m_StatisticsPanel->contains(m_StatisticsPanel->mapFromScene(position));
+    return m_ToolbarPopupOpen || m_LocalButtons || (!m_RemoteButtons && (overToolbar(position) || overStatistics));
 }
 
 void QtSessionWindow::setToolbarVisible(bool visible)

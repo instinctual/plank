@@ -1,8 +1,9 @@
 import QtQuick 2.15
 import QtQuick.Controls 2.15
+import QtQuick.Layouts 1.15
 
 // Add/Edit share stable bookmark values, independent of filtered row indices.
-PlankComboBox {
+Control {
     id: control
     property int captureSource: 0
     property int hostDisplayPolicy: -1
@@ -10,8 +11,55 @@ PlankComboBox {
                                            choices.get(currentIndex).val : 0
     property bool rebuilding: false
     property int selectedChoice: 0
-    textRole: "text"
-    model: ListModel { id: choices }
+    property int currentIndex: -1
+    readonly property int count: choices.count
+    readonly property string currentText: currentIndex >= 0 && currentIndex < count ? choices.get(currentIndex).text : ""
+    ListModel { id: choices }
+    PlankTheme { id: theme }
+    padding: 0
+    background: null
+    contentItem: GridLayout {
+        columns: control.availableWidth < 470 ? 2 : Math.max(1, choices.count)
+        rowSpacing: 6; columnSpacing: 6
+        Repeater {
+            model: choices
+            delegate: RadioButton {
+                id: choice
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                implicitHeight: 57
+                autoExclusive: false
+                text: model.text
+                checked: control.currentIndex === index
+                onClicked: control.currentIndex = index
+                indicator: Rectangle {
+                    x: choice.width - width - 10; y: 10
+                    width: 10; height: 10; radius: 5
+                    color: "transparent"; border.color: choice.checked ? theme.accent : theme.textSecondary
+                    Rectangle { anchors.centerIn: parent; width: 4; height: 4; radius: 2; color: theme.accent; visible: choice.checked }
+                }
+                contentItem: Column {
+                    spacing: 4
+                    Image {
+                        source: "qrc:/res/interface/" + (model.val === 3 ? "columns-2" : model.val === 0 ? "laptop" : "monitor") + ".svg"
+                        width: 15; height: 15
+                    }
+                    Text {
+                        width: parent.width; text: choice.text; font.pixelSize: 12
+                        color: theme.textPrimary; elide: Text.ElideRight
+                    }
+                }
+                padding: 9
+                background: Rectangle {
+                    radius: theme.radiusMedium
+                    color: choice.checked ? theme.accentSoft : choice.hovered ? theme.surfaceHover : theme.field
+                    border.color: choice.checked || choice.visualFocus ? theme.accent : theme.border
+                }
+                ToolTip.text: text
+                ToolTip.visible: hovered && contentItem.children[1].truncated
+            }
+        }
+    }
 
     function selectLayout(choice) {
         selectedChoice = choice

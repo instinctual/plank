@@ -555,6 +555,7 @@ QJsonObject NvHTTP::postPlankJson(QString command, const QJsonObject& body)
         const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         const auto error = reply->error();
         const QString message = reply->errorString();
+        if (status == 401) throw WorkstationSignInDenied();
         if (status >= 400) throw GfeHttpResponseException(status, "PLANK authentication request rejected");
         throw QtNetworkReplyException(error, message);
     }
@@ -612,7 +613,7 @@ QString NvHTTP::authenticate(QString username, QString password, bool* greeterCo
             return m_SessionToken;
         }
         if (state == "denied") {
-            throw GfeHttpResponseException(401, "Operating-system authentication failed");
+            throw WorkstationSignInDenied();
         }
         if (state == "busy") {
             throw GfeHttpResponseException(503, "Host authentication is busy. Please try again shortly.");

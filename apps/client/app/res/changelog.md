@@ -1,3 +1,13 @@
+## 1.5.11 — Client interface
+
+### Client
+
+- Workstations show their connection status and, when the Host shares it, the in-session username. The row menu also opens with the three-dot button.
+- Bookmark settings are grouped under Connection, Displays, Video and USB devices. Preferences are grouped by task.
+- Sign-in, takeover and Host identity prompts show the workstation you chose. A declined sign-in lets you correct the password in place.
+- Open **Video → Show performance statistics** during a session to compare packet loss before and after FEC, frame rates and frame times. The existing keyboard shortcut still works.
+- Desktop handoffs and automatic reconnection use a compact notice over the picture.
+
 ## 1.5.10 — 10-bit capture, live video controls and bookmark window mode
 
 ### Client

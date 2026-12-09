@@ -6,6 +6,8 @@ import Session 1.0
 
 Item {
     property Session session
+    property string bookmarkContext
+    property string publishedSessionUser
     property string appName
     property string stageText : isResume ? qsTr("Resuming %1...").arg(appName) :
                                            qsTr("Starting %1...").arg(appName)
@@ -54,9 +56,11 @@ Item {
         activeSessionTakeoverDialog.open()
     }
 
-    function displayLaunchError(text)
+    function displayLaunchError(text, transferred)
     {
         // Display the error dialog after Session::exec() returns
+        streamSegueErrorDialog.transferred = !!transferred
+        streamSegueErrorDialog.subtitle = bookmarkContext
         streamSegueErrorDialog.text = text
         console.error(text)
     }
@@ -138,6 +142,8 @@ Item {
 
     SessionTakeoverDialog {
         id: activeSessionTakeoverDialog
+        subtitle: bookmarkContext
+        sessionUser: publishedSessionUser
 
         onAccepted: session.respondToActiveSessionTakeover(true)
         onRejected: session.respondToActiveSessionTakeover(false)

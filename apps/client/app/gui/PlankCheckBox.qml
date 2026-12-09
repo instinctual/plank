@@ -27,7 +27,7 @@ CheckBox {
             anchors.centerIn: parent
             text: "✓"
             visible: control.checked
-            color: "white"
+            color: theme.onAccent
             font.pixelSize: 13
             font.weight: Font.Bold
         }

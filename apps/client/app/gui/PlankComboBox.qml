@@ -10,7 +10,7 @@ ComboBox {
 
     leftPadding: 12
     rightPadding: 34
-    implicitHeight: 38
+    implicitHeight: 36
 
     contentItem: Text {
         text: control.displayText
@@ -39,7 +39,7 @@ ComboBox {
     }
 
     background: Rectangle {
-        color: control.down ? theme.surfacePressed : theme.surfaceRaised
+        color: control.down ? theme.surfacePressed : theme.field
         radius: theme.radiusSmall
         border.width: 1
         border.color: control.visualFocus ? theme.accent : theme.border

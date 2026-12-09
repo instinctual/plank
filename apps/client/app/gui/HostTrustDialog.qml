@@ -23,7 +23,7 @@ NavigableDialog {
         Label {
             text: dialog.endpoint
             textFormat: Text.PlainText
-            font.bold: true
+            font.weight: Font.DemiBold
             wrapMode: Text.WrapAnywhere
             Layout.fillWidth: true
         }
@@ -52,14 +52,14 @@ NavigableDialog {
         }
     }
     footer: DialogButtonBox {
-        Button {
+        PlankButton {
             id: cancelButton
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
             Keys.onReturnPressed: dialog.reject()
             Keys.onEnterPressed: dialog.reject()
         }
-        Button {
+        PlankButton {
             text: qsTr("Trust Replacement Host")
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
         }

@@ -8,8 +8,7 @@ GridLayout {
         id: theme
     }
 
-    anchors.fill: parent
     columns: 2
     columnSpacing: theme.spaceLarge
-    rowSpacing: 10
+    rowSpacing: 12
 }

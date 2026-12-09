@@ -16,6 +16,7 @@ NavigableDialog {
     property string rejectButtonText
 
     onOpened: {
+        if (acceptText && standardButton(Dialog.Ok)) standardButton(Dialog.Ok).text = acceptText
         var acceptButton = standardButton(Dialog.Yes)
         var rejectButton = standardButton(Dialog.No)
         if (acceptButton && acceptButtonText !== "") {
@@ -56,6 +57,7 @@ NavigableDialog {
             property string dialogText
 
             id: dialogLabel
+            textFormat: Text.PlainText
             text: dialogText
             color: messageTheme.textPrimary
             font.pointSize: 11
@@ -73,8 +75,8 @@ NavigableDialog {
         id: dialogButtonBox
         standardButtons: dialog.standardButtons
 
-        delegate: Button {
-            flat: true
+        delegate: PlankButton {
+            primary: DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole
 
             Keys.onReturnPressed: clicked()
             Keys.onEnterPressed: clicked()

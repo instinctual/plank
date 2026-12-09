@@ -43,7 +43,7 @@ void ComputerModel::initialize(ComputerManager* computerManager)
         if (computer != m_AuthenticatingComputer) return;
         if (m_AuthenticationTakeover) m_AuthenticationTakeover->respond(false);
         m_AuthenticationTakeover = decision;
-        emit authenticationTakeoverRequested();
+        emit authenticationTakeoverRequested(data(index(m_Computers.indexOf(computer), 0), SessionUserRole).toString());
     });
     connect(m_ComputerManager, &ComputerManager::authenticationCancelled,
             this, [this](NvComputer* computer) {
@@ -385,7 +385,7 @@ void ComputerModel::authenticateComputer(int computerIndex, QString username,
                                         std::move(username), std::move(password), true);
 }
 
-void ComputerModel::handleAuthenticationCompleted(NvComputer* computer, QString error)
+void ComputerModel::handleAuthenticationCompleted(NvComputer* computer, QString error, bool signInDenied)
 {
     if (computer != m_AuthenticatingComputer) return;
     m_AuthenticatingComputer = nullptr;
@@ -393,7 +393,7 @@ void ComputerModel::handleAuthenticationCompleted(NvComputer* computer, QString 
     m_HostTrustDecision.clear();
     const int index = m_Computers.indexOf(computer);
     if (index < 0 && error.isEmpty()) error = tr("The bookmark was removed during sign-in.");
-    emit authenticationCompleted(error.isEmpty() ? QVariant() : error, index);
+    emit authenticationCompleted(error.isEmpty() ? QVariant() : error, index, signInDenied);
 }
 
 void ComputerModel::respondToAuthenticationTakeover(bool accepted)

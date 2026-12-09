@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QVariantMap>
+
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -43,6 +45,7 @@ private:
     bool validateDecodedProfileFrame(const AVFrame* frame,
                                      PDECODER_PARAMETERS params);
 
+    QVariantMap performanceSnapshot(const VIDEO_STATS& stats) const;
     void stringifyVideoStats(VIDEO_STATS& stats, char* output, int length);
 
     void logVideoStats(VIDEO_STATS& stats, const char* title);

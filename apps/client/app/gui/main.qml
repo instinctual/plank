@@ -13,9 +13,10 @@ ApplicationWindow {
 
     id: window
     title: Qt.application.displayName
-    width: 1280
-    height: 1200
-    minimumHeight: 900
+    width: Math.min(1040, Screen.desktopAvailableWidth)
+    height: Math.min(680, Screen.desktopAvailableHeight)
+    minimumWidth: Math.min(550, Screen.desktopAvailableWidth)
+    minimumHeight: Math.min(440, Screen.desktopAvailableHeight)
 
     PlankTheme {
         id: theme
@@ -205,21 +206,6 @@ ApplicationWindow {
             }
         }
 
-        Label {
-            id: titleLabel
-            // Center only when neither side's controls would overlap the title.
-            visible: toolBar.width > 2 * Math.max(titleRowLabel.x,
-                         toolBar.width - titleRowLabel.x - titleRowLabel.width) + implicitWidth + 24
-            anchors.fill: parent
-            text: stackView.currentItem ? stackView.currentItem.objectName : ""
-            color: theme.textPrimary
-            font.pointSize: 15
-            font.weight: Font.DemiBold
-            elide: Label.ElideRight
-            horizontalAlignment: Qt.AlignHCenter
-            verticalAlignment: Qt.AlignVCenter
-        }
-
         RowLayout {
             spacing: theme.spaceSmall
             anchors.leftMargin: theme.spaceMedium
@@ -227,10 +213,12 @@ ApplicationWindow {
             anchors.fill: parent
 
             NavigableToolButton {
+                id: backButton
                 // Only make the button visible if the user has navigated somewhere.
                 visible: stackView.depth > 1
 
-                iconSource: "qrc:/res/arrow_left.svg"
+                iconSource: "qrc:/res/interface/arrow-left.svg"
+                Accessible.name: qsTr("Back")
 
                 onClicked: goBack()
 
@@ -239,27 +227,20 @@ ApplicationWindow {
                 }
             }
 
+            Image {
+                source: "qrc:/res/plank-logo.png"
+                Layout.preferredWidth: 28
+                Layout.preferredHeight: 28
+                fillMode: Image.PreserveAspectFit
+                mipmap: true
+            }
+            Label { text: "PLANK"; color: theme.textPrimary; font.bold: true; font.letterSpacing: 0.6 }
+            Label { text: qsTr("Client"); color: theme.textPrimary }
             PlankVersionButton {
                 version: SystemProperties.plankVersionString
                 changelog: SystemProperties.plankChangelog
             }
-
-            // This label will appear when the window gets too small and
-            // we need to ensure the toolbar controls don't collide
-            Label {
-                id: titleRowLabel
-                font.pointSize: titleLabel.font.pointSize
-                elide: Label.ElideRight
-                horizontalAlignment: Qt.AlignHCenter
-                verticalAlignment: Qt.AlignVCenter
-                Layout.fillWidth: true
-
-                // We need this label to always be visible so it can occupy
-                // the remaining space in the RowLayout. To "hide" it, we
-                // just set the text to empty string.
-                text: !titleLabel.visible && stackView.currentItem ? stackView.currentItem.objectName : ""
-            }
-
+            Item { Layout.fillWidth: true }
             PlankInternetStatus {
                 monitor: internetConnectivity
             }
@@ -268,7 +249,8 @@ ApplicationWindow {
                 id: addPcButton
                 visible: qmltypeof(stackView.currentItem, "PcView")
 
-                iconSource:  "qrc:/res/ic_add_to_queue_white_48px.svg"
+                iconSource: "qrc:/res/interface/plus.svg"
+                Accessible.name: qsTr("Add workstation bookmark")
 
                 ToolTip.delay: 1000
                 ToolTip.timeout: 3000
@@ -293,7 +275,9 @@ ApplicationWindow {
             NavigableToolButton {
                 id: settingsButton
 
-                iconSource:  "qrc:/res/settings.svg"
+                iconSource: "qrc:/res/interface/sliders-horizontal.svg"
+                visible: stackView.depth === 1
+                Accessible.name: qsTr("Preferences")
 
                 onClicked: navigateTo("qrc:/gui/SettingsView.qml", "SettingsView")
 
@@ -353,6 +337,9 @@ ApplicationWindow {
         id: streamSegueErrorDialog
 
         property bool quitAfter: false
+        property bool transferred: false
+        title: transferred ? qsTr("Session transferred") : qsTr("Connection ended")
+        acceptText: transferred ? qsTr("Back to workstations") : qsTr("OK")
 
         onClosed: {
             if (quitAfter) {
@@ -362,12 +349,17 @@ ApplicationWindow {
             // StreamSegue assumes its dialog will be re-created each time we
             // start streaming, so fake it by wiping out the text each time.
             text = ""
+            transferred = false
+            subtitle = ""
         }
     }
 
     NavigableDialog {
         id: addPcDialog
-        title: qsTr("Add workstation bookmark")
+        title: qsTr("Add bookmark")
+        headingIcon: "qrc:/res/interface/bookmark.svg"
+        showCloseButton: true
+        acceptText: qsTr("Save bookmark")
         modal: true
         closePolicy: Popup.CloseOnEscape
         property var virtualModeChoices: ComputerManager.plankVirtualModeChoices()
@@ -376,8 +368,8 @@ ApplicationWindow {
         // Give both connection fields enough room for real hostnames while
         // keeping the dialog inside smaller launcher windows. The dialog still
         // blocks the launcher, but it must not wash out the UI behind it.
-        width: Math.min(640, parent.width - 40)
-        height: Math.min(implicitHeight, parent.height - 20)
+        width: Math.min(720, parent.width - 32)
+        height: Math.min(545, parent.height - 20)
         dim: false
 
         function suggestedNickname(address) {
@@ -441,6 +433,7 @@ ApplicationWindow {
         standardButtons: Dialog.Ok | Dialog.Cancel
 
         onOpened: {
+            addPages.currentPage = 0
             // Force keyboard focus on the textbox so keyboard navigation works
             addressText.forceActiveFocus()
             profileBitratesKbps =
@@ -484,198 +477,213 @@ ApplicationWindow {
             }
         }
 
-        contentItem: PlankBookmarkForm {
+        contentItem: PlankBookmarkPages {
+            id: addPages
+            showUsb: Qt.platform.os === "linux" && addCaptureSource.captureSource !== 2
+            connectionFields: [
+                Label {
+                    text: qsTr("Address or hostname")
+                    font.bold: true
+                },
+                PlankTextField {
+                    id: addressText
+                    Layout.fillWidth: true
+                    focus: true
 
-            Label {
-                text: qsTr("Address or hostname")
-                font.bold: true
-            }
+                    onTextEdited: {
+                        if (!nicknameText.manuallyEdited) {
+                            nicknameText.text = addPcDialog.suggestedNickname(text)
+                        }
+                    }
 
-            PlankTextField {
-                id: addressText
-                Layout.fillWidth: true
-                focus: true
+                    Keys.onReturnPressed: nicknameText.forceActiveFocus()
+                    Keys.onEnterPressed: nicknameText.forceActiveFocus()
+                },
+                Label {
+                    text: qsTr("Bookmark name")
+                    font.bold: true
+                },
+                PlankTextField {
+                    id: nicknameText
+                    property bool manuallyEdited: false
 
-                onTextEdited: {
-                    if (!nicknameText.manuallyEdited) {
-                        nicknameText.text = addPcDialog.suggestedNickname(text)
+                    Layout.fillWidth: true
+
+                    onTextEdited: manuallyEdited = true
+
+                    Keys.onReturnPressed: {
+                        if (addressText.text && text) {
+                            addPcDialog.accept()
+                        }
+                    }
+
+                    Keys.onEnterPressed: {
+                        if (addressText.text && text) {
+                            addPcDialog.accept()
+                        }
                     }
                 }
-
-                Keys.onReturnPressed: nicknameText.forceActiveFocus()
-                Keys.onEnterPressed: nicknameText.forceActiveFocus()
-            }
-
-            Label {
-                text: qsTr("Nickname")
-                font.bold: true
-            }
-
-            PlankTextField {
-                id: nicknameText
-                property bool manuallyEdited: false
-
-                Layout.fillWidth: true
-
-                onTextEdited: manuallyEdited = true
-
-                Keys.onReturnPressed: {
-                    if (addressText.text && text) {
-                        addPcDialog.accept()
+            ]
+            displayFields: [
+                Label {
+                    text: qsTr("Host display layout")
+                    font.bold: true
+                },
+                PlankHostLayoutBox {
+                    id: addHostLayout
+                    Layout.fillWidth: true
+                    captureSource: addCaptureSource.captureSource
+                    hostDisplayPolicy: addCaptureSource.hostDisplayPolicy
+                },
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        visible: addCaptureSource.captureSource === 2 ? addHostLayout.layoutChoice === 1 : addHostLayout.layoutChoice >= 2
+                        Label {
+                            text: addCaptureSource.captureSource === 2 ? qsTr("Mac desktop resolution") : (addHostLayout.layoutChoice === 3 ? qsTr("Left display resolution") : qsTr("Virtual display resolution"))
+                            font.bold: true
+                        }
+                        PlankComboBox {
+                            id: addVirtualMode1
+                            Layout.fillWidth: true
+                            enabled: (addCaptureSource.captureSource === 2 ? addHostLayout.layoutChoice === 1 : addHostLayout.layoutChoice >= 2)
+                            currentIndex: 9
+                            model: addPcDialog.virtualModeChoices
+                            delegate: ItemDelegate {
+                                width: addVirtualMode1.width
+                                text: modelData
+                                enabled: addPcDialog.virtualModeSupported(modelData)
+                                highlighted: addVirtualMode1.highlightedIndex === index
+                            }
+                        }
                     }
-                }
-
-                Keys.onEnterPressed: {
-                    if (addressText.text && text) {
-                        addPcDialog.accept()
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        visible: addCaptureSource.captureSource !== 2 && addHostLayout.layoutChoice === 3
+                        Label {
+                            text: qsTr("Right display resolution")
+                            font.bold: true
+                        }
+                        PlankComboBox {
+                            id: addVirtualMode2
+                            visible: addCaptureSource.captureSource !== 2
+                            Layout.fillWidth: true
+                            enabled: addHostLayout.layoutChoice === 3
+                            currentIndex: 1
+                            model: addPcDialog.virtualModeChoices
+                            delegate: ItemDelegate {
+                                width: addVirtualMode2.width
+                                text: modelData
+                                enabled: addPcDialog.virtualModeSupported(modelData)
+                                highlighted: addVirtualMode2.highlightedIndex === index
+                            }
+                        }
                     }
+                },
+                Rectangle { Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 6; height: 1; color: theme.borderSubtle },
+                Label { text: qsTr("Client window"); font.bold: true },
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width >= 560 ? 3 : 1
+                    columnSpacing: 12
+                    PlankClientDisplayBox {
+                        id: addClientDisplays
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: 1
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: 1
+                        Label {
+                            text: qsTr("Scaling")
+                            font.bold: true
+                        }
+                        PlankComboBox {
+                            id: addScalingChoice
+                            Layout.fillWidth: true
+                            currentIndex: 0
+                            model: [qsTr("Native (1:1 pixels)"), qsTr("Scaled-Span")]
+                        }
+                    }
+                    PlankWindowModeBox {
+                        id: addWindowMode
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: 1
+                    }
+                },
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Native preserves one host pixel per streamed pixel. Scaled-Span fits the complete host desktop into the client resolution.")
+                    wrapMode: Text.Wrap
+                    opacity: 0.72
                 }
-            }
-
-            Label {
-                text: qsTr("Capture source")
-                font.bold: true
-            }
-
-            PlankCaptureSourceBox {
-                id: addCaptureSource
-                Layout.fillWidth: true
-                hostAddress: addressText.text
-                probingEnabled: addPcDialog.visible
-                onCaptureSourceChanged: {
-                    addHostLayout.selectLayout(0)
-                    Qt.callLater(addPcDialog.applyProfileBitrate)
+            ]
+            videoFields: [
+                Label {
+                    text: qsTr("Capture source")
+                    font.bold: true
+                },
+                PlankCaptureSourceBox {
+                    id: addCaptureSource
+                    Layout.fillWidth: true
+                    hostAddress: addressText.text
+                    probingEnabled: addPcDialog.visible
+                    onCaptureSourceChanged: {
+                        addHostLayout.selectLayout(0)
+                        Qt.callLater(addPcDialog.applyProfileBitrate)
+                    }
+                },
+                Label {
+                    text: qsTr("Encoding profile")
+                    font.bold: true
+                },
+                PlankEncodingProfileBox {
+                    id: addEncodingProfile
+                    Layout.fillWidth: true
+                    captureSource: addCaptureSource.captureSource
+                    onActivated: {
+                        addPcDialog.applyProfileBitrate()
+                        addPcDialog.ensureVirtualModesCompatible()
+                    }
+                },
+                Label {
+                    text: qsTr("Startup encoder target: %1 Mbps").arg(
+                              (addBitrateSlider.value / 1000.0).toFixed(1))
+                    font.bold: true
+                },
+                Slider {
+                    id: addBitrateSlider
+                    Layout.fillWidth: true
+                    from: StreamingPreferences.plankBitrateMinimumKbps()
+                    to: StreamingPreferences.plankBitrateMaximumKbps()
+                    stepSize: StreamingPreferences.plankBitrateStepKbps()
+                    snapMode: Slider.SnapAlways
+                    onMoved: addPcDialog.rememberProfileBitrate()
+                },
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Saved independently for each encoding profile. Toolbar adjustments apply only to the active session.")
+                    wrapMode: Text.Wrap
+                    opacity: 0.72
                 }
-            }
-
-            Label {
-                text: qsTr("Encoding profile")
-                font.bold: true
-            }
-
-            PlankEncodingProfileBox {
-                id: addEncodingProfile
-                Layout.fillWidth: true
-                captureSource: addCaptureSource.captureSource
-                onActivated: {
-                    addPcDialog.applyProfileBitrate()
-                    addPcDialog.ensureVirtualModesCompatible()
+            ]
+            usbFields: [
+                PlankUsbForwarding {
+                    id: addUsb
+                    objectName: "addUsbForwarding"
+                    inventoryActive: addPcDialog.visible && addPages.currentPage === 3 && addPages.showUsb
+                    onInventoryRequested: updateInventory(ComputerManager.localTangentPanels(selected))
+                    visible: Qt.platform.os === "linux" && addCaptureSource.captureSource !== 2
+                    Layout.fillWidth: true
                 }
-            }
-
-            Label {
-                text: qsTr("Startup encoder target: %1 Mbps").arg(
-                          (addBitrateSlider.value / 1000.0).toFixed(1))
-                font.bold: true
-            }
-
-            Slider {
-                id: addBitrateSlider
-                Layout.fillWidth: true
-                from: StreamingPreferences.plankBitrateMinimumKbps()
-                to: StreamingPreferences.plankBitrateMaximumKbps()
-                stepSize: StreamingPreferences.plankBitrateStepKbps()
-                snapMode: Slider.SnapAlways
-                onMoved: addPcDialog.rememberProfileBitrate()
-            }
-
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Saved independently for each encoding profile. Toolbar adjustments apply only to the active session.")
-                wrapMode: Text.Wrap
-                opacity: 0.72
-            }
-
-            Label {
-                text: qsTr("Host display layout")
-                font.bold: true
-            }
-
-            PlankHostLayoutBox {
-                id: addHostLayout
-                Layout.fillWidth: true
-                captureSource: addCaptureSource.captureSource
-                hostDisplayPolicy: addCaptureSource.hostDisplayPolicy
-            }
-
-            Label {
-                text: addCaptureSource.captureSource === 2 ? qsTr("Mac desktop resolution") : qsTr("Virtual display 1 resolution")
-                font.bold: true
-                opacity: (addCaptureSource.captureSource === 2 ? addHostLayout.layoutChoice === 1 : addHostLayout.layoutChoice >= 2) ? 1.0 : 0.5
-            }
-
-            PlankComboBox {
-                id: addVirtualMode1
-                Layout.fillWidth: true
-                enabled: (addCaptureSource.captureSource === 2 ? addHostLayout.layoutChoice === 1 : addHostLayout.layoutChoice >= 2)
-                currentIndex: 9
-                model: addPcDialog.virtualModeChoices
-                delegate: ItemDelegate {
-                    width: addVirtualMode1.width
-                    text: modelData
-                    enabled: addPcDialog.virtualModeSupported(modelData)
-                    highlighted: addVirtualMode1.highlightedIndex === index
-                }
-            }
-
-            Label {
-                visible: addCaptureSource.captureSource !== 2
-                text: qsTr("Virtual display 2 resolution")
-                font.bold: true
-                opacity: addHostLayout.layoutChoice === 3 ? 1.0 : 0.5
-            }
-
-            PlankComboBox {
-                id: addVirtualMode2
-                visible: addCaptureSource.captureSource !== 2
-                Layout.fillWidth: true
-                enabled: addHostLayout.layoutChoice === 3
-                currentIndex: 1
-                model: addPcDialog.virtualModeChoices
-                delegate: ItemDelegate {
-                    width: addVirtualMode2.width
-                    text: modelData
-                    enabled: addPcDialog.virtualModeSupported(modelData)
-                    highlighted: addVirtualMode2.highlightedIndex === index
-                }
-            }
-
-            PlankWindowModeBox {
-                id: addWindowMode
-                Layout.fillWidth: true
-            }
-
-            PlankClientDisplayBox {
-                id: addClientDisplays
-                Layout.fillWidth: true
-            }
-
-            PlankUsbForwarding {
-                id: addUsb
-                objectName: "addUsbForwarding"
-                onInventoryRequested: updateInventory(ComputerManager.localTangentPanels(selected))
-                visible: Qt.platform.os === "linux" && addCaptureSource.captureSource !== 2
-                Layout.fillWidth: true
-            }
-
-            Label {
-                text: qsTr("Scaling")
-                font.bold: true
-            }
-
-            PlankComboBox {
-                id: addScalingChoice
-                Layout.fillWidth: true
-                currentIndex: 0
-                model: [qsTr("Native (1:1 pixels)"), qsTr("Scaled-Span")]
-            }
-
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Native preserves one host pixel per streamed pixel. Scaled-Span fits the complete host desktop into the client resolution.")
-                wrapMode: Text.Wrap
-                opacity: 0.72
-            }
+            ]
         }
     }
 }

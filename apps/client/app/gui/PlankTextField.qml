@@ -10,14 +10,14 @@ TextField {
 
     leftPadding: 12
     rightPadding: 12
-    implicitHeight: 38
+    implicitHeight: 36
     color: theme.textPrimary
     placeholderTextColor: theme.textDisabled
     selectionColor: theme.accent
-    selectedTextColor: "white"
+    selectedTextColor: theme.onAccent
 
     background: Rectangle {
-        color: theme.surfaceRaised
+        color: theme.field
         radius: theme.radiusSmall
         border.width: 1
         border.color: control.activeFocus ? theme.accent : theme.border

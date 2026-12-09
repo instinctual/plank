@@ -172,7 +172,7 @@ public:
     }
 
 signals:
-    void qtStatisticsUpdated(QString text);
+    void qtStatisticsUpdated(QVariantMap statistics);
     void qtQuitRequested();
     void qtDecoderResetRequested();
     void qtReconnectRequested();
@@ -187,7 +187,7 @@ signals:
 
     void activeSessionTakeoverRequested(QString text);
 
-    void displayLaunchError(QString text);
+    void displayLaunchError(QString text, bool transferred = false);
 
     void displayLaunchWarning(QString text);
 

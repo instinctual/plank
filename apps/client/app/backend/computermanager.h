@@ -272,7 +272,7 @@ signals:
     void hostPlatformDetected(int requestId, QString address, int platform, int displayPolicy);
     void computerStateChanged(NvComputer* computer);
 
-    void authenticationCompleted(NvComputer* computer, QString error);
+    void authenticationCompleted(NvComputer* computer, QString error, bool signInDenied = false);
     void authenticationTakeoverRequested(NvComputer* computer, AuthenticationTakeover decision);
     void authenticationTrustRequested(NvComputer* computer, QString endpoint, QString previousKey,
                                       QString replacementKey, AuthenticationTakeover decision);

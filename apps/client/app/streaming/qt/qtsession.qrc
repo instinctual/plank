@@ -1,6 +1,9 @@
 <RCC>
     <qresource prefix="/qt-session">
         <file>SessionSurface.qml</file>
+        <file>PerformanceStatistics.qml</file>
+        <file alias="PlankTheme.qml">../../gui/PlankTheme.qml</file>
+        <file alias="icons/activity.svg">../../res/interface/activity.svg</file>
         <file>icons/info.svg</file>
         <file>icons/pin.svg</file>
         <file>icons/pin-off.svg</file>

@@ -67,6 +67,12 @@ private:
     QByteArray m_StatusMessage;
 };
 
+class WorkstationSignInDenied final : public GfeHttpResponseException
+{
+public:
+    WorkstationSignInDenied() : GfeHttpResponseException(401, QStringLiteral("Operating-system authentication failed")) {}
+};
+
 class QtNetworkReplyException : public std::exception
 {
 public:

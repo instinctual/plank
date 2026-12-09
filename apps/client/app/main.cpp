@@ -11,6 +11,7 @@
 #include <QQmlContext>
 #include <QIcon>
 #include <QQuickStyle>
+#include <QFontDatabase>
 #include <QMutex>
 #include <QtDebug>
 #include <QNetworkProxyFactory>
@@ -639,20 +640,29 @@ int main(int argc, char *argv[])
         QQuickStyle::setStyle("macOS");
     else
 #endif
+    {
         QQuickStyle::setStyle("Material");
+        const int fontId = QFontDatabase::addApplicationFont(QStringLiteral(":/res/interface/Inter.ttf"));
+        const auto families = QFontDatabase::applicationFontFamilies(fontId);
+        if (!families.isEmpty()) {
+            QFont font = app.font();
+            font.setFamily(families.front());
+            app.setFont(font);
+        }
+    }
 
     // Our icons are styled for a dark theme, so we do not allow the user to override this
     qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark");
 
     // These are defaults that we allow the user to override
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_ACCENT")) {
-        qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#5A9CE6");
+        qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#eabe91");
     }
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_VARIANT")) {
         qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
     }
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_PRIMARY")) {
-        qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#393D43");
+        qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#1e2124");
     }
 
     QQmlApplicationEngine engine;

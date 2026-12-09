@@ -7,6 +7,10 @@
         <file>gui/PlankHostLayoutBox.qml</file>
         <file>gui/PlankClientDisplayBox.qml</file>
         <file>gui/PlankWindowModeBox.qml</file>
+        <file>gui/PlankButton.qml</file>
+        <file>gui/PlankBookmarkPages.qml</file>
+        <file>gui/PlankSegmented.qml</file>
+        <file>gui/PlankSwitch.qml</file>
         <file>gui/PlankBookmarkForm.qml</file>
         <file>gui/SettingsView.qml</file>
         <file>gui/MacPermissionsDialog.qml</file>

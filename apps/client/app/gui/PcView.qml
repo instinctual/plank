@@ -24,7 +24,14 @@ CenteredGridView {
     // A workstation is the primary object on this page, so let its row use
     // the complete content width instead of stopping at an arbitrary cap.
     cellWidth: availableWidth
-    cellHeight: 88
+    minMargin: Math.min(28, width * 0.035)
+    cellHeight: 73
+    header: Item {
+        width: pcGrid.cellWidth
+        height: 52
+        Label { text: qsTr("Workstations"); color: theme.textPrimary; font.pixelSize: 25; font.weight: Font.DemiBold }
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.borderSubtle }
+    }
     Component.onCompleted: {
         // Don't show any highlighted item until interacting with them.
         // We do this here instead of onActivated to avoid losing the user's
@@ -46,11 +53,19 @@ CenteredGridView {
         ComputerManager.computerAddCompleted.disconnect(addComplete)
     }
 
-    function authenticationComplete(error, pcIndex)
+    function authenticationComplete(error, pcIndex, signInDenied)
     {
         authenticationTakeoverDialog.close()
         hostTrustDialog.close()
+        loginDialog.pending = false
+        if (signInDenied && pcIndex >= 0) {
+            loginDialog.pcIndex = pcIndex
+            loginDialog.signInError = qsTr("Sign-in failed. Check your username and password, then try again.")
+            loginDialog.open()
+            return
+        }
         loginDialog.close()
+        loginDialog.retryUsername = ""
         if (error !== undefined) {
             errorDialog.text = error
             errorDialog.open()
@@ -72,7 +87,9 @@ CenteredGridView {
         var segue = component.createObject(stackView, {
                                                "appName": qsTr("Desktop"),
                                                "session": session,
-                                               "isResume": false
+                                               "isResume": false,
+                                               "bookmarkContext": loginDialog.subtitle,
+                                               "publishedSessionUser": loginDialog.publishedSessionUser
                                            })
         stackView.push(segue)
     }
@@ -91,7 +108,10 @@ CenteredGridView {
         var model = Qt.createQmlObject('import ComputerModel 1.0; ComputerModel {}', parent, '')
         model.initialize(ComputerManager)
         model.authenticationCompleted.connect(authenticationComplete)
-        model.authenticationTakeoverRequested.connect(function() { authenticationTakeoverDialog.open() })
+        model.authenticationTakeoverRequested.connect(function(user) {
+            authenticationTakeoverDialog.sessionUser = user
+            authenticationTakeoverDialog.open()
+        })
         model.authenticationTrustRequested.connect(function(endpoint, previousKey, replacementKey) {
             hostTrustDialog.endpoint = endpoint
             hostTrustDialog.previousKey = previousKey
@@ -99,6 +119,8 @@ CenteredGridView {
             hostTrustDialog.open()
         })
         model.authenticationCancelled.connect(function() {
+            loginDialog.pending = false
+            loginDialog.retryUsername = ""
             authenticationTakeoverDialog.close()
             hostTrustDialog.close()
             loginDialog.close()
@@ -139,7 +161,7 @@ CenteredGridView {
     delegate: NavigableItemDelegate {
         id: pcEntry
         width: pcGrid.cellWidth
-        height: 76
+        height: pcGrid.cellHeight
         grid: pcGrid
         function sessionStatusText() {
             if (model.statusUnknown)
@@ -157,49 +179,23 @@ CenteredGridView {
                           (model.sessionUser ? qsTr("%1, in session - %2").arg(model.name).arg(model.sessionUser)
                                              : qsTr("%1, in session").arg(model.name))
                           : model.name
+        enabled: !loginDialog.pending
         hoverEnabled: true
 
         background: Rectangle {
-            radius: theme.radiusMedium
+            radius: 3
             color: pcEntry.down ? theme.surfacePressed :
-                   (pcEntry.hovered || pcEntry.highlighted ? theme.surfaceHover : theme.surface)
+                   (pcEntry.hovered || pcEntry.highlighted ? theme.surfaceHover : "transparent")
             border.width: pcEntry.highlighted ? 1 : 0
             border.color: theme.accent
-
-            Behavior on color {
-                ColorAnimation { duration: 90 }
-            }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.borderSubtle }
         }
 
         property alias pcContextMenu : pcContextMenuLoader.item
 
-        Image {
-            id: stateIcon
-            anchors.left: parent.left
-            anchors.leftMargin: 18
-            anchors.verticalCenter: parent.verticalCenter
-            visible: !model.statusUnknown
-            source: !model.online ? "qrc:/res/warning_FILL1_wght300_GRAD200_opsz24.svg" :
-                                    (!model.authorized ? "qrc:/res/baseline-lock-24px.svg" :
-                                                     "qrc:/res/baseline-check_circle_outline-24px.svg")
-            sourceSize {
-                width: 28
-                height: 28
-            }
-        }
-
-        BusyIndicator {
-            id: statusUnknownSpinner
-            anchors.horizontalCenter: stateIcon.horizontalCenter
-            anchors.verticalCenter: parent.verticalCenter
-            width: 28
-            height: 28
-            visible: model.statusUnknown
-        }
-
         Column {
             id: workstationIdentity
-            anchors.left: stateIcon.right
+            anchors.left: parent.left
             anchors.leftMargin: 14
             anchors.right: workstationStatus.left
             anchors.rightMargin: 24
@@ -209,15 +205,18 @@ CenteredGridView {
             Label {
                 id: pcNameText
                 width: parent.width
+                textFormat: Text.PlainText
                 text: model.name
                 color: theme.textPrimary
-                font.pointSize: 16
+                font.pixelSize: 16
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
             }
 
             Label {
                 width: parent.width
+                textFormat: Text.PlainText
+                font.family: "monospace"
                 text: model.address ? model.address : qsTr("Address unavailable")
                 color: theme.textSecondary
                 font.pointSize: 10
@@ -227,9 +226,9 @@ CenteredGridView {
 
         Column {
             id: workstationStatus
-            width: model.inSession && model.sessionUser ? 280 : 190
-            anchors.right: parent.right
-            anchors.rightMargin: 18
+            width: Math.min(pcEntry.width * 0.41, model.inSession && model.sessionUser ? 280 : 140)
+            anchors.right: moreButton.left
+            anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             spacing: 3
 
@@ -237,6 +236,13 @@ CenteredGridView {
                 width: parent.width
                 spacing: 0
                 Item { Layout.fillWidth: true }
+                Rectangle {
+                    width: 7; height: 7
+                    Layout.rightMargin: 6
+                    radius: model.inSession && model.online ? 2 : 4
+                    color: model.online && !model.statusUnknown ? occupancyLabel.color : "transparent"
+                    border.color: occupancyLabel.color
+                }
                 Label {
                     id: occupancyLabel
                     text: model.statusUnknown ? qsTr("Checking") :
@@ -244,13 +250,14 @@ CenteredGridView {
                           model.inSession ? qsTr("In Session") : qsTr("Online")
                     color: model.statusUnknown ? theme.textSecondary :
                            !model.online ? theme.textDisabled :
-                           model.inSession ? theme.danger : theme.success
-                    font.pointSize: 11
-                    font.weight: Font.DemiBold
+                           model.inSession ? theme.warning : theme.success
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
                     Layout.minimumWidth: implicitWidth
                 }
                 Label {
                     visible: model.online && !model.statusUnknown && model.inSession && !!model.sessionUser
+                    textFormat: Text.PlainText
                     text: " - " + (model.sessionUser || "")
                     elide: Text.ElideRight
                     color: occupancyLabel.color
@@ -262,8 +269,9 @@ CenteredGridView {
 
             Label {
                 width: parent.width
+                textFormat: Text.PlainText
                 text: model.plankHostVersion ?
-                          model.plankHostVersion : " "
+                          qsTr("Host %1").arg(model.plankHostVersion) : " "
                 color: theme.textSecondary
                 font.pointSize: 9
                 horizontalAlignment: Text.AlignRight
@@ -273,7 +281,7 @@ CenteredGridView {
 
         Loader {
             id: pcContextMenuLoader
-            asynchronous: true
+            active: true
             sourceComponent: NavigableMenu {
                 id: pcContextMenu
                 MenuItem {
@@ -290,6 +298,7 @@ CenteredGridView {
                 }
                 NavigableMenuItem {
                     parentMenu: pcContextMenu
+                    objectName: "editBookmarkAction"
                     text: qsTr("Edit bookmark…")
                     visible: model.manualBookmark
                     onTriggered: {
@@ -336,6 +345,10 @@ CenteredGridView {
 
         onClicked: {
             if (model.online) {
+                loginDialog.subtitle = [model.name, model.address].filter(Boolean).join(" · ")
+                loginDialog.publishedSessionUser = model.inSession ? (model.sessionUser || "") : ""
+                loginDialog.signInError = ""
+                loginDialog.retryUsername = ""
                 if (model.authorized) {
                     launchPlankDesktop(index)
                 }
@@ -368,6 +381,18 @@ CenteredGridView {
             }
         }
 
+        NavigableToolButton {
+            id: moreButton
+            objectName: "bookmarkActions"
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            width: 36; height: 36
+            iconSource: "qrc:/res/interface/ellipsis.svg"
+            Accessible.name: qsTr("Actions for %1").arg(model.name)
+            onClicked: pcEntry.pcContextMenu.popup(moreButton, 0, height)
+        }
+
         Keys.onMenuPressed: {
             // We must use open() here so the menu is positioned on
             // the ItemDelegate and not where the mouse cursor is
@@ -387,12 +412,14 @@ CenteredGridView {
 
     SessionTakeoverDialog {
         id: authenticationTakeoverDialog
+        subtitle: loginDialog.subtitle
         onAccepted: computerModel.respondToAuthenticationTakeover(true)
         onRejected: computerModel.respondToAuthenticationTakeover(false)
     }
 
     HostTrustDialog {
         id: hostTrustDialog
+        subtitle: loginDialog.subtitle
         onAccepted: computerModel.respondToHostTrust(true)
         onRejected: computerModel.respondToHostTrust(false)
         onClosed: computerModel.respondToHostTrust(false)
@@ -401,13 +428,20 @@ CenteredGridView {
     NavigableDialog {
         id: loginDialog
         property int pcIndex: -1
+        property string retryUsername: ""
+        property string signInError: ""
+        property string publishedSessionUser: ""
+        property bool pending: false
         title: qsTr("Sign in to workstation")
+        acceptText: qsTr("Sign In")
+        width: Math.min(430, parent.width - 24)
         modal: true
         closePolicy: Popup.CloseOnEscape
         standardButtons: Dialog.Ok | Dialog.Cancel
 
         onOpened: {
-            usernameField.text = computerModel.rememberedUsername(pcIndex)
+            usernameField.text = retryUsername || computerModel.rememberedUsername(pcIndex)
+            standardButton(Dialog.Ok).enabled = Qt.binding(function() { return !!usernameField.text.trim() && !!passwordField.text })
             passwordField.clear()
             if (usernameField.text)
                 passwordField.forceActiveFocus()
@@ -420,16 +454,21 @@ CenteredGridView {
         }
         onAccepted: {
             if (usernameField.text && passwordField.text) {
+                pending = true
+                retryUsername = usernameField.text
                 computerModel.authenticateComputer(pcIndex, usernameField.text,
                                                    passwordField.text)
             }
         }
 
+        onRejected: { signInError = ""; retryUsername = "" }
+
         ColumnLayout {
+            width: loginDialog.availableWidth
             spacing: 8
 
             Label {
-                text: qsTr("Use your workstation operating-system account.")
+                text: qsTr("Use your workstation username and password.")
                 wrapMode: Text.Wrap
                 Layout.fillWidth: true
             }
@@ -453,8 +492,16 @@ CenteredGridView {
                 id: passwordField
                 echoMode: TextInput.Password
                 Layout.fillWidth: true
-                Keys.onReturnPressed: loginDialog.accept()
-                Keys.onEnterPressed: loginDialog.accept()
+                Keys.onReturnPressed: if (loginDialog.standardButton(Dialog.Ok).enabled) loginDialog.accept()
+                Keys.onEnterPressed: if (loginDialog.standardButton(Dialog.Ok).enabled) loginDialog.accept()
+            }
+            Label {
+                objectName: "signInError"
+                visible: !!loginDialog.signInError
+                text: loginDialog.signInError
+                textFormat: Text.PlainText; wrapMode: Text.Wrap
+                color: theme.danger
+                Layout.fillWidth: true
             }
         }
     }
@@ -474,9 +521,13 @@ CenteredGridView {
         property int originalCaptureSource: StreamingPreferences.PLANK_CAPTURE_NVFBC_8BIT
         property var originalProfileBitratesKbps: []
         property var profileBitratesKbps: []
-        title: qsTr("Edit workstation bookmark")
-        width: Math.min(640, parent.width - 40)
-        height: Math.min(implicitHeight, parent.height - 20)
+        title: qsTr("Edit bookmark")
+        headingIcon: "qrc:/res/interface/bookmark.svg"
+        showCloseButton: true
+        acceptText: qsTr("Save bookmark")
+        subtitle: originalNickname + " · " + originalAddress
+        width: Math.min(720, parent.width - 32)
+        height: Math.min(545, parent.height - 20)
         dim: false
         modal: true
         closePolicy: Popup.CloseOnEscape
@@ -533,6 +584,7 @@ CenteredGridView {
         }
 
         onOpened: {
+            editPages.currentPage = 1
             editAddressText.text = originalAddress
             editNicknameText.text = originalNickname
             editScalingChoice.currentIndex = scalingIndex
@@ -554,7 +606,7 @@ CenteredGridView {
             profileBitratesKbps = loadedBitrates
             applyProfileBitrate()
             ensureVirtualModesCompatible()
-            editAddressText.forceActiveFocus()
+            editPages.forceActiveFocus()
             standardButton(Dialog.Ok).enabled = Qt.binding(function() {
                 return editAddressText.text.trim() !== "" &&
                        editNicknameText.text.trim() !== "" &&
@@ -587,163 +639,186 @@ CenteredGridView {
             }
         }
 
-        contentItem: PlankBookmarkForm {
-
-            Label {
-                text: qsTr("Address or hostname")
-                font.bold: true
-            }
-            PlankTextField {
-                id: editAddressText
-                Layout.fillWidth: true
-            }
-
-            Label {
-                text: qsTr("Nickname")
-                font.bold: true
-            }
-            PlankTextField {
-                id: editNicknameText
-                Layout.fillWidth: true
-            }
-
-            Label {
-                text: qsTr("Capture source")
-                font.bold: true
-            }
-            PlankCaptureSourceBox {
-                id: editCaptureSource
-                Layout.fillWidth: true
-                hostAddress: editAddressText.text
-                probingEnabled: editBookmarkDialog.visible
-                onCaptureSourceChanged: {
-                    editHostLayout.selectLayout(0)
-                    Qt.callLater(editBookmarkDialog.applyProfileBitrate)
+        contentItem: PlankBookmarkPages {
+            id: editPages
+            showUsb: Qt.platform.os === "linux" && editCaptureSource.captureSource !== 2
+            connectionFields: [
+                Label {
+                    text: qsTr("Address or hostname")
+                    font.bold: true
+                },
+                PlankTextField {
+                    id: editAddressText
+                    Layout.fillWidth: true
+                },
+                Label {
+                    text: qsTr("Bookmark name")
+                    font.bold: true
+                },
+                PlankTextField {
+                    id: editNicknameText
+                    Layout.fillWidth: true
                 }
-            }
-
-            Label {
-                text: qsTr("Encoding profile")
-                font.bold: true
-            }
-            PlankEncodingProfileBox {
-                id: editEncodingProfile
-                Layout.fillWidth: true
-                captureSource: editCaptureSource.captureSource
-                onActivated: {
-                    editBookmarkDialog.applyProfileBitrate()
-                    editBookmarkDialog.ensureVirtualModesCompatible()
+            ]
+            displayFields: [
+                Label {
+                    text: qsTr("Host display layout")
+                    font.bold: true
+                },
+                PlankHostLayoutBox {
+                    id: editHostLayout
+                    Layout.fillWidth: true
+                    captureSource: editCaptureSource.captureSource
+                    hostDisplayPolicy: editCaptureSource.hostDisplayPolicy >= 0 ? editCaptureSource.hostDisplayPolicy :
+                        editAddressText.text.trim() === editBookmarkDialog.originalAddress.trim() ?
+                            editBookmarkDialog.hostDisplayPolicy : -1
+                },
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        visible: editCaptureSource.captureSource === 2 ? editHostLayout.layoutChoice === 1 : editHostLayout.layoutChoice >= 2
+                        Label {
+                            text: editCaptureSource.captureSource === 2 ? qsTr("Mac desktop resolution") : (editHostLayout.layoutChoice === 3 ? qsTr("Left display resolution") : qsTr("Virtual display resolution"))
+                            font.bold: true
+                        }
+                        PlankComboBox {
+                            id: editVirtualMode1
+                            Layout.fillWidth: true
+                            enabled: (editCaptureSource.captureSource === 2 ? editHostLayout.layoutChoice === 1 : editHostLayout.layoutChoice >= 2)
+                            model: editBookmarkDialog.virtualModeChoices
+                            delegate: ItemDelegate {
+                                width: editVirtualMode1.width
+                                text: modelData
+                                enabled: editBookmarkDialog.virtualModeSupported(modelData)
+                                highlighted: editVirtualMode1.highlightedIndex === index
+                            }
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: 1
+                        visible: editCaptureSource.captureSource !== 2 && editHostLayout.layoutChoice === 3
+                        Label {
+                            text: qsTr("Right display resolution")
+                            font.bold: true
+                        }
+                        PlankComboBox {
+                            id: editVirtualMode2
+                            visible: editCaptureSource.captureSource !== 2
+                            Layout.fillWidth: true
+                            enabled: editHostLayout.layoutChoice === 3
+                            model: editBookmarkDialog.virtualModeChoices
+                            delegate: ItemDelegate {
+                                width: editVirtualMode2.width
+                                text: modelData
+                                enabled: editBookmarkDialog.virtualModeSupported(modelData)
+                                highlighted: editVirtualMode2.highlightedIndex === index
+                            }
+                        }
+                    }
+                },
+                Rectangle { Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 6; height: 1; color: theme.borderSubtle },
+                Label { text: qsTr("Client window"); font.bold: true },
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: width >= 560 ? 3 : 1
+                    columnSpacing: 12
+                    PlankClientDisplayBox {
+                        id: editClientDisplays
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: 1
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: 1
+                        Label {
+                            text: qsTr("Scaling")
+                            font.bold: true
+                        }
+                        PlankComboBox {
+                            id: editScalingChoice
+                            Layout.fillWidth: true
+                            model: [qsTr("Native (1:1 pixels)"), qsTr("Scaled-Span")]
+                        }
+                    }
+                    PlankWindowModeBox {
+                        id: editWindowMode
+                        Layout.fillWidth: true
+                        Layout.alignment: Qt.AlignTop
+                        Layout.preferredWidth: 1
+                    }
+                },
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Native preserves one host pixel per streamed pixel. Scaled-Span fits the complete host desktop into the client resolution.")
+                    wrapMode: Text.Wrap
+                    opacity: 0.72
                 }
-            }
-
-            Label {
-                text: qsTr("Startup encoder target: %1 Mbps").arg(
-                          (editBitrateSlider.value / 1000.0).toFixed(1))
-                font.bold: true
-            }
-
-            Slider {
-                id: editBitrateSlider
-                Layout.fillWidth: true
-                from: StreamingPreferences.plankBitrateMinimumKbps()
-                to: StreamingPreferences.plankBitrateMaximumKbps()
-                stepSize: StreamingPreferences.plankBitrateStepKbps()
-                snapMode: Slider.SnapAlways
-                onMoved: editBookmarkDialog.rememberProfileBitrate()
-            }
-
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Saved independently for each encoding profile. Toolbar adjustments apply only to the active session.")
-                wrapMode: Text.Wrap
-                opacity: 0.72
-            }
-
-            Label {
-                text: qsTr("Host display layout")
-                font.bold: true
-            }
-            PlankHostLayoutBox {
-                id: editHostLayout
-                Layout.fillWidth: true
-                captureSource: editCaptureSource.captureSource
-                hostDisplayPolicy: editCaptureSource.hostDisplayPolicy >= 0 ? editCaptureSource.hostDisplayPolicy :
-                    editAddressText.text.trim() === editBookmarkDialog.originalAddress.trim() ?
-                        editBookmarkDialog.hostDisplayPolicy : -1
-            }
-
-            Label {
-                text: editCaptureSource.captureSource === 2 ? qsTr("Mac desktop resolution") : qsTr("Virtual display 1 resolution")
-                font.bold: true
-                opacity: (editCaptureSource.captureSource === 2 ? editHostLayout.layoutChoice === 1 : editHostLayout.layoutChoice >= 2) ? 1.0 : 0.5
-            }
-            PlankComboBox {
-                id: editVirtualMode1
-                Layout.fillWidth: true
-                enabled: (editCaptureSource.captureSource === 2 ? editHostLayout.layoutChoice === 1 : editHostLayout.layoutChoice >= 2)
-                model: editBookmarkDialog.virtualModeChoices
-                delegate: ItemDelegate {
-                    width: editVirtualMode1.width
-                    text: modelData
-                    enabled: editBookmarkDialog.virtualModeSupported(modelData)
-                    highlighted: editVirtualMode1.highlightedIndex === index
+            ]
+            videoFields: [
+                Label {
+                    text: qsTr("Capture source")
+                    font.bold: true
+                },
+                PlankCaptureSourceBox {
+                    id: editCaptureSource
+                    Layout.fillWidth: true
+                    hostAddress: editAddressText.text
+                    probingEnabled: editBookmarkDialog.visible
+                    onCaptureSourceChanged: {
+                        editHostLayout.selectLayout(0)
+                        Qt.callLater(editBookmarkDialog.applyProfileBitrate)
+                    }
+                },
+                Label {
+                    text: qsTr("Encoding profile")
+                    font.bold: true
+                },
+                PlankEncodingProfileBox {
+                    id: editEncodingProfile
+                    Layout.fillWidth: true
+                    captureSource: editCaptureSource.captureSource
+                    onActivated: {
+                        editBookmarkDialog.applyProfileBitrate()
+                        editBookmarkDialog.ensureVirtualModesCompatible()
+                    }
+                },
+                Label {
+                    text: qsTr("Startup encoder target: %1 Mbps").arg(
+                              (editBitrateSlider.value / 1000.0).toFixed(1))
+                    font.bold: true
+                },
+                Slider {
+                    id: editBitrateSlider
+                    Layout.fillWidth: true
+                    from: StreamingPreferences.plankBitrateMinimumKbps()
+                    to: StreamingPreferences.plankBitrateMaximumKbps()
+                    stepSize: StreamingPreferences.plankBitrateStepKbps()
+                    snapMode: Slider.SnapAlways
+                    onMoved: editBookmarkDialog.rememberProfileBitrate()
+                },
+                Label {
+                    Layout.fillWidth: true
+                    text: qsTr("Saved independently for each encoding profile. Toolbar adjustments apply only to the active session.")
+                    wrapMode: Text.Wrap
+                    opacity: 0.72
                 }
-            }
-
-            Label {
-                visible: editCaptureSource.captureSource !== 2
-                text: qsTr("Virtual display 2 resolution")
-                font.bold: true
-                opacity: editHostLayout.layoutChoice === 3 ? 1.0 : 0.5
-            }
-            PlankComboBox {
-                id: editVirtualMode2
-                visible: editCaptureSource.captureSource !== 2
-                Layout.fillWidth: true
-                enabled: editHostLayout.layoutChoice === 3
-                model: editBookmarkDialog.virtualModeChoices
-                delegate: ItemDelegate {
-                    width: editVirtualMode2.width
-                    text: modelData
-                    enabled: editBookmarkDialog.virtualModeSupported(modelData)
-                    highlighted: editVirtualMode2.highlightedIndex === index
+            ]
+            usbFields: [
+                PlankUsbForwarding {
+                    id: editUsb
+                    objectName: "editUsbForwarding"
+                    inventoryActive: editBookmarkDialog.visible && editPages.currentPage === 3 && editPages.showUsb
+                    onInventoryRequested: updateInventory(ComputerManager.localTangentPanels(selected))
+                    visible: Qt.platform.os === "linux" && editCaptureSource.captureSource !== 2
+                    Layout.fillWidth: true
                 }
-            }
-
-            PlankWindowModeBox {
-                id: editWindowMode
-                Layout.fillWidth: true
-            }
-
-            PlankClientDisplayBox {
-                id: editClientDisplays
-                Layout.fillWidth: true
-            }
-
-            PlankUsbForwarding {
-                id: editUsb
-                objectName: "editUsbForwarding"
-                onInventoryRequested: updateInventory(ComputerManager.localTangentPanels(selected))
-                visible: Qt.platform.os === "linux" && editCaptureSource.captureSource !== 2
-                Layout.fillWidth: true
-            }
-
-            Label {
-                text: qsTr("Scaling")
-                font.bold: true
-            }
-            PlankComboBox {
-                id: editScalingChoice
-                Layout.fillWidth: true
-                model: [qsTr("Native (1:1 pixels)"), qsTr("Scaled-Span")]
-            }
-
-            Label {
-                Layout.fillWidth: true
-                text: qsTr("Native preserves one host pixel per streamed pixel. Scaled-Span fits the complete host desktop into the client resolution.")
-                wrapMode: Text.Wrap
-                opacity: 0.72
-            }
+            ]
         }
     }
 

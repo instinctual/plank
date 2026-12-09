@@ -57,8 +57,8 @@ QtSessionRuntime::QtSessionRuntime(Session* session) : QObject(session), m_Sessi
         for (auto& shell : m_Windows) shell->surface().setDisplayMode(false, false);
     });
     connect(m_Input.get(), &QtSessionInput::shortcutRequested, this, &QtSessionRuntime::handleShortcut);
-    connect(session, &Session::qtStatisticsUpdated, this, [this](const QString& text) {
-        for (auto& shell : m_Windows) shell->surface().setStatisticsText(text);
+    connect(session, &Session::qtStatisticsUpdated, this, [this](const QVariantMap& stats) {
+        for (auto& shell : m_Windows) shell->surface().setStatistics(stats);
     });
     connect(session, &Session::activeSessionTakeoverRequested, this, [this] {
         // The existing launcher owns the authenticated takeover dialog. Never
@@ -214,6 +214,9 @@ void QtSessionRuntime::start(QWindow* launcher)
         surface.setBitrateKbps(m_Session->m_PlankBitrateKbps);
         surface.setPinned(m_Session->m_Preferences->plankToolbarPinned);
         surface.setStatisticsVisible(m_Session->m_Preferences->showPerformanceOverlay);
+        connect(&surface, &QtSessionWindow::statisticsVisibilityChanged, this, [this](bool visible) {
+            for (auto& output : m_Windows) output->surface().setStatisticsVisible(visible);
+        });
         surface.setDragMapper([this, &surface](QPointF logical, QPointF& stream) {
             if (!m_Fullscreen || !m_SpanDisplays || m_Windows.size() < 2 || !surface.screen())
                 return surface.presentation().toStream(logical, stream, true);
@@ -710,12 +713,7 @@ void QtSessionRuntime::handleShortcut(int key)
     case Qt::Key_Q: stop(); break;
     case Qt::Key_Z: m_InputGrabbed = !m_InputGrabbed; setInputEnabled(m_Session->m_Lifecycle.streaming() && m_InputGrabbed); break;
     case Qt::Key_X: surface.toggleFullscreen(); break;
-    case Qt::Key_S:
-    {
-        const bool show = !surface.statisticsVisible();
-        for (auto& shell : m_Windows) shell->surface().setStatisticsVisible(show);
-        break;
-    }
+    case Qt::Key_S: surface.toggleStatistics(); break;
     case Qt::Key_D: surface.minimize(); break;
     case Qt::Key_V: m_Input->pasteText(); break;
     case Qt::Key_K:

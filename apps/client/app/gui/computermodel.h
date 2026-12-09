@@ -82,8 +82,8 @@ public:
                                           bool startWindowed = false);
 
 signals:
-    void authenticationCompleted(QVariant error, int computerIndex);
-    void authenticationTakeoverRequested();
+    void authenticationCompleted(QVariant error, int computerIndex, bool signInDenied);
+    void authenticationTakeoverRequested(QString publishedSessionUser);
     void authenticationTrustRequested(QString endpoint, QString previousKey, QString replacementKey);
     void authenticationCancelled();
 
@@ -92,7 +92,7 @@ signals:
 private slots:
     void handleComputerStateChanged(NvComputer* computer);
 
-    void handleAuthenticationCompleted(NvComputer* computer, QString error);
+    void handleAuthenticationCompleted(NvComputer* computer, QString error, bool signInDenied);
 
 private:
     QVector<NvComputer*> m_Computers;

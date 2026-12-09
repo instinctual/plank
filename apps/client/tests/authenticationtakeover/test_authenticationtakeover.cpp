@@ -62,6 +62,7 @@ private slots:
         QTest::newRow("take-over") << QString("Take Over") << QString("SessionTakeoverDialog") << true;
         QTest::newRow("cancel") << QString("Cancel") << QString("SessionTakeoverDialog") << false;
         QTest::newRow("escape") << QString() << QString("SessionTakeoverDialog") << false;
+        QTest::newRow("takeover-default-return") << QString("Return") << QString("SessionTakeoverDialog") << false;
         QTest::newRow("trust-replacement") << QString("Trust Replacement Host") << QString("HostTrustDialog") << true;
         QTest::newRow("trust-cancel") << QString("Cancel") << QString("HostTrustDialog") << false;
         QTest::newRow("trust-escape") << QString() << QString("HostTrustDialog") << false;

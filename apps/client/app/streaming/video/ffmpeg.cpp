@@ -553,59 +553,87 @@ void FFmpegVideoDecoder::addVideoStats(VIDEO_STATS& src, VIDEO_STATS& dst)
     dst.renderedFps = (float)dst.renderedFrames / measurementSeconds;
 }
 
+static const char* streamCodecName(int format)
+{
+    switch (format)
+    {
+    case VIDEO_FORMAT_H264:
+        return "H.264";
+
+    case VIDEO_FORMAT_H264_HIGH8_422:
+        return "H.264 8-bit 4:2:2";
+
+    case VIDEO_FORMAT_H264_HIGH8_444:
+        return "H.264 8-bit 4:4:4";
+
+    case VIDEO_FORMAT_H264_HIGH10_444:
+        return "H.264 10-bit 4:4:4";
+
+    case VIDEO_FORMAT_H264_HIGH10_422:
+        return "H.264 10-bit 4:2:2";
+
+    case VIDEO_FORMAT_H265:
+        return "HEVC";
+
+    case VIDEO_FORMAT_H265_REXT8_444:
+        return "HEVC 8-bit 4:4:4";
+
+    case VIDEO_FORMAT_H265_MAIN10:
+        return "HEVC 10-bit 4:2:0";
+
+    case VIDEO_FORMAT_H265_REXT10_444:
+        return "HEVC 10-bit 4:4:4";
+
+    default:
+        Q_ASSERT(false);
+        return "UNKNOWN";
+    }
+}
+
+QVariantMap FFmpegVideoDecoder::performanceSnapshot(const VIDEO_STATS& stats) const
+{
+    const auto loss = Session::get()->currentVideoFecLoss();
+    QVariantMap result{
+        {"codec", QString::fromLatin1(streamCodecName(m_VideoFormat))},
+        {"receivedFps", stats.receivedFps}, {"decodedFps", stats.decodedFps},
+        {"renderedFps", stats.renderedFps}, {"videoMbps", stats.receivedVideoMbps},
+        {"beforeFec", loss.before}, {"afterFec", loss.after},
+        {"rtt", stats.lastRtt}, {"renderDrops", stats.renderQueueDroppedFrames},
+        {"overflowDrops", stats.queueOverflowDroppedFrames}
+    };
+    if (m_VideoDecoderCtx) {
+        result.insert("width", m_VideoDecoderCtx->width);
+        result.insert("height", m_VideoDecoderCtx->height);
+    }
+    if (m_IdentityGbrEnabled) {
+        result.insert("identityBits", (m_VideoFormat & VIDEO_FORMAT_MASK_10BIT) ? 10 : 8);
+    }
+    if (stats.decodedFrames) {
+        result.insert("decodeMs", double(stats.totalDecodeTime) / stats.decodedFrames);
+        result.insert("queueDropsPercent", 100.0 * stats.pacerDroppedFrames / stats.decodedFrames);
+    }
+    if (stats.renderedFrames) {
+        result.insert("queueMs", double(stats.totalPacerTime) / stats.renderedFrames);
+        result.insert("renderMs", double(stats.totalRenderTime) / stats.renderedFrames);
+    }
+    if (stats.framesWithHostProcessingLatency) {
+        result.insert("hostMinMs", stats.minHostProcessingLatency / 10.0);
+        result.insert("hostMaxMs", stats.maxHostProcessingLatency / 10.0);
+        result.insert("hostAvgMs", stats.totalHostProcessingLatency / (10.0 * stats.framesWithHostProcessingLatency));
+    }
+    return result;
+}
+
 void FFmpegVideoDecoder::stringifyVideoStats(VIDEO_STATS& stats, char* output, int length)
 {
     int offset = 0;
-    const char* codecString;
+    const char* codecString = streamCodecName(m_VideoFormat);
     const auto videoFecLoss = Session::get()->currentVideoFecLoss();
     int ret;
 
     // Start with an empty string
     output[offset] = 0;
 
-    switch (m_VideoFormat)
-    {
-    case VIDEO_FORMAT_H264:
-        codecString = "H.264";
-        break;
-
-    case VIDEO_FORMAT_H264_HIGH8_422:
-        codecString = "H.264 8-bit 4:2:2";
-        break;
-
-    case VIDEO_FORMAT_H264_HIGH8_444:
-        codecString = "H.264 8-bit 4:4:4";
-        break;
-
-    case VIDEO_FORMAT_H264_HIGH10_444:
-        codecString = "H.264 10-bit 4:4:4";
-        break;
-
-    case VIDEO_FORMAT_H264_HIGH10_422:
-        codecString = "H.264 10-bit 4:2:2";
-        break;
-
-    case VIDEO_FORMAT_H265:
-        codecString = "HEVC";
-        break;
-
-    case VIDEO_FORMAT_H265_REXT8_444:
-        codecString = "HEVC 8-bit 4:4:4";
-        break;
-
-    case VIDEO_FORMAT_H265_MAIN10:
-        codecString = "HEVC 10-bit 4:2:0";
-        break;
-
-    case VIDEO_FORMAT_H265_REXT10_444:
-        codecString = "HEVC 10-bit 4:4:4";
-        break;
-
-    default:
-        Q_ASSERT(false);
-        codecString = "UNKNOWN";
-        break;
-    }
 
     if (stats.receivedFps > 0) {
         if (m_VideoDecoderCtx != nullptr) {
@@ -1005,9 +1033,7 @@ int FFmpegVideoDecoder::submitDecodeUnit(PDECODE_UNIT du)
         Session::get()->updateRenderedStats(lastTwoWndStats.renderedFps,
                                             currentVideoMbps);
 
-        char text[2048];
-        stringifyVideoStats(lastTwoWndStats, text, sizeof(text));
-        emit Session::get()->qtStatisticsUpdated(QString::fromUtf8(text));
+        emit Session::get()->qtStatisticsUpdated(performanceSnapshot(lastTwoWndStats));
 
         // Accumulate these values into the global stats
         addVideoStats(m_ActiveWndVideoStats, m_GlobalVideoStats);

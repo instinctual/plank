@@ -302,14 +302,14 @@ private slots:
         const QVariantMap choices{{first, "Element Kb · USB 1-2"}, {second, "KnobX1 (Element Mf) · USB 1-3"}};
         picker->setProperty("detected", choices);
         QCOMPARE(picker->property("selectedCount").toInt(), 0);
-        auto* button = picker->findChild<QQuickItem*>("usbForwardingButton");
-        QVERIFY(button);
+        auto* list = picker->findChild<QObject*>("usbPanelChoices");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(), 2);
+        QQuickItem* firstPanel = nullptr;
+        QVERIFY(QMetaObject::invokeMethod(list, "itemAt", Q_RETURN_ARG(QQuickItem*, firstPanel), Q_ARG(int, 0)));
+        QVERIFY(firstPanel);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,
-                          button->mapToScene(button->boundingRect().center()).toPoint());
-        auto* popup = picker->findChild<QObject*>("usbForwardingPopup");
-        QVERIFY(popup);
-        QTRY_VERIFY(popup->property("opened").toBool());
-        QVERIFY(QMetaObject::invokeMethod(picker, "choose", Q_ARG(QVariant, QVariant(first)), Q_ARG(QVariant, QVariant(true))));
+                          firstPanel->mapToScene(firstPanel->boundingRect().center()).toPoint());
         QTRY_COMPARE(picker->property("selected").toMap().value(first).toString(), choices.value(first).toString());
         const auto report = qEnvironmentVariable("PLANK_QT_UI_REPORT_DIR");
         if (!report.isEmpty()) QVERIFY(view.grabWindow().save(QDir(report).filePath("bookmark-usb-forwarding.png")));
@@ -357,6 +357,33 @@ private slots:
         QTRY_VERIFY(!window.toolbarPopupOpen());
         QVERIFY(keys.isEmpty());
         QVERIFY(buttons.isEmpty());
+    }
+
+    void performanceStatisticsBelongToLocalSession()
+    {
+        QtSessionWindow window;
+        prepare(window);
+        QSignalSpy remote(&window, &QtSessionWindow::remoteButton);
+        const auto click = [&](const QPointF& point) {
+            mouse(window, QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton);
+            mouse(window, QEvent::MouseButtonRelease, point, Qt::LeftButton);
+        };
+        click(controlCenter(window, "videoDetailsButton"));
+        QTRY_VERIFY(window.toolbarPopupOpen());
+        click(controlCenter(window, "performanceStatisticsButton"));
+        QTRY_VERIFY(window.statisticsVisible());
+        QTRY_VERIFY(!window.toolbarPopupOpen());
+        auto* panel = window.rootObject()->findChild<QQuickItem*>("performanceStatistics");
+        QVERIFY(panel);
+        QVERIFY(panel->isVisible());
+        window.setStatistics({{"beforeFec", 1.25}, {"afterFec", 0.0}, {"decodedFps", 60.0}});
+        QCOMPARE(panel->property("snapshot").toMap().value("beforeFec").toDouble(), 1.25);
+        QVERIFY(saveUiSnapshot(window, QStringLiteral("performance-statistics")));
+        click(controlCenter(window, "closePerformanceStatistics"));
+        QTRY_VERIFY(!window.statisticsVisible());
+        QVERIFY(remote.isEmpty());
+        click({window.width() - 12.0, 200.0});
+        QCOMPARE(remote.count(), 2);
     }
 
     void coordinateScale_data()
@@ -1405,7 +1432,7 @@ int main(int argc, char** argv)
     // the Material edge padding that squeezed compact toolbar icons.
     qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark");
     qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#5A9CE6");
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#eabe91");
     QQuickStyle::setStyle(QStringLiteral("Material"));
     qputenv("QSG_RENDER_LOOP", "basic");
     QtSessionShell::configureWaylandExposure();

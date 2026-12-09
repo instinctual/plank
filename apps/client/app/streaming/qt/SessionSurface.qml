@@ -6,6 +6,7 @@ import QtQuick.Window
 
 Item {
     id: surface
+    PlankTheme { id: theme }
     width: 1280
     height: 720
 
@@ -27,31 +28,33 @@ Item {
         }
     }
 
-    Text {
+    Rectangle {
+        id: handoff
         visible: sessionWindow.statusText.length > 0 && !sessionWindow.waiting
-        anchors.left: parent.left
-        anchors.bottom: parent.bottom
-        anchors.margins: 20
-        text: sessionWindow.statusText
-        color: "#f1f2f5"
-        style: Text.Outline
-        styleColor: "#111111"
-        font.pixelSize: 20
+        anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 18
+        width: Math.min(parent.width - 36, message.implicitWidth + 28)
+        height: message.implicitHeight + 20
+        radius: 7; color: theme.surface; border.color: theme.border
+        Text {
+            id: message
+            anchors.centerIn: parent
+            width: parent.width - 24
+            text: sessionWindow.statusText
+            textFormat: Text.PlainText; wrapMode: Text.Wrap
+            color: theme.textPrimary; font.pixelSize: 14; font.weight: Font.DemiBold
+        }
     }
 
-    Text {
-        anchors.left: parent.left
-        anchors.top: parent.top
-        anchors.margins: 12
-        width: parent.width - 24
-        text: sessionWindow.statisticsText
+    PerformanceStatistics {
+        objectName: "performanceStatistics"
         visible: sessionWindow.statisticsVisible && !sessionWindow.waiting
-        color: "#ffff90"
-        font.family: "monospace"
-        font.pixelSize: 16
-        wrapMode: Text.Wrap
-        style: Text.Outline
-        styleColor: "#000000"
+        x: 12; y: toolbar.visible ? toolbar.height + 8 : 12
+        width: Math.min(implicitWidth, Math.max(0, surface.width - 24))
+        height: Math.min(implicitHeight, Math.max(0, surface.height - y - 12))
+        snapshot: sessionWindow.statistics
+        details: sessionWindow.videoDetails
+        bookmark: sessionWindow.bookmarkCapture
+        onDismiss: sessionWindow.toggleStatistics()
     }
 
     // Own the compact control's geometry instead of inheriting Material's
@@ -100,14 +103,14 @@ Item {
         required property string value
         required property string widthSample
         property bool information: false
-        property color valueColor: "#f6f8fa"
+        property color valueColor: theme.textPrimary
         implicitWidth: Math.max(labelText.implicitWidth + (information ? 16 : 0), valueText.implicitWidth, Math.ceil(valueMetrics.advanceWidth))
         implicitHeight: labelText.implicitHeight + valueText.implicitHeight
         Text {
             id: labelText
             objectName: "statLabel"
             text: stat.label
-            color: "#97a1ae"
+            color: theme.textSecondary
             font.pixelSize: 11
         }
         Text {
@@ -141,8 +144,9 @@ Item {
         y: 0
         width: row.implicitWidth + 16
         height: 39
-        color: "#2b3038"
-        radius: 5
+        color: theme.surface
+        border.color: theme.border
+        radius: 6
 
         RowLayout {
             id: row
@@ -152,7 +156,10 @@ Item {
                 objectName: "toolbarHandle"
                 width: 18
                 height: 32
-                Text { anchors.centerIn: parent; text: "⠿"; color: "#c3c8d0"; font.pixelSize: 20 }
+                Grid {
+                    anchors.centerIn: parent; columns: 2; spacing: 2
+                    Repeater { model: 8; Rectangle { width: 2; height: 2; radius: 1; color: theme.textSecondary } }
+                }
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
@@ -355,7 +362,7 @@ Item {
             target: sessionWindow
             function onWaitingChanged() { if (sessionWindow.waiting) videoDetailsPopup.close() }
         }
-        background: Rectangle { color: "#2b3038"; radius: 5; border.color: "#4a525e" }
+        background: Rectangle { color: theme.surface; radius: 5; border.color: theme.border }
         contentItem: Flickable {
             clip: true
             contentWidth: width
@@ -365,34 +372,41 @@ Item {
                 id: detailsColumn
                 width: parent.width
                 spacing: 4
-                Label { text: qsTr("Video details"); color: "#f6f8fa"; font.bold: true; font.pixelSize: 15 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label { text: qsTr("Video details"); Layout.fillWidth: true; color: theme.textPrimary; font.weight: Font.DemiBold; font.pixelSize: 16 }
+                    ToolButton {
+                        iconName: "closeVideoDetailsIcon"; iconSource: "icons/close.svg"; implicitWidth: 24; implicitHeight: 24
+                        ToolTip.text: qsTr("Close video details"); onClicked: videoDetailsPopup.close()
+                    }
+                }
                 Repeater {
                     model: [
-                        [qsTr("Bookmark"), sessionWindow.bookmarkCapture],
-                        [qsTr("Session"), videoDetailsPopup.details.stage],
-                        [qsTr("Capture"), videoDetailsPopup.details.source],
-                        [qsTr("Fallback"), videoDetailsPopup.details.fallback],
-                        [qsTr("Stream"), videoDetailsPopup.details.stream],
-                        [qsTr("Format"), videoDetailsPopup.details.format],
-                        [qsTr("Encoder"), videoDetailsPopup.details.encoder],
-                        [qsTr("Target"), videoDetailsPopup.details.target],
-                        [qsTr("Preset"), videoDetailsPopup.details.preset],
-                        [qsTr("Pass mode"), videoDetailsPopup.details.passes],
-                        [qsTr("VBV buffer"), videoDetailsPopup.details.vbv],
-                        [qsTr("Lookahead"), videoDetailsPopup.details.lookahead],
-                        [qsTr("B-frames"), videoDetailsPopup.details.bFrames]
+                        [qsTr("Capture"), [[qsTr("Bookmark"), sessionWindow.bookmarkCapture], [qsTr("Active source"), videoDetailsPopup.details.source],
+                                          [qsTr("Session"), videoDetailsPopup.details.stage], [qsTr("Fallback"), videoDetailsPopup.details.fallback]]],
+                        [qsTr("Stream"), [[qsTr("Dimensions"), videoDetailsPopup.details.stream], [qsTr("Format"), videoDetailsPopup.details.format]]],
+                        [qsTr("Encoder"), [[qsTr("Hardware"), videoDetailsPopup.details.encoder], [qsTr("Applied target"), videoDetailsPopup.details.target],
+                                          [qsTr("Preset"), videoDetailsPopup.details.preset], [qsTr("Pass mode"), videoDetailsPopup.details.passes],
+                                          [qsTr("VBV buffer"), videoDetailsPopup.details.vbv], [qsTr("Lookahead"), videoDetailsPopup.details.lookahead],
+                                          [qsTr("B-frames"), videoDetailsPopup.details.bFrames]]]
                     ]
-                    RowLayout {
+                    ColumnLayout {
+                        id: detailGroup
                         required property var modelData
-                        visible: !!modelData[1]
+                        readonly property var fields: modelData[1].filter(field => field[1] !== undefined && field[1] !== null && String(field[1]) !== "")
+                        visible: fields.length > 0
                         Layout.fillWidth: true
-                        Label { text: modelData[0]; Layout.preferredWidth: 88; color: "#aeb9c6" }
-                        Label {
-                            text: modelData[1] || ""
-                            Layout.fillWidth: true
-                            textFormat: Text.PlainText
-                            wrapMode: Text.Wrap
-                            color: "#f6f8fa"
+                        spacing: 3
+                        Rectangle { Layout.fillWidth: true; height: 1; color: theme.borderSubtle }
+                        Label { text: detailGroup.modelData[0]; color: theme.accent; font.pixelSize: 12; font.weight: Font.DemiBold }
+                        Repeater {
+                            model: detailGroup.fields
+                            RowLayout {
+                                required property var modelData
+                                Layout.fillWidth: true
+                                Label { text: modelData[0]; Layout.preferredWidth: 93; color: theme.textSecondary; font.pixelSize: 12 }
+                                Label { text: String(modelData[1]); Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: theme.textPrimary; font.pixelSize: 12 }
+                            }
                         }
                     }
                 }
@@ -404,6 +418,21 @@ Item {
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
+                Rectangle { Layout.fillWidth: true; height: 1; color: theme.borderSubtle }
+                T.Button {
+                    id: statsAction
+                    objectName: "performanceStatisticsButton"
+                    Layout.fillWidth: true
+                    implicitHeight: 34
+                    text: sessionWindow.statisticsVisible ? qsTr("Hide performance statistics") : qsTr("Show performance statistics")
+                    Accessible.name: text
+                    contentItem: RowLayout {
+                        Label { text: statsAction.text; Layout.fillWidth: true; color: theme.textPrimary; font.pixelSize: 13 }
+                        Label { text: Qt.platform.os === "osx" ? "⌃⌥⇧S" : "Ctrl+Alt+Shift+S"; color: theme.textSecondary; font.pixelSize: 11 }
+                    }
+                    background: Rectangle { radius: 4; color: statsAction.hovered || statsAction.visualFocus ? theme.surfaceHover : "transparent" }
+                    onClicked: { videoDetailsPopup.close(); sessionWindow.toggleStatistics() }
+                }
             }
         }
     }
@@ -413,26 +442,26 @@ Item {
         z: 3
         visible: sessionWindow.waiting
         anchors.fill: parent
-        color: "#55000000"
+        color: "transparent"
         MouseArea { anchors.fill: parent }
         Rectangle {
-            anchors.centerIn: parent
-            width: Math.min(440, surface.width - 24)
-            height: 160
-            radius: 8
-            color: "#303640"
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 18
-                Text { text: "Waiting for workstation"; font.pixelSize: 19; color: "white" }
-                Text { text: "Reconnecting automatically…"; font.pixelSize: 14; color: "#e1e4ea" }
-                RowLayout {
-                    Layout.alignment: Qt.AlignRight
-                    Button {
-                        objectName: "recoveryDisconnectButton"
-                        text: "Disconnect"
-                        onClicked: sessionWindow.disconnectSession()
-                    }
+            anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 18
+            width: Math.min(surface.width - 36, recoveryRow.implicitWidth + 28)
+            height: recoveryRow.implicitHeight + 20
+            radius: 8; color: theme.surface; border.color: theme.border
+            RowLayout {
+                id: recoveryRow
+                anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
+                spacing: 12
+                ColumnLayout {
+                    Layout.fillWidth: true; spacing: 2
+                    Label { text: qsTr("Waiting for workstation"); font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textPrimary }
+                    Label { text: qsTr("Reconnecting automatically…"); font.pixelSize: 12; color: theme.textSecondary }
+                }
+                Button {
+                    objectName: "recoveryDisconnectButton"
+                    text: qsTr("Disconnect")
+                    onClicked: sessionWindow.disconnectSession()
                 }
             }
         }

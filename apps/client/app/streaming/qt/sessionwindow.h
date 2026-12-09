@@ -37,8 +37,8 @@ class QtSessionWindow : public QQuickWindow
     Q_PROPERTY(QVariantMap telemetry READ telemetry WRITE setTelemetry NOTIFY telemetryChanged)
     Q_PROPERTY(QVariantMap videoDetails READ videoDetails NOTIFY videoDetailsChanged)
     Q_PROPERTY(QString bookmarkCapture READ bookmarkCapture NOTIFY videoDetailsChanged)
-    Q_PROPERTY(QString statisticsText READ statisticsText WRITE setStatisticsText NOTIFY statisticsChanged)
-    Q_PROPERTY(bool statisticsVisible READ statisticsVisible WRITE setStatisticsVisible NOTIFY statisticsChanged)
+    Q_PROPERTY(QVariantMap statistics READ statistics NOTIFY statisticsChanged)
+    Q_PROPERTY(bool statisticsVisible READ statisticsVisible WRITE setStatisticsVisible NOTIFY statisticsVisibilityChanged)
 public:
     explicit QtSessionWindow(QWindow* parent = nullptr, QQuickRenderControl* renderControl = nullptr);
     ~QtSessionWindow() override;
@@ -69,10 +69,10 @@ public:
     QVariantMap videoDetails() const { return m_Telemetry.value(QStringLiteral("videoDetails")).toMap(); }
     QString bookmarkCapture() const { return m_Telemetry.value(QStringLiteral("bookmarkCapture")).toString(); }
     void setTelemetry(const QVariantMap& values);
-    QString statisticsText() const { return m_StatisticsText; }
-    void setStatisticsText(const QString& text) { m_StatisticsText = text; emit statisticsChanged(); }
+    QVariantMap statistics() const { return m_Statistics; }
+    void setStatistics(const QVariantMap& stats) { m_Statistics = stats; if (m_StatisticsVisible) emit statisticsChanged(); }
     bool statisticsVisible() const { return m_StatisticsVisible; }
-    void setStatisticsVisible(bool visible) { m_StatisticsVisible = visible; emit statisticsChanged(); }
+    void setStatisticsVisible(bool visible);
     void setCursorShape(QImage image, QPoint hotspot, bool visible);
     void setHostCursorPosition(QPointF position);
     void setTabletActive(bool active);
@@ -107,6 +107,7 @@ signals:
     void telemetryChanged();
     void videoDetailsChanged();
     void statisticsChanged();
+    void statisticsVisibilityChanged(bool visible);
     void physicalMouseActivity();
     void inputRecaptureRequested();
     void fullscreenRequested();
@@ -173,6 +174,7 @@ private:
     std::function<bool(QPointF, QPointF&)> m_DragMapper;
     std::function<bool()> m_NativeKeyCapture;
     QPointer<QQuickItem> m_Toolbar;
+    QPointer<QQuickItem> m_StatisticsPanel;
     QTimer m_RevealTimer;
     QTimer m_HideTimer;
     QCursor m_RemoteCursor;
@@ -193,7 +195,7 @@ private:
     bool m_LiveSession = false;
     QString m_StatusText;
     QVariantMap m_Telemetry;
-    QString m_StatisticsText;
+    QVariantMap m_Statistics;
     bool m_StatisticsVisible = false;
     QtTabletCursorItem* m_TabletCursor = nullptr;
     QImage m_CursorImage;

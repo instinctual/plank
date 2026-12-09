@@ -46,7 +46,7 @@ NavigableToolButton {
     contentItem: RowLayout {
         spacing: 6
         Rectangle {
-            implicitWidth: 9; implicitHeight: 9; radius: 4.5
+            implicitWidth: 7; implicitHeight: 7; radius: 3.5
             color: control.statusColor
         }
         Label {
@@ -54,8 +54,8 @@ NavigableToolButton {
             text: control.monitor.statusText
             textFormat: Text.PlainText
             color: control.statusColor
-            font.pointSize: 12
-            font.weight: Font.DemiBold
+            font.pixelSize: 14
+            font.weight: Font.Medium
         }
     }
     ToolTip.visible: hovered

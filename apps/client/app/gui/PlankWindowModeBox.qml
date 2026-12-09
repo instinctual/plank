@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import SystemProperties 1.0
 
-RowLayout {
+ColumnLayout {
     id: root
     property bool startWindowed: false
     visible: SystemProperties.hasDesktopEnvironment
@@ -13,7 +13,7 @@ RowLayout {
         text: qsTr("Window Mode")
         font.bold: true
     }
-    PlankComboBox {
+    PlankSegmented {
         objectName: "windowModeChoice"
         Layout.fillWidth: true
         Accessible.name: label.text

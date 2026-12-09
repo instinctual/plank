@@ -727,7 +727,7 @@ public:
     }
 
 signals:
-    void authenticationCompleted(NvComputer* computer, QString error);
+    void authenticationCompleted(NvComputer* computer, QString error, bool signInDenied = false);
     void authenticationTakeoverRequested(NvComputer* computer, AuthenticationTakeover decision);
     void authenticationTrustRequested(NvComputer* computer, QString endpoint, QString previousKey,
                                       QString replacementKey, AuthenticationTakeover decision);
@@ -815,6 +815,10 @@ private:
             m_Computer->rememberAuthenticatedUsername(m_Username, trustAddress);
             m_ComputerManager->clientSideAttributeUpdated(m_Computer);
             emit authenticationCompleted(m_Computer, nullptr);
+        } catch (const WorkstationSignInDenied& error) {
+            m_Password.fill(QChar('\0'));
+            m_Password.clear();
+            emit authenticationCompleted(m_Computer, error.toQString(), true);
         } catch (const GfeHttpResponseException& error) {
             m_Password.fill(QChar('\0'));
             m_Password.clear();

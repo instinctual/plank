@@ -114,7 +114,7 @@ void Session::clConnectionTerminated(int errorCode)
         s_ActiveSession->m_Lifecycle.stop();
         s_ActiveSession->m_UnexpectedTermination = false;
         emit s_ActiveSession->displayLaunchError(
-                    tr("This PLANK session was transferred to another client."));
+                    tr("This PLANK session was transferred to another client."), true);
 
         requestSessionQuit();
         return;

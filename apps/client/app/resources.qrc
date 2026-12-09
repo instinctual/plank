@@ -1,6 +1,25 @@
 <RCC>
     <qresource prefix="/">
         <file>res/changelog.md</file>
+        <file>res/interface/bookmark.svg</file>
+        <file>res/interface/monitor.svg</file>
+        <file>res/interface/columns-2.svg</file>
+        <file>res/interface/laptop.svg</file>
+        <file>res/interface/link-2.svg</file>
+        <file>res/interface/video.svg</file>
+        <file>res/interface/usb.svg</file>
+        <file>res/interface/sliders-horizontal.svg</file>
+        <file>res/interface/audio-lines.svg</file>
+        <file>res/interface/keyboard.svg</file>
+        <file>res/interface/network.svg</file>
+        <file>res/interface/plus.svg</file>
+        <file>res/interface/ellipsis.svg</file>
+        <file>res/interface/activity.svg</file>
+        <file>res/interface/arrow-left.svg</file>
+        <file>res/interface/lock-keyhole.svg</file>
+        <file>res/interface/LICENSE-lucide.txt</file>
+        <file>res/interface/Inter.ttf</file>
+        <file>res/interface/OFL-Inter.txt</file>
         <file>res/ic_add_to_queue_white_48px.svg</file>
         <file>res/baseline-lock-24px.svg</file>
         <file>res/warning_FILL1_wght300_GRAD200_opsz24.svg</file>

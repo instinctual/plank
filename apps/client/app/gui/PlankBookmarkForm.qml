@@ -13,6 +13,7 @@ ScrollView {
     contentData: [
         ColumnLayout {
             id: column
+            spacing: 7
             width: scroll.availableWidth
         }
     ]
