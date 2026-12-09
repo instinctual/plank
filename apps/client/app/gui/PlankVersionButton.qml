@@ -20,6 +20,7 @@ NavigableToolButton {
     contentItem: Text {
         text: control.text
         textFormat: Text.PlainText
+        elide: Text.ElideRight
         font: control.font
         color: control.hovered || control.visualFocus ? theme.textPrimary : theme.textSecondary
         verticalAlignment: Text.AlignVCenter
@@ -27,7 +28,7 @@ NavigableToolButton {
 
     ToolTip.visible: hovered
     ToolTip.delay: 500
-    ToolTip.text: qsTr("What's new")
+    ToolTip.text: qsTr("What's new in %1").arg(control.version)
     onClicked: changelogDialog.open()
 
     NavigableDialog {

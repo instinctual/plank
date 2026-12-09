@@ -11,6 +11,7 @@ FocusScope {
     id: settingsPage
     objectName: qsTr("Preferences")
     property int category: 0
+    readonly property bool narrowNavigation: width < 720
     signal languageChanged()
     readonly property var categories: [
         [qsTr("General"), "sliders-horizontal"], [qsTr("Video"), "monitor"],
@@ -30,7 +31,8 @@ FocusScope {
         anchors.fill: parent
         spacing: 0
         Rectangle {
-            Layout.preferredWidth: settingsPage.width < 760 ? 146 : 202
+            visible: !settingsPage.narrowNavigation
+            Layout.preferredWidth: 202
             Layout.fillHeight: true
             color: theme.chrome
             Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: theme.borderSubtle }
@@ -77,7 +79,22 @@ FocusScope {
             ColumnLayout {
                 width: scroll.availableWidth
                 spacing: 16
-                Label { text: settingsPage.categories[settingsPage.category][0]; font.pixelSize: 24; font.weight: Font.DemiBold; Layout.bottomMargin: 2 }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.bottomMargin: 2
+                    Label {
+                        text: settingsPage.narrowNavigation ? qsTr("Preferences") : settingsPage.categories[settingsPage.category][0]
+                        Layout.fillWidth: true; font.pixelSize: 24; font.weight: Font.DemiBold
+                    }
+                    PlankComboBox {
+                        id: categorySelector
+                        visible: settingsPage.narrowNavigation
+                        Accessible.name: qsTr("Preference category")
+                        model: settingsPage.categories.map(function (category) { return category[0] })
+                        currentIndex: settingsPage.category
+                        onActivated: settingsPage.category = currentIndex
+                    }
+                }
                 PlankSection {
                     visible: settingsPage.category === 0
                     Layout.fillWidth: true
@@ -773,12 +790,8 @@ FocusScope {
                             }
                         }
 
-                        Item {
-                            Layout.preferredWidth: 280
-                            Layout.preferredHeight: 1
-                        }
-
                         PlankSettingHelp {
+                            Layout.columnSpan: 2
                             text: automaticQuicMtuCheckBox.checked ?
                                       qsTr("Automatic subtracts protocol headers and a 20-byte safety margin from the interface MTU, with a 1344-byte ceiling on ZeroTier routes. The size stays fixed during the connection; downstream limits are not probed.") :
                                       qsTr("The complete QUIC UDP payload, excluding IP and UDP headers. Must be at least 1200 bytes and fit the known interface MTU with headers and a 20-byte safety margin.")
@@ -852,12 +865,8 @@ FocusScope {
                             }
                         }
 
-                        Item {
-                            Layout.preferredWidth: 280
-                            Layout.preferredHeight: 1
-                        }
-
                         PlankSettingHelp {
+                            Layout.columnSpan: 2
                             text: SystemProperties.automaticSessionRecovery ?
                                       qsTr("When keeping the session open, the timeout displays a status message without pausing reconnection. The message closes automatically when the session recovers. You can disconnect at any time.") :
                                       qsTr("The stream window and toolbar remain responsive while PLANK retries the host.")

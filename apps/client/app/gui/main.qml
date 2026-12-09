@@ -237,6 +237,7 @@ ApplicationWindow {
             Label { text: "PLANK"; color: theme.textPrimary; font.bold: true; font.letterSpacing: 0.6 }
             Label { text: qsTr("Client"); color: theme.textPrimary }
             PlankVersionButton {
+                Layout.maximumWidth: window.width < 740 ? Math.min(implicitWidth, 106) : implicitWidth
                 version: SystemProperties.plankVersionString
                 changelog: SystemProperties.plankChangelog
             }
