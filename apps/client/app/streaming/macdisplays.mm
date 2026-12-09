@@ -2,11 +2,11 @@
 #include "macdisplaymode.h"
 #include "macdisplaygeometry.h"
 #import <AppKit/AppKit.h>
-#include <QDebug>
+#include <cstdint>
 #include <cmath>
 
 namespace MacDisplays {
-bool currentMode(std::uint32_t display, QSize& pixels, QRect& bounds, bool fullscreen)
+static bool currentMode(std::uint32_t display, QSize& pixels, QRect& bounds, bool fullscreen)
 {
     @autoreleasepool {
         MacDisplayMode::Snapshot current;
@@ -27,8 +27,6 @@ bool currentMode(std::uint32_t display, QSize& pixels, QRect& bounds, bool fulls
             if (!MacDisplayGeometry::insetTop(bounds.width(), height, current.width, current.height, top)) return false;
             bounds.translate(0, top);
             bounds.setHeight(height);
-            qInfo("PLANK Mac display: fullscreen viewport=%dx%d backing=%dx%d top-inset=%d",
-                  bounds.width(), height, current.width, current.height, top);
         }
         pixels = {current.width, current.height};
         return pixels.isValid() && bounds.isValid();

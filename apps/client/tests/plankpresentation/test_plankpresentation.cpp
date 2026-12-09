@@ -1,5 +1,6 @@
 #include <QtTest>
 
+#include "backend/bookmarkdisplaypreview.h"
 #include "streaming/plankpresentation.h"
 #include "streaming/qt/sessiongeometry.h"
 
@@ -8,6 +9,9 @@ class TestPlankPresentation : public QObject
     Q_OBJECT
 
 private slots:
+    void bookmarkPreviewShowsUnequalDisplaysAndStreamResolution();
+    void bookmarkPreviewUsesTheSelectedWindowAndMonitorSeams();
+    void bookmarkPreviewUsesKnownPhysicalAndMacLayouts();
     void exactDualOutputSlices();
     void fullFrameResize_data();
     void fullFrameResize();
@@ -327,6 +331,78 @@ void TestPlankPresentation::rejectsInvalidPointerSource()
     QCOMPARE(PlankPresentation::resolvePointerOutput({QRect()}, 0, QPointF(), local), -1);
     QCOMPARE(PlankPresentation::resolvePointerOutput({QRect(0, 0, 100, 100)},
         1, QPointF(), local), -1);
+}
+
+namespace {
+BookmarkDisplayPreview::Monitor monitor(QRect bounds, bool target, int scale = 1)
+{
+    const QSize pixels = bounds.size() * scale;
+    return {{bounds, pixels, scale == 1 ? QSize() : pixels, target},
+            pixels, QRect(QPoint(), bounds.size()), qreal(scale)};
+}
+}
+
+void TestPlankPresentation::bookmarkPreviewShowsUnequalDisplaysAndStreamResolution()
+{
+    const QVector<BookmarkDisplayPreview::Monitor> screens{monitor({0, 0, 1920, 1080}, true)};
+    QVariantMap request{{"layout", 3}, {"left", "3840x2160"}, {"right", "1280x2160"}, {"native", true}};
+    auto preview = BookmarkDisplayPreview::describe(request, screens);
+    const QVariantList expected{QRect(0, 0, 3840, 2160), QRect(3840, 0, 1280, 2160)};
+    QCOMPARE(preview.value("hostRects").toList(), expected);
+    QCOMPARE(preview.value("streamSize").toSize(), QSize(5120, 2160));
+    const QRectF image(0, 135, 1920, 810);
+    QCOMPARE(preview.value("screens").toList().first().toMap().value("picture").toRectF(), image);
+    request["native"] = false;
+    preview = BookmarkDisplayPreview::describe(request, screens);
+    QCOMPARE(preview.value("streamSize").toSize(), QSize(1920, 810));
+    QCOMPARE(preview.value("screens").toList().first().toMap().value("picture").toRectF(), image);
+    request["left"] = "1920x1080";
+    preview = BookmarkDisplayPreview::describe(request, screens);
+    QCOMPARE(preview.value("hostSize").toSize(), QSize(3200, 2160));
+    QCOMPARE(preview.value("hostRects").toList().at(1).toRect(), QRect(1920, 0, 1280, 2160));
+    request["left"] = "5120x2160";
+    request["right"] = "5120x2160";
+    QVERIFY(BookmarkDisplayPreview::describe(request, screens).value("hostSize").toSize().isEmpty());
+}
+
+void TestPlankPresentation::bookmarkPreviewUsesTheSelectedWindowAndMonitorSeams()
+{
+    const QVector<BookmarkDisplayPreview::Monitor> screens{
+        monitor({0, 0, 2560, 2160}, false), monitor({2560, 0, 2560, 2160}, true)};
+    QVariantMap request{{"layout", 3}, {"left", "3840x2160"}, {"right", "1280x2160"}, {"native", true}};
+    const auto preview = BookmarkDisplayPreview::describe(request, screens);
+    auto outputs = preview["screens"].toList();
+    QCOMPARE(outputs.size(), 2);
+    QCOMPARE(outputs[0].toMap().value("picture").toRectF(), QRectF(0, 0, 5120, 2160));
+    QCOMPARE(outputs[1].toMap().value("picture").toRectF(), QRectF(-2560, 0, 5120, 2160));
+    request["windowed"] = true;
+    const auto windowed = BookmarkDisplayPreview::describe(request, screens);
+    outputs = windowed["screens"].toList();
+    QVERIFY(!outputs[0].toMap().contains("viewport"));
+    QCOMPARE(outputs[1].toMap().value("viewport").toRect(), QRect(256, 648, 2048, 864));
+    QCOMPARE(windowed["streamSize"], preview["streamSize"]);
+}
+
+void TestPlankPresentation::bookmarkPreviewUsesKnownPhysicalAndMacLayouts()
+{
+    const QVector<BookmarkDisplayPreview::Monitor> screens{
+        monitor({0, 0, 1280, 1080}, true, 2), monitor({1280, 0, 1280, 1080}, false, 2)};
+    QVariantMap request{{"layout", 0}, {"native", true}};
+    QCOMPARE(BookmarkDisplayPreview::describe(request, screens)["hostRects"].toList().size(), 2);
+    request["macHost"] = true;
+    auto preview = BookmarkDisplayPreview::describe(request, screens);
+    QCOMPARE(preview["hostRects"].toList(), QVariantList{QRect(0, 0, 5120, 2160)});
+    request["layout"] = 1;
+    request["left"] = "5120x2160";
+    request["native"] = false;
+    QCOMPARE(BookmarkDisplayPreview::describe(request, {screens.first()})["streamSize"].toSize(), QSize(5120, 2160));
+    request["macHost"] = false;
+    preview = BookmarkDisplayPreview::describe(request, screens);
+    QVERIFY(preview["hostRects"].toList().isEmpty());
+    QVERIFY(!preview["hostNotice"].toString().isEmpty());
+    const QVariantList physical{QRect(0, 120, 1920, 1080), QRect(1920, 0, 1920, 1200)};
+    request["physical"] = QVariantMap{{"size", QSize(3840, 1200)}, {"rects", physical}};
+    QCOMPARE(BookmarkDisplayPreview::describe(request, screens)["hostRects"].toList(), physical);
 }
 
 QTEST_APPLESS_MAIN(TestPlankPresentation)

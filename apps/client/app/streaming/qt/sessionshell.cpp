@@ -1,4 +1,5 @@
 #include "sessionshell.h"
+#include "../plankdisplaymode.h"
 
 #include <QCoreApplication>
 #include <QPainter>
@@ -63,11 +64,7 @@ void QtSessionShell::queueSurfaceShow()
 
 QSize QtSessionShell::defaultWindowedSize(QSize available, QSize desktop)
 {
-    if (available.isEmpty()) return {};
-    const QSize bounds(qMax(1, qRound(available.width() * 0.8)),
-                       qMax(1, qRound(available.height() * 0.8)));
-    if (desktop.isEmpty()) return bounds;
-    return desktop.scaled(bounds, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+    return PlankDisplayMode::initialWindowSize(available, desktop);
 }
 
 void QtSessionShell::prepareForSession(QSize desktop, bool fullscreen)

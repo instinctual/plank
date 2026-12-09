@@ -1,4 +1,5 @@
 #include "metalsessionshell.h"
+#include "../plankdisplaymode.h"
 
 #import <AppKit/AppKit.h>
 #import <Metal/Metal.h>
@@ -227,9 +228,7 @@ QtMetalSessionShell::~QtMetalSessionShell()
 
 QSize QtMetalSessionShell::defaultWindowedSize(QSize available, QSize desktop)
 {
-    if (available.isEmpty()) return {};
-    const QSize bounds(qMax(1, qRound(available.width() * .8)), qMax(1, qRound(available.height() * .8)));
-    return desktop.isEmpty() ? bounds : desktop.scaled(bounds, Qt::KeepAspectRatio).expandedTo(QSize(1, 1));
+    return PlankDisplayMode::initialWindowSize(available, desktop);
 }
 
 void QtMetalSessionShell::prepareForSession(QSize desktop, bool fullscreen)

@@ -1,3 +1,10 @@
+## 1.6.2 — Bookmark display preview
+
+### Client
+
+- The Displays tab shows the Host desktop and how its picture fits on your selected Client screens. Change a resolution, Scaling, or Window Mode to update the preview.
+- Match Client on macOS now requests the monitors selected in the bookmark, including their Retina and fullscreen dimensions.
+
 ## 1.6.1 — Bookmark list
 
 ### Client

@@ -1,5 +1,9 @@
 #pragma once
 
+#include "outputtopology.h"
+#ifdef Q_OS_MACOS
+#include "../streaming/macdisplays.h"
+#endif
 #include <QGuiApplication>
 #include <QScreen>
 #include <QSettings>
@@ -18,7 +22,21 @@ struct Output {
     QRect bounds;
     QSize pixels;
     bool primary = false;
+    QRect workArea {}; // Logical coordinates relative to this screen.
+    qreal pixelRatio = 1;
 };
+
+inline NvClientDisplay sessionMode(const QRect& bounds, QSize pixels, bool primary, bool fullscreen)
+{
+    NvClientDisplay mode{bounds, pixels, {}, primary};
+#ifdef Q_OS_MACOS
+    if (!MacDisplays::currentModeForBounds(bounds, mode.backingSize, mode.bounds, fullscreen)) return {};
+    mode.nativeSize = mode.backingSize;
+#else
+    Q_UNUSED(fullscreen);
+#endif
+    return mode;
+}
 
 inline bool validChoice(const QString& choice)
 {
@@ -48,7 +66,8 @@ inline QVector<Output> snapshot()
         const auto ratio = screen->devicePixelRatio();
         outputs.append({screen->name(), screen->model(), bounds,
                         QSize(qRound(bounds.width() * ratio), qRound(bounds.height() * ratio)),
-                        screen == QGuiApplication::primaryScreen()});
+                        screen == QGuiApplication::primaryScreen(),
+                        screen->availableGeometry().translated(-bounds.topLeft()), ratio});
     }
     std::sort(outputs.begin(), outputs.end(), [](const auto& a, const auto& b) {
         return std::make_tuple(a.bounds.x(), a.bounds.y(), a.name) <

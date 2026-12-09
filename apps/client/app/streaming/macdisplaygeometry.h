@@ -1,13 +1,6 @@
 #pragma once
 
 namespace MacDisplayGeometry {
-// Each presentation window uses native fullscreen, including mixed-DPI
-// multi-display sessions. Match Client must use the same camera-safe viewport.
-inline bool useNativeFullscreen(int connectedDisplayCount)
-{
-    return connectedDisplayCount > 0;
-}
-
 // Match the native fullscreen viewport without changing Retina density.
 // AppKit supplies the inset; zero means the complete panel remains usable.
 inline bool insetTop(int logicalWidth, int& logicalHeight,

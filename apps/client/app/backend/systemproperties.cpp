@@ -1,4 +1,5 @@
 #include "systemproperties.h"
+#include "bookmarkdisplaypreview.h"
 #include "utils.h"
 #include "clientdisplays.h"
 
@@ -94,6 +95,25 @@ QString SystemProperties::plankChangelog() const
 QVariantList SystemProperties::clientDisplayChoices(const QString& saved) const
 {
     return ClientDisplays::choices(saved);
+}
+
+QVariantMap SystemProperties::bookmarkDisplayPreview(const QVariantMap& request) const
+{
+    const auto outputs = ClientDisplays::snapshot();
+    const auto selection = ClientDisplays::resolve(request.value("clientDisplays").toString(), outputs,
+                                                   request.value("currentScreen").toString());
+    QVector<BookmarkDisplayPreview::Monitor> monitors;
+    for (const auto& output : outputs) {
+        if (!selection.names.contains(output.name)) continue;
+        const auto mode = ClientDisplays::sessionMode(output.bounds, output.pixels,
+            output.name == selection.target, !request.value("windowed").toBool());
+        if (mode.nativeSize.isEmpty())
+            return BookmarkDisplayPreview::describe(request, {}, tr("Client display geometry is unavailable."));
+        const QRect work = output.workArea.isEmpty() ? QRect(QPoint(), output.bounds.size()) : output.workArea;
+        monitors.append({mode, output.pixels, work, output.pixelRatio});
+    }
+    return BookmarkDisplayPreview::describe(request, monitors, monitors.isEmpty() ?
+        tr("Client display geometry is unavailable.") : selection.notice);
 }
 
 int SystemProperties::launcherHeightLimit(QWindow* window) const

@@ -34,6 +34,7 @@ public:
     Q_INVOKABLE int getRefreshRate(int displayIndex);
     Q_INVOKABLE QVariantList clientDisplayChoices(const QString& saved = QString()) const;
     Q_INVOKABLE int launcherHeightLimit(QWindow* window) const;
+    Q_INVOKABLE QVariantMap bookmarkDisplayPreview(const QVariantMap& request) const;
 
 signals:
     void clientDisplaysChanged();

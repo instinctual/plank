@@ -65,6 +65,7 @@ public:
 
     // -1 is unknown/offline, 0 is physical, and 1 is virtual.
     Q_INVOKABLE int plankHostDisplayPolicy(int computerIndex) const;
+    Q_INVOKABLE QVariantMap lastPhysicalDisplayLayout(int computerIndex) const;
 
     Q_INVOKABLE int plankVirtualMode1Choice(int computerIndex) const;
 

@@ -691,6 +691,22 @@ GridView {
                         editAddressText.text.trim() === editBookmarkDialog.originalAddress.trim() ?
                             editBookmarkDialog.hostDisplayPolicy : -1
                 },
+                PlankBookmarkDisplayPreview {
+                    id: editDisplayPreview
+                    objectName: "editDisplayPreview"
+                    Layout.fillWidth: true
+                    active: editBookmarkDialog.visible && editPages.currentPage === 1
+                    macHost: editCaptureSource.captureSource === 2
+                    hostLayout: editHostLayout.layoutChoice
+                    leftMode: editVirtualMode1.currentText
+                    rightMode: editVirtualMode2.currentText
+                    clientDisplays: editClientDisplays.selection
+                    nativeScaling: editScalingChoice.currentIndex === 0
+                    windowed: editWindowMode.startWindowed
+                    physicalLayout: active && !macHost && hostLayout === 1 &&
+                        editAddressText.text.trim() === editBookmarkDialog.originalAddress.trim() ?
+                        computerModel.lastPhysicalDisplayLayout(editBookmarkDialog.pcIndex) : ({})
+                },
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
@@ -773,7 +789,9 @@ GridView {
                 },
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Native preserves one host pixel per streamed pixel. Scaled-Span fits the complete host desktop into the client resolution.")
+                    text: editCaptureSource.captureSource === 2 ?
+                        qsTr("Mac Hosts stream the prepared desktop resolution. The Client fits the picture to its window.") :
+                        qsTr("Native streams the Host’s original pixels. Scaled-Span sizes the stream for the selected Client displays. Both fit the picture to the window.")
                     wrapMode: Text.Wrap
                     opacity: 0.72
                 }

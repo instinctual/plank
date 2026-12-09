@@ -13,7 +13,6 @@
 #ifdef Q_OS_MACOS
 #include "../../macapplication.h"
 #include "../macclipboardsync.h"
-#include "../macdisplays.h"
 #endif
 
 #include <QEvent>
@@ -122,18 +121,20 @@ bool QtSessionRuntime::snapshotDisplays()
         const auto bounds = screen->geometry();
         const auto pixels = QSize(qRound(bounds.width() * screen->devicePixelRatio()),
                                   qRound(bounds.height() * screen->devicePixelRatio()));
-        if (!bounds.isValid() || !pixels.isValid()) return false;
+        const auto mode = ClientDisplays::sessionMode(bounds, pixels, screen->name() == selection.target, m_Fullscreen);
+        if (!mode.bounds.isValid() || mode.nativeSize.isEmpty()) return false;
+        if (m_Fullscreen && !mode.backingSize.isEmpty())
+            qInfo("PLANK Mac display: fullscreen viewport=%dx%d backing=%dx%d top-inset=%d",
+                  mode.bounds.width(), mode.bounds.height(), mode.backingSize.width(), mode.backingSize.height(),
+                  mode.bounds.y() - bounds.y());
         Session::ClientDisplaySnapshot display;
         // One-based index into the current Qt screen snapshot.
         display.displayId = index + 1;
         display.logicalBounds = {bounds.x(), bounds.y(), bounds.width(), bounds.height()};
-        display.nativeSize = pixels;
-#ifdef Q_OS_MACOS
-        if (!MacDisplays::currentModeForBounds(display.logicalBounds, display.macBackingSize,
-                                               display.macMatchedBounds, m_Fullscreen)) return false;
-        display.nativeSize = display.macBackingSize;
-#endif
-        display.primary = screen->name() == selection.target;
+        display.nativeSize = mode.nativeSize;
+        display.macBackingSize = mode.backingSize;
+        display.macMatchedBounds = mode.bounds;
+        display.primary = mode.primary;
         if (display.primary) session.m_TargetDisplayId = display.displayId;
         session.m_ClientDisplays.append(display);
     }

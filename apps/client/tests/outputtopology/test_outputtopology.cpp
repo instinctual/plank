@@ -54,22 +54,15 @@ void TestOutputTopology::presentationOutputCountDuringTransitions()
 
 void TestOutputTopology::matchesMultipleNativeFullscreenViewports()
 {
-    for (int count : {-1, 0}) {
-        QVERIFY(!MacDisplayGeometry::useNativeFullscreen(count));
-    }
-
     // Each native Space uses its own camera inset and backing-pixel density.
-    for (int count : {1, 2, 3}) {
-        QVERIFY(MacDisplayGeometry::useNativeFullscreen(count));
-        int height = 1329, pixels = 2658;
-        QVERIFY(MacDisplayGeometry::insetTop(2056, height, 4112, pixels, 38));
-        QCOMPARE(height, 1291);
-        QCOMPARE(pixels, height * 2);
-        height = 1440; pixels = 1440;
-        QVERIFY(MacDisplayGeometry::insetTop(2560, height, 2560, pixels, 0));
-        QCOMPARE(height, 1440);
-        QCOMPARE(pixels, height);
-    }
+    int height = 1329, pixels = 2658;
+    QVERIFY(MacDisplayGeometry::insetTop(2056, height, 4112, pixels, 38));
+    QCOMPARE(height, 1291);
+    QCOMPARE(pixels, height * 2);
+    height = 1440; pixels = 1440;
+    QVERIFY(MacDisplayGeometry::insetTop(2560, height, 2560, pixels, 0));
+    QCOMPARE(height, 1440);
+    QCOMPARE(pixels, height);
 }
 
 void TestOutputTopology::advertisesOnlyImplementedClipboardSupport()

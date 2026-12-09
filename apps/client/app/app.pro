@@ -128,6 +128,7 @@ SOURCES += \
     streaming/bandwidth.cpp \
     path.cpp \
     backend/systemproperties.cpp \
+    backend/bookmarkdisplaypreview.cpp \
     wm.cpp
 
 macx: HEADERS += macapplication.h
@@ -136,6 +137,7 @@ HEADERS += \
     backend/authenticationtakeover.h \
     backend/nvaddress.h \
     backend/outputtopology.h \
+    backend/bookmarkdisplaypreview.h \
     backend/nvapp.h \
     utils.h \
     backend/computerseeker.h \

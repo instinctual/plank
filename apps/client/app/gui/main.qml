@@ -565,6 +565,19 @@ ApplicationWindow {
                     captureSource: addCaptureSource.captureSource
                     hostDisplayPolicy: addCaptureSource.hostDisplayPolicy
                 },
+                PlankBookmarkDisplayPreview {
+                    id: addDisplayPreview
+                    objectName: "addDisplayPreview"
+                    Layout.fillWidth: true
+                    active: addPcDialog.visible && addPages.currentPage === 1
+                    macHost: addCaptureSource.captureSource === 2
+                    hostLayout: addHostLayout.layoutChoice
+                    leftMode: addVirtualMode1.currentText
+                    rightMode: addVirtualMode2.currentText
+                    clientDisplays: addClientDisplays.selection
+                    nativeScaling: addScalingChoice.currentIndex === 0
+                    windowed: addWindowMode.startWindowed
+                },
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
@@ -650,7 +663,9 @@ ApplicationWindow {
                 },
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Native preserves one host pixel per streamed pixel. Scaled-Span fits the complete host desktop into the client resolution.")
+                    text: addCaptureSource.captureSource === 2 ?
+                        qsTr("Mac Hosts stream the prepared desktop resolution. The Client fits the picture to its window.") :
+                        qsTr("Native streams the Host’s original pixels. Scaled-Span sizes the stream for the selected Client displays. Both fit the picture to the window.")
                     wrapMode: Text.Wrap
                     opacity: 0.72
                 }

@@ -253,6 +253,21 @@ int ComputerModel::plankHostDisplayPolicy(int computerIndex) const
                 NvOutputTopology::PhysicalHostLayout) ? 1 : 0;
 }
 
+QVariantMap ComputerModel::lastPhysicalDisplayLayout(int computerIndex) const
+{
+    if (computerIndex < 0 || computerIndex >= m_Computers.size()) return {};
+    auto* computer = m_Computers.at(computerIndex);
+    QReadLocker lock(&computer->lock);
+    const auto& topology = computer->outputTopology;
+    if (topology.layoutKind != NvOutputTopology::PhysicalHostLayout || topology.virtualLayout ||
+            topology.outputs.isEmpty()) return {};
+    QVariantList rects;
+    for (const auto& output : topology.outputs)
+        rects.append(QRect(output.sourceX, output.sourceY, output.sourceWidth, output.sourceHeight));
+    return {{QStringLiteral("size"), QSize(topology.desktopWidth, topology.desktopHeight)},
+            {QStringLiteral("rects"), rects}};
+}
+
 int ComputerModel::plankVirtualMode1Choice(int computerIndex) const
 {
     Q_ASSERT(computerIndex >= 0 && computerIndex < m_Computers.count());

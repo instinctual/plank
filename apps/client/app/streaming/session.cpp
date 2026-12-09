@@ -1910,11 +1910,8 @@ bool Session::configurePlankLaunchGeometry()
     {
         QReadLocker lock(&m_Computer->lock);
         const int hostOutputs = m_Computer->outputTopology.outputCountForLayout(m_ResolvedHostLayout);
-        m_UseMultiDisplayPresentation = m_MultiDisplayPresentationAvailable;
-#ifdef Q_OS_DARWIN
-        // The Mac single-output policy is qualified independently of Wayland.
-        m_UseMultiDisplayPresentation = m_UseMultiDisplayPresentation && hostOutputs > 1;
-#endif
+        m_UseMultiDisplayPresentation = PlankDisplayMode::useCombinedClientSize(
+            m_MultiDisplayPresentationAvailable, hostOutputs);
         qInfo("PLANK presentation selection: host-outputs=%d client-multi=%d selected-outputs=%d",
                     hostOutputs, m_MultiDisplayPresentationAvailable,
                     m_UseMultiDisplayPresentation ? 2 : 1);

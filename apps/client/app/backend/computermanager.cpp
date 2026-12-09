@@ -15,11 +15,6 @@
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QScreen>
-#ifdef Q_OS_DARWIN
-#include "streaming/macdisplays.h"
-#include "streaming/macdisplaygeometry.h"
-#include <ApplicationServices/ApplicationServices.h>
-#endif
 
 #include <utility>
 #include <limits>
@@ -859,10 +854,13 @@ void ComputerManager::authenticateHost(NvComputer* computer, QString username,
         computer->plankSessionDisplayNotice = clientSelection.notice;
     }
     bool matchMac;
+    bool windowed;
     {
         QReadLocker lock(&computer->lock);
         matchMac = computer->plankCaptureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT &&
                 computer->plankHostLayout == NvOutputTopology::MatchClientHostLayout;
+        windowed = m_Prefs && m_Prefs->startWindowedOverride.has_value() ?
+                *m_Prefs->startWindowedOverride : computer->plankStartWindowed;
     }
     if (matchMac) {
         // Snapshot on the GUI thread before authentication. On macOS use the
@@ -870,33 +868,11 @@ void ComputerManager::authenticateHost(NvComputer* computer, QString username,
         // pixels alone lose the user's Retina "Looks like" setting.
         Q_ASSERT(QThread::currentThread() == qApp->thread());
         QVector<NvClientDisplay> displays;
-#ifdef Q_OS_DARWIN
-        CGDirectDisplayID ids[16];
-        uint32_t count = 0;
-        if (CGGetActiveDisplayList(16, ids, &count) == kCGErrorSuccess) {
-            const auto cliMode = m_Prefs ? m_Prefs->startWindowedOverride : std::nullopt;
-            bool startWindowed;
-            {
-                QReadLocker lock(&computer->lock);
-                startWindowed = cliMode.value_or(computer->plankStartWindowed);
-            }
-            const bool nativeFullscreen = !startWindowed && MacDisplayGeometry::useNativeFullscreen(count);
-            for (uint32_t index = 0; index < count; ++index) {
-                QSize mode;
-                QRect safeArea;
-                if (!MacDisplays::currentMode(ids[index], mode, safeArea, nativeFullscreen)) {
-                    displays.clear();
-                    break;
-                }
-                displays.append({safeArea, mode, mode});
-            }
-        }
-#else
         for (const auto& output : clientOutputs) {
             if (clientSelection.names.contains(output.name))
-                displays.append({output.bounds, output.pixels, {}, output.name == clientSelection.target});
+                displays.append(ClientDisplays::sessionMode(output.bounds, output.pixels,
+                                output.name == clientSelection.target, !windowed));
         }
-#endif
         QString error;
         matchedMode = NvOutputTopology::resolveMacClientDisplayMode(displays, &error, &matchedScale);
         if (matchedMode.isEmpty()) {
