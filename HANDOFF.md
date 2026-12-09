@@ -7,47 +7,49 @@ the focused plans and the artifact catalog.
 
 ## Desktop Client interface candidate
 
-Both desktop Client candidates identify as `1.6.0-client-ui-refresh`
-and use Client commit `368f383315e6d93781476ef7687351b9bec25824`.
-The Ubuntu package uses parent `8891bb70b54160865b1cf3748803ef2405192fcc`
-and the Mac package uses `fedfce06c8e18357a2aa9c289a9eec1db0c84716`.
-The intervening parent change updates an Ubuntu build check.
-The Client dependencies are common-C `c7d1b83143be1511735526ae8ce75a6d5c25f63c`
-and qmdnsengine `920c097ffa742e2968290f15d4dde6693aec02e5`.
+Both desktop Client packages on `client-ui-refresh` identify as
+`1.6.2-client-ui-refresh`. They use parent `f6b4b4cba2accc1121efed2c49f1aa90c1139cac` and Client
+`07438c1661fec0d62b9c4f8cdcd9d92994901985`. Client dependencies are common-C
+`c7d1b83143be1511735526ae8ce75a6d5c25f63c` and qmdnsengine
+`920c097ffa742e2968290f15d4dde6693aec02e5`.
 
-The Workstations window fits its bookmark rows up to 66% of the current
-monitor's usable height. The list scrolls beyond that, and a manual resize
-takes precedence. The heading and rows share a 24-point margin. Sign-in and
-connection dialogs have padded action buttons on the dialog surface. The
-workstation status includes the published in-session username. Eligible
-offline bookmarks still offer Wake PC. The sign-in lock icon was removed.
+The bookmark list begins 16 points below the PLANK bar with 24-point side
+margins. It fits rows up to 66% of the current monitor's usable height,
+then scrolls. A manual resize takes precedence. Workstation rows show the
+published in-session username. Eligible offline bookmarks offer Wake PC.
 
-In a native macOS fullscreen Space, pause at the top edge or just inside the
-picture near the upper center to reveal the toolbar below the system bars.
-The Client observes the screen edge while macOS owns mouse events there.
-The toolbar's **Video → Show performance statistics** opens live statistics.
+In both bookmark editors, the Displays tab previews the Host desktop and the
+same sample content on the selected Client screens. The drawing follows the
+Host outputs' pixel dimensions, the negotiated stream resolution, and the
+Client renderer's aspect fit and clipping. Mixed-size virtual monitors share
+a top edge. Match Host uses the bookmark's last authenticated physical layout
+when available. The windowed preview estimates the initial size. Mac-to-Mac
+Match Client uses the selected local displays for preview, sign-in and launch.
 [Desktop Client controls](docs/user/client-interface.md)
+
+In a fullscreen Mac session, pause at the top edge or just inside the picture
+near the upper center to reveal the unpinned toolbar below the system bars.
+**Video → Show performance statistics** opens the session statistics.
 
 | Installer | SHA-256 | Hosted build |
 | --- | --- | --- |
-| `plank-client_1.6.0-client-ui-refresh_amd64.deb` | `220d41d557a7b6f193182239ded4ffe80011454524f3dae58b90939dc846f730` | [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/48358884641) |
-| `plank-client_1.6.0-client-ui-refresh_arm64.pkg` | `eb29c37db0cc248c48fc42babcea84504a9c8e51099083839b97ac9dd875fca4` | [Signed macOS Client](https://github.com/instinctual/plank/actions/runs/48356763276) |
+| `plank-client_1.6.2-client-ui-refresh_amd64.deb` | `edaf6c7fd2b0c04de907e5349dbc403ebbc39ef4f2a3debd1fc8427a58b3864f` | [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/48373067215) |
+| `plank-client_1.6.2-client-ui-refresh_arm64.pkg` | `2258ce0661070f95f61a73fad075cda6ab78d21566556872dcbf93dfba1d844e` | [Signed macOS Client](https://github.com/instinctual/plank/actions/runs/48373068989) |
 
-Ubuntu qualification exercised the launcher at 100% and 125%, including
-a list of 17 bookmarks, independent bookmarks for one address, the screen
-height cap, manual resizing, row alignment and dialog spacing. The macOS 27
-runner exercised the fullscreen Metal window, unpinned toolbar, return to
-windowed mode, and input routing. The Mac installer targets Apple Silicon
-and macOS 26.7 or newer, matching the Host minimum. Apple notarization,
-stapling and Gatekeeper checks passed. Both downloaded packages matched
-their originating manifests.
+The Ubuntu runner exercised Add and Edit, the asymmetric 3840×2160 and
+1280×2160 layout, unequal heights, stream scaling and windowed presentation
+at 100% and 125%. It also checked the launcher spacing and height with up to
+17 bookmarks. Shared geometry tests covered a single 1920×1080 Client,
+a two-screen seam, last-known physical outputs and a Retina Mac canvas.
+The signed Apple Silicon PKG requires macOS 26.7 or newer and passed
+notarization, stapling and Gatekeeper. Both downloads matched their hashes.
 
-Find the installers under `artifacts/packages/candidates/1.6.0-client-ui-refresh/`
-and the generated UI screenshots under
-`artifacts/qualification/client-ui-refresh-1.6.0/`. Installed live-session
-acceptance on Ubuntu and with this identical Mac PKG on macOS 26.7 and 27
-remains open. Include an unpinned toolbar on a physical MacBook display in
-the Mac session checks.
+Packages are under `artifacts/packages/candidates/1.6.2-client-ui-refresh/`
+and launcher/editor screenshots under
+`artifacts/qualification/client-ui-refresh-1.6.2/`. Installed session
+acceptance remains open on Ubuntu and macOS 26.7 and 27. Include a native
+fullscreen MacBook toolbar and a two-monitor Mac-to-Mac selection when
+testing the installed Client.
 
 ## Published 1.5.10 release
 
