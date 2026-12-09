@@ -70,6 +70,26 @@ bash scripts/build/build-client-package-binaries.sh "$PLANK_SOURCE_ROOT/apps/cli
     }
     QT_QPA_PLATFORM=offscreen timeout 20 app/plank-client --version
 ) 2>&1 | tee "$reports/client-runtime.log"
+# Drive both bookmark dialogs and Preferences through the actual launcher using a
+# throwaway profile. The test library is never installed or linked into PLANK.
+navigation="$PLANK_WORK_ROOT/client-navigation-smoke.so"
+c++ -std=c++17 -shared -fPIC tests/protocol/client-navigation-smoke.cpp -o "$navigation" \
+    $(pkg-config --cflags --libs Qt6Quick Qt6Qml Qt6Test)
+for scale in 1 1.25; do
+    profile=$(mktemp -d)
+    destination="$reports/navigation-$scale"
+    mkdir -p "$destination" "$profile/runtime"
+    chmod 700 "$profile/runtime"
+    env XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" \
+        XDG_CACHE_HOME="$profile/cache" XDG_STATE_HOME="$profile/state" XDG_RUNTIME_DIR="$profile/runtime" \
+        QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" \
+        PLANK_UI_REPORT="$destination" timeout 60 env LD_PRELOAD="$navigation" \
+        "$PLANK_WORK_ROOT/client-build/app/plank-client" >"$destination/launcher.log" 2>&1 || {
+        cat "$destination/launcher.log"; exit 1
+    }
+    test -s "$destination/preferences-4.png"
+    rm -rf -- "$profile"
+done
 PLANK_QT_CLIENT_BINARY="$PLANK_WORK_ROOT/client-build/app/plank-client" \
     PLANK_QT_LAUNCHER_REPORTS="$reports" \
     PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-launcher.log" \

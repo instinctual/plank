@@ -989,7 +989,7 @@ if rg -n '— x264|PLANK_PROFILE_H264_.*BIT_' "$source_dir/app/gui/PlankEncoding
   exit 1
 fi
 for bookmark_layout_token in \
-  'height: Math.min(implicitHeight, parent.height - 20)' \
+  'height: Math.min(545, parent.height - 20)' \
   'id: unreachableActionComboBox' \
   'width: parent.width'; do
   rg -Fq "$bookmark_layout_token" \
@@ -1011,11 +1011,6 @@ done
 if rg -n 'Mute audio stream when Moonlight|Mutes Moonlight.s audio' \
   "$source_dir/app/gui/SettingsView.qml"; then
   echo "Moonlight branding remains in PLANK Audio Settings" >&2
-  exit 1
-fi
-if rg -n -U 'id: uiSettingsGroupBox\n[[:space:]]+parent: settingsColumn2' \
-  "$source_dir/app/gui/SettingsView.qml"; then
-  echo "UI Settings must remain in the left preference column" >&2
   exit 1
 fi
 echo "client_bookmark_bitrate_gate=pass"
@@ -1234,7 +1229,7 @@ if rg -Fq 'text: qsTr("Display…")' "$source_dir/app/gui/PcView.qml"; then
   echo "standalone workstation display menu must remain inside bookmark editing" >&2
   exit 1
 fi
-rg -U -q 'id: addPcDialog(.|\n)*width: Math\.min\(640, parent\.width - 40\)(.|\n)*dim: false' \
+rg -U -q 'id: addPcDialog(.|\n)*width: Math\.min\(720, parent\.width - 32\)(.|\n)*dim: false' \
   "$source_dir/app/gui/main.qml" || {
   echo "connection dialog must remain wide without dimming the launcher" >&2
   exit 1
@@ -1262,7 +1257,7 @@ echo "client_offline_bookmark_gate=pass"
 for bookmark_ui in \
   "$source_dir/app/gui/main.qml" \
   "$source_dir/app/gui/PcView.qml"; do
-  rg -Fq 'contentItem: PlankBookmarkForm {' "$bookmark_ui" &&
+  rg -Fq 'contentItem: PlankBookmarkPages {' "$bookmark_ui" &&
     rg -Uq 'id: (addressText|editAddressText)\s+Layout\.fillWidth: true' "$bookmark_ui" &&
     rg -Uq 'id: (nicknameText|editNicknameText)\b[^}]*Layout\.fillWidth: true' "$bookmark_ui" || {
     echo "bookmark address and nickname must fill the shared form in $bookmark_ui" >&2
@@ -1283,8 +1278,8 @@ for required_virtual_mode_token in \
   'addVirtualMode2.currentIndex = 1' \
   'property int virtualMode1Index: 9' \
   'property int virtualMode2Index: 1' \
-  'height: 1200' \
-  'minimumHeight: 900'; do
+  'Screen.desktopAvailableHeight' \
+  'Screen.desktopAvailableWidth'; do
   rg -Fq "$required_virtual_mode_token" \
     "$source_dir/app/backend/computermanager.h" \
     "$source_dir/app/backend/computermanager.cpp" \
@@ -1422,7 +1417,7 @@ if rg -n 'packet-size|SER_PACKETSIZE|\bpacketSize MEMBER|networkMtu|plank-networ
   exit 1
 fi
 for required_mtu_token in \
-  'Network Settings' \
+  'Transport' \
   ZeroTierQuicUdpPayloadMtu \
   quicUdpPayloadMtu \
   'Determine QUIC MTU automatically' \
@@ -1433,14 +1428,9 @@ for required_mtu_token in \
     exit 1
   }
 done
-if rg -U -q 'id: networkSettingsGroupBox\n[[:space:]]+parent:' \
-  "$source_dir/app/gui/SettingsView.qml"; then
-  echo "Network Settings is explicitly reparented outside the right configuration column" >&2
-  exit 1
-fi
-rg -U -q 'id: settingsColumn2(.|\n)*id: networkSettingsGroupBox' \
+rg -Uq 'visible: settingsPage.category === 4\s+Layout.fillWidth: true\s+objectName: "transportPreferences"' \
   "$source_dir/app/gui/SettingsView.qml" || {
-  echo "Network Settings is not assigned to the right configuration column" >&2
+  echo "Transport controls are missing from Network preferences" >&2
   exit 1
 }
 echo "client_network_mtu_gate=pass"

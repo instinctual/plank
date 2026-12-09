@@ -23,7 +23,7 @@ int main(int argc, char** argv)
     // Use the same style as the real Client, including its geometry defaults.
     qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark");
     qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#5A9CE6");
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#eabe91");
     QQuickStyle::setStyle(QStringLiteral("Material"));
     qputenv("QSG_RENDER_LOOP", "basic"); // match the actual Client
     QtSessionShell::configureWaylandExposure();

@@ -125,7 +125,7 @@ class QtSessionWorkflowTests(unittest.TestCase):
         for required in ('QQuickStyle::setStyle(QStringLiteral("Material"))',
                          '"QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark"',
                          '"QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense"',
-                         '"QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#5A9CE6"'):
+                         '"QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#eabe91"'):
             self.assertIn(required, source)
         self.assertLess(source.index('QQuickStyle::setStyle'),
                         source.index('QGuiApplication app('))

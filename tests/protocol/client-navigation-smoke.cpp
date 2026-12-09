@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Loaded only by the hosted test into the uninstalled Client, under a fresh XDG profile.
+#include <QCoreApplication>
+#include <QElapsedTimer>
+#include <QGuiApplication>
+#include <QImage>
+#include <QQmlContext>
+#include <QQmlExpression>
+#include <QQuickWindow>
+#include <QTest>
+#include <QTimer>
+#include <functional>
+
+namespace {
+void require(bool ok, const char* message)
+{
+    if (!ok) qFatal("Client navigation: %s", message);
+}
+
+void await(const std::function<bool()>& condition, const char* message)
+{
+    QElapsedTimer timer;
+    timer.start();
+    while (!condition() && timer.elapsed() < 6000) QTest::qWait(20);
+    require(condition(), message);
+}
+
+QObject* named(QQmlContext* context, const char* id)
+{
+    auto* result = context->objectForName(QString::fromLatin1(id));
+    require(result != nullptr, id);
+    return result;
+}
+
+QVariant evaluate(QQmlContext* context, QObject* owner, const char* source)
+{
+    QQmlExpression expression(context, owner, QString::fromLatin1(source));
+    auto result = expression.evaluate();
+    if (expression.hasError()) qFatal("%s", qPrintable(expression.error().toString()));
+    return result;
+}
+
+void invoke(QObject* object, const char* method)
+{
+    require(QMetaObject::invokeMethod(object, method), method);
+}
+
+void capture(QQuickWindow* window, const QString& name)
+{
+    QTest::qWait(120);
+    const auto image = window->grabWindow();
+    require(!image.isNull(), "capture");
+    require(image.save(qEnvironmentVariable("PLANK_UI_REPORT") + "/" + name + ".png"), "save screenshot");
+}
+
+void navigate()
+{
+    QQuickWindow* window = nullptr;
+    await([&] {
+        for (auto* candidate : QGuiApplication::allWindows()) {
+            auto* quick = qobject_cast<QQuickWindow*>(candidate);
+            if (quick && quick->isVisible() && qmlContext(quick)) window = quick;
+        }
+        return window != nullptr;
+    }, "visible launcher");
+    auto* context = qmlContext(window);
+    auto* stack = named(context, "stackView");
+    auto* grid = stack->property("currentItem").value<QObject*>();
+    require(grid && grid->property("count").toInt() == 0, "empty isolated profile");
+    auto* add = named(context, "addPcDialog");
+    for (const bool windowed : {false, true}) {
+        invoke(named(context, "addPcButton"), "clicked");
+        await([&] { return add->property("opened").toBool(); }, "add opened");
+        auto* pages = named(context, "addPages");
+        require(pages->property("currentPage").toInt() == 0, "start on connection tab");
+        named(context, "addressText")->setProperty("text", "127.0.0.1");
+        named(context, "nicknameText")->setProperty("text", windowed ? "Layout review" : "Flame finishing");
+        pages->setProperty("currentPage", 1);
+        require(!named(context, "addWindowMode")->property("startWindowed").toBool(), "Borderless initial value");
+        named(context, "addWindowMode")->setProperty("startWindowed", windowed);
+        if (!windowed) {
+            named(context, "addHostLayout")->setProperty("currentIndex", 3);
+            capture(window, "bookmark-displays");
+            pages->setProperty("currentPage", 2);
+            capture(window, "bookmark-video");
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(2, 3));
+            require(add->property("opened").toBool(), "outside click retained draft");
+        }
+        invoke(add, "accept");
+        await([&] { return !add->property("visible").toBool() && grid->property("count").toInt() == (windowed ? 2 : 1); }, "save independent bookmark");
+    }
+    capture(window, "workstations");
+    auto* pc = qmlContext(grid);
+    require(evaluate(pc, grid, "computerModel.plankStartWindowed(0) !== computerModel.plankStartWindowed(1)").toBool(), "independent modes on one host");
+    evaluate(pc, grid, "itemAtIndex(0).pcContextMenu.open()");
+    evaluate(pc, grid, "const menu = itemAtIndex(0).pcContextMenu; for (let i = 0; i < menu.count; i++) { const entry = menu.itemAt(i); if (entry.objectName === 'editBookmarkAction') { entry.triggered(); break; } }");
+    auto* edit = named(pc, "editBookmarkDialog");
+    await([&] { return edit->property("opened").toBool(); }, "edit from row menu");
+    require(named(pc, "editPages")->property("currentPage").toInt() == 1, "edit display tab");
+    invoke(edit, "reject");
+    await([&] { return !edit->property("visible").toBool(); }, "edit dismissed");
+    auto* login = named(pc, "loginDialog");
+    login->setProperty("pcIndex", 0);
+    login->setProperty("subtitle", "Flame finishing · finish.example");
+    invoke(login, "open");
+    await([&] { return login->property("opened").toBool(); }, "sign-in opened");
+    named(pc,"usernameField")->setProperty("text","demo.operator");
+    capture(window, "workstation-sign-in");
+    invoke(login, "reject");
+    invoke(named(context, "settingsButton"), "clicked");
+    await([&] { return stack->property("currentItem").value<QObject*>() != grid; }, "preferences opened");
+    auto* settings = stack->property("currentItem").value<QObject*>();
+    for (int category = 0; category != 5; ++category) {
+        require(settings->setProperty("category", category), "select preferences category");
+        capture(window, QStringLiteral("preferences-%1").arg(category));
+    }
+    invoke(named(context, "backButton"), "clicked");
+    await([&] { return stack->property("currentItem").value<QObject*>() == grid; }, "back to workstations");
+    require(grid->property("count").toInt() == 2, "bookmarks survived navigation");
+    qInfo("client_navigation=pass");
+    QCoreApplication::quit();
+}
+void start() { QTimer::singleShot(1000, qApp, navigate); }
+}
+Q_COREAPP_STARTUP_FUNCTION(start)
