@@ -5,6 +5,39 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Desktop Client interface candidate
+
+The `client-ui-refresh` branch has Ubuntu and Apple Silicon Client candidates at
+`1.5.13-client-ui-refresh`. Both installers use parent
+`f247d4bf76cebea9896b471bf088687e59057b84` and Client
+`4ab875a675cfa1165d93099e16161f394418deef`. The Client dependencies are
+common-C `c7d1b83143be1511735526ae8ce75a6d5c25f63c` and qmdnsengine
+`920c097ffa742e2968290f15d4dde6693aec02e5`.
+
+The workstation list shows the published in-session user and offers Wake PC
+on eligible offline bookmarks. Bookmark and preference controls are grouped
+by task. The session toolbar opens live performance statistics under
+**Video → Show performance statistics**. [Desktop Client controls](docs/user/client-interface.md)
+
+| Installer | SHA-256 | Hosted build |
+| --- | --- | --- |
+| `plank-client_1.5.13-client-ui-refresh_amd64.deb` | `411ad3ac860815ee4f8c14e4e856cc6025fc96fb81f91fa5fdd0b813b6f50c4e` | [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/48279133641) |
+| `plank-client_1.5.13-client-ui-refresh_arm64.pkg` | `084157d3db7bb4c4326a9db2cdf649721116e3113957504dce58c84c6dff0842` | [Signed macOS Client](https://github.com/instinctual/plank/actions/runs/48279133590) |
+
+Ubuntu qualification drove the built launcher at 100% and 125% scale. It
+saved two bookmarks for one address, reopened an exact 42.5 Mbps setting,
+exercised all five preference categories and used the 550 × 440 window.
+GNOME compositor, sanitizer, takeover, reconnect and package checks passed.
+The macOS 27 runner passed the Client tests, Apple notarization, stapling and
+Gatekeeper verification. The installer targets Apple Silicon and macOS 15.0
+or newer. Both downloaded packages matched their builder manifests.
+
+Find the installers under `artifacts/packages/candidates/1.5.13-client-ui-refresh/`
+and the launcher and session screenshots under
+`artifacts/qualification/client-ui-refresh-1.5.13/`. The `qt-fixtures`
+images use example workstation states. Installed live-session acceptance on
+a qualified Ubuntu Client and on macOS 15 and 27 is pending.
+
 ## Published 1.5.10 release
 
 PLANK 1.5.10 was published on December 8, 2026. All six public downloads
