@@ -308,6 +308,9 @@ private slots:
         QQuickItem* firstPanel = nullptr;
         QVERIFY(QMetaObject::invokeMethod(list, "itemAt", Q_RETURN_ARG(QQuickItem*, firstPanel), Q_ARG(int, 0)));
         QVERIFY(firstPanel);
+        // Repeater creates the delegates before the next frame positions them.
+        QTRY_COMPARE(firstPanel->width(), picker->width());
+        QTRY_VERIFY(firstPanel->mapToScene(QPointF()).y() > 0);
         QTest::mouseClick(&view, Qt::LeftButton, Qt::NoModifier,
                           firstPanel->mapToScene(firstPanel->boundingRect().center()).toPoint());
         QTRY_COMPARE(picker->property("selected").toMap().value(first).toString(), choices.value(first).toString());
@@ -363,6 +366,8 @@ private slots:
     {
         QtSessionWindow window;
         prepare(window);
+        window.setPinned(true);
+        QTRY_VERIFY(window.toolbarVisible());
         QSignalSpy remote(&window, &QtSessionWindow::remoteButton);
         const auto click = [&](const QPointF& point) {
             mouse(window, QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton);
