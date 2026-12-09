@@ -30,7 +30,7 @@ currently qualified PLANK products.
 
 From 1.2.00, the Ubuntu Client uses Qt-owned streaming windows and direct
 PipeWire playback. It replaces the ordinary `plank-client` package, retaining
-bookmarks, settings and trusted Hosts. The macOS Client implementation is unchanged.
+bookmarks, settings and trusted Hosts. Ubuntu and macOS share the Qt launcher and session controls.
 
 PLANK is in late integration and production hardening. Use the
 [release notes](https://github.com/instinctual/plank/releases) for the version
@@ -112,6 +112,8 @@ macOS controls privacy approvals; installation does not silently grant them.
 See [permission setup](docs/user/permissions.md). The macOS Host installer
 requires FileVault to be disabled; remote FileVault preboot unlock is not
 supported.
+
+See the [desktop Client guide](docs/user/client-interface.md) for bookmark settings, session takeover, and the performance overlay.
 
 Open PLANK Client, add a bookmark with the Host address and a nickname, and
 choose the display layout and encoding profile. Bookmarks can be created while

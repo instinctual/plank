@@ -1,5 +1,6 @@
 # User documentation
 
+- [Desktop Client controls and session statistics](client-interface.md)
 - [Application metrics and Grafana](metrics.md)
 - [Bookmark Host options](bookmark-host-options.md)
 - [Client Internet indicator](client-internet-connectivity.md)

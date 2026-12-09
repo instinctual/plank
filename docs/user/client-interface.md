@@ -1,0 +1,30 @@
+# Using the desktop Client
+
+## Workstations and bookmarks
+
+Choose a workstation row to connect. Its address, Host version and connection status appear beside the bookmark name. An occupied Host can also publish its in-session username. Open the three-dot menu or right-click the row to edit the bookmark. An offline manual bookmark offers **Wake PC** when the administrator has enabled the wake service.
+
+Use the plus button to add a bookmark. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
+
+| Bookmark tab | Settings |
+| --- | --- |
+| Connection | Host address and bookmark name |
+| Displays | Host display layout, individual resolutions, Client monitors, scaling and Borderless or Windowed mode |
+| Video | Capture source, encoding profile and the startup bitrate for each profile |
+| USB devices | Individual Tangent Element panels to forward from an Ubuntu Client to a Rocky Host |
+
+The available choices follow the Host and Client capabilities. Set shared defaults under **Preferences**. Video, audio and camera, keyboard, network, and general settings each have their own page.
+
+## Signing in and changing sessions
+
+Use the workstation operating-system account to sign in. A declined sign-in lets you correct the password on the same form. If another PLANK client owns the session, **Take Over** disconnects that client and connects yours. **Cancel** leaves its session running.
+
+If the Host presents a different public key, open **Show details** and verify the replacement fingerprint with the workstation administrator. Selecting **Trust Replacement Host** authorizes the new identity for this bookmark address.
+
+A desktop handoff shows **Opening your desktop** or **Returning to the sign-in screen** over the picture. During a network interruption the Client reconnects automatically under the default recovery policy. The notice clears when the stream recovers. **Disconnect** ends the session immediately.
+
+## Viewing performance
+
+Reveal the session toolbar, click **Video** beside the information icon, then choose **Show performance statistics**. The same menu item or the overlay's close button hides it. The keyboard shortcut is **Ctrl+Alt+Shift+S** on Ubuntu and **Control+Option+Shift+S** on macOS. To start sessions with the overlay visible, enable **Show performance stats while streaming** under **Preferences → Video**.
+
+Compare incoming video loss before and after forward error correction (FEC). A nonzero before-FEC value and zero after FEC indicate the receiver observed loss and reports no unrecovered loss in the displayed window. A dash means a measurement is unavailable. Received, decoded and rendered frame rates are shown separately. **More statistics** includes the capture source, encoder, reported presentation precision, Host processing time, and Client queue drops.

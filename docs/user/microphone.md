@@ -4,7 +4,7 @@ Linux/macOS Clients can forward microphone input to a compatible macOS Host.
 It is not available on Linux Hosts. Host and Client negotiate support; matching
 product versions are not required.
 
-In Client **Audio Settings**:
+Open **Preferences → Audio & camera → Microphone**.
 
 - **Enable microphone:** Manual is the default and starts muted; click the toolbar
   microphone to enable it. Automatic starts the OS-selected recording device

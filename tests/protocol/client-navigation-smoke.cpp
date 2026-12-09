@@ -101,7 +101,8 @@ void navigate()
     await([&] { return !edit->property("visible").toBool(); }, "edit dismissed");
     auto* login = named(pc, "loginDialog");
     login->setProperty("pcIndex", 0);
-    login->setProperty("subtitle", "Flame finishing · finish.example");
+    login->setProperty("workstationName", "Flame finishing");
+    login->setProperty("workstationAddress", "finish.example");
     invoke(login, "open");
     await([&] { return login->property("opened").toBool(); }, "sign-in opened");
     named(pc,"usernameField")->setProperty("text","demo.operator");
