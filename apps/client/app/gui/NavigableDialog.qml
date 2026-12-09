@@ -23,7 +23,7 @@ PlankSizedDialog {
     }
     header: Item {
         visible: control.title.length > 0
-        implicitHeight: visible ? heading.implicitHeight + 30 + (control.hasWorkstation ? summary.height + 4 : 0) : 0
+        implicitHeight: control.title.length ? heading.implicitHeight + 30 + (control.hasWorkstation ? summary.height + 4 : 0) : 0
         implicitWidth: heading.implicitWidth + 44
         Rectangle {
             id: summary

@@ -12,8 +12,18 @@ FocusScope {
     objectName: qsTr("Preferences")
     property int category: 0
     readonly property bool narrowNavigation: width < 720
-    implicitHeight: Math.max(narrowNavigation ? 0 : navigation.implicitHeight + 24,
-                             fields.implicitHeight + scroll.topPadding + scroll.bottomPadding)
+    // All sections use the same measured width, including the hidden categories.
+    // Scrolling uses only the selected category; the launcher reserves the tallest.
+    implicitHeight: {
+        if (!fields || !categoryHeading || !navigation || !scroll || !categories) return 0
+        const totals = categories.map(() => 0)
+        for (const section of fields.children) {
+            if (section.categoryIndex !== undefined && section.supported)
+                totals[section.categoryIndex] += fields.spacing + section.implicitHeight
+        }
+        return Math.max(narrowNavigation ? 0 : navigation.implicitHeight + 24,
+                        categoryHeading.implicitHeight + Math.max(...totals) + scroll.topPadding + scroll.bottomPadding)
+    }
     signal languageChanged()
     readonly property var categories: [
         [qsTr("General"), "sliders-horizontal"], [qsTr("Video"), "monitor"],
@@ -26,8 +36,17 @@ FocusScope {
         active: Qt.platform.os === "osx"
         source: active ? "MacPermissionsDialog.qml" : ""
     }
+    property bool visited: false
+    StackView.onActivated: visited = true
     StackView.onDeactivating: StreamingPreferences.save()
-    Component.onDestruction: StreamingPreferences.save()
+    Component.onDestruction: if (visited) StreamingPreferences.save()
+
+    component CategorySection: PlankSection {
+        required property int categoryIndex
+        property bool supported: true
+        width: fields.width
+        visible: supported && settingsPage.category === categoryIndex
+    }
 
     RowLayout {
         anchors.fill: parent
@@ -74,18 +93,19 @@ FocusScope {
             clip: true
             padding: settingsPage.width < 760 ? 14 : 26
             contentWidth: availableWidth
+            contentHeight: fields.implicitHeight
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
             Connections {
                 target: settingsPage
                 function onCategoryChanged() { scroll.contentItem.contentY = 0 }
             }
-            ColumnLayout {
+            Column {
                 id: fields
                 width: scroll.availableWidth
                 spacing: 16
                 RowLayout {
-                    Layout.fillWidth: true
-                    Layout.bottomMargin: 2
+                    id: categoryHeading
+                    width: fields.width
                     Label {
                         text: settingsPage.narrowNavigation ? qsTr("Preferences") : settingsPage.categories[settingsPage.category][0]
                         Layout.fillWidth: true; font.pixelSize: 24; font.weight: Font.DemiBold
@@ -99,9 +119,8 @@ FocusScope {
                         onActivated: settingsPage.category = currentIndex
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 0
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 0
                     title: qsTr("Interface")
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
@@ -124,7 +143,6 @@ FocusScope {
                                     }
                                 }
 
-                                activated(currentIndex)
                             }
 
                             id: languageComboBox
@@ -301,9 +319,8 @@ FocusScope {
                         }
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 1
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 1
                     title: qsTr("Playback")
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
@@ -550,9 +567,8 @@ FocusScope {
                         }
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 1
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 1
                     title: qsTr("Statistics")
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
@@ -578,9 +594,8 @@ FocusScope {
                         }
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 2
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 2
                     title: qsTr("Playback")
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
@@ -641,9 +656,8 @@ FocusScope {
                         }
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 2
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 2
                     title: qsTr("Microphone")
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel { text: qsTr("Enable microphone") }
@@ -673,9 +687,9 @@ FocusScope {
                         }
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 2 && StreamingPreferences.nativeCameraSupported
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 2
+                    supported: StreamingPreferences.nativeCameraSupported
                     title: qsTr("Camera")
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
@@ -702,7 +716,7 @@ FocusScope {
                                 model = entries
                                 currentIndex = selected
                             }
-                            Component.onCompleted: refreshCameras()
+                            onVisibleChanged: if (visible) refreshCameras()
                             onPressedChanged: if (pressed) refreshCameras()
                             onActivated: StreamingPreferences.cameraDevice = currentValue
                             Accessible.name: qsTr("Forward camera")
@@ -712,9 +726,8 @@ FocusScope {
                         }
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 3
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 3
                     title: qsTr("Keyboard shortcuts")
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
@@ -732,9 +745,9 @@ FocusScope {
                         }
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 3 && Qt.platform.os === "osx"
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 3
+                    supported: Qt.platform.os === "osx"
                     title: qsTr("macOS permissions")
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
@@ -751,9 +764,8 @@ FocusScope {
                         }
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 4
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 4
                     objectName: "transportPreferences"
                     title: qsTr("Transport")
                     contentItem: PlankSettingsGrid {
@@ -802,9 +814,8 @@ FocusScope {
                         }
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 4
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 4
                     title: qsTr("Session recovery")
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
@@ -877,9 +888,8 @@ FocusScope {
                         }
                     }
                 }
-                PlankSection {
-                    visible: settingsPage.category === 4
-                    Layout.fillWidth: true
+                CategorySection {
+                    categoryIndex: 4
                     title: qsTr("Discovery")
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {

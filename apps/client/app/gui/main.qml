@@ -17,9 +17,30 @@ PlankLauncherWindow {
     height: minimumHeight
     minimumWidth: Math.min(550, Screen.desktopAvailableWidth)
     minimumHeight: Math.min(440, heightLimit || Screen.height)
-    showingBookmarkList: !!stackView.currentItem && stackView.currentItem.bookmarkListHeight !== undefined
-    pageContentHeight: showingBookmarkList ? stackView.currentItem.bookmarkListHeight :
-                       stackView.currentItem ? stackView.currentItem.implicitHeight : 0
+    readonly property var bookmarkPage: stackView.depth > 1 ? stackView.get(0) : stackView.currentItem
+    property real preferredEditorHeight: 0
+    // Measure the ordinary Add form at rest. Editing a draft can then reveal
+    // controls or longer explanations without moving the window or its footer.
+    Binding {
+        target: window
+        property: "preferredEditorHeight"
+        when: !addPcDialog.visible
+        value: addPages.implicitHeight + addPcDialog.topPadding + addPcDialog.bottomPadding +
+               Math.max(addPcDialog.header.implicitHeight, window.bookmarkPage?.editorHeaderHeight ?? 0) +
+               addPcDialog.footer.implicitHeight + 2 * (addPcDialog.spacing + addPcDialog.verticalMargin)
+        restoreMode: Binding.RestoreNone
+    }
+    pageContentHeight: runConfigChecks ? Math.max(bookmarkPage?.bookmarkListHeight ?? 0,
+                    preferencesLoader.item?.implicitHeight ?? 0, preferredEditorHeight) : 0
+
+    Loader {
+        id: preferencesLoader
+        active: runConfigChecks
+        visible: false
+        width: stackView.width
+        height: stackView.height
+        source: "qrc:/gui/SettingsView.qml"
+    }
 
     PlankTheme {
         id: theme
@@ -177,22 +198,6 @@ PlankLauncherWindow {
         return str.startsWith(className + "(") || str.startsWith(className + "_QML");
     }
 
-    function navigateTo(url, objectType)
-    {
-        var existingItem = stackView.find(function(item, index) {
-            return qmltypeof(item, objectType)
-        })
-
-        if (existingItem !== null) {
-            // Pop to the existing item
-            stackView.pop(existingItem)
-        }
-        else {
-            // Create a new item
-            stackView.push(url)
-        }
-    }
-
     header: ToolBar {
         id: toolBar
         height: 56
@@ -283,7 +288,8 @@ PlankLauncherWindow {
                 visible: stackView.depth === 1
                 Accessible.name: qsTr("Preferences")
 
-                onClicked: navigateTo("qrc:/gui/SettingsView.qml", "SettingsView")
+                onClicked: if (preferencesLoader.item && stackView.currentItem !== preferencesLoader.item)
+                    stackView.push(preferencesLoader.item)
 
                 Keys.onDownPressed: {
                     stackView.currentItem.forceActiveFocus(Qt.TabFocus)
@@ -362,6 +368,7 @@ PlankLauncherWindow {
 
     NavigableDialog {
         id: addPcDialog
+        fillEditorHeight: true
         title: qsTr("Add bookmark")
         headingIcon: "qrc:/res/interface/bookmark.svg"
         showCloseButton: true
@@ -485,6 +492,7 @@ PlankLauncherWindow {
 
         contentItem: PlankBookmarkPages {
             id: addPages
+            collapsedResolutionHeight: Math.max(0, addResolutionColumn.implicitHeight - addResolutionRow.implicitHeight)
             showUsb: Qt.platform.os === "linux" && addCaptureSource.captureSource !== 2
             connectionFields: [
                 Label {
@@ -555,9 +563,11 @@ PlankLauncherWindow {
                     windowed: addWindowMode.startWindowed
                 },
                 RowLayout {
+                    id: addResolutionRow
                     Layout.fillWidth: true
                     spacing: 12
                     ColumnLayout {
+                        id: addResolutionColumn
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         visible: addCaptureSource.captureSource === 2 ? addHostLayout.layoutChoice === 1 : addHostLayout.layoutChoice >= 2

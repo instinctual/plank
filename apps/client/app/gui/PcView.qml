@@ -28,6 +28,7 @@ GridView {
     flickableDirection: Flickable.VerticalFlick
     boundsBehavior: Flickable.OvershootBounds
     clip: true
+    readonly property real editorHeaderHeight: editBookmarkDialog.header.implicitHeight
     readonly property int bookmarkListHeight: Math.ceil(topMargin + count * cellHeight + bottomMargin)
     Component.onCompleted: {
         // Don't show any highlighted item until interacting with them.
@@ -524,6 +525,7 @@ GridView {
 
     NavigableDialog {
         id: editBookmarkDialog
+        fillEditorHeight: true
         property int pcIndex: -1
         property string originalAddress: ""
         property string originalNickname: ""

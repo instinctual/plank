@@ -24,7 +24,10 @@ ColumnLayout {
     function refresh() {
         if (active) geometry = SystemProperties.bookmarkDisplayPreview(request)
     }
-    onActiveChanged: Qt.callLater(refresh)
+    onActiveChanged: {
+        if (active) Qt.callLater(refresh)
+        else geometry = ({})
+    }
     onRequestChanged: Qt.callLater(refresh)
     Connections {
         target: SystemProperties

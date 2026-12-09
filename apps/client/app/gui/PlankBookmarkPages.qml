@@ -10,6 +10,7 @@ ColumnLayout {
     property alias usbFields: usb.fields
     property alias currentPage: tabs.currentIndex
     property bool showUsb: false
+    property real collapsedResolutionHeight: 0
     spacing: 10
     onShowUsbChanged: if (!showUsb && tabs.currentIndex === 3) tabs.currentIndex = 0
     PlankTheme { id: theme }
@@ -36,15 +37,15 @@ ColumnLayout {
         PageTab { text: qsTr("Video"); symbol: "video" }
         PageTab { text: qsTr("USB devices"); symbol: "usb"; visible: root.showUsb; width: visible ? implicitWidth : 0; enabled: visible }
     }
-    StackLayout {
-        Layout.fillWidth: true; Layout.fillHeight: true
-        currentIndex: tabs.currentIndex
-        // StackLayout normally measures the largest of all four pages.
-        Layout.preferredHeight: [connection, displays, video, usb][currentIndex]?.implicitHeight ?? 0
+    Item {
+        Layout.fillWidth: true
+        Layout.fillHeight: true
         Layout.minimumHeight: 0
-        PlankFormScroll { id: connection }
-        PlankFormScroll { id: displays }
-        PlankFormScroll { id: video }
-        PlankFormScroll { id: usb }
+        implicitHeight: Math.max(connection.implicitHeight, displays.implicitHeight + root.collapsedResolutionHeight,
+                                 video.implicitHeight, root.showUsb ? usb.implicitHeight : 0)
+        PlankFormScroll { id: connection; anchors.fill: parent; visible: tabs.currentIndex === 0 }
+        PlankFormScroll { id: displays; anchors.fill: parent; visible: tabs.currentIndex === 1 }
+        PlankFormScroll { id: video; anchors.fill: parent; visible: tabs.currentIndex === 2 }
+        PlankFormScroll { id: usb; anchors.fill: parent; visible: tabs.currentIndex === 3 }
     }
 }

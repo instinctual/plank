@@ -60,7 +60,7 @@ private:
         int limit = 0;
         if (m_Window && m_Screen && !m_Screen->availableGeometry().isEmpty()) {
             const auto frame = m_Window->frameMargins();
-            limit = qMax(1, m_Screen->availableGeometry().height() * 66 / 100 - frame.top() - frame.bottom());
+            limit = qMax(1, m_Screen->availableGeometry().height() * 75 / 100 - frame.top() - frame.bottom());
         }
         if (limit == m_HeightLimit) return;
         m_HeightLimit = limit;
