@@ -33,7 +33,7 @@ NavigableDialog {
             }
         }
     }
-    footer: DialogButtonBox {
+    footer: PlankDialogActions {
         alignment: Qt.AlignRight
         PlankButton {
             id: cancelButton

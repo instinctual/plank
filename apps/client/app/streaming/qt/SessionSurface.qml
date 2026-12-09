@@ -97,6 +97,10 @@ Item {
         }
     }
 
+    component Divider: Rectangle {
+        x: -5; anchors.verticalCenter: parent.verticalCenter
+        width: 1; height: 20; color: theme.borderSubtle
+    }
     component StatReadout: Item {
         id: stat
         required property string label
@@ -182,6 +186,7 @@ Item {
             }
             StatReadout {
                 objectName: "fpsStat"
+                Divider {}
                 label: "FPS"
                 value: (sessionWindow.telemetry.fps || 0).toFixed(1)
                 widthSample: "999.9"
@@ -239,6 +244,7 @@ Item {
                 }
                 Text {
                     id: targetText
+                    Divider { anchors.verticalCenterOffset: 6 }
                     Layout.preferredWidth: Math.max(implicitWidth, Math.ceil(targetWidthMetrics.advanceWidth))
                     text: "Encoder Target " + (sessionWindow.bitrateKbps / 1000).toFixed(1) + " Mbps"
                     color: sessionWindow.liveSession && !sessionWindow.telemetry.bitrateConfirmed ? "#edc76b" : "#eff1f4"

@@ -25,6 +25,7 @@ CenteredGridView {
     // the complete content width instead of stopping at an arbitrary cap.
     cellWidth: availableWidth
     minMargin: Math.min(28, width * 0.035)
+    horizontalMargin: minMargin
     cellHeight: 73
     header: Item {
         width: pcGrid.cellWidth
@@ -193,6 +194,9 @@ CenteredGridView {
         }
 
         property alias pcContextMenu : pcContextMenuLoader.item
+        function openActions() {
+            pcContextMenu.popup(moreButton, moreButton.width - pcContextMenu.width, moreButton.height)
+        }
 
         Column {
             id: workstationIdentity
@@ -286,13 +290,17 @@ CenteredGridView {
             sourceComponent: NavigableMenu {
                 id: pcContextMenu
                 MenuItem {
-                    text: qsTr("PC Status: %1").arg(pcEntry.sessionStatusText())
-                    font.bold: true
                     enabled: false
+                    implicitHeight: 29
+                    contentItem: RowLayout {
+                        Label { text: qsTr("PC status"); color: theme.textSecondary; font.pixelSize: 11; Layout.fillWidth: true }
+                        Label { text: pcEntry.sessionStatusText(); textFormat: Text.PlainText; color: theme.textPrimary; elide: Text.ElideRight; font.pixelSize: 12; Layout.maximumWidth: 150 }
+                    }
                 }
                 NavigableMenuItem {
                     parentMenu: pcContextMenu
                     text: qsTr("Wake PC")
+                    icon.source: "qrc:/res/interface/activity.svg"
                     visible: computerModel.relayWakeEnabled && model.manualBookmark &&
                              !model.statusUnknown && !model.online
                     onTriggered: computerModel.requestRelayWake(index)
@@ -301,6 +309,7 @@ CenteredGridView {
                     parentMenu: pcContextMenu
                     objectName: "editBookmarkAction"
                     text: qsTr("Edit bookmark…")
+                    icon.source: "qrc:/res/interface/pencil.svg"
                     visible: model.manualBookmark
                     onTriggered: {
                         editBookmarkDialog.pcIndex = index
@@ -334,7 +343,8 @@ CenteredGridView {
                 }
                 NavigableMenuItem {
                     parentMenu: pcContextMenu
-                    text: qsTr("Delete PC")
+                    text: qsTr("Delete…")
+                    icon.source: "qrc:/res/interface/trash-2.svg"
                     onTriggered: {
                         deletePcDialog.pcIndex = index
                         deletePcDialog.pcName = model.name
@@ -360,7 +370,7 @@ CenteredGridView {
                 }
             } else if (!model.online) {
                 // Using open() here because it may be activated by keyboard
-                pcContextMenu.open()
+                openActions()
             }
         }
 
@@ -371,7 +381,7 @@ CenteredGridView {
             }
             else {
                 // Qt 5.9 doesn't have popup()
-                pcContextMenu.open()
+                openActions()
             }
         }
 
@@ -392,13 +402,13 @@ CenteredGridView {
             width: 36; height: 36
             iconSource: "qrc:/res/interface/ellipsis.svg"
             Accessible.name: qsTr("Actions for %1").arg(model.name)
-            onClicked: pcEntry.pcContextMenu.popup(moreButton, 0, height)
+            onClicked: pcEntry.openActions()
         }
 
         Keys.onMenuPressed: {
             // We must use open() here so the menu is positioned on
             // the ItemDelegate and not where the mouse cursor is
-            pcContextMenu.open()
+            openActions()
         }
 
         Keys.onDeletePressed: {

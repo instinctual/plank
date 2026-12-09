@@ -2,6 +2,5 @@
     <qresource prefix="/res">
         <file alias="baseline-help_outline-24px.svg">../../app/res/baseline-help_outline-24px.svg</file>
         <file alias="baseline-error_outline-24px.svg">../../app/res/baseline-error_outline-24px.svg</file>
-        <file alias="interface/monitor.svg">../../app/res/interface/monitor.svg</file>
     </qresource>
 </RCC>

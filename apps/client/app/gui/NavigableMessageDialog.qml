@@ -50,7 +50,7 @@ NavigableDialog {
                 width: 36
                 height: 36
             }
-            visible: !showSpinner
+            visible: !showSpinner && source.toString() !== ""
         }
 
         Label {
@@ -71,7 +71,7 @@ NavigableDialog {
         }
     }
 
-    footer: DialogButtonBox {
+    footer: PlankDialogActions {
         id: dialogButtonBox
         standardButtons: dialog.standardButtons
 

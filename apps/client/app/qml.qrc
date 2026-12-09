@@ -1,5 +1,23 @@
 <RCC>
     <qresource prefix="/">
+        <file>res/interface/bookmark.svg</file>
+        <file>res/interface/monitor.svg</file>
+        <file>res/interface/columns-2.svg</file>
+        <file>res/interface/laptop.svg</file>
+        <file>res/interface/link-2.svg</file>
+        <file>res/interface/video.svg</file>
+        <file>res/interface/usb.svg</file>
+        <file>res/interface/sliders-horizontal.svg</file>
+        <file>res/interface/audio-lines.svg</file>
+        <file>res/interface/keyboard.svg</file>
+        <file>res/interface/network.svg</file>
+        <file>res/interface/plus.svg</file>
+        <file>res/interface/ellipsis.svg</file>
+        <file>res/interface/activity.svg</file>
+        <file>res/interface/arrow-left.svg</file>
+        <file>res/interface/pencil.svg</file>
+        <file>res/interface/trash-2.svg</file>
+        <file alias="res/interface/close.svg">streaming/qt/icons/close.svg</file>
         <file>gui/main.qml</file>
         <file>gui/PcView.qml</file>
         <file>gui/PlankCaptureSourceBox.qml</file>
@@ -8,6 +26,7 @@
         <file>gui/PlankClientDisplayBox.qml</file>
         <file>gui/PlankWindowModeBox.qml</file>
         <file>gui/PlankButton.qml</file>
+        <file>gui/PlankDialogActions.qml</file>
         <file>gui/PlankBookmarkPages.qml</file>
         <file>gui/PlankSegmented.qml</file>
         <file>gui/PlankSwitch.qml</file>

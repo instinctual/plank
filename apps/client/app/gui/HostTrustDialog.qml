@@ -52,7 +52,7 @@ NavigableDialog {
             Layout.fillWidth: true
         }
     }
-    footer: DialogButtonBox {
+    footer: PlankDialogActions {
         PlankButton {
             id: cancelButton
             text: qsTr("Cancel")

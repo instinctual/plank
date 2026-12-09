@@ -5,6 +5,10 @@ MenuItem {
     // PLANK menus pass the owning menu explicitly. This keeps menu
     // dismissal deterministic across Qt versions and asynchronous Loaders.
     property Menu parentMenu
+    implicitHeight: 34
+    font.pixelSize: 13
+    icon.width: 16
+    icon.height: 16
 
     // Ensure focus can't be given to an invisible item
     enabled: visible

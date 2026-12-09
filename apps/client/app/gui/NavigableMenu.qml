@@ -3,7 +3,6 @@ import QtQuick.Controls 2.2
 
 Menu {
     id: control
-    property var initiator
 
     PlankTheme {
         id: theme
@@ -20,15 +19,12 @@ Menu {
     }
 
     onOpened: {
-        // If the initiating object currently has keyboard focus,
-        // give focus to the first visible and enabled menu item
-        if (initiator.focus) {
-            for (var i = 0; i < count; i++) {
-                var item = itemAt(i)
-                if (item.visible && item.enabled) {
-                    item.forceActiveFocus(Qt.TabFocusReason)
-                    break
-                }
+        for (let i = 0; i < count; ++i) {
+            const item = itemAt(i)
+            if (item.visible && item.enabled) {
+                currentIndex = i
+                item.forceActiveFocus(Qt.PopupFocusReason)
+                break
             }
         }
     }

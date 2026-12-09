@@ -339,6 +339,7 @@ ApplicationWindow {
         property bool quitAfter: false
         property bool transferred: false
         title: transferred ? qsTr("Session transferred") : qsTr("Connection ended")
+        imageSrc: transferred ? "" : "qrc:/res/baseline-error_outline-24px.svg"
         acceptText: transferred ? qsTr("Back to workstations") : qsTr("OK")
 
         onClosed: {
