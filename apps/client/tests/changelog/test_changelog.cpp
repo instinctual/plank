@@ -4,12 +4,18 @@
 #include <QQmlEngine>
 #include <QQmlProperty>
 #include <QQuickItem>
+#include <QQuickStyle>
 #include <QQuickWindow>
 
 class ChangelogTest : public QObject
 {
     Q_OBJECT
 private slots:
+    void initTestCase()
+    {
+        QQuickStyle::setStyle(QStringLiteral("Material"));
+    }
+
     void bundledNotesAndInteraction()
     {
         QFile file(QStringLiteral(":/res/changelog.md"));

@@ -2,6 +2,7 @@
 #include <QQmlEngine>
 #include <QQmlComponent>
 #include <QGuiApplication>
+#include <QQuickStyle>
 #include <QFile>
 #include <QRegularExpression>
 #include "streamingpreferences.h"
@@ -37,6 +38,7 @@ class HostChoicesTest : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() {
+        QQuickStyle::setStyle(QStringLiteral("Material"));
         qmlRegisterUncreatableType<FakePreferences>("StreamingPreferences", 1, 0, "StreamingPreferences", "enums only");
     }
 
