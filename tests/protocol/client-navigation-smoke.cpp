@@ -72,7 +72,7 @@ void checkDisplayFit(QQuickWindow* window, QObject* editor, QObject* windowMode)
     require(footer, "editor footer");
     const bool compact = qEnvironmentVariableIsSet("PLANK_UI_COMPACT_SCREEN");
     const auto frame = window->frameMargins();
-    const int ceiling = window->screen()->availableGeometry().height() * 66 / 100 - frame.top() - frame.bottom();
+    const int ceiling = window->screen()->availableGeometry().height() * 75 / 100 - frame.top() - frame.bottom();
     qInfo() << "Display tab sizing" << window->size() << "ceiling" << ceiling
             << "dialog natural height" << editor->property("implicitHeight")
             << "form content/viewport" << view->property("contentHeight") << view->height();
@@ -110,6 +110,7 @@ void navigate()
     require(grid && grid->property("count").toInt() == 0, "empty isolated profile");
     auto* add = named(context, "addPcDialog");
     const int listHeight = window->height();
+    require(listHeight > 440, "short list already reserves room for the bookmark editor");
     for (const bool windowed : {false, true}) {
         invoke(named(context, "addPcButton"), "clicked");
         await([&] { return add->property("opened").toBool(); }, "add opened");
@@ -128,6 +129,9 @@ void navigate()
             const QVariantList expectedRects{QRect(0, 0, 3840, 2160), QRect(3840, 0, 1280, 2160)};
             require(preview().value("hostRects").toList() == expectedRects, "asymmetric Host displays");
             checkDisplayFit(window, add, named(context, "addWindowMode"));
+            require(window->height() == listHeight, "two virtual displays keep the initial launcher height");
+            auto* addFooter = add->property("footer").value<QQuickItem*>();
+            const qreal footerY = addFooter->mapToScene({}).y();
             capture(window, "bookmark-displays");
             named(context, "addScalingChoice")->setProperty("currentIndex", 1);
             await([&] {
@@ -154,6 +158,8 @@ void navigate()
                 QTest::keyClick(window, key);
             require(rate->property("value").toInt() == 42500, "keyboard bitrate updates slider");
             capture(window, "bookmark-video");
+            require(window->height() == listHeight && addFooter->mapToScene({}).y() == footerY,
+                    "bookmark action buttons stay in place across tabs");
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(2, 3));
             require(add->property("opened").toBool(), "outside click retained draft");
         }
@@ -213,6 +219,16 @@ void navigate()
     }
     invoke(login, "reject");
     await([&] { return !login->property("visible").toBool(); }, "close sign-in");
+    invoke(named(context, "settingsButton"), "clicked");
+    await([&] { return stack->property("currentItem").value<QObject*>() != grid; }, "preferences from short list");
+    auto* shortSettings = stack->property("currentItem").value<QObject*>();
+    for (int category = 0; category != 5; ++category) {
+        shortSettings->setProperty("category", category);
+        QTest::qWait(60);
+        require(window->height() == listHeight, "Preferences categories keep the short list height");
+    }
+    invoke(named(context, "backButton"), "clicked");
+    await([&] { return stack->property("currentItem").value<QObject*>() == grid; }, "return to short list");
     auto addAnother = [&](int index) {
         invoke(add, "open");
         await([&] { return add->property("opened").toBool(); }, "open bookmark for sizing");
@@ -225,8 +241,8 @@ void navigate()
     const int startHeight = window->height();
     for (int count = 3; count <= 16; ++count) addAnother(count);
     const auto frame = window->frameMargins();
-    const int ceiling = window->screen()->availableGeometry().height() * 66 / 100 - frame.top() - frame.bottom();
-    await([&] { return window->height() == ceiling; }, "grow to 66% of the current screen");
+    const int ceiling = window->screen()->availableGeometry().height() * 75 / 100 - frame.top() - frame.bottom();
+    await([&] { return window->height() == ceiling; }, "grow to 75% of the current screen");
     require(window->height() >= startHeight && grid->property("contentHeight").toReal() > grid->property("height").toReal(),
             "long list scrolls within the window");
     capture(window, "workstations-long-list");
@@ -235,10 +251,7 @@ void navigate()
     auto* settings = stack->property("currentItem").value<QObject*>();
     for (int category = 0; category != 5; ++category) {
         require(settings->setProperty("category", category), "select preferences category");
-        await([&] {
-            const int requested = qCeil(qobject_cast<QQuickItem*>(settings)->implicitHeight() + bar->height());
-            return window->height() == qBound(window->minimumHeight(), requested, ceiling);
-        }, "Preferences fit the active category");
+        require(window->height() == ceiling, "Preferences keep the long list height");
         capture(window, QStringLiteral("preferences-%1").arg(category));
     }
     window->resize(550, 440);
