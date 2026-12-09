@@ -132,6 +132,16 @@ void navigate()
         require(settings->setProperty("category", category), "select preferences category");
         capture(window, QStringLiteral("preferences-%1").arg(category));
     }
+    const QSize previousSize = window->size();
+    window->resize(550, 440);
+    auto* settingsContext = qmlContext(settings);
+    auto* selector = named(settingsContext, "categorySelector");
+    await([&] { return selector->property("visible").toBool() &&
+                       named(settingsContext, "unreachableTimeoutSpinBox")->property("width").toInt() >= 120; },
+          "network controls fit a compact window");
+    require(selector->property("currentIndex").toInt() == 4, "compact navigation retains the category");
+    capture(window, "preferences-compact");
+    window->resize(previousSize);
     invoke(named(context, "backButton"), "clicked");
     await([&] { return stack->property("currentItem").value<QObject*>() == grid; }, "back to workstations");
     require(grid->property("count").toInt() == 2, "bookmarks survived navigation");

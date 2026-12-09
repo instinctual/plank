@@ -13,7 +13,7 @@ Use the plus button to add a bookmark. You can save several bookmarks for the sa
 | Video | Capture source, encoding profile and the startup bitrate for each profile. Type a target in Mbps or use the slider. |
 | USB devices | Individual Tangent Element panels to forward from an Ubuntu Client to a Rocky Host |
 
-The available choices follow the Host and Client capabilities. Set shared defaults under **Preferences**. Video, audio and camera, keyboard, network, and general settings each have their own page.
+The available choices follow the Host and Client capabilities. Set shared defaults under **Preferences**. Choose General, Video, Audio & camera, Keyboard, or Network in the sidebar. In a narrow window, use the category menu at the top.
 
 ## Signing in and changing sessions
 
