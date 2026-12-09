@@ -181,6 +181,16 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
         QTRY_VERIFY(username->property("activeFocus").toBool());
         QVERIFY(username->property("text").toString().isEmpty());
+        auto* actions = dialog->property("footer").value<QQuickItem*>();
+        QVERIFY(actions);
+        int actionCount = 0;
+        for (auto* button : actions->findChildren<QQuickItem*>()) {
+            if (button->metaObject()->indexOfSignal("clicked()") < 0) continue;
+            const QRectF area = button->mapRectToItem(actions, button->boundingRect());
+            QVERIFY(area.top() >= 13 && actions->height() - area.bottom() >= 13);
+            ++actionCount;
+        }
+        QCOMPARE(actionCount, 2);
         QVERIFY(QMetaObject::invokeMethod(dialog, "reject"));
         QTRY_VERIFY(!dialog->property("visible").toBool());
         root->setProperty("savedUsername", "example-user");

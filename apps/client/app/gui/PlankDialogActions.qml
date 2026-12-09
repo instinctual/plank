@@ -5,14 +5,13 @@ DialogButtonBox {
     property string note: ""
     PlankTheme { id: theme }
     alignment: Qt.AlignRight
-    padding: 12
+    topPadding: 14
+    bottomPadding: 14
+    leftPadding: 20
     rightPadding: 20
+    spacing: 8
     topInset: 0; bottomInset: 0
-    background: Rectangle {
-        color: theme.chrome
-        radius: theme.radiusLarge
-        Rectangle { width: parent.width; height: theme.radiusLarge; color: theme.chrome }
-        Rectangle { width: parent.width; height: 1; color: theme.borderSubtle }
+    background: Item {
         Label {
             anchors.left: parent.left; anchors.leftMargin: 20; anchors.verticalCenter: parent.verticalCenter
             visible: !!text && parent.width >= 440

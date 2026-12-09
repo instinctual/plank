@@ -26,6 +26,7 @@ class QtSessionWindow : public QQuickWindow
     Q_PROPERTY(bool toolbarPopupOpen READ toolbarPopupOpen WRITE setToolbarPopupOpen NOTIFY toolbarPopupChanged)
     Q_PROPERTY(bool pinned READ pinned WRITE setPinned NOTIFY toolbarChanged)
     Q_PROPERTY(qreal toolbarPosition READ toolbarPosition NOTIFY toolbarChanged)
+    Q_PROPERTY(int toolbarTop READ toolbarTop NOTIFY toolbarChanged)
     Q_PROPERTY(bool waiting READ waiting WRITE setWaiting NOTIFY waitingChanged)
     Q_PROPERTY(int bitrateKbps READ bitrateKbps WRITE setBitrateKbps NOTIFY bitrateChanged)
     Q_PROPERTY(int minimumBitrateKbps READ minimumBitrateKbps CONSTANT)
@@ -47,6 +48,11 @@ public:
     QQmlComponent::Status status() const { return m_Component.status(); }
 
     bool toolbarVisible() const { return m_ToolbarVisible; }
+    int toolbarTop() const { return m_Fullscreen ? m_FullscreenToolbarInset : 0; }
+#ifdef Q_OS_MACOS
+    void setFullscreenToolbarInset(int points);
+    void setSystemEdgeHovered(bool hovered);
+#endif
     bool fullscreen() const { return m_Fullscreen; }
     bool canSpanDisplays() const { return m_CanSpanDisplays; }
     bool spanningDisplays() const { return m_SpanningDisplays; }
@@ -150,6 +156,8 @@ private:
     bool overToolbar(const QPointF& position) const;
     bool localPointer(const QPointF& position) const;
     void observePointer(const QPointF& position);
+    bool wantsToolbarReveal() const;
+    void updateToolbarReveal();
     void setToolbarVisible(bool visible);
     void updateCursor();
     void updateTabletCursor();
@@ -186,6 +194,8 @@ private:
     QMap<quint64, Key> m_RemoteKeys;
     bool m_RemoteInputEnabled = false;
     bool m_PointerPresent = false;
+    bool m_SystemEdgeHovered = false;
+    int m_FullscreenToolbarInset = 0;
     bool m_ToolbarVisible = false;
     bool m_Fullscreen = false;
     bool m_Pinned = false;

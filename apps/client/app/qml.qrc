@@ -48,7 +48,6 @@
         <file>gui/ErrorMessageDialog.qml</file>
         <file>gui/NavigableMessageDialog.qml</file>
         <file>gui/NavigableDialog.qml</file>
-        <file>gui/CenteredGridView.qml</file>
         <file>gui/PlankTheme.qml</file>
         <file>gui/PlankVersionButton.qml</file>
         <file>gui/PlankInternetStatus.qml</file>

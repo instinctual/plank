@@ -14,9 +14,34 @@ ApplicationWindow {
     id: window
     title: Qt.application.displayName
     width: Math.min(1040, Screen.desktopAvailableWidth)
-    height: Math.min(680, Screen.desktopAvailableHeight)
+    height: minimumHeight
     minimumWidth: Math.min(550, Screen.desktopAvailableWidth)
-    minimumHeight: Math.min(440, Screen.desktopAvailableHeight)
+    minimumHeight: Math.min(440, bookmarkHeightLimit > 0 ? bookmarkHeightLimit : Screen.height)
+    property int bookmarkHeightLimit: 0
+    property int lastBookmarkHeight: 0
+    property bool autoBookmarkHeight: true
+    readonly property int bookmarkListHeight: stackView.currentItem && stackView.currentItem.bookmarkListHeight !== undefined
+        ? toolBar.height + stackView.currentItem.bookmarkListHeight : 0
+
+    function fitBookmarkWindow() {
+        const limit = SystemProperties.launcherHeightLimit(window)
+        if (limit <= 0) return
+        if (visibility !== Window.Windowed && (visible || lastBookmarkHeight)) return
+        // A native resize takes precedence over later arrivals and navigation.
+        if (lastBookmarkHeight && height !== lastBookmarkHeight) autoBookmarkHeight = false
+        bookmarkHeightLimit = limit
+        if (!bookmarkListHeight || !autoBookmarkHeight) return
+        lastBookmarkHeight = Math.min(limit, Math.max(minimumHeight, bookmarkListHeight))
+        height = lastBookmarkHeight
+    }
+
+    onBookmarkListHeightChanged: Qt.callLater(fitBookmarkWindow)
+    onScreenChanged: Qt.callLater(fitBookmarkWindow)
+    onVisibilityChanged: if (visibility === Window.Windowed) Qt.callLater(fitBookmarkWindow)
+    Connections {
+        target: SystemProperties
+        function onClientDisplaysChanged() { Qt.callLater(window.fitBookmarkWindow) }
+    }
 
     PlankTheme {
         id: theme
@@ -30,6 +55,7 @@ ApplicationWindow {
 
     Component.onCompleted: {
         // The PLANK launcher is always a normal desktop window.
+        fitBookmarkWindow()
         window.show()
 
         // Display any modal dialogs for configuration warnings

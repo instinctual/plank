@@ -23,9 +23,7 @@ bool currentMode(std::uint32_t display, QSize& pixels, QRect& bounds, bool fulls
                 }
             }
             if (!selected) return false;
-            const int top = MacDisplayGeometry::nativeFullscreenTopInset(
-                static_cast<int>(std::ceil(selected.safeAreaInsets.top)),
-                static_cast<int>(NSProcessInfo.processInfo.operatingSystemVersion.majorVersion));
+            const int top = static_cast<int>(std::ceil(selected.safeAreaInsets.top));
             if (!MacDisplayGeometry::insetTop(bounds.width(), height, current.width, current.height, top)) return false;
             bounds.translate(0, top);
             bounds.setHeight(height);

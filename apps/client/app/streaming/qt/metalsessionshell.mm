@@ -13,7 +13,9 @@
 #include <QScreen>
 #include <QSGRendererInterface>
 #include <QThread>
+#include <algorithm>
 #include <condition_variable>
+#include <cmath>
 #include <mutex>
 
 namespace {
@@ -48,7 +50,7 @@ struct QtMetalSessionShell::Rendering
     {
         Q_ASSERT(!thread || thread->isFinished());
         delete thread;
-        for (id observer : {willEnterFullscreen, didExitFullscreen}) {
+        for (id observer : {willEnterFullscreen, didEnterFullscreen, didExitFullscreen}) {
             if (observer) [NSNotificationCenter.defaultCenter removeObserver:observer];
             [observer release];
         }
@@ -61,7 +63,7 @@ struct QtMetalSessionShell::Rendering
     id<MTLDevice> device = nil;
     id<MTLCommandQueue> queue = nil;
     CAMetalLayer* layer = nil;
-    id willEnterFullscreen = nil, didExitFullscreen = nil;
+    id willEnterFullscreen = nil, didEnterFullscreen = nil, didExitFullscreen = nil;
     NSRect normalFrame = NSZeroRect;
     IOPMAssertionID idleAssertion = kIOPMNullAssertionID;
     std::mutex mutex;
@@ -78,6 +80,9 @@ struct QtMetalSessionShell::Rendering
             usingBlock:^(NSNotification*) {
                 state->normalFrame = window.frame;
             }] retain];
+        didEnterFullscreen = [[NSNotificationCenter.defaultCenter
+            addObserverForName:NSWindowDidEnterFullScreenNotification object:window queue:nil
+            usingBlock:^(NSNotification*) { state->shell->updateToolbarInset(); }] retain];
         didExitFullscreen = [[NSNotificationCenter.defaultCenter
             addObserverForName:NSWindowDidExitFullScreenNotification object:window queue:nil
             usingBlock:^(NSNotification*) {
@@ -208,6 +213,7 @@ QtMetalSessionShell::QtMetalSessionShell()
     connect(&m_Rendering->control, &QQuickRenderControl::sceneChanged,
             this, &QtMetalSessionShell::requestRender);
     connect(this, &QWindow::screenChanged, this, [this] { updateSceneSize(); });
+    connect(this, &QWindow::windowStateChanged, this, &QtMetalSessionShell::updateToolbarInset);
     connect(this, &QWindow::windowStateChanged, this, &QtMetalSessionShell::updateKeepAwake);
 }
 
@@ -369,7 +375,40 @@ void QtMetalSessionShell::updateSceneSize()
 {
     m_Surface->setScreen(screen());
     m_Surface->setGeometry(0, 0, width(), height());
+    updateToolbarInset();
     requestRender();
+}
+
+void QtMetalSessionShell::updateToolbarInset()
+{
+    if (windowState() != Qt::WindowFullScreen || !handle()) return;
+    NSView* view = (NSView*)winId();
+    NSWindow* window = view.window;
+    NSScreen* display = window.screen;
+    if (!display) return;
+    // Both the native menu and title bar can slide over our content in a Space.
+    // Account for any space AppKit already reserves above this particular view.
+    const NSRect content = [window convertRectToScreen:[view convertRect:view.bounds toView:nil]];
+    const CGFloat reserved = std::max<CGFloat>(0, NSMaxY(display.frame) - NSMaxY(content));
+    const CGFloat menu = std::max(display.safeAreaInsets.top, NSStatusBar.systemStatusBar.thickness);
+    const NSRect reference = NSMakeRect(0, 0, 200, 100);
+    const CGFloat title = NSHeight([NSWindow frameRectForContentRect:reference styleMask:NSWindowStyleMaskTitled]) - NSHeight(reference);
+    m_Surface->setFullscreenToolbarInset(qMax(0, int(std::ceil(menu + title - reserved))) + 6);
+}
+
+void QtMetalSessionShell::updateFullscreenToolbarHover(QPoint globalPointer)
+{
+    // AppKit owns mouse events while its bars are visible. The session's
+    // existing UI tick can still observe a dwell without consuming OS input.
+    const QRect bounds = screen() ? screen()->geometry() : QRect();
+    const bool edge = bounds.contains(globalPointer) && globalPointer.y() - bounds.top() < 3;
+    bool hovered = false;
+    if (edge && m_Surface->fullscreen() && !m_Surface->waiting() && isVisible() && handle() &&
+            NSApp.isActive && !NSEvent.pressedMouseButtons) {
+        NSWindow* window = ((NSView*)winId()).window;
+        hovered = window.isOnActiveSpace && (window.occlusionState & NSWindowOcclusionStateVisible);
+    }
+    m_Surface->setSystemEdgeHovered(hovered);
 }
 
 void QtMetalSessionShell::updateColorSpace()

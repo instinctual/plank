@@ -19,6 +19,7 @@ public:
     void stopRendering();
     bool renderingStopped() const;
     bool ownsKeyboard() const;
+    void updateFullscreenToolbarHover(QPoint globalPointer);
     void setKeepAwake(bool enabled);
 
 signals:
@@ -38,6 +39,7 @@ private:
     void synchronizeFrame();
     void frameFinished();
     void updateSceneSize();
+    void updateToolbarInset();
     void updateColorSpace();
     void updateKeepAwake();
     std::unique_ptr<Rendering> m_Rendering;

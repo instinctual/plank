@@ -48,7 +48,7 @@ Item {
     PerformanceStatistics {
         objectName: "performanceStatistics"
         visible: sessionWindow.statisticsVisible && !sessionWindow.waiting
-        x: 12; y: toolbar.visible ? toolbar.height + 8 : 12
+        x: 12; y: toolbar.y + (toolbar.visible ? toolbar.height + 8 : 12)
         width: Math.min(implicitWidth, Math.max(0, surface.width - 24))
         height: Math.min(implicitHeight, Math.max(0, surface.height - y - 12))
         snapshot: sessionWindow.statistics
@@ -145,7 +145,7 @@ Item {
         objectName: "sessionToolbar"
         visible: sessionWindow.toolbarVisible && !sessionWindow.waiting
         x: Math.round(Math.max(0, surface.width - width) * sessionWindow.toolbarPosition)
-        y: 0
+        y: sessionWindow.toolbarTop
         width: row.implicitWidth + 16
         height: 39
         color: theme.surface
@@ -354,7 +354,7 @@ Item {
         objectName: "videoDetailsPopup"
         parent: surface
         x: Math.max(0, Math.min(toolbar.x + row.x + videoStat.x, surface.width - width))
-        y: toolbar.height + 3
+        y: toolbar.y + toolbar.height + 3
         width: Math.min(382, surface.width)
         height: Math.min(detailsColumn.implicitHeight + 2 * padding, Math.max(1, surface.height - y))
         padding: 14

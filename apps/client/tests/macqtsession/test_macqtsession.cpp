@@ -125,6 +125,40 @@ private slots:
         QCOMPARE(host.cursor().shape(), Qt::ArrowCursor);
         control.invalidate();
     }
+    void fullscreenToolbarRemainsReachableWhenAppKitTakesTheEdge()
+    {
+        QWindow host;
+        host.resize(1440, 900);
+        host.setWindowState(Qt::WindowFullScreen);
+        Control control(&host);
+        QtSessionWindow scene(&host, &control);
+        scene.resize(host.size());
+        scene.setLiveSession(true);
+        scene.setFullscreenToolbarInset(58);
+        scene.setPresentation({host.size(), QRectF(0, 0, 1440, 900), QRectF(0, 0, 1440, 900), host.size(), host.size()});
+        scene.setRemoteInputEnabled(true);
+        QSignalSpy buttons(&scene, &QtSessionWindow::remoteButton);
+        auto* toolbar = scene.rootObject()->findChild<QQuickItem*>("sessionToolbar");
+        QVERIFY(toolbar);
+        QCOMPARE(toolbar->y(), 58);
+        pointer(scene, QEvent::MouseButtonPress, {720, 450}, Qt::LeftButton);
+        scene.setSystemEdgeHovered(true);
+        QTest::qWait(1150);
+        QVERIFY(!scene.toolbarVisible());
+        scene.setSystemEdgeHovered(false);
+        pointer(scene, QEvent::MouseButtonRelease, {720, 450}, Qt::LeftButton);
+        QCOMPARE(buttons.count(), 2);
+
+        // At the physical edge Cocoa delivers Leave, then owns subsequent movement.
+        QEvent leave(QEvent::Leave);
+        QCoreApplication::sendEvent(&scene, &leave);
+        scene.setSystemEdgeHovered(true);
+        QTRY_VERIFY(scene.toolbarVisible());
+        QCOMPARE(buttons.count(), 2);
+        scene.setSystemEdgeHovered(false);
+        host.setWindowState(Qt::WindowNoState);
+        QTRY_COMPARE(toolbar->y(), 0);
+    }
     void windowedSizeUsesLogicalAvailableArea()
     {
         QCOMPARE(QtMetalSessionShell::defaultWindowedSize({1440, 900}, {5120, 2160}), QSize(1152, 486));

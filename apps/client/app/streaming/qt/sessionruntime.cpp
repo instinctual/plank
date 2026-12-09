@@ -729,6 +729,10 @@ void QtSessionRuntime::tick()
 {
     if (m_Session->m_Lifecycle.stopping()) return;
 #ifdef Q_OS_MACOS
+    for (auto& shell : m_Windows) {
+        if (shell->surface().fullscreen() && shell->isVisible())
+            shell->updateFullscreenToolbarHover(QCursor::pos());
+    }
     if (m_Session->m_ClipboardSync) {
         m_Session->m_ClipboardSync->applyPendingHostTextOnMainThread();
         m_Session->m_ClipboardSync->pollLocalClipboardOnMainThread();

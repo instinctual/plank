@@ -305,11 +305,11 @@ unix:!macx: {
     INSTALLS += target desktop icons appstream
 }
 macx {
-    # One SDK27-built arm64 application for macOS15 and newer, not separate
+    # One SDK27-built arm64 application for macOS 26.7 and newer, not separate
     # reduced-capability and modern editions. New APIs need availability guards.
-    isEmpty(PLANK_MAC_CLIENT_MIN_MACOS): PLANK_MAC_CLIENT_MIN_MACOS = 15.0
-    !equals(PLANK_MAC_CLIENT_MIN_MACOS, 15.0) {
-        error("PLANK Client deployment target must be 15.0 (build with SDK27 or newer)")
+    isEmpty(PLANK_MAC_CLIENT_MIN_MACOS): PLANK_MAC_CLIENT_MIN_MACOS = 26.7
+    !equals(PLANK_MAC_CLIENT_MIN_MACOS, 26.7) {
+        error("PLANK Client deployment target must be 26.7 (build with SDK27 or newer)")
     }
     QMAKE_MACOSX_DEPLOYMENT_TARGET = $$PLANK_MAC_CLIENT_MIN_MACOS
     QMAKE_APPLE_DEVICE_ARCHS = arm64

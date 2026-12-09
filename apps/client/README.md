@@ -19,11 +19,11 @@ PLANK Linux and macOS Hosts use the same Client application.
 | Client platform | Architecture | Distribution |
 | --- | --- | --- |
 | Ubuntu 26.04 | x86-64 | DEB |
-| macOS 15 or newer | Apple Silicon | Signed, notarized PKG |
+| macOS 26.7 or newer | Apple Silicon | Signed, notarized PKG |
 
 Wayland is the qualified Linux desktop path. One Mac Client package targets
-macOS 15 and newer, using SDK 27 or newer and runtime checks for newer APIs.
-This does not lower the separate macOS Host's minimum OS requirement.
+macOS 26.7 and newer, matching the Host. Both build with SDK 27 or newer
+and use runtime checks when adopting newer APIs.
 
 Starting with 1.2.00, the ordinary Ubuntu `plank-client` package uses Qt-owned
 session windows, input and presentation, with direct PipeWire audio playback.

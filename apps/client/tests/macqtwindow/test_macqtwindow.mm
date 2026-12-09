@@ -160,12 +160,27 @@ private slots:
                 // transition. Observe the native completion, not a timer.
                 QVERIFY(until([&] { return completed.entered && (view.window.styleMask & NSWindowStyleMaskFullScreen) &&
                     scene.size() == shell.size(); }));
+                auto* toolbar = scene.rootObject()->findChild<QQuickItem*>("sessionToolbar");
+                QVERIFY(toolbar);
+                QVERIFY(scene.toolbarTop() > 0);
+                QCOMPARE(toolbar->y(), scene.toolbarTop());
+                scene.setPinned(false);
+                auto move = [&](QPointF point) {
+                    QMouseEvent e(QEvent::MouseMove, point, point, shell.mapToGlobal(point.toPoint()),
+                                  Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                    QCoreApplication::sendEvent(&shell, &e);
+                };
+                move({shell.width() / 2.0, shell.height() / 2.0});
+                QVERIFY(until([&] { return !scene.toolbarVisible(); }));
+                move({toolbar->x() + toolbar->width() / 2, toolbar->y() + 10});
+                QVERIFY(until([&] { return scene.toolbarVisible(); }));
                 shell.showSession(false);
                 const bool restored = until([&] { return completed.exited && !(view.window.styleMask & NSWindowStyleMaskFullScreen) &&
                     shell.size() == normalSize && scene.size() == normalSize; });
                 if (!restored) qWarning() << "Fullscreen restore:" << completed.entered << completed.exited
                     << normalSize << shell.size() << scene.size() << shell.windowState();
                 QVERIFY(restored);
+                QCOMPARE(toolbar->y(), 0);
                 QVERIFY(errors.isEmpty());
             }
             shell.stopRendering();

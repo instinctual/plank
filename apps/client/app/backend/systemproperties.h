@@ -3,6 +3,7 @@
 #include <QObject>
 #include <QRect>
 #include <QVariantList>
+#include <QWindow>
 
 class SystemProperties : public QObject
 {
@@ -32,6 +33,7 @@ public:
     Q_INVOKABLE QRect getSafeAreaResolution(int displayIndex);
     Q_INVOKABLE int getRefreshRate(int displayIndex);
     Q_INVOKABLE QVariantList clientDisplayChoices(const QString& saved = QString()) const;
+    Q_INVOKABLE int launcherHeightLimit(QWindow* window) const;
 
 signals:
     void clientDisplaysChanged();

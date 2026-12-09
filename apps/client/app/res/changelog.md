@@ -1,3 +1,12 @@
+## 1.5.14 — Desktop Client controls
+
+### Client
+
+- On a fullscreen Mac, pause at the top of the display or just inside the picture to reveal the PLANK toolbar below the system bars.
+- The Workstations window grows to fit bookmarks up to 66% of the current display’s usable height. A longer list scrolls. Manually resizing the window takes precedence.
+- The bookmark list has even side margins and shows connection status without a lock beside every workstation that needs sign-in. Dialog buttons sit inside the form with room above and below.
+- The Apple Silicon Client now requires macOS 26.7 or newer, matching the Host.
+
 ## 1.5.13 — Client interface
 
 ### Client

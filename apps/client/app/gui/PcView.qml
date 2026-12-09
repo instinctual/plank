@@ -8,7 +8,7 @@ import ComputerManager 1.0
 import StreamingPreferences 1.0
 import SystemProperties 1.0
 
-CenteredGridView {
+GridView {
     property ComputerModel computerModel : createModel()
 
     id: pcGrid
@@ -21,17 +21,25 @@ CenteredGridView {
     activeFocusOnTab: true
     topMargin: 24
     bottomMargin: 24
-    // A workstation is the primary object on this page, so let its row use
-    // the complete content width instead of stopping at an arbitrary cap.
-    cellWidth: availableWidth
-    minMargin: Math.min(28, width * 0.035)
-    horizontalMargin: minMargin
+    readonly property int sideMargin: 24
+    cellWidth: width
     cellHeight: 73
+    flickableDirection: Flickable.VerticalFlick
+    boundsBehavior: Flickable.OvershootBounds
+    clip: true
+    readonly property int bookmarkListHeight: Math.ceil(topMargin + (headerItem ? headerItem.height : 0) + count * cellHeight + bottomMargin)
     header: Item {
         width: pcGrid.cellWidth
         height: 52
-        Label { text: qsTr("Workstations"); color: theme.textPrimary; font.pixelSize: 25; font.weight: Font.DemiBold }
-        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.borderSubtle }
+        Label {
+            objectName: "workstationsHeading"
+            x: pcGrid.sideMargin
+            text: qsTr("Workstations"); color: theme.textPrimary; font.pixelSize: 25; font.weight: Font.DemiBold
+        }
+        Rectangle {
+            x: pcGrid.sideMargin; width: parent.width - 2 * x; anchors.bottom: parent.bottom
+            height: 1; color: theme.borderSubtle
+        }
     }
     Component.onCompleted: {
         // Don't show any highlighted item until interacting with them.
@@ -164,6 +172,8 @@ CenteredGridView {
         id: pcEntry
         width: pcGrid.cellWidth
         height: pcGrid.cellHeight
+        leftInset: pcGrid.sideMargin / 2
+        rightInset: leftInset
         grid: pcGrid
         function sessionStatusText() {
             if (model.statusUnknown)
@@ -190,7 +200,10 @@ CenteredGridView {
                    (pcEntry.hovered || pcEntry.highlighted ? theme.surfaceHover : "transparent")
             border.width: pcEntry.highlighted ? 1 : 0
             border.color: theme.accent
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.borderSubtle }
+            Rectangle {
+                x: pcGrid.sideMargin - pcEntry.leftInset; width: parent.width - 2 * x; anchors.bottom: parent.bottom
+                height: 1; color: theme.borderSubtle
+            }
         }
 
         property alias pcContextMenu : pcContextMenuLoader.item
@@ -201,32 +214,21 @@ CenteredGridView {
         Column {
             id: workstationIdentity
             anchors.left: parent.left
-            anchors.leftMargin: 14
+            anchors.leftMargin: pcGrid.sideMargin
             anchors.right: workstationStatus.left
             anchors.rightMargin: 24
             anchors.verticalCenter: parent.verticalCenter
             spacing: 3
 
-            RowLayout {
-                spacing: 6
-                Label {
-                    id: pcNameText
-                    Layout.maximumWidth: Math.max(1, workstationIdentity.width - (needsSignIn.visible ? 22 : 0))
-                    textFormat: Text.PlainText
-                    text: model.name
-                    color: theme.textPrimary
-                    font.pixelSize: 16
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-
-                Image {
-                    id: needsSignIn
-                    visible: !model.statusUnknown && model.online && !model.authorized
-                    source: visible ? "qrc:/res/baseline-lock-24px.svg" : ""
-                    Layout.preferredWidth: 13; Layout.preferredHeight: 13
-                    Accessible.name: qsTr("Sign-in required")
-                }
+            Label {
+                objectName: "bookmarkName"
+                width: parent.width
+                textFormat: Text.PlainText
+                text: model.name
+                color: theme.textPrimary
+                font.pixelSize: 16
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
             }
 
             Label {
@@ -408,7 +410,7 @@ CenteredGridView {
             id: moreButton
             objectName: "bookmarkActions"
             anchors.right: parent.right
-            anchors.rightMargin: 6
+            anchors.rightMargin: pcGrid.sideMargin
             anchors.verticalCenter: parent.verticalCenter
             width: 36; height: 36
             iconSource: "qrc:/res/interface/ellipsis.svg"

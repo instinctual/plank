@@ -39,8 +39,10 @@ QtSessionWindow::QtSessionWindow(QWindow* parent, QQuickRenderControl* renderCon
         const bool fullscreen = state == Qt::WindowFullScreen;
         if (m_Fullscreen == fullscreen) return;
         m_Fullscreen = fullscreen;
+        m_SystemEdgeHovered = false;
         m_RevealTimer.stop();
         emit fullscreenChanged();
+        emit toolbarChanged();
     });
     m_Engine.rootContext()->setContextProperty(QStringLiteral("sessionWindow"), this);
     m_Component.loadUrl(QUrl(QStringLiteral("qrc:/qt-session/SessionSurface.qml")), QQmlComponent::PreferSynchronous);
@@ -72,13 +74,13 @@ QtSessionWindow::QtSessionWindow(QWindow* parent, QQuickRenderControl* renderCon
     m_HideTimer.setSingleShot(true);
     m_HideTimer.setInterval(HideDelayMs);
     connect(&m_RevealTimer, &QTimer::timeout, this, [this] {
-        if (m_PointerPresent && !m_Waiting && !m_RemoteButtons && !m_LocalButtons) {
+        if (wantsToolbarReveal()) {
             setToolbarVisible(true);
             scheduleHide();
         }
     });
     connect(&m_HideTimer, &QTimer::timeout, this, [this] {
-        if (!m_Pinned && !m_ToolbarPopupOpen && !m_LocalButtons &&
+        if (!m_Pinned && !m_ToolbarPopupOpen && !m_LocalButtons && !m_SystemEdgeHovered &&
                 (!m_PointerPresent || !overToolbar(m_Pointer))) {
             setToolbarVisible(false);
         }
@@ -303,7 +305,7 @@ void QtSessionWindow::setToolbarVisible(bool visible)
 
 void QtSessionWindow::scheduleHide()
 {
-    if (m_Pinned || m_ToolbarPopupOpen || m_LocalButtons || (m_PointerPresent && overToolbar(m_Pointer))) {
+    if (m_Pinned || m_ToolbarPopupOpen || m_LocalButtons || m_SystemEdgeHovered || (m_PointerPresent && overToolbar(m_Pointer))) {
         m_HideTimer.stop();
     } else if (m_ToolbarVisible && !m_HideTimer.isActive()) {
         m_HideTimer.start();
@@ -315,19 +317,50 @@ void QtSessionWindow::observePointer(const QPointF& position)
     emit physicalMouseActivity();
     m_PointerPresent = true;
     m_Pointer = position;
-    // The top of the *content*, including letterbox. Never Host pixels.
-    // A decorated window cannot use the physical screen edge as a pointer
-    // stop, so give it a more forgiving strip below the native title bar.
-    const int revealHeight = m_Fullscreen ? FullscreenRevealHeight : WindowedRevealHeight;
-    const bool edge = position.x() >= 0 && position.x() < width() &&
-            position.y() >= 0 && position.y() < revealHeight;
-    const bool reveal = edge && !m_Waiting &&
-            !m_RemoteButtons && !m_LocalButtons;
-    if (!reveal || m_ToolbarVisible) m_RevealTimer.stop();
-    else if (!m_RevealTimer.isActive()) m_RevealTimer.start();
+    updateToolbarReveal();
     scheduleHide();
     updateCursor();
 }
+
+bool QtSessionWindow::wantsToolbarReveal() const
+{
+    if (m_Waiting || m_RemoteButtons || m_LocalButtons) return false;
+#ifdef Q_OS_MACOS
+    if (m_RemotePenDown) return false;
+#endif
+    if (m_SystemEdgeHovered) return true;
+    if (!m_PointerPresent || m_Pointer.x() < 0 || m_Pointer.x() >= width() || m_Pointer.y() < 0) return false;
+    // All distances are Client logical coordinates, including any letterbox.
+    const int revealHeight = m_Fullscreen ? FullscreenRevealHeight : WindowedRevealHeight;
+    if (m_Pointer.y() < revealHeight) return true;
+    return toolbarTop() > 0 && m_Toolbar &&
+        m_Pointer.x() >= m_Toolbar->x() && m_Pointer.x() < m_Toolbar->x() + m_Toolbar->width() &&
+        m_Pointer.y() < toolbarTop() + m_Toolbar->height();
+}
+
+void QtSessionWindow::updateToolbarReveal()
+{
+    if (m_ToolbarVisible || !wantsToolbarReveal()) m_RevealTimer.stop();
+    else if (!m_RevealTimer.isActive()) m_RevealTimer.start();
+}
+
+#ifdef Q_OS_MACOS
+void QtSessionWindow::setFullscreenToolbarInset(int points)
+{
+    if (points == m_FullscreenToolbarInset) return;
+    m_FullscreenToolbarInset = points;
+    emit toolbarChanged();
+    updateToolbarReveal();
+}
+
+void QtSessionWindow::setSystemEdgeHovered(bool hovered)
+{
+    if (hovered == m_SystemEdgeHovered) return;
+    m_SystemEdgeHovered = hovered;
+    updateToolbarReveal();
+    scheduleHide();
+}
+#endif
 
 void QtSessionWindow::updateCursor()
 {
@@ -345,7 +378,7 @@ bool QtSessionWindow::event(QEvent* event)
 {
     if (event->type() == QEvent::Leave) {
         m_PointerPresent = false;
-        m_RevealTimer.stop();
+        updateToolbarReveal();
         scheduleHide();
     } else if (event->type() == QEvent::ShortcutOverride && remoteKeyboard()) {
         event->accept();
@@ -541,6 +574,7 @@ void QtSessionWindow::cancelInput()
     if (auto* grabber = mouseGrabberItem()) grabber->ungrabMouse();
     m_LocalButtons = {};
     m_PointerPresent = false;
+    m_SystemEdgeHovered = false;
     m_RevealTimer.stop();
     scheduleHide();
 }

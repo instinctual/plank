@@ -65,6 +65,7 @@ SystemProperties::SystemProperties()
 
     const auto observe = [this](QScreen* screen) {
         connect(screen, &QScreen::geometryChanged, this, &SystemProperties::clientDisplaysChanged);
+        connect(screen, &QScreen::availableGeometryChanged, this, &SystemProperties::clientDisplaysChanged);
     };
     for (auto* screen : QGuiApplication::screens()) observe(screen);
     connect(qGuiApp, &QGuiApplication::screenAdded, this, [this, observe](QScreen* screen) {
@@ -93,6 +94,15 @@ QString SystemProperties::plankChangelog() const
 QVariantList SystemProperties::clientDisplayChoices(const QString& saved) const
 {
     return ClientDisplays::choices(saved);
+}
+
+int SystemProperties::launcherHeightLimit(QWindow* window) const
+{
+    if (!window || !window->screen()) return 0;
+    const auto available = window->screen()->availableGeometry();
+    if (available.isEmpty()) return 0;
+    const auto frame = window->frameMargins();
+    return qMax(1, available.height() * 66 / 100 - frame.top() - frame.bottom());
 }
 
 QRect SystemProperties::getNativeResolution(int displayIndex)
