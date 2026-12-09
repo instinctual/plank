@@ -602,6 +602,7 @@ GridView {
         }
 
         onAboutToShow: {
+            if (ownerWindow) ownerWindow.editorSizeLocked = true
             hostDisplayPolicy = computerModel.plankHostDisplayPolicy(pcIndex)
             editAddressText.text = originalAddress
             editNicknameText.text = originalNickname
@@ -686,6 +687,7 @@ GridView {
                 PlankHostLayoutBox {
                     id: editHostLayout
                     Layout.fillWidth: true
+                    formWidth: editBookmarkDialog.availableWidth
                     captureSource: editCaptureSource.captureSource
                     hostDisplayPolicy: editCaptureSource.hostDisplayPolicy >= 0 ? editCaptureSource.hostDisplayPolicy :
                         editAddressText.text.trim() === editBookmarkDialog.originalAddress.trim() ?

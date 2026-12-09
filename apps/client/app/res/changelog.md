@@ -1,4 +1,4 @@
-## 1.6.5 — Bookmark editor
+## 1.6.6 — Bookmark editor
 
 ### Client
 

@@ -6,6 +6,9 @@ Control {
     id: control
     property int captureSource: 0
     property int hostDisplayPolicy: -1
+    // Closed popups may still have unpolished children. The editor already
+    // knows its content width when the launcher measures this grid.
+    property real formWidth: availableWidth
     readonly property bool macHost: captureSource === 2
     readonly property bool matchHostUnavailable: !macHost && hostDisplayPolicy === 0
     readonly property string unavailableReason: qsTr("This Host is configured for virtual displays.")
@@ -26,7 +29,7 @@ Control {
     padding: 0
     background: null
     contentItem: GridLayout {
-        columns: control.availableWidth < 470 ? 2 : control.labels.length
+        columns: control.formWidth < 470 ? 2 : control.labels.length
         rowSpacing: 6; columnSpacing: 6
         Repeater {
             model: control.labels.length

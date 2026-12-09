@@ -104,10 +104,11 @@ private slots:
                     "property int policy: -1; property int cachedPolicy: -1; "
                     "property string address: 'host.example.test'; "
                     "property alias choice: %1; "
+                    "QtObject { id: addPcDialog; property real availableWidth: 700 }\n"
                     "QtObject { id: %2; property int captureSource: fixture.captureSource; "
                     "property int hostDisplayPolicy: fixture.policy }\n"
                     "QtObject { id: editAddressText; property string text: fixture.address }\n"
-                    "QtObject { id: editBookmarkDialog; property int hostDisplayPolicy: fixture.cachedPolicy; "
+                    "QtObject { id: editBookmarkDialog; property real availableWidth: 700; property int hostDisplayPolicy: fixture.cachedPolicy; "
                     "property string originalAddress: 'host.example.test' }\n%3\n}")
                 .arg(choiceId, captureId, match.captured());
         QQmlEngine engine;

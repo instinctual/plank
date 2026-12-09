@@ -47,16 +47,18 @@ ColumnLayout {
     component DesktopPicture: Rectangle {
         id: picture
         color: theme.canvas
+        readonly property real scaleX: root.geometry.hostSize?.width > 0 ? width / root.geometry.hostSize.width : 0
+        readonly property real scaleY: root.geometry.hostSize?.height > 0 ? height / root.geometry.hostSize.height : 0
         Repeater {
             model: root.geometry.hostRects || []
             delegate: Rectangle {
                 id: monitor
                 required property rect modelData
                 required property int index
-                x: modelData.x / root.geometry.hostSize.width * picture.width
-                y: modelData.y / root.geometry.hostSize.height * picture.height
-                width: modelData.width / root.geometry.hostSize.width * picture.width
-                height: modelData.height / root.geometry.hostSize.height * picture.height
+                x: modelData.x * picture.scaleX
+                y: modelData.y * picture.scaleY
+                width: modelData.width * picture.scaleX
+                height: modelData.height * picture.scaleY
                 clip: true
                 color: index % 2 ? theme.surfaceRaised : theme.accentSoft
                 border.color: index % 2 ? theme.textSecondary : theme.accent

@@ -19,12 +19,15 @@ PlankLauncherWindow {
     minimumHeight: Math.min(440, heightLimit || Screen.height)
     readonly property var bookmarkPage: stackView.depth > 1 ? stackView.get(0) : stackView.currentItem
     property real preferredEditorHeight: 0
-    // Measure the ordinary Add form at rest. Editing a draft can then reveal
-    // controls or longer explanations without moving the window or its footer.
+    property bool editorSizeLocked: false
+    onScreenChanged: editorSizeLocked = false
+    onFontChanged: editorSizeLocked = false
+    // Once the editor opens, its draft and previously visited tabs have their
+    // own layout history. Keep the startup measurement at this width and font.
     Binding {
         target: window
         property: "preferredEditorHeight"
-        when: !addPcDialog.visible
+        when: !window.editorSizeLocked && !addPcDialog.visible
         value: addPages.tallestFormHeight + addPages.tabStripHeight + addPcDialog.topPadding + addPcDialog.bottomPadding +
                Math.max(addPcDialog.header.implicitHeight, window.bookmarkPage?.editorHeaderHeight ?? 0) +
                addPcDialog.footer.implicitHeight + 2 * (addPcDialog.spacing + addPcDialog.verticalMargin)
@@ -385,6 +388,7 @@ PlankLauncherWindow {
         // keeping the dialog inside smaller launcher windows. The dialog still
         // blocks the launcher, but it must not wash out the UI behind it.
         width: Math.min(720, parent.width - 32)
+        onWidthChanged: window.editorSizeLocked = false
         dim: false
 
         function suggestedNickname(address) {
@@ -447,6 +451,7 @@ PlankLauncherWindow {
 
         standardButtons: Dialog.Ok | Dialog.Cancel
 
+        onAboutToShow: window.editorSizeLocked = true
         onOpened: {
             addPages.currentPage = 0
             // Force keyboard focus on the textbox so keyboard navigation works
@@ -550,6 +555,7 @@ PlankLauncherWindow {
                 PlankHostLayoutBox {
                     id: addHostLayout
                     Layout.fillWidth: true
+                    formWidth: addPcDialog.availableWidth
                     captureSource: addCaptureSource.captureSource
                     hostDisplayPolicy: addCaptureSource.hostDisplayPolicy
                 },
