@@ -464,10 +464,12 @@ CenteredGridView {
         closePolicy: Popup.CloseOnEscape
         standardButtons: Dialog.Ok | Dialog.Cancel
 
-        onOpened: {
+        onAboutToShow: {
             usernameField.text = retryUsername || computerModel.rememberedUsername(pcIndex)
             standardButton(Dialog.Ok).enabled = Qt.binding(function() { return !!usernameField.text.trim() && !!passwordField.text })
             passwordField.clear()
+        }
+        onOpened: {
             if (usernameField.text)
                 passwordField.forceActiveFocus()
             else
