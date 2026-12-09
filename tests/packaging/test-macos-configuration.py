@@ -334,7 +334,7 @@ class Configuration(unittest.TestCase):
         (app / "Contents/Resources").mkdir()
         (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
             "CFBundleIdentifier": "la.instinctual.PLANK.Client", "CFBundleVersion": "1.1.015",
-            "CFBundlePackageType": "APPL", "CFBundleExecutable": "plank-client", "LSMinimumSystemVersion": "15.0"}))
+            "CFBundlePackageType": "APPL", "CFBundleExecutable": "plank-client", "LSMinimumSystemVersion": "26.7"}))
         shutil.copyfile(BINARY, app / "Contents/MacOS/plank-client")
         (app / "Contents/MacOS/plank-client").chmod(0o755)
         shutil.copyfile(CLIENT_TEMPLATE, app / "Contents/Resources/client.conf.example")
@@ -353,7 +353,7 @@ class Configuration(unittest.TestCase):
         component = self.root / "client-component.pkg"
         product = self.root / "client.pkg"
         requirements = self.root / "requirements.plist"
-        requirements.write_text((ROOT / "packaging/client/macos/requirements.plist.in").read_text().replace("@MIN_VERSION@", "15.0"))
+        requirements.write_text((ROOT / "packaging/client/macos/requirements.plist.in").read_text().replace("@MIN_VERSION@", "26.7"))
         for command in (
             ["pkgbuild", "--root", str(payload), "--component-plist", str(ROOT / "packaging/client/macos/component.plist"),
              "--scripts", str(scripts), "--identifier", "la.instinctual.PLANK.Client", "--version", "1.1.015",
@@ -379,7 +379,7 @@ class Configuration(unittest.TestCase):
         info = next(expanded.rglob("PackageInfo")).read_text()
         self.assertNotIn("<relocate>", info)
         self.assertIn("arm64", (expanded / "Distribution").read_text())
-        self.assertIn("15.0", (expanded / "Distribution").read_text())
+        self.assertIn("26.7", (expanded / "Distribution").read_text())
 
 
 if __name__ == "__main__":

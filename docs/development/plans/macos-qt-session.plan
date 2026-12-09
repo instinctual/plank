@@ -12,7 +12,7 @@ Work began on `macos-qt-session`, starting from root main
 and controls to the shared Qt frontend without changing the Host or protocol.
 Do not integrate the separate, unfinished Apple-native frontend.
 
-Retain one Apple Silicon Client package for macOS15 and newer, compiled with
+Retain one Apple Silicon Client package for macOS 26.7 and newer, compiled with
 SDK27 or newer and the existing pinned dependencies. Hosted Actions perform
 builds and automated checks; installed session acceptance is a separate gate.
 The operator subsequently authorized merging the current integration into main.
@@ -139,5 +139,5 @@ candidate or substitute fixture results for these checks.
 6. Run a real A/V session long enough to check drift, crackles and memory;
    repeat disconnect/reconnect and confirm no orphaned Client process.
 
-The identical Apple Silicon installer still needs macOS15 and macOS27 session
+The identical Apple Silicon installer still needs macOS 26.7 and macOS 27 session
 qualification before replacing the supported Mac frontend.

@@ -8,6 +8,7 @@
 #include <QQmlExpression>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTest>
 #include <QTimer>
 #include <functional>
@@ -106,6 +107,13 @@ void navigate()
     const int first = evaluate(pc, grid, "computerModel.plankStartWindowed(0) ? 1 : 0").toInt();
     grid->setProperty("currentIndex", first);
     await([&] { return grid->property("currentItem").value<QObject*>() != nullptr; }, "selected row");
+    auto* row = grid->property("currentItem").value<QQuickItem*>();
+    auto* header = grid->property("headerItem").value<QQuickItem*>();
+    require(row && header, "workstation row and header");
+    auto* heading = header->findChild<QQuickItem*>("workstationsHeading");
+    auto* name = row->findChild<QQuickItem*>("bookmarkName");
+    require(heading && name && qRound(heading->mapToScene({}).x()) == 24 &&
+            qRound(name->mapToScene({}).x()) == 24, "heading and bookmark share the side margin");
     evaluate(pc, grid, "currentItem.pcContextMenu.open()");
     evaluate(pc, grid, "(function() { const menu = currentItem.pcContextMenu; for (let i = 0; i < menu.count; i++) { const entry = menu.itemAt(i); if (entry.objectName === 'editBookmarkAction') { entry.triggered(); return; } } })()");
     auto* edit = named(pc, "editBookmarkDialog");
@@ -124,7 +132,32 @@ void navigate()
     await([&] { return login->property("opened").toBool(); }, "sign-in opened");
     named(pc,"usernameField")->setProperty("text","demo.operator");
     capture(window, "workstation-sign-in");
+    auto* footer = login->property("footer").value<QQuickItem*>();
+    require(footer, "sign-in footer");
+    for (auto* button : footer->findChildren<QQuickItem*>()) {
+        if (button->metaObject()->indexOfSignal("clicked()") < 0) continue;
+        const auto bounds = button->mapRectToItem(footer, button->boundingRect());
+        require(bounds.top() >= 13 && footer->height() - bounds.bottom() >= 13, "inset footer buttons");
+    }
     invoke(login, "reject");
+    await([&] { return !login->property("visible").toBool(); }, "close sign-in");
+    auto addAnother = [&](int index) {
+        invoke(add, "open");
+        await([&] { return add->property("opened").toBool(); }, "open bookmark for sizing");
+        named(context, "addressText")->setProperty("text", "127.0.0.1");
+        named(context, "nicknameText")->setProperty("text", QStringLiteral("Review %1").arg(index));
+        invoke(add, "accept");
+        await([&] { return !add->property("visible").toBool() && grid->property("count").toInt() == index; },
+              "add bookmark for sizing");
+    };
+    const int startHeight = window->height();
+    for (int count = 3; count <= 16; ++count) addAnother(count);
+    const auto frame = window->frameMargins();
+    const int ceiling = window->screen()->availableGeometry().height() * 66 / 100 - frame.top() - frame.bottom();
+    await([&] { return window->height() == ceiling; }, "grow to 66% of the current screen");
+    require(window->height() >= startHeight && grid->property("contentHeight").toReal() > grid->property("height").toReal(),
+            "long list scrolls within the window");
+    capture(window, "workstations-long-list");
     invoke(named(context, "settingsButton"), "clicked");
     await([&] { return stack->property("currentItem").value<QObject*>() != grid; }, "preferences opened");
     auto* settings = stack->property("currentItem").value<QObject*>();
@@ -132,7 +165,6 @@ void navigate()
         require(settings->setProperty("category", category), "select preferences category");
         capture(window, QStringLiteral("preferences-%1").arg(category));
     }
-    const QSize previousSize = window->size();
     window->resize(550, 440);
     auto* settingsContext = qmlContext(settings);
     auto* selector = named(settingsContext, "categorySelector");
@@ -141,10 +173,10 @@ void navigate()
           "network controls fit a compact window");
     require(selector->property("currentIndex").toInt() == 4, "compact navigation retains the category");
     capture(window, "preferences-compact");
-    window->resize(previousSize);
     invoke(named(context, "backButton"), "clicked");
     await([&] { return stack->property("currentItem").value<QObject*>() == grid; }, "back to workstations");
-    require(grid->property("count").toInt() == 2, "bookmarks survived navigation");
+    addAnother(17);
+    require(window->height() == 440, "manual height survives navigation and bookmark changes");
     qInfo("client_navigation=pass");
     QCoreApplication::quit();
 }

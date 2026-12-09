@@ -24,6 +24,15 @@ def check(root, target):
     ceiling = version(target)
     checked = 0
     failures = []
+    executable = None
+    plist = root / 'Contents/Info.plist'
+    if plist.exists():
+        with plist.open('rb') as handle:
+            info = plistlib.load(handle)
+        if info.get('LSMinimumSystemVersion') != target:
+            failures.append({'file': 'Contents/Info.plist', 'reason': 'Target mismatch'})
+        executable = root / 'Contents/MacOS' / info.get('CFBundleExecutable', '')
+    checked_executable = False
     for path in sorted(root.rglob('*')):
         if path.is_symlink() or not path.is_file():
             continue
@@ -44,14 +53,14 @@ def check(root, target):
                 failures.append({'file': str(path.relative_to(root)),
                                  'minimums': minimums,
                                  'reason': 'Missing arm64 minimum or newer than target'})
+            if path == executable:
+                checked_executable = True
+                if not minimums or any(version(v) != ceiling for v in minimums):
+                    failures.append({'file': str(path.relative_to(root)), 'reason': 'Executable target mismatch'})
         except subprocess.CalledProcessError:
             failures.append({'file': str(path.relative_to(root)), 'reason': 'otool failed'})
-    plist = root / 'Contents/Info.plist'
-    if plist.exists():
-        with plist.open('rb') as handle:
-            declared = plistlib.load(handle).get('LSMinimumSystemVersion', '')
-        if declared != target:
-            failures.append({'file': 'Contents/Info.plist', 'reason': 'Target mismatch'})
+    if executable is not None and not checked_executable:
+        failures.append({'file': 'Contents/MacOS', 'reason': 'No arm64 app executable verified'})
     if checked == 0:
         failures.append({'reason': 'No Mach-O binaries checked'})
     return {'target': target, 'architecture': 'arm64', 'checked': checked,

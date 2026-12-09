@@ -4,6 +4,8 @@ set -euo pipefail
 [[ $# == 2 && $1 == /* && $2 == /* && $(uname -s) == Darwin ]] || exit 2
 : "${PLANK_QT_ROOT:?Pinned Qt required}"
 source_root=$1; output=$2
+source "$source_root/scripts/build/macos-client-target.sh"
+plank_macos_client_target
 mkdir -p "$output"
 client="$source_root/apps/client"
 qt_headers=()
@@ -11,7 +13,7 @@ for framework in QtCore QtGui QtQml QtQuick; do
     qt_headers+=("-I$PLANK_QT_ROOT/lib/$framework.framework/Headers")
 done
 "$PLANK_QT_ROOT/libexec/moc" "$client/app/backend/macpermissions.h" -o "$output/moc_macpermissions.cpp"
-xcrun clang++ -std=c++17 -fobjc-arc -include arm_acle.h -mmacosx-version-min=15.0 \
+xcrun clang++ -std=c++17 -fobjc-arc -include arm_acle.h -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
     -Wall -Wextra -Werror -F"$PLANK_QT_ROOT/lib" -I"$PLANK_QT_ROOT/include" "${qt_headers[@]}" \
     -I"$client/app" "$source_root/tests/packaging/macos-client-permissions.mm" "$output/moc_macpermissions.cpp" \
     "$client/app/cli/commandlineparser.cpp" \

@@ -94,9 +94,9 @@ def fingerprint(root, deps, product, component, toolchain):
     if component in ('ffmpeg', 'native', 'qt'):
         data.update(source_root=str(root), dependency_root=str(deps))
     if product == 'macos-client' and component in ('native', 'qt'):
-        target = os.environ.get('PLANK_MAC_CLIENT_MIN_MACOS') or '15.0'
-        if target != '15.0':
-            raise ValueError('PLANK Client deployment target must be 15.0')
+        target = os.environ.get('PLANK_MAC_CLIENT_MIN_MACOS') or '26.7'
+        if target != '26.7':
+            raise ValueError('PLANK Client deployment target must be 26.7')
         data['deployment_target'] = target
     return f'plank-{product}-{component}-v3-' + hashlib.sha256(
         json.dumps(data, sort_keys=True).encode()).hexdigest()

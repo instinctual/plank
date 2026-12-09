@@ -27,7 +27,7 @@ class MacClientPkgTests(unittest.TestCase):
                     if line.startswith('plank_collect_package ')]
         self.assertEqual(commands, [
             'plank_collect_package "$source_root" client macos arm64 '
-            '"macos-${PLANK_MAC_CLIENT_MIN_MACOS%%.*}" "$pkg"',
+            '"macos-${PLANK_MAC_CLIENT_MIN_MACOS}" "$pkg"',
         ])
         for obsolete in ('hdiutil', '.dmg', '$dmg', '$output/image'):
             self.assertNotIn(obsolete, self.script)

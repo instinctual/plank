@@ -6,6 +6,8 @@ Choose a workstation row to connect. Its address, Host version and connection st
 
 Use the plus button to add a bookmark. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
 
+The Workstations window fits its bookmark rows up to 66% of the usable height of its current monitor. Scroll the list to reach additional bookmarks. Resizing the window yourself sets its height for the rest of that launch.
+
 | Bookmark tab | Settings |
 | --- | --- |
 | Connection | Host address and bookmark name |
@@ -24,6 +26,8 @@ If the Host presents a different public key, open **Show details** and verify th
 A desktop handoff shows **Opening your desktop** or **Returning to the sign-in screen** over the picture. During a network interruption the Client reconnects automatically under the default recovery policy. The notice clears when the stream recovers. **Disconnect** ends the session immediately.
 
 ## Viewing performance
+
+In a fullscreen Mac session, pause the pointer for about a second at the top of the display or just inside the picture near the upper center. PLANK places its toolbar below the macOS menu and title bar. If you have dragged the toolbar to one side, you can also hover near its new position. Click the pin to keep it visible.
 
 Reveal the session toolbar, click **Video** beside the information icon, then choose **Show performance statistics**. The same menu item or the overlay's close button hides it. The keyboard shortcut is **Ctrl+Alt+Shift+S** on Ubuntu and **Control+Option+Shift+S** on macOS. To start sessions with the overlay visible, enable **Show performance stats while streaming** under **Preferences → Video**.
 

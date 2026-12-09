@@ -1,24 +1,18 @@
 # macOS Client build inputs and procedure
 
-Build one Apple Silicon Client for macOS15 and newer with SDK27
-or newer. The deployment target is 15.0 throughout the app, dependencies, and
-PKG; there is no separate reduced-capability macOS15 edition. Newer APIs must
-use runtime availability checks so macOS27 retains its capabilities. The Host
-has a separate macOS26.7 minimum. Read the canonical release runbook first.
-Linux builder/test roles remain unchanged. Use clean Git worktrees and verified
-Git bundles imported dependency-first, with recursive fetch disabled.
+Build one Apple Silicon Client with SDK 27 or newer and a macOS 26.7
+deployment target. The Host has the same production minimum. Use runtime
+availability checks for APIs introduced after 26.7.
 
-`macos-client-target.sh` exports the common deployment policy. Do not set
-`PLANK_MAC_CLIENT_MIN_MACOS=27.0` from an old shell: it is rejected instead of
-silently producing a different package. The dependency cache includes the
-target and policy file, forcing a fresh build of older 27-minimum libraries.
-Local prepared dependencies must be fully bootstrapped again when changing
-this target; an FFmpeg-only rebuild is insufficient. Every bundled Mach-O must
-contain arm64 with a minimum OS no newer than15, and the app plist must say15.0.
-The build runs real Mach-O positive/negative fixtures for this gate on the Mac.
-The same resulting PKG must pass live acceptance on macOS15 and macOS27; the
-hosted SDK27 build alone cannot establish that. See
-[the current integration review](../macos15-integration-review.md).
+`macos-client-target.sh` sets the deployment target for dependency bootstrap,
+application compilation and packaging. The dependency cache includes this
+policy. When updating a local builder from the 15.0 target, rebuild its private
+native libraries with the full dependency bootstrap. The app executable, its
+Info.plist and the installer must declare 26.7. Bundled libraries must contain
+an arm64 slice that can load on 26.7. The build runs Mach-O checks on the Mac.
+
+Qualify the same signed installer in live sessions on macOS 26.7 and 27.
+See the [Qt session plan](../plans/macos-qt-session.plan).
 
 For hosted candidates use [GitHub builds](github-builds.md), including the
 exact-input dependency cache and explicit clean-bootstrap option. The local
@@ -148,8 +142,8 @@ lifecycle checks. The Metal checks cover ten-bit identity, 4K/5K, scaling,
 letterboxing and overlay composition. The native fullscreen fixture waits for
 AppKit's completed transition before checking restored window dimensions.
 These gates do not establish real stream decoding, audible synchronization or
-installed input/permission behavior. Qualify the same signed package on macOS15
-and macOS27 as described in the Qt session plan.
+installed input/permission behavior. Qualify the same signed package on macOS 26.7
+and macOS 27 as described in the Qt session plan.
 
 ## Known failure signatures
 
@@ -283,6 +277,6 @@ Stream sizing uses current CoreGraphics backing pixels for every Host/layout,
 not a possibly different advertised native panel mode. Mac Match Client also
 retains logical dimensions and the camera-safe fullscreen viewport. Entering or
 leaving fullscreen and resizing a window do not renegotiate the stream. Live
-macOS 15 and macOS 27 acceptance must still cover resize, Retina/non-Retina
+macOS 26.7 and macOS 27 acceptance must still cover resize, Retina/non-Retina
 output changes, multi-output crops, 8/10-bit identity/YCbCr video, and
 toolbar/input alignment.

@@ -119,4 +119,4 @@ xcrun stapler validate "$pkg"
 spctl --assess --type install --verbose=2 "$pkg"
 shasum -a 256 "$pkg"
 echo 'macos_client_pkg_gate=pass install=not-performed'
-plank_collect_package "$source_root" client macos arm64 "macos-${PLANK_MAC_CLIENT_MIN_MACOS%%.*}" "$pkg"
+plank_collect_package "$source_root" client macos arm64 "macos-${PLANK_MAC_CLIENT_MIN_MACOS}" "$pkg"

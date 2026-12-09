@@ -21,7 +21,7 @@ credential/cache restrictions just to accept a Dependabot update.
 | Linux Host | Pinned Rocky 9.7 container on Ubuntu runner | RPM and provenance catalog |
 | Linux Client | Ubuntu 26.04, Qt 6.10.2 | DEB and provenance catalog |
 | macOS Host | `xcode-27`, arm64, SDK/OS 27+ | Unsigned compile and portable tests |
-| macOS Client | `xcode-27`, arm64, SDK/OS 27+; deployment minimum15.0 | One unsigned developer build for macOS15+ |
+| macOS Client | `xcode-27`, arm64, SDK/OS 27+; deployment minimum 26.7 | One unsigned developer build for macOS 26.7+ |
 
 Runner labels are not substitutes for version checks. Unsupported OS, Qt or
 SDK versions stop the build. The Rocky repositories are fixed to the 9.7 vault;
@@ -30,13 +30,9 @@ drivers are not installed. `scripts/ci/` creates the path contract, bootstraps
 pinned dependencies, then invokes the normal build/package scripts. Existing
 patch, payload, version and clean-source gates remain mandatory.
 
-The Mac Client uses one package on macOS15 and macOS27. Its lower deployment
-floor does not lower the builder SDK requirement or change the Host's26.7
-minimum. Exact cache keys include the Client deployment policy; old
-27-minimum dependencies are not reused. Native target-validation fixtures run
-in the Client build, and PKG packaging checks every bundled binary and the app
-plist. Live acceptance of the identical package on both OS versions is a
-separate gate; newer APIs require runtime availability checks.
+The Apple Silicon Host and Client share a 26.7 deployment minimum. The Mac
+Client dependency receipts include that target. Hosted SDK 27 builds verify
+the package, and installed 26.7 and 27 sessions qualify the product.
 
 The initial policy job has a root-only checkout, with no initialized submodules.
 Keep its assertions limited to tracked root files. Dependency-source checks
@@ -558,7 +554,7 @@ The standard Host package now targets **26.7** and runs on 26.7 and newer.
 Normal push/PR builds, mainline dispatch and signed Host packaging all use this
 minimum. The runner stays Apple Silicon macOS27/SDK27, so the same binary and
 component tests continue to exercise macOS27. Keep newer APIs behind runtime
-availability checks. Client minimum15.0 and Linux policies are independent.
+availability checks. The Client shares the production minimum of 26.7.
 Chris (cnoellert) owns 26.7 installed qualification; validate the identical
 signed package on both 26.7 and 27 before recording shared-package acceptance.
 

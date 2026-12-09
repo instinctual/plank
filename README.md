@@ -20,11 +20,11 @@ transport, packaging, documentation and qualification tests.
 | Linux Host | Rocky Linux 9.7 / RHEL 9 family, x86-64, NVIDIA graphics and X11 | RPM |
 | Linux Client | Ubuntu 26.04, x86-64; Wayland is the qualified desktop path | DEB |
 | macOS Host | macOS 26.7 or newer, Apple Silicon | One signed, notarized PKG |
-| macOS Client | macOS 15 or newer, Apple Silicon | Signed, notarized PKG |
+| macOS Client | macOS 26.7 or newer, Apple Silicon | Signed, notarized PKG |
 
 Rocky Linux 9.7 is the Linux Host build and qualification baseline. The Mac
-Client uses one package for macOS 15 and newer, built with SDK 27 or newer;
-the Host uses one package with a 26.7 minimum and the same SDK27 requirement.
+Host and Client each ship one Apple Silicon package built with SDK 27 or newer
+and a macOS 26.7 deployment target.
 Windows and other platforms are not
 currently qualified PLANK products.
 

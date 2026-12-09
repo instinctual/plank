@@ -1,7 +1,7 @@
 # macOS 15 Client integration review
 
-This is the current review summary for the experimental Apple Silicon/macOS 15
-Client. The chronological [development record](macos15-client.md) contains the
+This historical review covers the original Apple Silicon/macOS 15 integration.
+The [current build policy](build/macos-client-build-runbook.md) targets macOS 26.7 and newer. The chronological [development record](macos15-client.md) contains the
 individual build and live-test observations. Workstation details, credentials,
 raw logs and recordings remain outside Git.
 

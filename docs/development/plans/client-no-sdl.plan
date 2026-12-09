@@ -15,7 +15,7 @@ Keep Qt session windows and controls, Linux EGL/VA-API and PipeWire, and Mac
 Metal/VideoToolbox. Preserve exact codec/color qualification, audio/video
 synchronization, native input/Wacom ownership, microphone permissions, clipboard,
 network recovery and installed identities. Host and wire protocols do not change.
-Mac Client remains Apple Silicon/macOS 15+, built with SDK 27+. Do not substitute
+Mac Client remains Apple Silicon/macOS 26.7+, built with SDK 27+. Do not substitute
 Qt Multimedia decoding, an SDL compatibility layer or new user preferences.
 
 ## Implementation

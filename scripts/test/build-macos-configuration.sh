@@ -5,7 +5,7 @@ source_root=${1:?source}; output=${2:?new output}
 source "$source_root/scripts/build/macos-host-target.sh"
 plank_macos_host_target
 mkdir "$output"
-flags=(-mmacosx-version-min=15.0 -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new -I"$source_root/apps/host/macos/session")
+flags=(-mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new -I"$source_root/apps/host/macos/session")
 xcrun clang "${flags[@]}" "$source_root/scripts/package/macos-configure.m" \
     "$source_root/apps/host/macos/session/host-configuration.m" -framework Foundation -o "$output/plank-configure"
 xcrun clang "${flags[@]}" "$source_root/tests/packaging/macos-host-configuration.m" \

@@ -88,7 +88,7 @@ class NativeIcons(unittest.TestCase):
         cls.work = Path(cls.temporary.name)
         cls.converter = cls.work / "macos-app-icon"
         subprocess.run([
-            "xcrun", "clang", "-fobjc-arc", "-mmacosx-version-min=15.0",
+            "xcrun", "clang", "-fobjc-arc", "-mmacosx-version-min=26.7",
             "-Wall", "-Wextra", "-Werror", str(ROOT / "scripts/package/macos-app-icon.m"),
             "-framework", "Foundation", "-framework", "CoreGraphics",
             "-framework", "ImageIO", "-o", str(cls.converter),

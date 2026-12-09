@@ -1,6 +1,8 @@
 # Experimental macOS 15 Client fork
 
-For the current consolidated inventory, acceptance matrix, upstream comparison
+This is the historical macOS 15 port. The current [Mac Client runbook](build/macos-client-build-runbook.md) targets macOS 26.7 and newer.
+
+For the original consolidated inventory, acceptance matrix, upstream comparison
 and contribution plan, see [the integration review](macos15-integration-review.md).
 The entries below retain the detailed development history; earlier pending
 states are superseded only by explicit later acceptance for the same behavior.

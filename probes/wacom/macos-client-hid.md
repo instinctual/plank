@@ -10,7 +10,6 @@ On the authorized development Mac, load the local Client environment, then
 choose a new output directory outside the checkout:
 
 ```sh
-export PLANK_MAC_CLIENT_MIN_MACOS=15.0
 bash "$PLANK_SOURCE_ROOT/scripts/test/build-macos-client-hid-probe.sh" \
   "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/client-hid-probe"
 probe="$PLANK_WORK_ROOT/client-hid-probe/macos-client-hid"

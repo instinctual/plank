@@ -2,20 +2,17 @@
 
 ## Mac Client compatibility scope
 
-The operator authorized one Apple Silicon Client package for macOS 15 and newer,
-built with SDK27 or newer and a 15.0 deployment target. Bootstrap, application,
-and PKG packaging use that same policy; do not reuse dependencies built with a
-newer minimum OS. Use runtime availability checks for APIs newer than macOS15,
-not compile-time removal of macOS27 capabilities. The operator authorized one
-macOS Host package for 26.7 and newer, built with SDK27 and exact dependency
-pins. `PLANK_MACOS_HOST_MIN_OS` defaults to 26.7. The optional 27.0 target is
-only for candidate regression comparisons, not a second release package.
+The Apple Silicon Host and Client each ship one installer for macOS 26.7 and
+newer. Build both with SDK 27 or newer. Client bootstrap, the executable, and
+the PKG use the 26.7 deployment target. Bundled dependencies must run on 26.7.
+Use runtime availability checks for APIs introduced after 26.7. The Host
+supports an explicit 27.0 override for candidate regression comparisons.
 Chris (cnoellert) owns macOS 26.7 hardware and session validation; the operator
 does not need a 26.7 test machine. This target is not experimental. Preserve
 the macOS 27 build/regression gates and distinguish uninstalled build checks
 from installed session acceptance. See `docs/development/plans/macos26-host-backport.md`.
 Linux qualification rules are unchanged. Qualify the identical
-Client package on both macOS15 and macOS27; compilation alone is not streaming,
+Client package on both macOS 26.7 and macOS 27; compilation alone is not streaming,
 audio, input or tablet acceptance.
 
 ## Project Structure & Module Organization
@@ -132,7 +129,7 @@ Beta results require revalidation against the final
 OS release. This work does not change the supported Linux release gates below.
 
 Experimental macOS Client builds use the same authorized dedicated development
-Mac, Apple Silicon, SDK27 or newer and deployment target15.0. See
+Mac, Apple Silicon, SDK27 or newer and deployment target 26.7. See
 `docs/development/plans/macos-client.plan` and `docs/development/build/macos-client-build-runbook.md`. This is not
 permission to compile Linux packages on the Mac or restore inherited prebuilts.
 

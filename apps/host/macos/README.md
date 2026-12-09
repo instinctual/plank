@@ -7,8 +7,7 @@ It is not the macOS backend of the Sunshine-derived
 
 The Host uses one signed, notarized PKG for **macOS 26.7 or newer on Apple
 Silicon**, built with SDK27 or newer. Newer APIs remain guarded at runtime.
-The separate Mac
-Client supports macOS 15 and newer, which does not lower the Host requirement.
+The Mac Client shares the 26.7 minimum.
 
 Chris (cnoellert) owns macOS 26.7 hardware and session validation. Compiler and
 component checks are recorded separately from installed streaming and

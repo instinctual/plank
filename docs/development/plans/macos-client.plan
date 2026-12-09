@@ -8,11 +8,11 @@ interactive qualification gates below are not implied complete by this merge.
 This records the original Mac Client port. The later
 [Qt session integration](macos-qt-session.plan) supersedes its SDL window/input
 details; consult that plan and HANDOFF for current implementation and acceptance
-status. The Client minimum is15.0; the separately packaged Host minimum is26.7.
+status. Both products now require macOS 26.7 or newer.
 
 ## Scope
 
-September17 update: the operator authorized one SDK27-built Apple Silicon Client
+Historical September 17 decision: the operator authorized one SDK27-built Apple Silicon Client
 package with a macOS15.0 minimum, preserving macOS27 features with runtime API
 availability checks. At that checkpoint the Host remained27-only. See the current
 Mac Client build runbook and `macos15-integration-review.md` for qualification;

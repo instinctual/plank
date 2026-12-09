@@ -240,10 +240,10 @@ class ProductDependencyCacheTests(unittest.TestCase):
         for component in ('native', 'qt'):
             with patch.dict(cache.os.environ, {}, clear=True):
                 key = self.key('macos-client', component)
-            for value in ('', '15.0'):
+            for value in ('', '26.7'):
                 with patch.dict(cache.os.environ, {'PLANK_MAC_CLIENT_MIN_MACOS': value}):
                     self.assertEqual(key, self.key('macos-client', component))
-            for value in ('14.0', '27.0', 'unknown'):
+            for value in ('15.0', '26.6', '27.0', 'unknown'):
                 with patch.dict(cache.os.environ, {'PLANK_MAC_CLIENT_MIN_MACOS': value}):
                     with self.assertRaises(ValueError):
                         self.key('macos-client', component)

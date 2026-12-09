@@ -48,7 +48,7 @@ hashes, platform floors, cache fingerprints and branch-qualified versions.
 Transport gates cover queue/MTU bounds, malformed traffic, cancellation,
 reconnect and intentional loss. Media gates cover exact 8/10-bit identity,
 hardware/software decoding and presentation, 4K/5K and two-display canvases.
-Actual hardware sessions, listening/A/V soak, Wacom recovery and macOS 15/26.7/27
+Actual hardware sessions, listening/A/V soak, Wacom recovery and macOS 26.7/27
 acceptance remain explicit installed-package gates, not compiler results.
 
 Record stage commits, upstream provenance, replaced/retained patches, results
