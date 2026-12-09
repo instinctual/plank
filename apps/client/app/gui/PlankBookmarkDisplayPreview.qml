@@ -8,14 +8,14 @@ ColumnLayout {
     required property bool active
     required property bool macHost
     required property int hostLayout
-    required property string leftMode
-    required property string rightMode
+    required property int leftModeIndex
+    required property int rightModeIndex
     required property string clientDisplays
     required property bool nativeScaling
     required property bool windowed
     property var physicalLayout: ({})
     readonly property var request: ({
-        layout: hostLayout, macHost: macHost, left: leftMode, right: rightMode,
+        layout: hostLayout, macHost: macHost, leftModeIndex: leftModeIndex, rightModeIndex: rightModeIndex,
         clientDisplays: clientDisplays, currentScreen: Screen.name,
         native: nativeScaling, windowed: windowed, physical: physicalLayout
     })

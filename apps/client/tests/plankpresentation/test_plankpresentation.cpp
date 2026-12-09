@@ -345,7 +345,9 @@ BookmarkDisplayPreview::Monitor monitor(QRect bounds, bool target, int scale = 1
 void TestPlankPresentation::bookmarkPreviewShowsUnequalDisplaysAndStreamResolution()
 {
     const QVector<BookmarkDisplayPreview::Monitor> screens{monitor({0, 0, 1920, 1080}, true)};
-    QVariantMap request{{"layout", 3}, {"left", "3840x2160"}, {"right", "1280x2160"}, {"native", true}};
+    const auto choices = NvOutputTopology::qualifiedVirtualModes();
+    QVariantMap request{{"layout", 3}, {"leftModeIndex", choices.indexOf("3840x2160")},
+                        {"rightModeIndex", choices.indexOf("1280x2160")}, {"native", true}};
     auto preview = BookmarkDisplayPreview::describe(request, screens);
     const QVariantList expected{QRect(0, 0, 3840, 2160), QRect(3840, 0, 1280, 2160)};
     QCOMPARE(preview.value("hostRects").toList(), expected);
@@ -356,12 +358,12 @@ void TestPlankPresentation::bookmarkPreviewShowsUnequalDisplaysAndStreamResoluti
     preview = BookmarkDisplayPreview::describe(request, screens);
     QCOMPARE(preview.value("streamSize").toSize(), QSize(1920, 810));
     QCOMPARE(preview.value("screens").toList().first().toMap().value("picture").toRectF(), image);
-    request["left"] = "1920x1080";
+    request["leftModeIndex"] = choices.indexOf("1920x1080");
     preview = BookmarkDisplayPreview::describe(request, screens);
     QCOMPARE(preview.value("hostSize").toSize(), QSize(3200, 2160));
     QCOMPARE(preview.value("hostRects").toList().at(1).toRect(), QRect(1920, 0, 1280, 2160));
-    request["left"] = "5120x2160";
-    request["right"] = "5120x2160";
+    request["leftModeIndex"] = choices.indexOf("5120x2160");
+    request["rightModeIndex"] = choices.indexOf("5120x2160");
     QVERIFY(BookmarkDisplayPreview::describe(request, screens).value("hostSize").toSize().isEmpty());
 }
 
@@ -369,7 +371,9 @@ void TestPlankPresentation::bookmarkPreviewUsesTheSelectedWindowAndMonitorSeams(
 {
     const QVector<BookmarkDisplayPreview::Monitor> screens{
         monitor({0, 0, 2560, 2160}, false), monitor({2560, 0, 2560, 2160}, true)};
-    QVariantMap request{{"layout", 3}, {"left", "3840x2160"}, {"right", "1280x2160"}, {"native", true}};
+    const auto choices = NvOutputTopology::qualifiedVirtualModes();
+    QVariantMap request{{"layout", 3}, {"leftModeIndex", choices.indexOf("3840x2160")},
+                        {"rightModeIndex", choices.indexOf("1280x2160")}, {"native", true}};
     const auto preview = BookmarkDisplayPreview::describe(request, screens);
     auto outputs = preview["screens"].toList();
     QCOMPARE(outputs.size(), 2);
@@ -393,7 +397,7 @@ void TestPlankPresentation::bookmarkPreviewUsesKnownPhysicalAndMacLayouts()
     auto preview = BookmarkDisplayPreview::describe(request, screens);
     QCOMPARE(preview["hostRects"].toList(), QVariantList{QRect(0, 0, 5120, 2160)});
     request["layout"] = 1;
-    request["left"] = "5120x2160";
+    request["leftModeIndex"] = NvOutputTopology::qualifiedVirtualModes().indexOf("5120x2160");
     request["native"] = false;
     QCOMPARE(BookmarkDisplayPreview::describe(request, {screens.first()})["streamSize"].toSize(), QSize(5120, 2160));
     request["macHost"] = false;

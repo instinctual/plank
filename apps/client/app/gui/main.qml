@@ -572,8 +572,8 @@ ApplicationWindow {
                     active: addPcDialog.visible && addPages.currentPage === 1
                     macHost: addCaptureSource.captureSource === 2
                     hostLayout: addHostLayout.layoutChoice
-                    leftMode: addVirtualMode1.currentText
-                    rightMode: addVirtualMode2.currentText
+                    leftModeIndex: addVirtualMode1.currentIndex
+                    rightModeIndex: addVirtualMode2.currentIndex
                     clientDisplays: addClientDisplays.selection
                     nativeScaling: addScalingChoice.currentIndex === 0
                     windowed: addWindowMode.startWindowed

@@ -27,8 +27,10 @@ QSize hostDesktop(const QVariantMap& request, const QVector<NvClientDisplay>& di
         return saved.value("size").toSize();
     } else {
         kind = (layout == 3 && !mac) ? NvOutputTopology::DualHorizontalHostLayout : NvOutputTopology::SingleHostLayout;
-        modes.append(request.value("left").toString());
-        if (kind == NvOutputTopology::DualHorizontalHostLayout) modes.append(request.value("right").toString());
+        const auto choices = NvOutputTopology::qualifiedVirtualModes();
+        modes.append(choices.value(request.value("leftModeIndex", -1).toInt()));
+        if (kind == NvOutputTopology::DualHorizontalHostLayout)
+            modes.append(choices.value(request.value("rightModeIndex", -1).toInt()));
     }
     const QSize canvas = NvOutputTopology::virtualCanvasSize(kind, modes);
     if (canvas.isEmpty()) {

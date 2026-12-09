@@ -698,8 +698,8 @@ GridView {
                     active: editBookmarkDialog.visible && editPages.currentPage === 1
                     macHost: editCaptureSource.captureSource === 2
                     hostLayout: editHostLayout.layoutChoice
-                    leftMode: editVirtualMode1.currentText
-                    rightMode: editVirtualMode2.currentText
+                    leftModeIndex: editVirtualMode1.currentIndex
+                    rightModeIndex: editVirtualMode2.currentIndex
                     clientDisplays: editClientDisplays.selection
                     nativeScaling: editScalingChoice.currentIndex === 0
                     windowed: editWindowMode.startWindowed
