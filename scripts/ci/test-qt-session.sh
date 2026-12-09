@@ -78,7 +78,8 @@ c++ -std=c++17 -shared -fPIC tests/protocol/client-navigation-smoke.cpp -o "$nav
 # Exercise both a desktop where the full Displays form fits and one where it must scroll.
 desktop="$PLANK_WORK_ROOT/launcher-screen.json"
 echo '{"screens":[{"name":"Desktop","width":1920,"height":1440}]}' > "$desktop"
-for layout in 1 1.25 compact headless; do
+navigation_failed=0
+for layout in headless 1 1.25 compact; do
     scale=$layout
     platform="offscreen:configfile=$desktop"
     extra_env=()
@@ -94,20 +95,23 @@ for layout in 1 1.25 compact headless; do
     destination="$reports/navigation-$layout"
     mkdir -p "$destination" "$profile/runtime"
     chmod 700 "$profile/runtime"
-    env XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" \
+    if ! env XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" \
         XDG_CACHE_HOME="$profile/cache" XDG_STATE_HOME="$profile/state" XDG_RUNTIME_DIR="$profile/runtime" \
         QT_QPA_PLATFORM="$platform" QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" HAS_DESKTOP_ENVIRONMENT=1 "${extra_env[@]}" \
         PLANK_UI_REPORT="$destination" timeout 60 env LD_PRELOAD="$navigation" \
-        "$PLANK_WORK_ROOT/client-build/app/plank-client" >"$destination/launcher.log" 2>&1 || {
+        "$PLANK_WORK_ROOT/client-build/app/plank-client" >"$destination/launcher.log" 2>&1; then
         cat "$destination/launcher.log"
         if [[ -d "$profile/state" ]]; then
             find "$profile/state" -type f -name '*.log' -exec tail -n 50 {} \;
         fi
-        exit 1
-    }
-    test -s "$destination/$expected_capture"
+        navigation_failed=1
+    elif [[ ! -s $destination/$expected_capture ]]; then
+        echo "Missing launcher screenshot: $expected_capture" >&2
+        navigation_failed=1
+    fi
     rm -rf -- "$profile"
 done
+test "$navigation_failed" = 0
 PLANK_QT_CLIENT_BINARY="$PLANK_WORK_ROOT/client-build/app/plank-client" \
     PLANK_QT_LAUNCHER_REPORTS="$reports" \
     PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-launcher.log" \
