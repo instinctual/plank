@@ -938,7 +938,7 @@ done
 for required_bookmark_bitrate_ui_token in \
   addBitrateSlider \
   editBitrateSlider \
-  'Startup encoder target:' \
+  'PlankBitrateControl {' \
   'Saved independently for each encoding profile. Toolbar adjustments apply only to the active session.' \
   'rememberProfileBitrate' \
   'computerModel.plankProfileBitratesKbps(index)'; do

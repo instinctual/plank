@@ -85,7 +85,11 @@ for scale in 1 1.25; do
         QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" \
         PLANK_UI_REPORT="$destination" timeout 60 env LD_PRELOAD="$navigation" \
         "$PLANK_WORK_ROOT/client-build/app/plank-client" >"$destination/launcher.log" 2>&1 || {
-        cat "$destination/launcher.log"; exit 1
+        cat "$destination/launcher.log"
+        if [[ -d "$profile/state" ]]; then
+            find "$profile/state" -type f -name '*.log' -exec tail -n 50 {} \;
+        fi
+        exit 1
     }
     test -s "$destination/preferences-4.png"
     rm -rf -- "$profile"

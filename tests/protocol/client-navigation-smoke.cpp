@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QQmlContext>
 #include <QQmlExpression>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QTest>
 #include <QTimer>
@@ -82,6 +83,16 @@ void navigate()
             named(context, "addHostLayout")->setProperty("currentIndex", 3);
             capture(window, "bookmark-displays");
             pages->setProperty("currentPage", 2);
+            auto* rate = named(context, "addBitrateSlider");
+            auto* entry = rate->findChild<QObject*>("bookmarkBitrateEntry");
+            require(entry != nullptr, "bookmark bitrate entry");
+            auto* field = entry->property("contentItem").value<QQuickItem*>();
+            require(field != nullptr, "editable bitrate field");
+            field->forceActiveFocus();
+            QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier);
+            for (auto key : {Qt::Key_4, Qt::Key_2, Qt::Key_Period, Qt::Key_5, Qt::Key_Return})
+                QTest::keyClick(window, key);
+            require(rate->property("value").toInt() == 42500, "keyboard bitrate updates slider");
             capture(window, "bookmark-video");
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(2, 3));
             require(add->property("opened").toBool(), "outside click retained draft");
@@ -92,13 +103,17 @@ void navigate()
     capture(window, "workstations");
     auto* pc = qmlContext(grid);
     require(evaluate(pc, grid, "computerModel.plankStartWindowed(0) !== computerModel.plankStartWindowed(1)").toBool(), "independent modes on one host");
-    grid->setProperty("currentIndex", 0);
+    const int first = evaluate(pc, grid, "computerModel.plankStartWindowed(0) ? 1 : 0").toInt();
+    grid->setProperty("currentIndex", first);
     await([&] { return grid->property("currentItem").value<QObject*>() != nullptr; }, "selected row");
     evaluate(pc, grid, "currentItem.pcContextMenu.open()");
     evaluate(pc, grid, "(function() { const menu = currentItem.pcContextMenu; for (let i = 0; i < menu.count; i++) { const entry = menu.itemAt(i); if (entry.objectName === 'editBookmarkAction') { entry.triggered(); return; } } })()");
     auto* edit = named(pc, "editBookmarkDialog");
     await([&] { return edit->property("opened").toBool(); }, "edit from row menu");
     require(named(pc, "editPages")->property("currentPage").toInt() == 1, "edit display tab");
+    named(pc, "editPages")->setProperty("currentPage", 2);
+    await([&] { return named(pc, "editBitrateSlider")->property("value").toInt() == 42500; },
+          "saved profile bitrate in reopened bookmark");
     invoke(edit, "reject");
     await([&] { return !edit->property("visible").toBool(); }, "edit dismissed");
     auto* login = named(pc, "loginDialog");

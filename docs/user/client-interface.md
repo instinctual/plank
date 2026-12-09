@@ -10,7 +10,7 @@ Use the plus button to add a bookmark. You can save several bookmarks for the sa
 | --- | --- |
 | Connection | Host address and bookmark name |
 | Displays | Host display layout, individual resolutions, Client monitors, scaling and Borderless or Windowed mode |
-| Video | Capture source, encoding profile and the startup bitrate for each profile |
+| Video | Capture source, encoding profile and the startup bitrate for each profile. Type a target in Mbps or use the slider. |
 | USB devices | Individual Tangent Element panels to forward from an Ubuntu Client to a Rocky Host |
 
 The available choices follow the Host and Client capabilities. Set shared defaults under **Preferences**. Video, audio and camera, keyboard, network, and general settings each have their own page.
