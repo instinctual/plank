@@ -91,7 +91,7 @@ for layout in 1 1.25 compact; do
     chmod 700 "$profile/runtime"
     env XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" \
         XDG_CACHE_HOME="$profile/cache" XDG_STATE_HOME="$profile/state" XDG_RUNTIME_DIR="$profile/runtime" \
-        QT_QPA_PLATFORM="$platform" QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" "${extra_env[@]}" \
+        QT_QPA_PLATFORM="$platform" QT_QUICK_BACKEND=software QT_SCALE_FACTOR="$scale" HAS_DESKTOP_ENVIRONMENT=1 "${extra_env[@]}" \
         PLANK_UI_REPORT="$destination" timeout 60 env LD_PRELOAD="$navigation" \
         "$PLANK_WORK_ROOT/client-build/app/plank-client" >"$destination/launcher.log" 2>&1 || {
         cat "$destination/launcher.log"

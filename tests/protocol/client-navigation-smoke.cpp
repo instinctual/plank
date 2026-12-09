@@ -66,7 +66,7 @@ QQuickItem* scrollingViewport(QQuickItem* item)
 void checkDisplayFit(QQuickWindow* window, QObject* editor, QObject* windowMode)
 {
     auto* lastControl = qobject_cast<QQuickItem*>(windowMode);
-    require(lastControl, "window mode control");
+    require(lastControl && lastControl->isVisible(), "desktop window mode control");
     auto* view = scrollingViewport(lastControl);
     auto* footer = editor->property("footer").value<QQuickItem*>();
     require(footer, "editor footer");
@@ -111,7 +111,10 @@ void navigate()
     auto* add = named(context, "addPcDialog");
     const int listHeight = window->height();
     qInfo() << "Launcher on empty list" << window->size() << "usable screen" << window->screen()->availableGeometry()
-            << "preferred editor" << window->property("preferredEditorHeight") << "page" << window->property("pageContentHeight");
+            << "preferred editor" << window->property("preferredEditorHeight")
+            << "preferred form" << named(context, "addPages")->property("tallestFormHeight")
+            << "tabs" << named(context, "addPages")->property("tabStripHeight")
+            << "page" << window->property("pageContentHeight");
     require(listHeight > 440, "short list already reserves room for the bookmark editor");
     for (const bool windowed : {false, true}) {
         invoke(named(context, "addPcButton"), "clicked");
