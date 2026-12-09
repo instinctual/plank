@@ -6,7 +6,7 @@ Choose a workstation row to connect. Its address, Host version and connection st
 
 Use the plus button to add a bookmark. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
 
-The Workstations window fits its bookmark rows up to 66% of the usable height of its current monitor. Scroll the list to reach additional bookmarks. Resizing the window yourself sets its height for the rest of that launch.
+The launcher fits its bookmark rows up to 66% of the usable height of its current monitor. Scroll the list to reach additional bookmarks. Resizing the window yourself sets its height for the rest of that launch.
 
 | Bookmark tab | Settings |
 | --- | --- |

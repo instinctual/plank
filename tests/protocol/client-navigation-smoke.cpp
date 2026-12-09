@@ -103,17 +103,21 @@ void navigate()
     }
     capture(window, "workstations");
     auto* pc = qmlContext(grid);
+    QQuickItem* row = nullptr;
+    require(QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, row), Q_ARG(int, 0)) && row,
+            "first bookmark row");
+    auto* bar = window->property("header").value<QQuickItem*>();
+    require(bar && qRound(row->mapToItem(bar, {}).y() - bar->height()) == 16,
+            "first bookmark starts 16 points below the launcher bar");
+    auto* name = row->findChild<QQuickItem*>("bookmarkName");
+    auto* actions = row->findChild<QQuickItem*>("bookmarkActions");
+    require(name && actions && qRound(name->mapToScene({}).x()) == 24 &&
+            qRound(window->width() - actions->mapToScene({actions->width(), 0}).x()) == 24,
+            "bookmark label and actions have matching side margins");
     require(evaluate(pc, grid, "computerModel.plankStartWindowed(0) !== computerModel.plankStartWindowed(1)").toBool(), "independent modes on one host");
     const int first = evaluate(pc, grid, "computerModel.plankStartWindowed(0) ? 1 : 0").toInt();
     grid->setProperty("currentIndex", first);
     await([&] { return grid->property("currentItem").value<QObject*>() != nullptr; }, "selected row");
-    auto* row = grid->property("currentItem").value<QQuickItem*>();
-    auto* header = grid->property("headerItem").value<QQuickItem*>();
-    require(row && header, "workstation row and header");
-    auto* heading = header->findChild<QQuickItem*>("workstationsHeading");
-    auto* name = row->findChild<QQuickItem*>("bookmarkName");
-    require(heading && name && qRound(heading->mapToScene({}).x()) == 24 &&
-            qRound(name->mapToScene({}).x()) == 24, "heading and bookmark share the side margin");
     evaluate(pc, grid, "currentItem.pcContextMenu.open()");
     evaluate(pc, grid, "(function() { const menu = currentItem.pcContextMenu; for (let i = 0; i < menu.count; i++) { const entry = menu.itemAt(i); if (entry.objectName === 'editBookmarkAction') { entry.triggered(); return; } } })()");
     auto* edit = named(pc, "editBookmarkDialog");
