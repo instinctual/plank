@@ -1269,6 +1269,8 @@ for bookmark_ui in \
     exit 1
   }
 done
+# Launcher window sizing is exercised against the current screen in the
+# navigation smoke test. These checks describe the remote desktop modes.
 for required_virtual_mode_token in \
   'Q_INVOKABLE QStringList plankVirtualModeChoices() const;' \
   'QStringList choices = NvOutputTopology::qualifiedVirtualModes();' \
@@ -1277,9 +1279,7 @@ for required_virtual_mode_token in \
   'addVirtualMode1.currentIndex = 9' \
   'addVirtualMode2.currentIndex = 1' \
   'property int virtualMode1Index: 9' \
-  'property int virtualMode2Index: 1' \
-  'Screen.desktopAvailableHeight' \
-  'Screen.desktopAvailableWidth'; do
+  'property int virtualMode2Index: 1'; do
   rg -Fq "$required_virtual_mode_token" \
     "$source_dir/app/backend/computermanager.h" \
     "$source_dir/app/backend/computermanager.cpp" \
