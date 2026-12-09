@@ -55,6 +55,21 @@ void capture(QQuickWindow* window, const QString& name)
     require(image.save(qEnvironmentVariable("PLANK_UI_REPORT") + "/" + name + ".png"), "save screenshot");
 }
 
+void revealPreview(QObject* diagram)
+{
+    auto* item = qobject_cast<QQuickItem*>(diagram);
+    require(item, "preview item");
+    for (auto* view = item->parentItem(); view; view = view->parentItem()) {
+        if (view->metaObject()->indexOfProperty("contentY") < 0) continue;
+        const qreal origin = view->property("originY").toReal();
+        const qreal last = origin + qMax(0.0, view->property("contentHeight").toReal() - view->height());
+        const qreal top = view->property("contentY").toReal() + item->mapToItem(view, QPointF()).y();
+        view->setProperty("contentY", qBound(origin, top, last));
+        return;
+    }
+    require(false, "scrollable bookmark form");
+}
+
 void navigate()
 {
     QQuickWindow* window = nullptr;
@@ -88,6 +103,8 @@ void navigate()
             const QVariantList expectedRects{QRect(0, 0, 3840, 2160), QRect(3840, 0, 1280, 2160)};
             require(preview().value("hostRects").toList() == expectedRects, "asymmetric Host displays");
             capture(window, "bookmark-displays");
+            revealPreview(diagram);
+            capture(window, "bookmark-display-preview");
             named(context, "addScalingChoice")->setProperty("currentIndex", 1);
             await([&] {
                 const auto stream = preview().value("streamSize").toSize();
@@ -147,6 +164,7 @@ void navigate()
         const auto rectangles = editPreview->property("geometry").toMap().value("hostRects").toList();
         return rectangles.size() == 2 && rectangles[1].toRect() == QRect(3840, 0, 1920, 1080);
     }, "edit preview responds to unequal monitor heights");
+    revealPreview(editPreview);
     capture(window, "bookmark-displays-mixed-height");
     named(pc, "editPages")->setProperty("currentPage", 2);
     await([&] { return named(pc, "editBitrateSlider")->property("value").toInt() == 42500; },
