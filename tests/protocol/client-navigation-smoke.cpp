@@ -92,8 +92,10 @@ void navigate()
     capture(window, "workstations");
     auto* pc = qmlContext(grid);
     require(evaluate(pc, grid, "computerModel.plankStartWindowed(0) !== computerModel.plankStartWindowed(1)").toBool(), "independent modes on one host");
-    evaluate(pc, grid, "itemAtIndex(0).pcContextMenu.open()");
-    evaluate(pc, grid, "const menu = itemAtIndex(0).pcContextMenu; for (let i = 0; i < menu.count; i++) { const entry = menu.itemAt(i); if (entry.objectName === 'editBookmarkAction') { entry.triggered(); break; } }");
+    grid->setProperty("currentIndex", 0);
+    await([&] { return grid->property("currentItem").value<QObject*>() != nullptr; }, "selected row");
+    evaluate(pc, grid, "currentItem.pcContextMenu.open()");
+    evaluate(pc, grid, "(function() { const menu = currentItem.pcContextMenu; for (let i = 0; i < menu.count; i++) { const entry = menu.itemAt(i); if (entry.objectName === 'editBookmarkAction') { entry.triggered(); return; } } })()");
     auto* edit = named(pc, "editBookmarkDialog");
     await([&] { return edit->property("opened").toBool(); }, "edit from row menu");
     require(named(pc, "editPages")->property("currentPage").toInt() == 1, "edit display tab");
