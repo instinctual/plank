@@ -6,7 +6,7 @@ Choose a workstation row to connect. Its address, Host version and connection st
 
 Use the plus button to add a bookmark. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
 
-The launcher opens tall enough for the bookmark editor and the largest Preferences category, up to 75% of the current monitor’s usable height. Switching tabs keeps the window and the bookmark action buttons in place. Long forms and bookmark lists scroll. You can resize the launcher by hand for the rest of that launch.
+The launcher starts at the height needed by the tallest complete bookmark or Preferences panel. A longer bookmark list can grow it to 75% of the current monitor’s usable height. Switching tabs keeps the window and the bookmark action buttons in place. Long forms and bookmark lists scroll. You can resize the launcher by hand for the rest of that launch.
 
 | Bookmark tab | Settings |
 | --- | --- |
@@ -19,7 +19,7 @@ The available choices follow the Host and Client capabilities. Set shared defaul
 
 In the **Displays** tab, **Host desktop** draws the requested outputs to pixel scale. Two virtual displays are arranged left to right with their top edges aligned. **Client view** shows the same numbered sample picture on your selected screens, including any black bars. With a Linux Host, **Native** streams the Host's original pixels and **Scaled-Span** can reduce the stream resolution to fit the selected Client displays. Both modes preserve the picture's aspect ratio. Mac Hosts stream their prepared desktop resolution. The windowed view estimates the initial window. Its size and position can change when you resize it or the desktop window manager places it.
 
-**Match Host** shows the last known physical layout for that bookmark when available. A new bookmark can show the layout after its first authenticated connection.
+**Match Host** shows the last known physical layout for that bookmark when available. A new bookmark can show the layout after its first authenticated connection. When a Linux Host is configured for virtual displays, **Match Host** stays in its usual position with a gray slashed monitor icon. Hover over it for an explanation. A previously saved Match Host selection opens on **Match Client** in this case. Choose **Save bookmark** to keep the change.
 
 ## Signing in and changing sessions
 

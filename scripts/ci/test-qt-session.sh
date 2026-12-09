@@ -78,12 +78,17 @@ c++ -std=c++17 -shared -fPIC tests/protocol/client-navigation-smoke.cpp -o "$nav
 # Exercise both a desktop where the full Displays form fits and one where it must scroll.
 desktop="$PLANK_WORK_ROOT/launcher-screen.json"
 echo '{"screens":[{"name":"Desktop","width":1920,"height":1440}]}' > "$desktop"
-for layout in 1 1.25 compact; do
+for layout in 1 1.25 compact headless; do
     scale=$layout
     platform="offscreen:configfile=$desktop"
     extra_env=()
+    expected_capture=preferences-4.png
     if [[ $layout == compact ]]; then
         scale=1.25; platform=offscreen; extra_env+=(PLANK_UI_COMPACT_SCREEN=1)
+    elif [[ $layout == headless ]]; then
+        scale=1
+        extra_env+=(PLANK_UI_HEADLESS_TOPOLOGY="$PLANK_SOURCE_ROOT/tests/protocol/output-topology-v13-virtual-primary.json")
+        expected_capture=bookmark-headless.png
     fi
     profile=$(mktemp -d)
     destination="$reports/navigation-$layout"
@@ -100,7 +105,7 @@ for layout in 1 1.25 compact; do
         fi
         exit 1
     }
-    test -s "$destination/preferences-4.png"
+    test -s "$destination/$expected_capture"
     rm -rf -- "$profile"
 done
 PLANK_QT_CLIENT_BINARY="$PLANK_WORK_ROOT/client-build/app/plank-client" \

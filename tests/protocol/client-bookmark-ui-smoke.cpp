@@ -48,7 +48,7 @@ static void checkEdit(QQuickWindow* window, QQmlContext* mainContext,
     QTimer::singleShot(6000, qApp, [window, grid, context, dialog, output]() {
         require(item(context, "editCaptureSource")->property("count").toInt() == 1, "Edit Mac-only capture");
         require(item(context, "editEncodingProfile")->property("currentIndex").toInt() == 1, "Edit preserves Apple444");
-        require(item(context, "editHostLayout")->property("currentIndex").toInt() == 0, "Edit preserves Match");
+        require(item(context, "editHostLayout")->property("layoutChoice").toInt() == 0, "Edit preserves Match");
         require(item(context, "editWindowMode")->property("startWindowed").toBool(), "Edit loads Windowed");
         require(window->grabWindow().save(output + "/mac-edit.png"), "Edit screenshot");
         item(context, "editWindowMode")->setProperty("startWindowed", false);
@@ -91,12 +91,13 @@ static void runBookmarkSmoke()
             require(capture->property("captureSource").toInt() == 2, "capture enum, not filtered index");
             require(profile->property("count").toInt() == 2, "both Apple profiles");
             require(profile->property("currentIndex").toInt() >= 0, "valid default profile");
-            require(layout->property("count").toInt() == 2, "Mac match/fixed choices");
+            QQmlExpression layoutCount(context, layout, "labels.length");
+            require(layoutCount.evaluate().toInt() == 2 && !layoutCount.hasError(), "Mac match/fixed choices");
             require(layout->property("enabled").toBool(), "enabled Mac layout");
-            require(layout->property("currentIndex").toInt() == 0, "Match default");
+            require(layout->property("layoutChoice").toInt() == 0, "Match default");
             require(!resolution->property("enabled").toBool(), "no fixed size during Match");
             require(window->grabWindow().save(output + "/mac-match.png"), "Match screenshot");
-            layout->setProperty("currentIndex", 1);
+            require(QMetaObject::invokeMethod(layout, "selectLayout", Q_ARG(QVariant, QVariant(1))), "select fixed size");
             require(resolution->property("enabled").toBool(), "fixed size selectable");
             QTimer::singleShot(300, qApp, [window, context, dialog, address, output]() {
                 require(window->grabWindow().save(output + "/mac-fixed.png"), "fixed screenshot");
@@ -109,7 +110,8 @@ static void runBookmarkSmoke()
                 require(item(context, "addEncodingProfile")->property("count").toInt() == 2, "manual Mac profiles");
                 item(context, "addressText")->setProperty("text", address);
                 item(context, "nicknameText")->setProperty("text", "UI qualification");
-                item(context, "addHostLayout")->setProperty("currentIndex", 0);
+                require(QMetaObject::invokeMethod(item(context, "addHostLayout"), "selectLayout",
+                                                  Q_ARG(QVariant, QVariant(0))), "select Match");
                 item(context, "addEncodingProfile")->setProperty("currentIndex", 1);
                 item(context, "addWindowMode")->setProperty("startWindowed", true);
                 require(QMetaObject::invokeMethod(dialog, "accept"), "save isolated bookmark");

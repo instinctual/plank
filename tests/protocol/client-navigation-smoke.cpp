@@ -2,6 +2,7 @@
 // Loaded only by the hosted test into the uninstalled Client, under a fresh XDG profile.
 #include <QCoreApplication>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QGuiApplication>
 #include <QImage>
 #include <QQmlContext>
@@ -9,8 +10,11 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QSettings>
 #include <QTest>
 #include <QTimer>
+#include <algorithm>
+#include <cstdio>
 #include <functional>
 
 namespace {
@@ -73,9 +77,9 @@ void checkDisplayFit(QQuickWindow* window, QObject* editor, QObject* windowMode)
     const bool compact = qEnvironmentVariableIsSet("PLANK_UI_COMPACT_SCREEN");
     const auto frame = window->frameMargins();
     const int ceiling = window->screen()->availableGeometry().height() * 75 / 100 - frame.top() - frame.bottom();
-    qInfo() << "Display tab sizing" << window->size() << "ceiling" << ceiling
-            << "dialog natural height" << editor->property("implicitHeight")
-            << "form content/viewport" << view->property("contentHeight") << view->height();
+    std::fprintf(stderr, "Displays: window %dx%d, ceiling %d, dialog %.0f, form %.0f, viewport %.0f\n",
+                 window->width(), window->height(), ceiling, editor->property("implicitHeight").toReal(),
+                 view->property("contentHeight").toReal(), view->height());
     await([&] {
         const qreal overflow = view->property("contentHeight").toReal() - view->height();
         return window->height() <= ceiling && (compact ? window->height() == ceiling && overflow > 1 :
@@ -94,6 +98,37 @@ void checkDisplayFit(QQuickWindow* window, QObject* editor, QObject* windowMode)
     view->setProperty("contentY", view->property("originY"));
 }
 
+void openBookmarkEditor(QObject* grid, int index)
+{
+    grid->setProperty("currentIndex", index);
+    await([&] { return grid->property("currentItem").value<QObject*>() != nullptr; }, "selected row");
+    auto* pc = qmlContext(grid);
+    evaluate(pc, grid, "currentItem.pcContextMenu.open()");
+    require(evaluate(pc, grid, "(function() { const menu = currentItem.pcContextMenu; for (let i = 0; i < menu.count; i++) { const entry = menu.itemAt(i); if (entry.objectName === 'editBookmarkAction') { entry.triggered(); return true; } } return false; })()").toBool(),
+            "Edit bookmark action");
+}
+
+void checkHeadlessBookmark(QQuickWindow* window, QObject* grid)
+{
+    auto* pc = qmlContext(grid);
+    auto* edit = named(pc, "editBookmarkDialog");
+    auto* layout = named(pc, "editHostLayout");
+    const auto savedLayout = [&] { return evaluate(pc, grid, "computerModel.plankHostLayoutChoice(0)").toInt(); };
+    require(grid->property("count").toInt() == 1 && savedLayout() == 1, "stored Match Host bookmark");
+    require(evaluate(pc, grid, "computerModel.plankHostDisplayPolicy(0)").toInt() == 0, "cached headless topology");
+    for (const bool save : {false, true}) {
+        openBookmarkEditor(grid, 0);
+        // Check synchronously, before the open animation can paint the first frame.
+        require(layout->property("matchHostUnavailable").toBool() && layout->property("layoutChoice").toInt() == 0,
+                "headless bookmark opens on Match Client immediately");
+        await([&] { return edit->property("opened").toBool(); }, "headless editor opened");
+        if (!save) capture(window, "bookmark-headless");
+        invoke(edit, save ? "accept" : "reject");
+        await([&] { return !edit->property("visible").toBool(); }, "headless editor closed");
+        require(savedLayout() == (save ? 0 : 1), "only Save changes the stored layout");
+    }
+}
+
 void navigate()
 {
     QQuickWindow* window = nullptr;
@@ -107,14 +142,28 @@ void navigate()
     auto* context = qmlContext(window);
     auto* stack = named(context, "stackView");
     auto* grid = stack->property("currentItem").value<QObject*>();
-    require(grid && grid->property("count").toInt() == 0, "empty isolated profile");
+    require(grid, "bookmark list");
+    if (qEnvironmentVariableIsSet("PLANK_UI_HEADLESS_TOPOLOGY")) {
+        checkHeadlessBookmark(window, grid);
+        QCoreApplication::quit();
+        return;
+    }
+    require(grid->property("count").toInt() == 0, "empty isolated profile");
     auto* add = named(context, "addPcDialog");
     const int listHeight = window->height();
-    qInfo() << "Launcher on empty list" << window->size() << "usable screen" << window->screen()->availableGeometry()
-            << "preferred editor" << window->property("preferredEditorHeight")
-            << "preferred form" << named(context, "addPages")->property("tallestFormHeight")
-            << "tabs" << named(context, "addPages")->property("tabStripHeight")
-            << "page" << window->property("pageContentHeight");
+    auto* prefs = named(context, "preferencesLoader")->property("item").value<QQuickItem*>();
+    require(prefs, "Preferences measured at startup");
+    const qreal editorHeight = evaluate(context, window,
+        "addPages.tallestFormHeight + addPages.tabStripHeight + addPcDialog.topPadding + addPcDialog.bottomPadding + "
+        "Math.max(addPcDialog.header.implicitHeight, bookmarkPage.editorHeaderHeight) + addPcDialog.footer.implicitHeight + "
+        "2 * (addPcDialog.spacing + addPcDialog.verticalMargin)").toReal();
+    const int heightLimit = window->property("heightLimit").toInt();
+    const auto natural = qCeil(std::max(editorHeight, prefs->implicitHeight()) + window->property("chromeHeight").toInt());
+    std::fprintf(stderr, "Short list: window %dx%d, ceiling %d, bookmark %.0f, Preferences %.0f, natural %d\n",
+                 window->width(), listHeight, heightLimit, editorHeight, prefs->implicitHeight(), natural);
+    require(listHeight == qBound(window->minimumHeight(), natural, heightLimit), "short list uses the taller complete panel");
+    if (!qEnvironmentVariableIsSet("PLANK_UI_COMPACT_SCREEN"))
+        require(listHeight < heightLimit, "short list has spare room below the 75% ceiling");
     require(listHeight > 440, "short list already reserves room for the bookmark editor");
     for (const bool windowed : {false, true}) {
         invoke(named(context, "addPcButton"), "clicked");
@@ -127,7 +176,7 @@ void navigate()
         require(!named(context, "addWindowMode")->property("startWindowed").toBool(), "Borderless initial value");
         named(context, "addWindowMode")->setProperty("startWindowed", windowed);
         if (!windowed) {
-            named(context, "addHostLayout")->setProperty("currentIndex", 3);
+            evaluate(context, window, "addHostLayout.selectLayout(3)");
             auto* diagram = named(context, "addDisplayPreview");
             auto preview = [&] { return diagram->property("geometry").toMap(); };
             await([&] { return preview().value("streamSize").toSize() == QSize(5120, 2160); }, "two-display preview");
@@ -187,10 +236,7 @@ void navigate()
             "bookmark label and actions have matching side margins");
     require(evaluate(pc, grid, "computerModel.plankStartWindowed(0) !== computerModel.plankStartWindowed(1)").toBool(), "independent modes on one host");
     const int first = evaluate(pc, grid, "computerModel.plankStartWindowed(0) ? 1 : 0").toInt();
-    grid->setProperty("currentIndex", first);
-    await([&] { return grid->property("currentItem").value<QObject*>() != nullptr; }, "selected row");
-    evaluate(pc, grid, "currentItem.pcContextMenu.open()");
-    evaluate(pc, grid, "(function() { const menu = currentItem.pcContextMenu; for (let i = 0; i < menu.count; i++) { const entry = menu.itemAt(i); if (entry.objectName === 'editBookmarkAction') { entry.triggered(); return; } } })()");
+    openBookmarkEditor(grid, first);
     auto* edit = named(pc, "editBookmarkDialog");
     await([&] { return edit->property("opened").toBool(); }, "edit from row menu");
     require(named(pc, "editPages")->property("currentPage").toInt() == 1, "edit display tab");
@@ -276,6 +322,27 @@ void navigate()
     qInfo("client_navigation=pass");
     QCoreApplication::quit();
 }
-void start() { QTimer::singleShot(1000, qApp, navigate); }
+void start()
+{
+    if (qEnvironmentVariableIsSet("PLANK_UI_HEADLESS_TOPOLOGY")) {
+        QFile topology(qEnvironmentVariable("PLANK_UI_HEADLESS_TOPOLOGY"));
+        require(topology.open(QIODevice::ReadOnly), "headless fixture");
+        QSettings settings;
+        require(!settings.contains("hosts/size"), "fresh settings for headless test");
+        settings.beginWriteArray("hosts", 1);
+        settings.setArrayIndex(0);
+        settings.setValue("uuid", "plank-bookmark-headless-example");
+        settings.setValue("hostname", "Headless finishing workstation");
+        settings.setValue("customname", true);
+        settings.setValue("manualaddress", "127.0.0.1");
+        settings.setValue("plank-manual-bookmark", true);
+        settings.setValue("plank-host-layout", "physical");
+        settings.setValue("plank-output-topology", topology.readAll());
+        settings.endArray();
+        settings.sync();
+        require(settings.status() == QSettings::NoError, "saved headless fixture");
+    }
+    QTimer::singleShot(1000, qApp, navigate);
+}
 }
 Q_COREAPP_STARTUP_FUNCTION(start)

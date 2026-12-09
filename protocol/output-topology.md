@@ -136,11 +136,11 @@ versioned UI hint, separate from topology version 13. No output geometry,
 desktop contents or user information is exposed. Missing, unknown-version or
 invalid hints are treated as unknown, never as authorization.
 
-Both Client bookmark dialogs omit Match Host when the hint is `virtual`.
-An existing bookmark can use its last authenticated topology until fresh
-discovery arrives, including offline editing. Changing the address discards
-that old-address hint. Unknown Hosts retain manual configuration. Removing a
-choice does not renumber stored layout values: match-client=0, physical=1,
+Both Client bookmark editors keep the four Linux layout positions fixed and
+disable Match Host when the hint is `virtual`. An existing bookmark starts
+with the latest in-memory poll hint or its last authenticated topology.
+Fresh discovery updates availability in place. Changing the address discards
+the old-address hint. Unknown Hosts retain manual configuration. Stored layout values are match-client=0, physical=1,
 single=2, dual-horizontal=3. macOS retains its separate match-client/fixed
 choices. An invalid physical selection changes to Match Client in the editor;
 only Save persists the change. Authenticated topology and Host launch checks

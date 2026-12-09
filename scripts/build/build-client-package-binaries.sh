@@ -1322,7 +1322,7 @@ echo "client_match_client_layout_gate=pass"
 
 # A reachable host publishes its startup layout and explicit allowed layouts.
 # Physical-startup hosts retain editable physical and temporary virtual choices;
-# headless hosts omit Match Host in both bookmark dialogs. Discovery is only a
+# headless hosts disable Match Host in place in both bookmark dialogs. Discovery is only a
 # UI hint; authenticated topology still enforces launch policy. Editing an
 # invalid physical choice selects Match Client, persisted only when saved.
 for required_display_policy_token in \
