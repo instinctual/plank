@@ -11,6 +11,7 @@ Dialog {
     readonly property bool hasWorkstation: !!workstationName || !!workstationAddress
     property url headingIcon
     property bool showCloseButton: false
+    property string footerNote: ""
     property string acceptText: ""
 
     parent: ApplicationWindow.contentItem
@@ -80,7 +81,7 @@ Dialog {
             }
         }
     }
-    footer: PlankDialogActions { visible: count > 0 }
+    footer: PlankDialogActions { visible: count > 0; note: control.footerNote }
     onAboutToShow: {
         const ok = standardButton(Dialog.Ok)
         if (ok && acceptText) ok.text = acceptText

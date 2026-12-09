@@ -362,6 +362,7 @@ ApplicationWindow {
         headingIcon: "qrc:/res/interface/bookmark.svg"
         showCloseButton: true
         acceptText: qsTr("Save bookmark")
+        footerNote: qsTr("Applies to this bookmark")
         modal: true
         closePolicy: Popup.CloseOnEscape
         property var virtualModeChoices: ComputerManager.plankVirtualModeChoices()
@@ -628,45 +629,61 @@ ApplicationWindow {
                 }
             ]
             videoFields: [
-                Label {
-                    text: qsTr("Capture source")
-                    font.bold: true
-                },
-                PlankCaptureSourceBox {
-                    id: addCaptureSource
-                    Layout.fillWidth: true
-                    hostAddress: addressText.text
-                    probingEnabled: addPcDialog.visible
-                    onCaptureSourceChanged: {
-                        addHostLayout.selectLayout(0)
-                        Qt.callLater(addPcDialog.applyProfileBitrate)
+                Label { text: qsTr("Capture and encoding"); font.weight: Font.DemiBold },
+                GridLayout {
+                    Layout.fillWidth: true; columns: width >= 490 ? 2 : 1; columnSpacing: 12
+                    ColumnLayout {
+                        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
+                        Label {
+                            text: qsTr("Capture source")
+                            font.bold: true
+                        }
+                        PlankCaptureSourceBox {
+                            id: addCaptureSource
+                            Layout.fillWidth: true
+                            hostAddress: addressText.text
+                            probingEnabled: addPcDialog.visible
+                            onCaptureSourceChanged: {
+                                addHostLayout.selectLayout(0)
+                                Qt.callLater(addPcDialog.applyProfileBitrate)
+                            }
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
+                        Label {
+                            text: qsTr("Encoding profile")
+                            font.bold: true
+                        }
+                        PlankEncodingProfileBox {
+                            id: addEncodingProfile
+                            Layout.fillWidth: true
+                            visible: count !== 1
+                            captureSource: addCaptureSource.captureSource
+                            onActivated: {
+                                addPcDialog.applyProfileBitrate()
+                                addPcDialog.ensureVirtualModesCompatible()
+                            }
+                        }
+                        Rectangle {
+                            visible: addEncodingProfile.count === 1
+                            Layout.fillWidth: true; implicitHeight: 42
+                            color: theme.field; radius: 5; border.color: theme.border
+                            Label {
+                                anchors.fill: parent; anchors.margins: 7
+                                text: addEncodingProfile.currentText; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                                verticalAlignment: Text.AlignVCenter; color: theme.textPrimary; font.pixelSize: 12
+                            }
+                        }
                     }
                 },
-                Label {
-                    text: qsTr("Encoding profile")
-                    font.bold: true
-                },
-                PlankEncodingProfileBox {
-                    id: addEncodingProfile
-                    Layout.fillWidth: true
-                    captureSource: addCaptureSource.captureSource
-                    onActivated: {
-                        addPcDialog.applyProfileBitrate()
-                        addPcDialog.ensureVirtualModesCompatible()
-                    }
-                },
-                Label {
-                    text: qsTr("Startup encoder target: %1 Mbps").arg(
-                              (addBitrateSlider.value / 1000.0).toFixed(1))
-                    font.bold: true
-                },
-                Slider {
+                Rectangle { Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 6; height: 1; color: theme.borderSubtle },
+                PlankBitrateControl {
                     id: addBitrateSlider
                     Layout.fillWidth: true
                     from: StreamingPreferences.plankBitrateMinimumKbps()
                     to: StreamingPreferences.plankBitrateMaximumKbps()
                     stepSize: StreamingPreferences.plankBitrateStepKbps()
-                    snapMode: Slider.SnapAlways
                     onMoved: addPcDialog.rememberProfileBitrate()
                 },
                 Label {
