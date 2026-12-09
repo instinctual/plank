@@ -1173,7 +1173,7 @@ echo "client_wayland_window_mode_gate=pass"
 # uses the selected host canvas exactly. Do not restore the old global
 # resolution preference, saved width/height state, or CLI override path.
 if rg -n \
-  'plankAutoResolution|SER_(WIDTH|HEIGHT)|Q_PROPERTY\(int (width|height)|add(Value|Flag)Option\("(resolution|720|1080|1440|4K)"|Use native client display resolution|Resolution and FPS' \
+  'plankAutoResolution|SER_(WIDTH|HEIGHT)|Q_PROPERTY\(int (width|height)\b|add(Value|Flag)Option\("(resolution|720|1080|1440|4K)"|Use native client display resolution|Resolution and FPS' \
   "$source_dir/app" \
   --glob '!**/languages/**'; then
   echo "obsolete global stream-resolution preference is present" >&2
@@ -1428,7 +1428,7 @@ for required_mtu_token in \
     exit 1
   }
 done
-rg -Uq 'visible: settingsPage.category === 4\s+Layout.fillWidth: true\s+objectName: "transportPreferences"' \
+rg -Uq 'CategorySection \{\s+categoryIndex: 4\s+objectName: "transportPreferences"' \
   "$source_dir/app/gui/SettingsView.qml" || {
   echo "Transport controls are missing from Network preferences" >&2
   exit 1

@@ -110,6 +110,8 @@ void navigate()
     require(grid && grid->property("count").toInt() == 0, "empty isolated profile");
     auto* add = named(context, "addPcDialog");
     const int listHeight = window->height();
+    qInfo() << "Launcher on empty list" << window->size() << "usable screen" << window->screen()->availableGeometry()
+            << "preferred editor" << window->property("preferredEditorHeight") << "page" << window->property("pageContentHeight");
     require(listHeight > 440, "short list already reserves room for the bookmark editor");
     for (const bool windowed : {false, true}) {
         invoke(named(context, "addPcButton"), "clicked");
@@ -225,6 +227,8 @@ void navigate()
     for (int category = 0; category != 5; ++category) {
         shortSettings->setProperty("category", category);
         QTest::qWait(60);
+        auto* networkSection = shortSettings->findChild<QQuickItem*>("transportPreferences");
+        require(networkSection && networkSection->isVisible() == (category == 4), "transport controls appear in Network");
         require(window->height() == listHeight, "Preferences categories keep the short list height");
     }
     invoke(named(context, "backButton"), "clicked");
