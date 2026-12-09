@@ -1,21 +1,15 @@
-## 1.5.14 — Desktop Client controls
+## 1.6.0 — Desktop Client interface
 
 ### Client
 
-- On a fullscreen Mac, pause at the top of the display or just inside the picture to reveal the PLANK toolbar below the system bars.
-- The Workstations window grows to fit bookmarks up to 66% of the current display’s usable height. A longer list scrolls. Manually resizing the window takes precedence.
-- The bookmark list has even side margins and shows connection status without a lock beside every workstation that needs sign-in. Dialog buttons sit inside the form with room above and below.
-- The Apple Silicon Client now requires macOS 26.7 or newer, matching the Host.
-
-## 1.5.13 — Client interface
-
-### Client
-
-- Workstations show their connection status and, when the Host shares it, the in-session username. The row menu also opens with the three-dot button.
+- Workstations show their connection status and, when the Host shares it, the in-session username. Open a bookmark’s actions with the three-dot button or a right-click.
+- The Workstations window grows to fit bookmarks up to 66% of the current display’s usable height. Longer lists scroll. You can also resize the window yourself.
 - Bookmark settings are grouped under Connection, Displays, Video and USB devices. Enter the startup bitrate in Mbps or adjust the slider for each profile. Preferences are grouped by task.
-- Sign-in, takeover and Host identity prompts show the workstation you chose. A declined sign-in lets you correct the password in place.
+- Sign-in, takeover and Host identity prompts show the workstation you chose, with the action buttons inside the dialog. A declined sign-in lets you correct the password in place.
+- On a fullscreen Mac, pause at the top of the display or just inside the picture to reveal the PLANK toolbar below the system bars.
 - Open **Video → Show performance statistics** during a session to compare packet loss before and after FEC, frame rates and frame times. The existing keyboard shortcut still works.
 - Desktop handoffs and automatic reconnection use a compact notice over the picture.
+- The Apple Silicon Client now requires macOS 26.7 or newer, matching the Host.
 
 ## 1.5.10 — 10-bit capture, live video controls and bookmark window mode
 
