@@ -1,4 +1,4 @@
-## 1.6.3 — Client window sizing
+## 1.6.4 — Client window sizing
 
 ### Client
 

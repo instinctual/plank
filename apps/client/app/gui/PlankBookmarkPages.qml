@@ -10,7 +10,9 @@ ColumnLayout {
     property alias usbFields: usb.fields
     property alias currentPage: tabs.currentIndex
     property bool showUsb: false
-    property real collapsedResolutionHeight: 0
+    property real unmeasuredDisplayHeight: 0
+    readonly property real tallestFormHeight: forms.implicitHeight
+    readonly property real tabStripHeight: tabs.implicitHeight + spacing
     spacing: 10
     onShowUsbChanged: if (!showUsb && tabs.currentIndex === 3) tabs.currentIndex = 0
     PlankTheme { id: theme }
@@ -38,10 +40,11 @@ ColumnLayout {
         PageTab { text: qsTr("USB devices"); symbol: "usb"; visible: root.showUsb; width: visible ? implicitWidth : 0; enabled: visible }
     }
     Item {
+        id: forms
         Layout.fillWidth: true
         Layout.fillHeight: true
         Layout.minimumHeight: 0
-        implicitHeight: Math.max(connection.implicitHeight, displays.implicitHeight + root.collapsedResolutionHeight,
+        implicitHeight: Math.max(connection.implicitHeight, displays.implicitHeight + root.unmeasuredDisplayHeight,
                                  video.implicitHeight, root.showUsb ? usb.implicitHeight : 0)
         PlankFormScroll { id: connection; anchors.fill: parent; visible: tabs.currentIndex === 0 }
         PlankFormScroll { id: displays; anchors.fill: parent; visible: tabs.currentIndex === 1 }

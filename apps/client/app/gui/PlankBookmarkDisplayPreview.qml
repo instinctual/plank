@@ -20,6 +20,9 @@ ColumnLayout {
         native: nativeScaling, windowed: windowed, physical: physicalLayout
     })
     property var geometry: ({})
+    readonly property real pendingCaptionHeight: views.columns === 1
+        ? hostView.pendingCaptionHeight + clientView.pendingCaptionHeight
+        : Math.max(hostView.pendingCaptionHeight, clientView.pendingCaptionHeight)
     spacing: 4
     function refresh() {
         if (active) geometry = SystemProperties.bookmarkDisplayPreview(request)
@@ -81,6 +84,10 @@ ColumnLayout {
         required property bool client
         readonly property var canvas: client ? root.geometry.clientSize : root.geometry.hostSize
         readonly property string resolution: root.dimensions(client ? root.geometry.streamSize : canvas)
+        // At launcher startup the preview has no geometry yet. Leave room for
+        // the two-line stream and window dimensions at this font size.
+        readonly property real pendingCaptionHeight: Math.max(0, 2 * captionMetrics.lineSpacing - caption.implicitHeight)
+        FontMetrics { id: captionMetrics; font: caption.font }
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         spacing: 3
@@ -139,6 +146,7 @@ ColumnLayout {
             }
         }
         Label {
+            id: caption
             Layout.fillWidth: true
             text: !view.resolution ? (view.client ? root.dimensions(view.canvas) : "") : !view.client ? view.resolution :
                 (root.windowed ? qsTr("Window ≈ %1 · Stream %2") : qsTr("%1 · Stream %2"))
@@ -147,11 +155,12 @@ ColumnLayout {
         }
     }
     GridLayout {
+        id: views
         Layout.fillWidth: true
         columns: width < 350 ? 1 : 2
         columnSpacing: 16; rowSpacing: 7
-        View { client: false }
-        View { client: true }
+        View { id: hostView; client: false }
+        View { id: clientView; client: true }
     }
     Label {
         Layout.fillWidth: true

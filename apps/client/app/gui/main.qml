@@ -25,13 +25,15 @@ PlankLauncherWindow {
         target: window
         property: "preferredEditorHeight"
         when: !addPcDialog.visible
-        value: addPages.implicitHeight + addPcDialog.topPadding + addPcDialog.bottomPadding +
+        // Use one form viewport for bookmark and preference pages. The editor
+        // also needs its tabs, title and actions outside that viewport.
+        value: Math.max(addPages.tallestFormHeight, preferencesLoader.item?.implicitHeight ?? 0) +
+               addPages.tabStripHeight + addPcDialog.topPadding + addPcDialog.bottomPadding +
                Math.max(addPcDialog.header.implicitHeight, window.bookmarkPage?.editorHeaderHeight ?? 0) +
                addPcDialog.footer.implicitHeight + 2 * (addPcDialog.spacing + addPcDialog.verticalMargin)
         restoreMode: Binding.RestoreNone
     }
-    pageContentHeight: runConfigChecks ? Math.max(bookmarkPage?.bookmarkListHeight ?? 0,
-                    preferencesLoader.item?.implicitHeight ?? 0, preferredEditorHeight) : 0
+    pageContentHeight: runConfigChecks ? Math.max(bookmarkPage?.bookmarkListHeight ?? 0, preferredEditorHeight) : 0
 
     Loader {
         id: preferencesLoader
@@ -492,7 +494,9 @@ PlankLauncherWindow {
 
         contentItem: PlankBookmarkPages {
             id: addPages
-            collapsedResolutionHeight: Math.max(0, addResolutionColumn.implicitHeight - addResolutionRow.implicitHeight)
+            unmeasuredDisplayHeight: addDisplayPreview.pendingCaptionHeight + Math.max(0,
+                addResolutionTitle.implicitHeight + addResolutionColumn.spacing + addVirtualMode1.implicitHeight -
+                addResolutionRow.implicitHeight)
             showUsb: Qt.platform.os === "linux" && addCaptureSource.captureSource !== 2
             connectionFields: [
                 Label {
@@ -572,6 +576,7 @@ PlankLauncherWindow {
                         Layout.preferredWidth: 1
                         visible: addCaptureSource.captureSource === 2 ? addHostLayout.layoutChoice === 1 : addHostLayout.layoutChoice >= 2
                         Label {
+                            id: addResolutionTitle
                             text: addCaptureSource.captureSource === 2 ? qsTr("Mac desktop resolution") : (addHostLayout.layoutChoice === 3 ? qsTr("Left display resolution") : qsTr("Virtual display resolution"))
                             font.bold: true
                         }
