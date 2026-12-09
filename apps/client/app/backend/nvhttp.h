@@ -157,6 +157,8 @@ public:
     QString
     getPlankSessionUser(QString serverInfo);
 
+    static int getPlankDisplayPolicy(const QString& serverInfo);
+
     QString
     getServerInfo(NvLogLevel logLevel, bool fastFail = false);
 

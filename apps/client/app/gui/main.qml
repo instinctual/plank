@@ -25,15 +25,15 @@ PlankLauncherWindow {
         target: window
         property: "preferredEditorHeight"
         when: !addPcDialog.visible
-        // Use one form viewport for bookmark and preference pages. The editor
-        // also needs its tabs, title and actions outside that viewport.
-        value: Math.max(addPages.tallestFormHeight, preferencesLoader.item?.implicitHeight ?? 0) +
-               addPages.tabStripHeight + addPcDialog.topPadding + addPcDialog.bottomPadding +
+        value: addPages.tallestFormHeight + addPages.tabStripHeight + addPcDialog.topPadding + addPcDialog.bottomPadding +
                Math.max(addPcDialog.header.implicitHeight, window.bookmarkPage?.editorHeaderHeight ?? 0) +
                addPcDialog.footer.implicitHeight + 2 * (addPcDialog.spacing + addPcDialog.verticalMargin)
         restoreMode: Binding.RestoreNone
     }
-    pageContentHeight: runConfigChecks ? Math.max(bookmarkPage?.bookmarkListHeight ?? 0, preferredEditorHeight) : 0
+    // Preferences occupies the launcher page directly. Only the bookmark editor
+    // needs the space for a dialog title, tabs and Save/Cancel.
+    pageContentHeight: runConfigChecks ? Math.max(bookmarkPage?.bookmarkListHeight ?? 0,
+        preferencesLoader.item?.implicitHeight ?? 0, preferredEditorHeight) : 0
 
     Loader {
         id: preferencesLoader

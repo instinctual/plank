@@ -85,6 +85,35 @@ private slots:
         QVERIFY(TangentBookmarks::packedKeys(malformed).isEmpty());
     }
 
+    void bookmarkDisplayPolicyFollowsCurrentAddress()
+    {
+        ComputerManager manager(nullptr);
+        const QString address = QStringLiteral("display.example.test");
+        manager.addNewHostManually(address, QStringLiteral("Layouts"));
+        auto* saved = named(manager, QStringLiteral("Layouts"));
+        QVERIFY(saved);
+        NvHTTP http(saved->manualAddress);
+        const auto advertise = [&](int version, const QString& policy) {
+            const QString xml = QStringLiteral("<root><uniqueid>test-display-host</uniqueid><PlankAuth>1</PlankAuth>"
+                "<PlankHostMetadataVersion>1</PlankHostMetadataVersion><PlankDisplayPolicyVersion>%1</PlankDisplayPolicyVersion>"
+                "<PlankDisplayPolicy>%2</PlankDisplayPolicy></root>").arg(version).arg(policy);
+            NvComputer response(http, xml);
+            saved->update(response);
+        };
+        QCOMPARE(saved->advertisedDisplayPolicy, -1);
+        advertise(1, QStringLiteral("virtual"));
+        QCOMPARE(saved->advertisedDisplayPolicy, 0);
+        advertise(1, QStringLiteral("physical"));
+        QCOMPARE(saved->advertisedDisplayPolicy, 1);
+        advertise(2, QStringLiteral("virtual"));
+        QCOMPARE(saved->advertisedDisplayPolicy, -1);
+        advertise(1, QStringLiteral("virtual"));
+        QVERIFY(edit(manager, saved, address, QStringLiteral("Same Host")));
+        QCOMPARE(saved->advertisedDisplayPolicy, 0);
+        QVERIFY(edit(manager, saved, QStringLiteral("other.example.test"), QStringLiteral("New Host")));
+        QCOMPARE(saved->advertisedDisplayPolicy, -1);
+    }
+
     void independentConfigurationsSurviveRestart()
     {
         const QVariantMap panels{{QString(64, 'b'), QStringLiteral("Element Kb · USB 1-2")}};

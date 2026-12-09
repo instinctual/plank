@@ -2,99 +2,85 @@ import QtQuick 2.15
 import QtQuick.Controls 2.15
 import QtQuick.Layouts 1.15
 
-// Add/Edit share stable bookmark values, independent of filtered row indices.
 Control {
     id: control
     property int captureSource: 0
     property int hostDisplayPolicy: -1
-    readonly property int layoutChoice: currentIndex >= 0 && currentIndex < choices.count ?
-                                           choices.get(currentIndex).val : 0
-    property bool rebuilding: false
-    property int selectedChoice: 0
-    property int currentIndex: -1
-    readonly property int count: choices.count
-    readonly property string currentText: currentIndex >= 0 && currentIndex < count ? choices.get(currentIndex).text : ""
-    ListModel { id: choices }
+    readonly property bool macHost: captureSource === 2
+    readonly property bool matchHostUnavailable: !macHost && hostDisplayPolicy === 0
+    readonly property string unavailableReason: qsTr("This Host is configured for virtual displays.")
+    // Indices are the stored layout IDs for each Host platform.
+    readonly property var labels: macHost
+        ? [qsTr("Match client display(s)"), qsTr("One Mac virtual display")]
+        : [qsTr("Match client displays"), qsTr("Match Host"), qsTr("One virtual display"),
+           qsTr("Two virtual displays (horizontal)")]
+    property int layoutChoice: 0
+
+    function selectLayout(value) {
+        layoutChoice = value >= 0 && value < labels.length && !(value === 1 && matchHostUnavailable) ? value : 0
+    }
+    onMatchHostUnavailableChanged: if (matchHostUnavailable && layoutChoice === 1) selectLayout(0)
+    onCaptureSourceChanged: selectLayout(0)
+
     PlankTheme { id: theme }
     padding: 0
     background: null
     contentItem: GridLayout {
-        columns: control.availableWidth < 470 ? 2 : Math.max(1, choices.count)
+        columns: control.availableWidth < 470 ? 2 : control.labels.length
         rowSpacing: 6; columnSpacing: 6
         Repeater {
-            model: choices
-            delegate: RadioButton {
-                id: choice
+            model: control.labels.length
+            delegate: Item {
+                id: tile
+                required property int index
+                readonly property bool unavailable: index === 1 && control.matchHostUnavailable
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
                 implicitHeight: 57
-                autoExclusive: false
-                text: model.text
-                checked: control.currentIndex === index
-                onClicked: control.currentIndex = index
-                indicator: Rectangle {
-                    x: choice.width - width - 10; y: 10
-                    width: 10; height: 10; radius: 5
-                    color: "transparent"; border.color: choice.checked ? theme.accent : theme.textSecondary
-                    Rectangle { anchors.centerIn: parent; width: 4; height: 4; radius: 2; color: theme.accent; visible: choice.checked }
-                }
-                contentItem: Column {
-                    spacing: 4
-                    Image {
-                        source: "qrc:/res/interface/" + (model.val === 3 ? "columns-2" : model.val === 0 ? "laptop" : "monitor") + ".svg"
-                        width: 15; height: 15
+                RadioButton {
+                    id: choice
+                    objectName: "hostLayoutChoice" + tile.index
+                    anchors.fill: parent
+                    enabled: !tile.unavailable
+                    autoExclusive: false
+                    text: control.labels[tile.index]
+                    checked: control.layoutChoice === tile.index
+                    Accessible.description: tile.unavailable ? control.unavailableReason : ""
+                    onClicked: control.selectLayout(tile.index)
+                    indicator: Rectangle {
+                        x: choice.width - width - 10; y: 10
+                        width: 10; height: 10; radius: 5
+                        color: "transparent"; border.color: choice.checked ? theme.accent : theme.border
+                        Rectangle { anchors.centerIn: parent; width: 4; height: 4; radius: 2; color: theme.accent; visible: choice.checked }
                     }
-                    Text {
-                        width: parent.width; text: model.val === 3 ? qsTr("Two virtual displays") : choice.text; font.pixelSize: 12
-                        color: theme.textPrimary; elide: Text.ElideRight
+                    contentItem: Column {
+                        spacing: 4
+                        Image {
+                            source: "qrc:/res/interface/" + (tile.unavailable ? "monitor-off" :
+                                tile.index === 3 ? "columns-2" : tile.index === 0 ? "laptop" : "monitor") + ".svg"
+                            width: 15; height: 15
+                        }
+                        Text {
+                            id: label
+                            width: parent.width; text: tile.index === 3 ? qsTr("Two virtual displays") : choice.text
+                            font.pixelSize: 12; color: tile.unavailable ? theme.textDisabled : theme.textPrimary
+                            elide: Text.ElideRight
+                        }
+                    }
+                    padding: 9
+                    background: Rectangle {
+                        radius: theme.radiusMedium
+                        color: tile.unavailable ? theme.chrome : choice.checked ? theme.accentSoft :
+                               choice.hovered ? theme.surfaceHover : theme.field
+                        border.color: choice.checked || choice.visualFocus ? theme.accent :
+                                      tile.unavailable ? theme.borderSubtle : theme.border
                     }
                 }
-                padding: 9
-                background: Rectangle {
-                    radius: theme.radiusMedium
-                    color: choice.checked ? theme.accentSoft : choice.hovered ? theme.surfaceHover : theme.field
-                    border.color: choice.checked || choice.visualFocus ? theme.accent : theme.border
-                }
-                ToolTip.text: text
-                ToolTip.visible: hovered && contentItem.children[1].truncated
+                // Keep the explanation hoverable when the radio button is disabled.
+                HoverHandler { id: hover }
+                ToolTip.text: tile.unavailable ? control.unavailableReason : choice.text
+                ToolTip.visible: hover.hovered && (tile.unavailable || label.truncated)
             }
         }
     }
-
-    function selectLayout(choice) {
-        selectedChoice = choice
-        rebuild()
-    }
-
-    function rebuild() {
-        rebuilding = true
-        var desired = selectedChoice
-        choices.clear()
-        if (captureSource === 2) {
-            choices.append({text: qsTr("Match client display(s)"), val: 0})
-            choices.append({text: qsTr("One Mac virtual display"), val: 1})
-        } else {
-            choices.append({text: qsTr("Match client displays"), val: 0})
-            if (hostDisplayPolicy !== 0) {
-                choices.append({text: qsTr("Match Host"), val: 1})
-            }
-            choices.append({text: qsTr("One virtual display"), val: 2})
-            choices.append({text: qsTr("Two virtual displays (horizontal)"), val: 3})
-        }
-        var selection = 0
-        for (var i = 0; i < choices.count; ++i) {
-            if (choices.get(i).val === desired) selection = i
-        }
-        currentIndex = selection
-        selectedChoice = choices.get(selection).val
-        rebuilding = false
-    }
-
-    onCurrentIndexChanged: {
-        if (!rebuilding && currentIndex >= 0 && currentIndex < choices.count)
-            selectedChoice = choices.get(currentIndex).val
-    }
-    onCaptureSourceChanged: selectLayout(0)
-    onHostDisplayPolicyChanged: rebuild()
-    Component.onCompleted: rebuild()
 }

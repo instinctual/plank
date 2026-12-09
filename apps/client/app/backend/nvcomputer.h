@@ -135,6 +135,7 @@ public:
     QByteArray sessionIdentityKey;
     int plankTopologyVersion = 0;
     int plankFeatureFlags = 0;
+    int advertisedDisplayPolicy = -1; // Bookmark editor hint from the last serverinfo response.
     int plankTangentVersion = 0;
     NvOutputTopology outputTopology;
     // GUI-thread snapshot taken before authentication/display preparation.

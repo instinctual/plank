@@ -1,3 +1,10 @@
+## 1.6.5 — Bookmark editor
+
+### Client
+
+- The launcher opens at the height of the tallest complete bookmark or Preferences panel. More bookmarks can grow the list up to 75% of the display.
+- On a headless Linux Host, Match Host stays in place with a muted, slashed monitor icon. Hover over it to see why it is unavailable.
+
 ## 1.6.4 — Client window sizing
 
 ### Client

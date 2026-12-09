@@ -2,6 +2,7 @@
     <qresource prefix="/">
         <file>res/interface/bookmark.svg</file>
         <file>res/interface/monitor.svg</file>
+        <file>res/interface/monitor-off.svg</file>
         <file>res/interface/columns-2.svg</file>
         <file>res/interface/laptop.svg</file>
         <file>res/interface/link-2.svg</file>

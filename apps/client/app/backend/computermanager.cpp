@@ -959,9 +959,7 @@ public:
                 platform = NvOutputTopology::hostPlatform(
                     NvHTTP::getXmlString(info, "PlankTopologyVersion").toInt(),
                     NvHTTP::getXmlString(info, "PlankFeatureFlags").toInt());
-                displayPolicy = NvOutputTopology::hostDisplayPolicy(
-                    NvHTTP::getXmlString(info, "PlankDisplayPolicyVersion").toInt(),
-                    NvHTTP::getXmlString(info, "PlankDisplayPolicy"));
+                displayPolicy = NvHTTP::getPlankDisplayPolicy(info);
             }
         } catch (const GfeHttpResponseException&) {
         } catch (const QtNetworkReplyException&) {

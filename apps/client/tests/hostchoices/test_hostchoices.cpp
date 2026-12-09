@@ -3,9 +3,21 @@
 #include <QQmlComponent>
 #include <QGuiApplication>
 #include <QQuickStyle>
+#include <QQuickItem>
+#include <QQuickWindow>
+#include <QQmlProperty>
+#include <QQmlContext>
 #include <QFile>
 #include <QRegularExpression>
 #include "streamingpreferences.h"
+
+static QQuickItem* findVisualItem(QQuickItem* item, const QString& name)
+{
+    if (item->objectName() == name) return item;
+    for (auto* child : item->childItems())
+        if (auto* found = findVisualItem(child, name)) return found;
+    return nullptr;
+}
 
 class FakeManager : public QObject {
     Q_OBJECT
@@ -80,8 +92,7 @@ private slots:
         const QString guiPath = QString::fromUtf8(qgetenv("PLANK_CLIENT_SOURCE")) + "/app/gui/";
         QFile source(guiPath + filename);
         QVERIFY(source.open(QIODevice::ReadOnly));
-        // Exercise the actual bookmark dropdown, without the full application's
-        // networking and singleton setup. Stored values must survive filtering.
+        // Instantiate the actual Add/Edit policy bindings with controlled discovery results.
         const QRegularExpression dropdown(
                     "PlankHostLayoutBox \\{\\s+id: " + choiceId + "\\b.*?\\n\\s*\\}",
                     QRegularExpression::DotMatchesEverythingOption);
@@ -89,7 +100,7 @@ private slots:
         QVERIFY(match.hasMatch());
         const QString fixture = QStringLiteral(
                     "import QtQuick\nimport QtQuick.Controls\nimport QtQuick.Layouts\n"
-                    "import \".\"\nItem { id: fixture; property int captureSource: 0; "
+                    "import \".\"\nApplicationWindow { id: fixture; width: 720; height: 180; visible: true; property int captureSource: 0; "
                     "property int policy: -1; property int cachedPolicy: -1; "
                     "property string address: 'host.example.test'; "
                     "property alias choice: %1; "
@@ -104,67 +115,86 @@ private slots:
         component.setData(fixture.toUtf8(), QUrl::fromLocalFile(guiPath + "LayoutLabelTest.qml"));
         QScopedPointer<QObject> root(component.create());
         QVERIFY2(root, qPrintable(component.errorString()));
-        QObject* choice = root->property("choice").value<QObject*>();
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto* choice = root->property("choice").value<QQuickItem*>();
         QVERIFY(choice);
+        choice->setWidth(700);
+        const auto button = [&](int id) {
+            return findVisualItem(choice, QStringLiteral("hostLayoutChoice%1").arg(id));
+        };
+        const auto select = [&](int id) {
+            return QMetaObject::invokeMethod(choice, "selectLayout", Q_ARG(QVariant, QVariant(id)));
+        };
+        const auto click = [&](QQuickItem* item) {
+            QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                              item->mapToScene(item->boundingRect().center()).toPoint());
+        };
         for (int captureSource : {0, 1, 2}) {
-            QVERIFY(root->setProperty("captureSource", captureSource));
+            root->setProperty("captureSource", captureSource);
             const QStringList expected = captureSource == 2
                     ? QStringList{"Match client display(s)", "One Mac virtual display"}
                     : QStringList{"Match client displays", "Match Host", "One virtual display",
                                   "Two virtual displays (horizontal)"};
-            QCOMPARE(choice->property("count").toInt(), expected.size());
-            for (int index = 0; index < expected.size(); ++index) {
-                QVERIFY(choice->setProperty("currentIndex", index));
-                QCOMPARE(choice->property("currentText").toString(), expected[index]);
-                QCOMPARE(choice->property("layoutChoice").toInt(), index);
+            for (int id = 0; id < expected.size(); ++id) {
+                QTRY_VERIFY(button(id) && button(id)->width() > 50);
+                QCOMPARE(button(id)->property("text").toString(), expected[id]);
+                click(button(id));
+                QCOMPARE(choice->property("layoutChoice").toInt(), id);
             }
+            QVERIFY(!button(expected.size()));
         }
 
         for (int captureSource : {0, 1}) {
             root->setProperty("captureSource", captureSource);
             root->setProperty("policy", 1);
-            QVERIFY(QMetaObject::invokeMethod(choice, "selectLayout", Q_ARG(QVariant, QVariant(3))));
+            QVERIFY(select(3));
+            QTRY_VERIFY(button(3) && button(3)->width() > 50);
+            auto* physical = button(1);
+            QVERIFY(physical && physical->isEnabled());
+            const auto lastBounds = button(3)->mapRectToScene(button(3)->boundingRect());
             root->setProperty("policy", 0);
-            QCOMPARE(choice->property("count").toInt(), 3);
-            QCOMPARE(choice->property("currentIndex").toInt(), 2);
+            QCOMPARE(button(1), physical);
+            QVERIFY(!physical->isEnabled() && !physical->property("checked").toBool());
+            QCOMPARE(button(3)->mapRectToScene(button(3)->boundingRect()), lastBounds);
+            click(physical);
             QCOMPARE(choice->property("layoutChoice").toInt(), 3);
-            const QStringList labels{"Match client displays", "One virtual display", "Two virtual displays (horizontal)"};
-            const QList<int> values{0, 2, 3};
-            for (int row = 0; row < values.size(); ++row) {
-                choice->setProperty("currentIndex", row);
-                QCOMPARE(choice->property("currentText").toString(), labels[row]);
-                QCOMPARE(choice->property("layoutChoice").toInt(), values[row]);
-                // Reload each saved choice while Match Host is absent.
-                QVERIFY(QMetaObject::invokeMethod(choice, "selectLayout", Q_ARG(QVariant, QVariant(values[row]))));
-                QCOMPARE(choice->property("currentIndex").toInt(), row);
+            auto* tile = physical->parentItem();
+            QTest::mouseMove(window, physical->mapToScene(physical->boundingRect().center()).toPoint());
+            QTRY_VERIFY(QQmlProperty(tile, "ToolTip.visible", qmlContext(tile)).read().toBool());
+            QCOMPARE(QQmlProperty(tile, "ToolTip.text", qmlContext(tile)).read().toString(),
+                     QStringLiteral("This Host is configured for virtual displays."));
+            for (int saved : {0, 2, 3}) {
+                QVERIFY(select(saved));
+                QCOMPARE(choice->property("layoutChoice").toInt(), saved);
+                QVERIFY(button(saved)->property("checked").toBool());
             }
-            root->setProperty("policy", 1);
-            QCOMPARE(choice->property("currentIndex").toInt(), 3);
-            choice->setProperty("currentIndex", 1);
-            root->setProperty("policy", 0);
+            QVERIFY(select(1)); // An old physical bookmark opens on Match Client.
             QCOMPARE(choice->property("layoutChoice").toInt(), 0);
-            QCOMPARE(choice->property("currentText").toString(), QStringLiteral("Match client displays"));
-            // A saved physical bookmark also selects Match Client on opening.
-            QVERIFY(QMetaObject::invokeMethod(choice, "selectLayout", Q_ARG(QVariant, QVariant(1))));
+            root->setProperty("policy", 1);
+            click(physical);
+            QCOMPARE(choice->property("layoutChoice").toInt(), 1);
+            root->setProperty("policy", 0); // Host changed while the draft was open.
+            QCOMPARE(choice->property("layoutChoice").toInt(), 0);
+            root->setProperty("policy", 1);
             QCOMPARE(choice->property("layoutChoice").toInt(), 0);
         }
 
-        // A fresh response wins; cached topology only describes the old address.
         root->setProperty("policy", -1);
         root->setProperty("cachedPolicy", 0);
-        QCOMPARE(choice->property("count").toInt(), filename == "PcView.qml" ? 3 : 4);
+        QCOMPARE(button(1)->isEnabled(), filename != "PcView.qml");
         root->setProperty("address", "other.example.test");
-        QCOMPARE(choice->property("count").toInt(), 4);
+        QVERIFY(button(1)->isEnabled());
         root->setProperty("address", "host.example.test");
         root->setProperty("policy", 1);
-        QCOMPARE(choice->property("count").toInt(), 4);
-        // Mac fixed display remains value 1, even with virtual-only policy.
+        QVERIFY(button(1)->isEnabled());
         root->setProperty("captureSource", 2);
         root->setProperty("policy", 0);
-        QCOMPARE(choice->property("count").toInt(), 2);
-        QVERIFY(QMetaObject::invokeMethod(choice, "selectLayout", Q_ARG(QVariant, QVariant(1))));
-        QCOMPARE(choice->property("currentText").toString(), QStringLiteral("One Mac virtual display"));
+        QVERIFY(select(1)); // Mac fixed display uses the same numeric ID.
+        QVERIFY(button(1)->isEnabled());
+        QCOMPARE(button(1)->property("text").toString(), QStringLiteral("One Mac virtual display"));
         QCOMPARE(choice->property("layoutChoice").toInt(), 1);
+        QVERIFY(!button(2));
     }
 
     void filtersAndIgnoresStaleReplies() {

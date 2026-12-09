@@ -601,15 +601,14 @@ GridView {
             }
         }
 
-        onOpened: {
-            editPages.currentPage = 1
+        onAboutToShow: {
+            hostDisplayPolicy = computerModel.plankHostDisplayPolicy(pcIndex)
             editAddressText.text = originalAddress
             editNicknameText.text = originalNickname
             editScalingChoice.currentIndex = scalingIndex
             editWindowMode.startWindowed = computerModel.plankStartWindowed(pcIndex)
             editClientDisplays.selection = computerModel.plankClientDisplays(pcIndex)
             editUsb.selected = computerModel.plankTangentPanels(pcIndex)
-            hostDisplayPolicy = computerModel.plankHostDisplayPolicy(pcIndex)
             editCaptureSource.selectCaptureSource(originalCaptureSource)
             editHostLayout.selectLayout(hostLayoutIndex)
             editVirtualMode1.currentIndex = virtualMode1Index
@@ -624,13 +623,14 @@ GridView {
             profileBitratesKbps = loadedBitrates
             applyProfileBitrate()
             ensureVirtualModesCompatible()
-            editPages.forceActiveFocus()
+            editPages.currentPage = 1
             standardButton(Dialog.Ok).enabled = Qt.binding(function() {
                 return editAddressText.text.trim() !== "" &&
                        editNicknameText.text.trim() !== "" &&
                        editScalingChoice.currentIndex >= 0
             })
         }
+        onOpened: editPages.forceActiveFocus()
         onClosed: {
             editAddressText.clear()
             editNicknameText.clear()

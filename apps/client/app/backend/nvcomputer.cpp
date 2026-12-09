@@ -119,6 +119,7 @@ bool NvComputer::updateManualBookmark(NvAddress address, QString nickname,
         plankHostVersion.clear();
         plankTopologyVersion = 0;
         plankFeatureFlags = 0;
+        advertisedDisplayPolicy = -1;
         plankTangentVersion = 0;
         displayModes.clear();
         serverCodecModeSupport = 0;
@@ -453,6 +454,9 @@ NvComputer::NvComputer(NvHTTP& http, QString serverInfo)
             NvHTTP::getXmlString(serverInfo, "PlankTopologyVersion").toInt();
     this->plankFeatureFlags =
             NvHTTP::getXmlString(serverInfo, "PlankFeatureFlags").toInt();
+    if (plankAuthentication && plankHostMetadataVersion == 1) {
+        advertisedDisplayPolicy = NvHTTP::getPlankDisplayPolicy(serverInfo);
+    }
     this->plankTangentVersion =
             NvHTTP::getXmlString(serverInfo, "PlankTangentVersion").toInt();
     this->authorizationState = NvHTTP::getXmlString(serverInfo, "PairStatus") == "1" ?
@@ -705,6 +709,7 @@ bool NvComputer::update(const NvComputer& that, NvAddress expectedAddress)
     ASSIGN_IF_CHANGED(plankHostVersion);
     ASSIGN_IF_CHANGED(plankTopologyVersion);
     ASSIGN_IF_CHANGED(plankFeatureFlags);
+    ASSIGN_IF_CHANGED(advertisedDisplayPolicy);
     ASSIGN_IF_CHANGED(plankTangentVersion);
     if (plankAuthentication && sessionToken.isEmpty()) {
         if (authorizationState != AS_UNAUTHORIZED) {

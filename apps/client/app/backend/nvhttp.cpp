@@ -158,6 +158,12 @@ NvHTTP::getPlankOccupied(QString serverInfo)
     return getXmlString(serverInfo, "PlankOccupied") == QLatin1String("1");
 }
 
+int NvHTTP::getPlankDisplayPolicy(const QString& serverInfo)
+{
+    return NvOutputTopology::hostDisplayPolicy(getXmlString(serverInfo, "PlankDisplayPolicyVersion").toInt(),
+                                               getXmlString(serverInfo, "PlankDisplayPolicy"));
+}
+
 QString
 NvHTTP::getPlankSessionUser(QString serverInfo)
 {
