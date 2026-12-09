@@ -82,7 +82,25 @@ void navigate()
         named(context, "addWindowMode")->setProperty("startWindowed", windowed);
         if (!windowed) {
             named(context, "addHostLayout")->setProperty("currentIndex", 3);
+            auto* diagram = named(context, "addDisplayPreview");
+            auto preview = [&] { return diagram->property("geometry").toMap(); };
+            await([&] { return preview().value("streamSize").toSize() == QSize(5120, 2160); }, "two-display preview");
+            const QVariantList expectedRects{QRect(0, 0, 3840, 2160), QRect(3840, 0, 1280, 2160)};
+            require(preview().value("hostRects").toList() == expectedRects, "asymmetric Host displays");
             capture(window, "bookmark-displays");
+            named(context, "addScalingChoice")->setProperty("currentIndex", 1);
+            await([&] {
+                const auto stream = preview().value("streamSize").toSize();
+                return !stream.isEmpty() && stream.width() < 5120;
+            }, "scaled stream follows the test monitor");
+            capture(window, "bookmark-displays-scaled");
+            const auto fullscreen = preview().value("viewSize").toSize();
+            named(context, "addWindowMode")->setProperty("startWindowed", true);
+            await([&] { return preview().value("viewSize").toSize().width() < fullscreen.width(); },
+                  "windowed preview fits into the selected monitor");
+            capture(window, "bookmark-displays-windowed");
+            named(context, "addScalingChoice")->setProperty("currentIndex", 0);
+            named(context, "addWindowMode")->setProperty("startWindowed", false);
             pages->setProperty("currentPage", 2);
             auto* rate = named(context, "addBitrateSlider");
             auto* entry = rate->findChild<QObject*>("bookmarkBitrateEntry");
@@ -107,7 +125,7 @@ void navigate()
     require(QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, row), Q_ARG(int, 0)) && row,
             "first bookmark row");
     auto* bar = window->property("header").value<QQuickItem*>();
-    require(bar && qRound(row->mapToItem(bar, {}).y() - bar->height()) == 16,
+    require(bar && qRound(row->mapToItem(bar, QPointF()).y() - bar->height()) == 16,
             "first bookmark starts 16 points below the launcher bar");
     auto* name = row->findChild<QQuickItem*>("bookmarkName");
     auto* actions = row->findChild<QQuickItem*>("bookmarkActions");
@@ -123,6 +141,13 @@ void navigate()
     auto* edit = named(pc, "editBookmarkDialog");
     await([&] { return edit->property("opened").toBool(); }, "edit from row menu");
     require(named(pc, "editPages")->property("currentPage").toInt() == 1, "edit display tab");
+    auto* editPreview = named(pc, "editDisplayPreview");
+    named(pc, "editVirtualMode2")->setProperty("currentIndex", 2);
+    await([&] {
+        const auto rectangles = editPreview->property("geometry").toMap().value("hostRects").toList();
+        return rectangles.size() == 2 && rectangles[1].toRect() == QRect(3840, 0, 1920, 1080);
+    }, "edit preview responds to unequal monitor heights");
+    capture(window, "bookmark-displays-mixed-height");
     named(pc, "editPages")->setProperty("currentPage", 2);
     await([&] { return named(pc, "editBitrateSlider")->property("value").toInt() == 42500; },
           "saved profile bitrate in reopened bookmark");

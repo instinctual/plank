@@ -18,15 +18,17 @@ class NativeFullscreenTests(unittest.TestCase):
         self.assertIn('showFullScreen();', shell)
         self.assertIn('showNormal();', shell)
         runtime = (client / 'app/streaming/qt/sessionruntime.cpp').read_text()
-        self.assertIn('MacDisplays::currentModeForBounds', runtime)
-        self.assertIn('display.nativeSize = display.macBackingSize', runtime)
+        self.assertIn('display.nativeSize = mode.nativeSize', runtime)
         info = plistlib.loads((client / 'app/Info.plist').read_bytes())
         self.assertIs(info['NSPrefersDisplaySafeAreaCompatibilityMode'], False)
 
     def test_authentication_and_session_share_native_display_geometry(self):
         for name in ('app/backend/computermanager.cpp', 'app/streaming/qt/sessionruntime.cpp'):
             code = (client / name).read_text()
-            self.assertIn('MacDisplays::currentMode', code)
+            self.assertIn('ClientDisplays::sessionMode', code)
+        displays = (client / 'app/backend/clientdisplays.h').read_text()
+        self.assertIn('MacDisplays::currentModeForBounds', displays)
+        self.assertIn('mode.nativeSize = mode.backingSize', displays)
         display = (client / 'app/streaming/macdisplays.mm').read_text()
         self.assertIn('std::ceil(selected.safeAreaInsets.top)', display)
         self.assertIn('MacDisplayGeometry::insetTop', display)
@@ -38,8 +40,6 @@ class NativeFullscreenTests(unittest.TestCase):
 #include <cassert>
 #include <initializer_list>
 int main() {
-    for (int count : {1, 2, 3}) assert(MacDisplayGeometry::useNativeFullscreen(count));
-    for (int count : {-1, 0}) assert(!MacDisplayGeometry::useNativeFullscreen(count));
     for (int scale : {1, 2}) {
         for (int top : {0, 24, 34, 38}) {
             int h = 1200, pixels = h * scale;

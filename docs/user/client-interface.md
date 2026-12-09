@@ -17,6 +17,10 @@ The launcher fits its bookmark rows up to 66% of the usable height of its curren
 
 The available choices follow the Host and Client capabilities. Set shared defaults under **Preferences**. Choose General, Video, Audio & camera, Keyboard, or Network in the sidebar. In a narrow window, use the category menu at the top.
 
+In the **Displays** tab, **Host desktop** draws the requested outputs to pixel scale. Two virtual displays are arranged left to right with their top edges aligned. **Client view** shows the same numbered sample picture on your selected screens, including any black bars. With a Linux Host, **Native** streams the Host's original pixels and **Scaled-Span** can reduce the stream resolution to fit the selected Client displays. Both modes preserve the picture's aspect ratio. Mac Hosts stream their prepared desktop resolution. The windowed view estimates the initial window. Its size and position can change when you resize it or the desktop window manager places it.
+
+**Match Host** shows the last known physical layout for that bookmark when available. A new bookmark can show the layout after its first authenticated connection.
+
 ## Signing in and changing sessions
 
 Use the workstation operating-system account to sign in. A declined sign-in lets you correct the password on the same form. If another PLANK client owns the session, **Take Over** disconnects that client and connects yours. **Cancel** leaves its session running.
