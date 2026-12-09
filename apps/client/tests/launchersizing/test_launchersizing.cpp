@@ -57,6 +57,7 @@ private slots:
         const auto cap = window->screen()->availableGeometry().height() * 66 / 100 - frame.top() - frame.bottom();
         QTRY_COMPARE(window->height(), 132);
         window->resize(window->width(), 155);
+        QTRY_COMPARE(window->height(), 155);
         QVERIFY(QMetaObject::invokeMethod(editor, "open"));
         auto expectEditorHeight = [&] {
             const int natural = qCeil(editor->property("implicitHeight").toReal() +
@@ -64,6 +65,7 @@ private slots:
             return qMax(155, qMin(natural, cap));
         };
         QTRY_VERIFY(editor->property("opened").toBool());
+        QCOMPARE(window->property("manualHeight").toInt(), 155);
         QTRY_COMPARE(window->height(), expectEditorHeight());
         const int shortHeight = window->height();
         QVERIFY(shortHeight < cap); // The taller hidden Video tab must have no effect.

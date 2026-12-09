@@ -19,6 +19,8 @@ ApplicationWindow {
     LauncherScreen { id: screenGeometry; window: launcherWindow }
 
     function trackDialog(dialog, shown) {
+        // A native resize notification can arrive after the next dialog opens.
+        if (shown) rememberManualHeight()
         const dialogs = openDialogs.filter(item => item !== dialog)
         if (shown) dialogs.push(dialog)
         openDialogs = dialogs
@@ -34,12 +36,13 @@ ApplicationWindow {
         if (height !== assignedHeight) height = assignedHeight
     }
 
-    onHeightChanged: {
+    function rememberManualHeight() {
         if (assignedHeight && height !== assignedHeight && visibility === Window.Windowed && !openDialogs.length) {
             manualHeight = height
             manuallySizedPageHeight = pageContentHeight
         }
     }
+    onHeightChanged: rememberManualHeight()
     onPageContentHeightChanged: Qt.callLater(fitContents)
     onShowingBookmarkListChanged: Qt.callLater(fitContents)
     onDialogSpaceChanged: Qt.callLater(fitContents)
