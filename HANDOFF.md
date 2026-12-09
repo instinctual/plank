@@ -7,36 +7,47 @@ the focused plans and the artifact catalog.
 
 ## Desktop Client interface candidate
 
-The `client-ui-refresh` branch has Ubuntu and Apple Silicon Client candidates at
-`1.5.13-client-ui-refresh`. Both installers use parent
-`f247d4bf76cebea9896b471bf088687e59057b84` and Client
-`4ab875a675cfa1165d93099e16161f394418deef`. The Client dependencies are
-common-C `c7d1b83143be1511735526ae8ce75a6d5c25f63c` and qmdnsengine
-`920c097ffa742e2968290f15d4dde6693aec02e5`.
+Both desktop Client candidates identify as `1.6.0-client-ui-refresh`
+and use Client commit `368f383315e6d93781476ef7687351b9bec25824`.
+The Ubuntu package uses parent `8891bb70b54160865b1cf3748803ef2405192fcc`
+and the Mac package uses `fedfce06c8e18357a2aa9c289a9eec1db0c84716`.
+The intervening parent change updates an Ubuntu build check.
+The Client dependencies are common-C `c7d1b83143be1511735526ae8ce75a6d5c25f63c`
+and qmdnsengine `920c097ffa742e2968290f15d4dde6693aec02e5`.
 
-The workstation list shows the published in-session user and offers Wake PC
-on eligible offline bookmarks. Bookmark and preference controls are grouped
-by task. The session toolbar opens live performance statistics under
-**Video → Show performance statistics**. [Desktop Client controls](docs/user/client-interface.md)
+The Workstations window fits its bookmark rows up to 66% of the current
+monitor's usable height. The list scrolls beyond that, and a manual resize
+takes precedence. The heading and rows share a 24-point margin. Sign-in and
+connection dialogs have padded action buttons on the dialog surface. The
+workstation status includes the published in-session username. Eligible
+offline bookmarks still offer Wake PC. The sign-in lock icon was removed.
+
+In a native macOS fullscreen Space, pause at the top edge or just inside the
+picture near the upper center to reveal the toolbar below the system bars.
+The Client observes the screen edge while macOS owns mouse events there.
+The toolbar's **Video → Show performance statistics** opens live statistics.
+[Desktop Client controls](docs/user/client-interface.md)
 
 | Installer | SHA-256 | Hosted build |
 | --- | --- | --- |
-| `plank-client_1.5.13-client-ui-refresh_amd64.deb` | `411ad3ac860815ee4f8c14e4e856cc6025fc96fb81f91fa5fdd0b813b6f50c4e` | [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/48279133641) |
-| `plank-client_1.5.13-client-ui-refresh_arm64.pkg` | `084157d3db7bb4c4326a9db2cdf649721116e3113957504dce58c84c6dff0842` | [Signed macOS Client](https://github.com/instinctual/plank/actions/runs/48279133590) |
+| `plank-client_1.6.0-client-ui-refresh_amd64.deb` | `220d41d557a7b6f193182239ded4ffe80011454524f3dae58b90939dc846f730` | [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/48358884641) |
+| `plank-client_1.6.0-client-ui-refresh_arm64.pkg` | `eb29c37db0cc248c48fc42babcea84504a9c8e51099083839b97ac9dd875fca4` | [Signed macOS Client](https://github.com/instinctual/plank/actions/runs/48356763276) |
 
-Ubuntu qualification drove the built launcher at 100% and 125% scale. It
-saved two bookmarks for one address, reopened an exact 42.5 Mbps setting,
-exercised all five preference categories and used the 550 × 440 window.
-GNOME compositor, sanitizer, takeover, reconnect and package checks passed.
-The macOS 27 runner passed the Client tests, Apple notarization, stapling and
-Gatekeeper verification. The installer targets Apple Silicon and macOS 15.0
-or newer. Both downloaded packages matched their builder manifests.
+Ubuntu qualification exercised the launcher at 100% and 125%, including
+a list of 17 bookmarks, independent bookmarks for one address, the screen
+height cap, manual resizing, row alignment and dialog spacing. The macOS 27
+runner exercised the fullscreen Metal window, unpinned toolbar, return to
+windowed mode, and input routing. The Mac installer targets Apple Silicon
+and macOS 26.7 or newer, matching the Host minimum. Apple notarization,
+stapling and Gatekeeper checks passed. Both downloaded packages matched
+their originating manifests.
 
-Find the installers under `artifacts/packages/candidates/1.5.13-client-ui-refresh/`
-and the launcher and session screenshots under
-`artifacts/qualification/client-ui-refresh-1.5.13/`. The `qt-fixtures`
-images use example workstation states. Installed live-session acceptance on
-a qualified Ubuntu Client and on macOS 15 and 27 is pending.
+Find the installers under `artifacts/packages/candidates/1.6.0-client-ui-refresh/`
+and the generated UI screenshots under
+`artifacts/qualification/client-ui-refresh-1.6.0/`. Installed live-session
+acceptance on Ubuntu and with this identical Mac PKG on macOS 26.7 and 27
+remains open. Include an unpinned toolbar on a physical MacBook display in
+the Mac session checks.
 
 ## Published 1.5.10 release
 
