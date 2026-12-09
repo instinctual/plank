@@ -316,6 +316,12 @@ static int graphical(const char *service, NSString *role, NSString *directory, B
     metrics[@"WorkstationID"] = config[@"UUID"];
     metrics[@"Version"] = @PLANK_MACOS_HOST_VERSION;
     runtime.metricsConfiguration = metrics;
+    if (desktopDisplay.mirrorHostDisplays) runtime.retireDisplayOwner = ^{
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSLog(@"PLANK mirrored display lease ended; retiring virtual display owner");
+            stop();
+        });
+    };
     if (desktopDisplay.mirrorHostDisplays) runtime.releaseDisplay = ^BOOL {
         dispatch_semaphore_t finished = dispatch_semaphore_create(0);
         __block atomic_bool restored = false;

@@ -16,7 +16,7 @@
     id<PLANKMacPreviewCapture> (^_capture)(void);
     id<PLANKMacInputDevice> (^_input)(void);
     NSString *_address, *_certificate, *_privateKey;
-    BOOL _started, _displayPrepared, _displayRestorationFailed;
+    BOOL _started, _displayPrepared, _displayRestorationFailed, _displayLifetimeStarted;
     dispatch_group_t _displayOperation;
     uint64_t _displayGeneration;
     atomic_bool _stopping;
@@ -87,11 +87,22 @@
     }
 }
 - (void)finishDisplayOperation:(dispatch_group_t)operation {
+    void (^retire)(void) = nil;
     @synchronized(self) {
         NSAssert(_displayOperation == operation, @"display operation ownership changed");
+        // Restoring modes leaves CGVirtualDisplay registered until owner exit.
+        // Wake can select its old mirror-master configuration even while idle.
+        // Close admission while still owning this reservation, so a new launch
+        // cannot race the process exit. A replacement preparation keeps its
+        // lease, and late teardown generations never reach this reservation.
+        if (_displayLifetimeStarted && !_displayPrepared && !atomic_load(&_stopping) && self.retireDisplayOwner) {
+            atomic_store(&_stopping, true);
+            retire = self.retireDisplayOwner;
+        }
         _displayOperation = nil;
     }
     dispatch_group_leave(operation);
+    if (retire) retire();
 }
 // Caller owns a display reservation. Restoration cannot overlap preparation.
 - (BOOL)restoreReservedDisplay {
@@ -219,7 +230,10 @@
         if ((stream && stream.state != PLANKMacPreviewStopped) || !valid() || ![self restoreReservedDisplay]) {
             *status = 503; return nil;
         }
-        @synchronized(self) { _displayPrepared = self.releaseDisplay != nil; }
+        @synchronized(self) {
+            _displayPrepared = self.releaseDisplay != nil;
+            _displayLifetimeStarted |= _displayPrepared;
+        }
         if (!self.prepareDisplay(width, height, scale, request[@"encoding_mode"], valid) || !valid()) {
             [self restoreReservedDisplay];
             NSLog(@"PLANK desktop preparation failed: %ux%u", width, height);

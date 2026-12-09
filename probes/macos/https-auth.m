@@ -210,11 +210,6 @@ int main(int argc, const char *argv[]) {
             listenPort = (uint16_t)value;
         }
 #endif
-#ifdef PLANK_MAC_PREVIEW_TEST
-        if (![runtime startOnPort:listenPort ready:ready failed:^{ exit(2); }]) return 2;
-#else
-        if (![server startOnAddress:@"127.0.0.1" port:listenPort ready:ready failed:^{ exit(2); }]) return 2;
-#endif
         void (^stop)(void) = ^{
 #ifdef PLANK_MAC_PREVIEW_TEST
             [runtime stopWithCompletion:^{ puts("macos_host_runtime_drained=1"); exit(0); }];
@@ -222,6 +217,23 @@ int main(int argc, const char *argv[]) {
             [server stopWithCompletion:^{ exit(0); }];
 #endif
         };
+#if defined(PLANK_MAC_PREVIEW_TEST) && defined(PLANK_SYNTHETIC_AUTH_TEST)
+        if (NSProcessInfo.processInfo.environment[@"PLANK_TEST_DISPLAY_RETIREMENT"]) {
+            runtime.retireDisplayOwner = ^{
+                if (!lockAvailable()) { puts("display_lock_held_during_retirement=1"); fflush(stdout); exit(3); }
+                puts("macos_display_owner_retiring=1"); fflush(stdout);
+                [[NSData data] writeToFile:[directory stringByAppendingPathComponent:@"display-retiring"] atomically:YES];
+                // Leave a bounded window to prove admission is already closed
+                // before the graphical owner's asynchronous shutdown runs.
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), stop);
+            };
+        }
+#endif
+#ifdef PLANK_MAC_PREVIEW_TEST
+        if (![runtime startOnPort:listenPort ready:ready failed:^{ exit(2); }]) return 2;
+#else
+        if (![server startOnAddress:@"127.0.0.1" port:listenPort ready:ready failed:^{ exit(2); }]) return 2;
+#endif
         signal(SIGTERM, SIG_IGN);
         dispatch_source_t termination = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, SIGTERM, 0, dispatch_get_main_queue());
         dispatch_source_set_event_handler(termination, stop);

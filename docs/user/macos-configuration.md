@@ -17,9 +17,14 @@ Administrator settings are installed as root-owned, mode0644 files in
   an authenticated desktop connection temporarily mirrors the existing screens
   to the PLANK virtual display, creating one workspace. Physical screens show
   the same desktop; this is not a privacy blackout. Disconnect restores the
-  saved physical display modes, arrangement and previous mirroring. The idle
-  PLANK output mirrors the restored primary screen so it cannot retain a
-  separate invisible workspace. It does not create independent virtual monitors
+  saved physical display modes, arrangement and previous mirroring, then drains
+  and exits the graphical Host worker so its virtual output is removed. The
+  service supplies a fresh worker for the next connection. Failed preparation
+  and the 60-second abandoned-preparation timeout also retire the old owner;
+  a surviving stream or authenticated replacement session keeps its display.
+  Merely switching Client apps does not end a surviving stream. This avoids
+  leaving an idle virtual mirror master that macOS could select again on wake.
+  It does not create independent virtual monitors
   for each Client display. Application window and Spaces placement remains under
   macOS control. LoginWindow is unaffected. This new mode
   requires a matching signed Host candidate and physical qualification before

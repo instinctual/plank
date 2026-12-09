@@ -22,6 +22,11 @@
 // Paired with prepareDisplay only for the opt-in display mirroring policy.
 // Called after drain or abandoned preparation, on a worker queue; bounded.
 @property(copy) BOOL (^releaseDisplay)(void);
+// A mirrored virtual output is process-owned on supported macOS versions.
+// Once its final display lease is restored, close admission before asking the
+// graphical owner to drain and exit. Not called for an active/replacement lease.
+// Invoked without the runtime lock or a display reservation; configure before start.
+@property(copy) void (^retireDisplayOwner)(void);
 - (instancetype)initWithIdentity:(SecIdentityRef)identity
                        authority:(NSData *)authority
                      information:(PLANKMacServerInformation *)information
