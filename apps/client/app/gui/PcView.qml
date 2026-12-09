@@ -19,7 +19,8 @@ GridView {
 
     focus: true
     activeFocusOnTab: true
-    topMargin: 24
+    Accessible.name: qsTr("Workstations")
+    topMargin: 16
     bottomMargin: 24
     readonly property int sideMargin: 24
     cellWidth: width
@@ -27,20 +28,7 @@ GridView {
     flickableDirection: Flickable.VerticalFlick
     boundsBehavior: Flickable.OvershootBounds
     clip: true
-    readonly property int bookmarkListHeight: Math.ceil(topMargin + (headerItem ? headerItem.height : 0) + count * cellHeight + bottomMargin)
-    header: Item {
-        width: pcGrid.cellWidth
-        height: 52
-        Label {
-            objectName: "workstationsHeading"
-            x: pcGrid.sideMargin
-            text: qsTr("Workstations"); color: theme.textPrimary; font.pixelSize: 25; font.weight: Font.DemiBold
-        }
-        Rectangle {
-            x: pcGrid.sideMargin; width: parent.width - 2 * x; anchors.bottom: parent.bottom
-            height: 1; color: theme.borderSubtle
-        }
-    }
+    readonly property int bookmarkListHeight: Math.ceil(topMargin + count * cellHeight + bottomMargin)
     Component.onCompleted: {
         // Don't show any highlighted item until interacting with them.
         // We do this here instead of onActivated to avoid losing the user's

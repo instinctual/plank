@@ -1,3 +1,9 @@
+## 1.6.1 — Bookmark list
+
+### Client
+
+- Bookmarks start directly below the PLANK bar, leaving more room for the list.
+
 ## 1.6.0 — Desktop Client interface
 
 ### Client
