@@ -35,7 +35,7 @@ private slots:
                 Item { id: stackView }
                 header: ToolBar { height: 42 }
                 NavigableDialog {
-                    id: editor; objectName: "editor"; width: 580; title: "Bookmark"; fillEditorHeight: true
+                    id: editor; objectName: "editor"; width: 580; title: "Bookmark"; bookmarkEditor: true
                     standardButtons: Dialog.Ok | Dialog.Cancel
                     contentItem: PlankBookmarkPages {
                         id: pages; objectName: "pages"

@@ -1,8 +1,8 @@
-## 1.6.8 — Launcher and bookmark displays
+## 1.6.9 — Launcher and bookmark displays
 
 ### Client
 
-- With a short bookmark list, the launcher sizes itself to the controls at their actual width. Longer lists can still grow to 75% of the screen.
+- The launcher opens at 775 × 730. More bookmarks can grow the list up to 75% of the screen while the bookmark editor keeps its own height.
 - The Displays tab now has one Session preview showing how the picture fits your selected screens.
 
 ## 1.6.6 — Bookmark editor

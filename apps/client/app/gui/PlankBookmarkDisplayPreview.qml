@@ -78,72 +78,79 @@ ColumnLayout {
         }
     }
 
-    Label {
-        id: heading
-        text: qsTr("Session preview")
-        color: theme.textPrimary; font.weight: Font.DemiBold
-    }
-    Item {
-        id: frame
-        Accessible.role: Accessible.Graphic
-        Accessible.name: heading.text
-        Accessible.description: [caption.text, (root.geometry.hostRects || []).map((r, i) =>
-            qsTr("Display %1, %2 × %3").arg(i + 1).arg(r.width).arg(r.height)).join(". "), notice.text]
-            .filter(Boolean).join(". ")
+    GridLayout {
         Layout.fillWidth: true
-        Layout.preferredHeight: 76
-        readonly property var canvas: root.geometry.clientSize
-        readonly property real factor: frame.canvas && frame.canvas.width > 0 && frame.canvas.height > 0
-            ? Math.min(width / frame.canvas.width, height / frame.canvas.height) : 0
-        Item {
-            anchors.centerIn: parent
-            width: frame.factor ? frame.canvas.width * frame.factor : 0
-            height: frame.factor ? frame.canvas.height * frame.factor : 0
-            Repeater {
-                model: root.geometry.screens || []
-                delegate: Rectangle {
-                    id: localScreen
-                    required property var modelData
-                    x: modelData.bounds.x * frame.factor; y: modelData.bounds.y * frame.factor
-                    width: modelData.bounds.width * frame.factor; height: modelData.bounds.height * frame.factor
-                    color: theme.surfaceHover
-                    clip: true
-                    Rectangle {
-                        visible: !!localScreen.modelData.viewport
-                        x: visible ? localScreen.modelData.viewport.x * frame.factor : 0
-                        y: visible ? localScreen.modelData.viewport.y * frame.factor : 0
-                        width: visible ? localScreen.modelData.viewport.width * frame.factor : 0
-                        height: visible ? localScreen.modelData.viewport.height * frame.factor : 0
-                        color: "black"; clip: true
-                        DesktopPicture {
-                            visible: !!localScreen.modelData.picture
-                            x: visible ? localScreen.modelData.picture.x * frame.factor : 0
-                            y: visible ? localScreen.modelData.picture.y * frame.factor : 0
-                            width: visible ? localScreen.modelData.picture.width * frame.factor : 0
-                            height: visible ? localScreen.modelData.picture.height * frame.factor : 0
-                        }
-                    }
-                    Rectangle { anchors.fill: parent; color: "transparent"; border.color: theme.border }
-                }
+        columns: width >= 470 ? 2 : 1
+        columnSpacing: 16; rowSpacing: 4
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            spacing: 4
+            Label {
+                id: heading
+                text: qsTr("Session preview")
+                color: theme.textPrimary; font.weight: Font.DemiBold
+            }
+            Label {
+                id: caption
+                Layout.fillWidth: true
+                text: root.streamResolution
+                    ? (root.windowed ? qsTr("Window ≈ %1 · Stream %2") : qsTr("Fullscreen %1 · Stream %2"))
+                        .arg(root.dimensions(root.geometry.viewSize)).arg(root.streamResolution)
+                    : root.dimensions(frame.canvas)
+                font.pixelSize: 12; color: theme.textSecondary; wrapMode: Text.WordWrap
             }
         }
-        Label {
-            anchors.centerIn: parent; visible: !frame.factor
-            text: "—"; color: theme.textSecondary
+        Item {
+            id: frame
+            Accessible.role: Accessible.Graphic
+            Accessible.name: heading.text
+            Accessible.description: [caption.text, (root.geometry.hostRects || []).map((r, i) =>
+                qsTr("Display %1, %2 × %3").arg(i + 1).arg(r.width).arg(r.height)).join(". "), notice.text]
+                .filter(Boolean).join(". ")
+            Layout.fillWidth: true
+            Layout.preferredWidth: 1
+            Layout.preferredHeight: 76
+            readonly property var canvas: root.geometry.clientSize
+            readonly property real factor: frame.canvas && frame.canvas.width > 0 && frame.canvas.height > 0
+                ? Math.min(width / frame.canvas.width, height / frame.canvas.height) : 0
+            Item {
+                anchors.centerIn: parent
+                width: frame.factor ? frame.canvas.width * frame.factor : 0
+                height: frame.factor ? frame.canvas.height * frame.factor : 0
+                Repeater {
+                    model: root.geometry.screens || []
+                    delegate: Rectangle {
+                        id: localScreen
+                        required property var modelData
+                        x: modelData.bounds.x * frame.factor; y: modelData.bounds.y * frame.factor
+                        width: modelData.bounds.width * frame.factor; height: modelData.bounds.height * frame.factor
+                        color: theme.surfaceHover
+                        clip: true
+                        Rectangle {
+                            visible: !!localScreen.modelData.viewport
+                            x: visible ? localScreen.modelData.viewport.x * frame.factor : 0
+                            y: visible ? localScreen.modelData.viewport.y * frame.factor : 0
+                            width: visible ? localScreen.modelData.viewport.width * frame.factor : 0
+                            height: visible ? localScreen.modelData.viewport.height * frame.factor : 0
+                            color: "black"; clip: true
+                            DesktopPicture {
+                                visible: !!localScreen.modelData.picture
+                                x: visible ? localScreen.modelData.picture.x * frame.factor : 0
+                                y: visible ? localScreen.modelData.picture.y * frame.factor : 0
+                                width: visible ? localScreen.modelData.picture.width * frame.factor : 0
+                                height: visible ? localScreen.modelData.picture.height * frame.factor : 0
+                            }
+                        }
+                        Rectangle { anchors.fill: parent; color: "transparent"; border.color: theme.border }
+                    }
+                }
+            }
+            Label {
+                anchors.centerIn: parent; visible: !frame.factor
+                text: "—"; color: theme.textSecondary
+            }
         }
-    }
-    Label {
-        id: caption
-        Layout.fillWidth: true
-        horizontalAlignment: Text.AlignHCenter
-        text: root.streamResolution
-            ? (root.windowed ? qsTr("Window ≈ %1 · Stream %2") : qsTr("%1 · Stream %2"))
-                .arg(root.dimensions(root.geometry.viewSize)).arg(root.streamResolution)
-            : root.dimensions(frame.canvas)
-        // The caption occupies one line before the display geometry is available.
-        Layout.minimumHeight: captionMetrics.height
-        FontMetrics { id: captionMetrics; font: caption.font }
-        font.pixelSize: 12; color: theme.textSecondary; wrapMode: Text.WordWrap
     }
     Label {
         id: notice

@@ -13,10 +13,6 @@ ScrollView {
     contentHeight: column.implicitHeight
     implicitHeight: contentHeight + topPadding + bottomPadding
 
-    function measureFields() {
-        column.ensurePolished()
-    }
-
     contentData: [
         ColumnLayout {
             id: column

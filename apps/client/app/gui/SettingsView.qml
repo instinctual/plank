@@ -12,18 +12,6 @@ FocusScope {
     objectName: qsTr("Preferences")
     property int category: 0
     readonly property bool narrowNavigation: width < 720
-    // All sections use the same measured width, including the hidden categories.
-    // Scrolling uses only the selected category; the launcher reserves the tallest.
-    implicitHeight: {
-        if (!fields || !categoryHeading || !navigation || !scroll || !categories) return 0
-        const totals = categories.map(() => 0)
-        for (const section of fields.children) {
-            if (section.categoryIndex !== undefined && section.supported)
-                totals[section.categoryIndex] += fields.spacing + section.implicitHeight
-        }
-        return Math.max(narrowNavigation ? 0 : navigation.implicitHeight + 24,
-                        categoryHeading.implicitHeight + Math.max(...totals) + scroll.topPadding + scroll.bottomPadding)
-    }
     signal languageChanged()
     readonly property var categories: [
         [qsTr("General"), "sliders-horizontal"], [qsTr("Video"), "monitor"],

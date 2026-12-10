@@ -28,7 +28,6 @@ GridView {
     flickableDirection: Flickable.VerticalFlick
     boundsBehavior: Flickable.OvershootBounds
     clip: true
-    readonly property real editorHeaderHeight: editBookmarkDialog.header.implicitHeight
     readonly property int bookmarkListHeight: Math.ceil(topMargin + count * cellHeight + bottomMargin)
     Component.onCompleted: {
         // Don't show any highlighted item until interacting with them.
@@ -525,7 +524,7 @@ GridView {
 
     NavigableDialog {
         id: editBookmarkDialog
-        fillEditorHeight: true
+        bookmarkEditor: true
         property int pcIndex: -1
         property string originalAddress: ""
         property string originalNickname: ""
@@ -602,7 +601,6 @@ GridView {
         }
 
         onAboutToShow: {
-            if (ownerWindow) ownerWindow.editorSizeLocked = true
             hostDisplayPolicy = computerModel.plankHostDisplayPolicy(pcIndex)
             editAddressText.text = originalAddress
             editNicknameText.text = originalNickname
@@ -660,7 +658,6 @@ GridView {
 
         contentItem: PlankBookmarkPages {
             id: editPages
-            formWidth: editBookmarkDialog.availableWidth
             showUsb: Qt.platform.os === "linux" && editCaptureSource.captureSource !== 2
             connectionFields: [
                 Label {
@@ -761,7 +758,7 @@ GridView {
                 Label { text: qsTr("Client window"); font.bold: true },
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: editPages.formWidth >= 560 ? 3 : 1
+                    columns: width >= 560 ? 3 : 1
                     columnSpacing: 12
                     PlankClientDisplayBox {
                         id: editClientDisplays
@@ -802,7 +799,7 @@ GridView {
             videoFields: [
                 Label { text: qsTr("Capture and encoding"); font.weight: Font.DemiBold },
                 GridLayout {
-                    Layout.fillWidth: true; columns: editPages.formWidth >= 490 ? 2 : 1; columnSpacing: 12
+                    Layout.fillWidth: true; columns: width >= 490 ? 2 : 1; columnSpacing: 12
                     ColumnLayout {
                         Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
                         Label {

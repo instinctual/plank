@@ -6,8 +6,7 @@ Control {
     id: control
     property int captureSource: 0
     property int hostDisplayPolicy: -1
-    // Closed popups may still have unpolished children. The editor already
-    // knows its content width when the launcher measures this grid.
+    // Use the editor's available width so the tiles open in the correct number of columns.
     property real formWidth: availableWidth
     readonly property bool macHost: captureSource === 2
     readonly property bool matchHostUnavailable: !macHost && hostDisplayPolicy === 0

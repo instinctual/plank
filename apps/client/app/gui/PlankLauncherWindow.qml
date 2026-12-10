@@ -4,6 +4,7 @@ import LauncherScreen 1.0
 
 ApplicationWindow {
     id: launcherWindow
+    property int defaultWindowHeight: 0
     property real pageContentHeight: 0
     readonly property int heightLimit: screenGeometry.heightLimit
     readonly property int chromeHeight: (header && header.visible ? header.height : 0) +
@@ -25,10 +26,10 @@ ApplicationWindow {
     }
 
     function fitContents() {
-        if (!heightLimit || !pageContentHeight || (visibility !== Window.Windowed && (visible || assignedHeight))) return
+        if (!heightLimit || (!defaultWindowHeight && !pageContentHeight) || (visibility !== Window.Windowed && (visible || assignedHeight))) return
         detectManualResize()
         if (manuallySized) return
-        assignedHeight = Math.min(heightLimit, Math.max(minimumHeight, Math.ceil(chromeHeight + pageContentHeight)))
+        assignedHeight = Math.min(heightLimit, Math.max(minimumHeight, defaultWindowHeight, Math.ceil(chromeHeight + pageContentHeight)))
         height = assignedHeight
     }
 
@@ -37,6 +38,7 @@ ApplicationWindow {
             manuallySized = true
     }
     onHeightChanged: detectManualResize()
+    onDefaultWindowHeightChanged: Qt.callLater(fitContents)
     onPageContentHeightChanged: Qt.callLater(fitContents)
     onChromeHeightChanged: Qt.callLater(fitContents)
     onHeightLimitChanged: Qt.callLater(fitContents)
