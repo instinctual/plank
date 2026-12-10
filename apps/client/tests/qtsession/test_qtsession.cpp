@@ -989,6 +989,9 @@ private slots:
             const int lower = adjust(slider->height() - 12);
             QVERIFY(adjust(12) > lower);
             window.setBitrateKbps(75000);
+            const auto name = edge == Qt::LeftEdge ? QStringLiteral("toolbar-left") : QStringLiteral("toolbar-right");
+            QVERIFY(!window.grabWindow().isNull());
+            QVERIFY(saveDock(name));
             const QRectF rail = toolbar->mapRectToScene(toolbar->boundingRect());
             const auto sliderBounds = slider->mapRectToScene(slider->boundingRect());
             for (const auto* name : {"fpsStat", "videoStat", "lossStat", "rttStat", "sideEncoderTarget"}) {
@@ -1002,7 +1005,8 @@ private slots:
                 QVERIFY(QLineF(axis(value), QPointF(1, 0)).length() < 0.01);
                 QVERIFY(QLineF(axis(label), QPointF(1, 0)).length() < 0.01);
                 const QRectF number = value->mapRectToScene(value->boundingRect());
-                QVERIFY(rail.contains(number));
+                QVERIFY2(rail.contains(number), qPrintable(readout->objectName() + " at " + QDebug::toString(number) +
+                                                          " in rail " + QDebug::toString(rail)));
                 if (!label->property("text").toString().isEmpty()) {
                     const QRectF heading = label->mapRectToScene(label->boundingRect());
                     QVERIFY(rail.contains(heading) && number.top() >= heading.bottom() - 0.01);
@@ -1024,8 +1028,6 @@ private slots:
             QVERIFY(targetLabel);
             QCOMPARE(targetLabel->property("text").toString(), QStringLiteral("Encoder Target"));
             QVERIFY(QLineF(axis(targetLabel), QPointF(0, 1)).length() < 0.01);
-            const auto name = edge == Qt::LeftEdge ? QStringLiteral("toolbar-left") : QStringLiteral("toolbar-right");
-            QVERIFY(saveDock(name));
             const auto control = controlCenter(window, edge == Qt::LeftEdge ? "fpsStatisticsButton" : "videoDetailsButton");
             mouse(window, QEvent::MouseButtonPress, control, Qt::LeftButton, Qt::LeftButton);
             mouse(window, QEvent::MouseButtonRelease, control, Qt::LeftButton);
@@ -1063,6 +1065,7 @@ private slots:
                                                    {0.099, "<0.1"}, {0.1, "0.1"}, {1.26, "1.3"}, {100, "100.0"}};
         for (const auto& sample : samples) {
             window.setTelemetry({{"fps", 240}, {"videoMbps", 150.1}, {"rtt", 1234}, {"loss", sample.first}});
+            QVERIFY(!window.grabWindow().isNull());
             QCOMPARE(value->property("text").toString(), sample.second);
             for (const auto* statName : {"fpsStat", "videoStat", "lossStat", "rttStat", "sideEncoderTarget"}) {
                 auto* readout = toolbar->findChild<QQuickItem*>(statName);
@@ -1070,7 +1073,9 @@ private slots:
                 auto* number = readout->findChild<QQuickItem*>("statValue");
                 QVERIFY(number);
                 const QRectF fitted = number->mapRectToItem(toolbar, number->boundingRect());
-                QVERIFY2(fitted.left() >= 0 && fitted.right() <= toolbar->width(), statName);
+                QVERIFY2(fitted.left() >= 0 && fitted.right() <= toolbar->width(),
+                         qPrintable(QString::fromLatin1(statName) + " at " + QDebug::toString(fitted) +
+                                    " in rail width " + QString::number(toolbar->width())));
             }
         }
     }
