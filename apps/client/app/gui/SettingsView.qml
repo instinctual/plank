@@ -50,8 +50,7 @@ FocusScope {
                 anchors.fill: parent
                 anchors.margins: 12
                 spacing: 5
-                Label { text: qsTr("Preferences"); Layout.topMargin: 10; Layout.leftMargin: 8; font.pixelSize: 20; font.weight: Font.DemiBold }
-                Label { text: qsTr("For all bookmarks"); Layout.leftMargin: 8; Layout.bottomMargin: 15; color: theme.textSecondary; font.pixelSize: 12 }
+                Label { text: qsTr("Preferences"); Layout.topMargin: 10; Layout.leftMargin: 8; Layout.bottomMargin: 8; font.pixelSize: 20; font.weight: Font.DemiBold }
                 Repeater {
                     model: settingsPage.categories
                     delegate: ItemDelegate {
