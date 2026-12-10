@@ -1022,7 +1022,9 @@ private slots:
                 if (readout->objectName() == QStringLiteral("sideEncoderTarget")) {
                     QCOMPARE(value->property("text").toString(), QStringLiteral("75.0"));
                     QCOMPARE(unit->property("text").toString(), QStringLiteral("Mbps"));
-                    QVERIFY(unit->isVisible() && number.top() >= sliderBounds.bottom());
+                    QVERIFY(unit->isVisible());
+                    const qreal gap = number.top() - sliderBounds.bottom();
+                    QVERIFY2(gap >= 0 && gap <= 3, qPrintable(QString::number(gap)));
                 }
             }
             const auto* targetLabel = toolbar->findChild<QQuickItem*>("encoderTargetLabel");
@@ -1051,19 +1053,28 @@ private slots:
         QTRY_COMPARE(toolbar->height(), 39.0);
     }
 
+    void sideToolbarKeepsSmallLossVisibleAndValuesInBounds_data()
+    {
+        QTest::addColumn<int>("dock");
+        QTest::newRow("left") << int(Qt::LeftEdge);
+        QTest::newRow("right") << int(Qt::RightEdge);
+    }
+
     void sideToolbarKeepsSmallLossVisibleAndValuesInBounds()
     {
+        QFETCH(int, dock);
         QtSessionWindow window;
         prepare(window);
-        window.setToolbarDock(Qt::LeftEdge);
+        window.setToolbarDock(static_cast<Qt::Edge>(dock));
         window.setPinned(true);
         auto* toolbar = window.rootObject()->findChild<QQuickItem*>("sessionToolbar");
         auto* loss = window.rootObject()->findChild<QQuickItem*>("lossStat");
         QVERIFY(toolbar && loss);
         auto* value = loss->findChild<QQuickItem*>("statValue");
         QVERIFY(value);
-        const QList<QPair<double, QString>> samples{{-1, "—"}, {0, "0.0"}, {0.001, "<0.1"},
-                                                   {0.099, "<0.1"}, {0.1, "0.1"}, {1.26, "1.3"}, {100, "100.0"}};
+        const QList<QPair<double, QString>> samples{{-1, "—"}, {0, "0.00"}, {0.001, "<.01"}, {0.009, "<.01"},
+                                                   {0.01, "0.01"}, {0.099, "0.10"}, {1.26, "1.26"}, {10, "10.00"},
+                                                   {99.99, "99.99"}, {99.999, "100"}, {100, "100"}};
         for (const auto& sample : samples) {
             window.setTelemetry({{"fps", 240}, {"videoMbps", 150.1}, {"rtt", 1234}, {"loss", sample.first}});
             QVERIFY(!window.grabWindow().isNull());

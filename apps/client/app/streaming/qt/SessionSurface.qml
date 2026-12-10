@@ -355,8 +355,9 @@ Item {
                     value: {
                         if (!toolbar.vertical) return (loss < 0 ? "—" : loss.toFixed(3)) + "%"
                         if (loss < 0) return "—"
-                        if (loss > 0 && loss < 0.1) return "<0.1"
-                        return loss.toFixed(1)
+                        if (loss > 0 && loss < 0.01) return "<.01"
+                        const rounded = loss.toFixed(2)
+                        return rounded === "100.00" ? "100" : rounded
                     }
                     widthSample: "100.000%"
                     valueColor: {
@@ -377,56 +378,59 @@ Item {
                     unit: "ms"
                     widthSample: ">999 ms"
                 }
-                ColumnLayout {
+                RowLayout {
                     id: targetControls
                     readonly property string megabits: (sessionWindow.bitrateKbps / 1000).toFixed(1)
-                    spacing: 0
-                    TextMetrics {
-                        id: targetWidthMetrics
-                        font: targetText.font
-                        text: "Encoder Target " + (sessionWindow.maximumBitrateKbps / 1000).toFixed(1) + " Mbps"
-                    }
-                    Text {
-                        id: targetText
-                        objectName: "encoderTargetLabel"
-                        Divider { anchors.verticalCenterOffset: 6 }
-                        Layout.preferredWidth: Math.max(implicitWidth, Math.ceil(targetWidthMetrics.advanceWidth))
-                        horizontalAlignment: toolbar.vertical ? Text.AlignHCenter : Text.AlignLeft
-                        text: toolbar.vertical ? qsTr("Encoder Target") : qsTr("Encoder Target %1 Mbps").arg(targetControls.megabits)
-                        color: sessionWindow.liveSession && !sessionWindow.telemetry.bitrateConfirmed ? "#edc76b" : "#eff1f4"
-                        font.pixelSize: 13
-                    }
-                    Item {
-                        id: sliderSlot
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: Math.ceil(targetWidthMetrics.advanceWidth)
-                        Layout.preferredHeight: 16
-                        Slider {
-                            objectName: "bitrateSlider"
-                            anchors.centerIn: parent
-                            orientation: toolbar.vertical ? Qt.Vertical : Qt.Horizontal
-                            rotation: -toolbar.angle
-                            width: toolbar.vertical ? sliderSlot.height : sliderSlot.width
-                            height: toolbar.vertical ? sliderSlot.width : sliderSlot.height
-                            from: sessionWindow.minimumBitrateKbps
-                            to: sessionWindow.maximumBitrateKbps
-                            stepSize: sessionWindow.bitrateStepKbps
-                            value: sessionWindow.bitrateKbps
-                            Accessible.name: qsTr("Encoder target bitrate")
-                            focusPolicy: Qt.NoFocus
-                            enabled: !sessionWindow.liveSession || !!sessionWindow.telemetry.bitrateEnabled
-                            onMoved: sessionWindow.bitrateKbps = Math.round(value)
+                    spacing: 2
+                    ColumnLayout {
+                        spacing: 0
+                        TextMetrics {
+                            id: targetWidthMetrics
+                            font: targetText.font
+                            text: "Encoder Target " + (sessionWindow.maximumBitrateKbps / 1000).toFixed(1) + " Mbps"
+                        }
+                        Text {
+                            id: targetText
+                            objectName: "encoderTargetLabel"
+                            Divider { anchors.verticalCenterOffset: 6 }
+                            Layout.preferredWidth: Math.max(implicitWidth, Math.ceil(targetWidthMetrics.advanceWidth))
+                            horizontalAlignment: toolbar.vertical ? Text.AlignHCenter : Text.AlignLeft
+                            text: toolbar.vertical ? qsTr("Encoder Target") : qsTr("Encoder Target %1 Mbps").arg(targetControls.megabits)
+                            color: sessionWindow.liveSession && !sessionWindow.telemetry.bitrateConfirmed ? "#edc76b" : "#eff1f4"
+                            font.pixelSize: 13
+                        }
+                        Item {
+                            id: sliderSlot
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: Math.ceil(targetWidthMetrics.advanceWidth)
+                            Layout.preferredHeight: 16
+                            Slider {
+                                objectName: "bitrateSlider"
+                                anchors.centerIn: parent
+                                orientation: toolbar.vertical ? Qt.Vertical : Qt.Horizontal
+                                rotation: -toolbar.angle
+                                width: toolbar.vertical ? sliderSlot.height : sliderSlot.width
+                                height: toolbar.vertical ? sliderSlot.width : sliderSlot.height
+                                from: sessionWindow.minimumBitrateKbps
+                                to: sessionWindow.maximumBitrateKbps
+                                stepSize: sessionWindow.bitrateStepKbps
+                                value: sessionWindow.bitrateKbps
+                                Accessible.name: qsTr("Encoder target bitrate")
+                                focusPolicy: Qt.NoFocus
+                                enabled: !sessionWindow.liveSession || !!sessionWindow.telemetry.bitrateEnabled
+                                onMoved: sessionWindow.bitrateKbps = Math.round(value)
+                            }
                         }
                     }
-                }
-                StatReadout {
-                    objectName: "sideEncoderTarget"
-                    visible: toolbar.vertical
-                    label: ""
-                    value: targetControls.megabits
-                    unit: "Mbps"
-                    widthSample: "999.9"
-                    valueColor: targetText.color
+                    StatReadout {
+                        objectName: "sideEncoderTarget"
+                        visible: toolbar.vertical
+                        label: ""
+                        value: targetControls.megabits
+                        unit: "Mbps"
+                        widthSample: "999.9"
+                        valueColor: targetText.color
+                    }
                 }
                 RowLayout {
                     id: controls
