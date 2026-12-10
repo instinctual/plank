@@ -1257,7 +1257,7 @@ for bookmark_ui in \
   "$source_dir/app/gui/main.qml" \
   "$source_dir/app/gui/PcView.qml"; do
   rg -Fq 'contentItem: PlankBookmarkPages {' "$bookmark_ui" &&
-    rg -Fq 'fillEditorHeight: true' "$bookmark_ui" &&
+    rg -Fq 'bookmarkEditor: true' "$bookmark_ui" &&
     rg -Uq 'id: (addressText|editAddressText)\s+Layout\.fillWidth: true' "$bookmark_ui" &&
     rg -Uq 'id: (nicknameText|editNicknameText)\b[^}]*Layout\.fillWidth: true' "$bookmark_ui" || {
     echo "bookmark address and nickname must fill the shared form in $bookmark_ui" >&2

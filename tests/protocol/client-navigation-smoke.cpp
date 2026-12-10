@@ -109,8 +109,7 @@ void openBookmarkEditor(QObject* grid, int index)
             "Edit bookmark action");
 }
 
-// Measure the space the open controls actually use, independently of the
-// launcher's estimate while the same editor is closed.
+// Measure the open controls and chrome, independently of the requested window size.
 qreal fittedHeight(QQuickWindow* window, QQuickItem* field)
 {
     auto* viewport = scrollingViewport(field);
@@ -136,6 +135,8 @@ void checkTwoBookmarks(QQuickWindow* window, QObject* grid)
     require(grid->property("count").toInt() == 2, "two saved bookmarks at startup");
     const int initial = window->height();
     const int cap = window->property("heightLimit").toInt();
+    require(window->width() == qMin(775, window->screen()->availableGeometry().width()) &&
+            initial == qMin(730, cap), "two saved bookmarks use the default launcher size");
     require(!window->property("manuallySized").toBool(), "initial platform sizing permits automatic fitting");
     capture(window, "workstations-two-bookmarks");
     openBookmarkEditor(grid, 0);
@@ -144,14 +145,16 @@ void checkTwoBookmarks(QQuickWindow* window, QObject* grid)
     auto* pages = named(pc, "editPages");
     await([&] { return editor->property("opened").toBool(); }, "edit saved bookmark");
     evaluate(pc, grid, "editHostLayout.selectLayout(3)");
-    qreal tallest = 0;
+    qreal tallestBookmark = 0;
+    const qreal editorHeight = editor->property("height").toReal();
     const QStringList fields{"editAddressText", "editWindowMode", "editBitrateSlider", "editUsb"};
     for (int i = 0; i < fields.size(); ++i) {
         pages->setProperty("currentPage", i);
         QTest::qWait(100);
         auto* field = qobject_cast<QQuickItem*>(named(pc, qPrintable(fields[i])));
         require(field && field->isVisible(), "measured an open bookmark tab");
-        tallest = std::max(tallest, fittedHeight(window, field));
+        tallestBookmark = std::max(tallestBookmark, fittedHeight(window, field));
+        require(editor->property("height").toReal() == editorHeight, "bookmark tabs keep one editor height");
         require(window->height() == initial, "opening bookmark tabs preserves launch height");
     }
     invoke(editor, "reject");
@@ -161,19 +164,15 @@ void checkTwoBookmarks(QQuickWindow* window, QObject* grid)
     invoke(named(context, "settingsButton"), "clicked");
     await([&] { return stack->property("currentItem").value<QObject*>() != grid; }, "open Preferences");
     auto* settings = stack->property("currentItem").value<QObject*>();
-    auto* section = settings->findChild<QQuickItem*>("transportPreferences");
-    require(section, "Preferences scroll area");
     for (int category = 0; category < 5; ++category) {
         settings->setProperty("category", category);
         QTest::qWait(100);
-        tallest = std::max(tallest, fittedHeight(window, section));
         require(window->height() == initial, "opening Preferences preserves launch height");
     }
-    const int required = qBound(window->minimumHeight(), qCeil(tallest), cap);
-    std::fprintf(stderr, "Two saved bookmarks: screen %dx%d, window %dx%d, tallest open panel needs %d, ceiling %d\n",
+    std::fprintf(stderr, "Two saved bookmarks: screen %dx%d, window %dx%d, editor %.0f, tallest bookmark needs %d, ceiling %d\n",
                  window->screen()->geometry().width(), window->screen()->geometry().height(),
-                 window->width(), initial, qCeil(tallest), cap);
-    require(initial >= required - 1 && initial <= required + 4, "opening height matches the tallest open panel");
+                 window->width(), initial, editorHeight, qCeil(tallestBookmark), cap);
+    require(initial >= qCeil(tallestBookmark) - 1, "all bookmark controls fit the standard launcher");
 }
 
 void checkHeadlessBookmark(QQuickWindow* window, QObject* grid)
@@ -224,17 +223,12 @@ void navigate()
     require(grid->property("count").toInt() == 0, "empty isolated profile");
     auto* add = named(context, "addPcDialog");
     const int listHeight = window->height();
-    auto* prefs = named(context, "preferencesLoader")->property("item").value<QQuickItem*>();
-    require(prefs, "Preferences measured at startup");
-    const qreal editorHeight = window->property("preferredEditorHeight").toReal();
+    require(!named(context, "preferencesLoader")->property("item").value<QQuickItem*>(),
+            "Preferences are loaded only on request");
     const int heightLimit = window->property("heightLimit").toInt();
-    const auto natural = qCeil(std::max(editorHeight, prefs->implicitHeight()) + window->property("chromeHeight").toInt());
-    std::fprintf(stderr, "Short list: window %dx%d, ceiling %d, bookmark %.0f, Preferences %.0f, natural %d\n",
-                 window->width(), listHeight, heightLimit, editorHeight, prefs->implicitHeight(), natural);
-    require(listHeight == qBound(window->minimumHeight(), natural, heightLimit), "short list uses the taller complete panel");
-    if (!qEnvironmentVariableIsSet("PLANK_UI_COMPACT_SCREEN"))
-        require(listHeight < heightLimit, "short list has spare room below the 75% ceiling");
-    require(listHeight > 440, "short list already reserves room for the bookmark editor");
+    std::fprintf(stderr, "Short list: window %dx%d, ceiling %d\n", window->width(), listHeight, heightLimit);
+    require(window->width() == qMin(775, window->screen()->availableGeometry().width()) &&
+            listHeight == qMin(730, heightLimit), "short lists use the default size within the monitor limit");
     for (const bool windowed : {false, true}) {
         invoke(named(context, "addPcButton"), "clicked");
         await([&] { return add->property("opened").toBool(); }, "add opened");
@@ -319,6 +313,7 @@ void navigate()
     }, "edit preview responds to unequal monitor heights");
     checkSessionPreview(editPreview);
     checkDisplayFit(window, edit, named(pc, "editWindowMode"));
+    const qreal shortEditorHeight = edit->property("height").toReal();
     capture(window, "bookmark-displays-mixed-height");
     named(pc, "editPages")->setProperty("currentPage", 2);
     await([&] { return named(pc, "editBitrateSlider")->property("value").toInt() == 42500; },
@@ -357,6 +352,7 @@ void navigate()
     auto addAnother = [&](int index) {
         invoke(add, "open");
         await([&] { return add->property("opened").toBool(); }, "open bookmark for sizing");
+        require(add->property("height").toReal() == shortEditorHeight, "Add bookmark keeps its height as the list grows");
         named(context, "addressText")->setProperty("text", "127.0.0.1");
         named(context, "nicknameText")->setProperty("text", QStringLiteral("Review %1").arg(index));
         invoke(add, "accept");
@@ -364,13 +360,29 @@ void navigate()
               "add bookmark for sizing");
     };
     const int startHeight = window->height();
-    for (int count = 3; count <= 16; ++count) addAnother(count);
+    for (int count = 3; count <= 16; ++count) {
+        addAnother(count);
+        const int expected = qMin(heightLimit, qMax(730, qCeil(grid->property("bookmarkListHeight").toReal()) +
+                                                    window->property("chromeHeight").toInt()));
+        await([&] { return window->height() == expected; }, "list grows only when an additional row needs room");
+    }
     const auto frame = window->frameMargins();
     const int ceiling = window->screen()->availableGeometry().height() * 75 / 100 - frame.top() - frame.bottom();
     await([&] { return window->height() == ceiling; }, "grow to 75% of the current screen");
     require(window->height() >= startHeight && grid->property("contentHeight").toReal() > grid->property("height").toReal(),
             "long list scrolls within the window");
     capture(window, "workstations-long-list");
+    openBookmarkEditor(grid, 0);
+    await([&] { return edit->property("opened").toBool(); }, "edit from a long list");
+    require(edit->property("height").toReal() == shortEditorHeight, "the editor does not grow with the bookmark list");
+    auto* editorParent = edit->property("parent").value<QQuickItem*>();
+    require(editorParent && qAbs(2 * edit->property("y").toReal() + shortEditorHeight - editorParent->height()) <= 1,
+            "the editor stays centered in the taller launcher");
+    std::fprintf(stderr, "Long list: window %dx%d, editor %.0f, short-list editor %.0f\n",
+                 window->width(), window->height(), edit->property("height").toReal(), shortEditorHeight);
+    capture(window, "bookmark-editor-long-list");
+    invoke(edit, "reject");
+    await([&] { return !edit->property("visible").toBool(); }, "close the editor over a long list");
     invoke(named(context, "settingsButton"), "clicked");
     await([&] { return stack->property("currentItem").value<QObject*>() != grid; }, "preferences opened");
     auto* settings = stack->property("currentItem").value<QObject*>();
