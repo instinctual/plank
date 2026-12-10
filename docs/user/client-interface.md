@@ -37,6 +37,8 @@ A desktop handoff shows **Opening your desktop** or **Returning to the sign-in s
 
 In a fullscreen Mac session, pause the pointer for about a second at the top of the display or just inside the picture near the upper center. PLANK places its toolbar below the macOS menu and title bar. If you have dragged the toolbar to one side, you can also hover near its new position. Click the pin to keep it visible.
 
+To dock the toolbar vertically, drag its dotted handle to the left or right edge and release when the outline appears. Labels and values stay upright, and the bitrate slider stays horizontal. The Client remembers the dock for later sessions. Hover at that edge to reveal it, or pause at top center to bring it back under the pointer temporarily. To keep the toolbar at the top, drag the handle there and release. A short session window lets you scroll the side toolbar to reach every control.
+
 Click **Video** in the session toolbar to confirm the capture source, stream format and encoder settings. **Video Details** stays attached to the toolbar and closes when you click outside it.
 
 Click **FPS** to open **Performance statistics** directly beneath it. Drag the panel by its heading to place it anywhere within the session window. It stays there as the toolbar hides and reopens. When spanning two monitors, click **FPS** on the monitor where you want the panel. Click **FPS** again or use the panel’s close button to hide it. The keyboard shortcut is **Ctrl+Alt+Shift+S** on Ubuntu and **Control+Option+Shift+S** on macOS. To start sessions with the panel visible, enable **Show performance stats while streaming** under **Preferences → Video**.
