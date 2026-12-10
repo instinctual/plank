@@ -34,6 +34,11 @@ an existing Host's traffic without a Host update. Each binary must link a
 transport archive matching its own headers; package preflight and the C
 loopback test reject the previous local ABI size.
 
+The receiver can queue up to 4 MiB of FEC video datagram payloads and 4,096
+datagrams while the frame assembler runs. It reads each available datagram
+immediately. When either limit is reached, the router counts a local drop and
+continues serving the other endpoints. Audio and input retain their own queues.
+
 Qualification includes deterministic RaptorQ source/repair loss, duplicate
 originals, expiry, group retirement, cumulative counter resets, paired UI
 percentages and real QUIC/FFI loopback. Synthetic loss tests are not WAN or
