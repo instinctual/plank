@@ -5,6 +5,16 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Linux Host startup recovery candidate
+
+The 1.6.13 Linux Host candidate retries capture and NVENC qualification when
+the GPU or X display starts late. Discovery and OS sign-in remain available.
+An authenticated Client can retry Connect once video becomes ready.
+The change uses the current NVENC-only profiles and CUDA driver lifetime.
+See [Linux Host startup and session ownership](docs/architecture/host-session-supervisor.md).
+Installed qualification requires delayed startup followed by successful NvFBC
+and Native X11 connections on the same media worker.
+
 ## Version-matched desktop candidates
 
 The PLANK and PLANK Client `main` branches include the source used for the 1.6.12 candidates.

@@ -61,11 +61,20 @@ not reconnect and clearly reports the transfer. A different PAM account still
 cannot take over a desktop it does not own, and unattended clients can never
 initiate a transfer without local confirmation.
 
-PLANK workers perform their NvFBC and encoder probe before opening the
-HTTP interface. They do not repeat Sunshine's generic hotplug probe while a
-Desktop launch or resume is beginning; the supervisor replaces the worker when
-the graphical session changes. This prevents encoder probing from racing active
-NvFBC capture during rapid or collaborative reconnects.
+Each Linux media worker discovers its capture sources and qualifies its NVENC
+profiles with test frames. On cold boot, a missing NVIDIA UVM device node gets
+one second to appear before the first driver call. The worker also tries the
+driver on systems that create the node on demand. If NvFBC cannot qualify,
+a detected Native X11 display can qualify independently with a real HEVC
+10-bit 4:4:4 identity encode.
+
+If video is unavailable, the worker keeps discovery and OS sign-in available.
+An authenticated topology, app-list, launch or resume request receives PLANK
+status 503 and a message asking the user to retry. Capture and encoding are
+tested again after 1, 2, 4, 8 and 16 seconds, then at 30-second intervals.
+The first success publishes the verified capabilities and ends the retries.
+Shutdown interrupts a pending wait. A change of graphical session starts a
+fresh worker with its own qualification.
 
 The Sender uses the root-managed state file
 `/var/lib/plank/plank-state.json`. The former per-user

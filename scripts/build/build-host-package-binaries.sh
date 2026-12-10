@@ -931,7 +931,7 @@ done
 for required_native_nvenc_token in \
   'make_nvenc_native10_encode_device' \
   'video::encoding_mode_available(session.encoding_mode)' \
-  'PlankEncodingModes", get_plank_encoding_modes()'; do
+  'PlankEncodingModes", video_ready ? get_plank_encoding_modes()'; do
   rg -Fq "$required_native_nvenc_token" "$source_dir/src" || {
     echo "Native X11 NVENC invariant is missing: ${required_native_nvenc_token}" >&2
     exit 1

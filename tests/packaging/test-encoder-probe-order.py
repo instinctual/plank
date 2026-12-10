@@ -16,6 +16,27 @@ SOURCE = pathlib.Path(sys.argv.pop(1)) if len(sys.argv) > 1 else (
 
 
 class EncoderProbeOrder(unittest.TestCase):
+    def test_failed_encoder_does_not_publish_optimistic_flags(self):
+        source = SOURCE.read_text()
+        body = source.split("bool validate_encoder(", 1)[1].split("\n  }", 1)[0]
+        cleanup = body.split("util::fail_guard([&]() {", 1)[1].split("});", 1)[0]
+        for codec in ("h264", "hevc"):
+            self.assertIn(f"encoder.{codec}.capabilities.reset();", cleanup)
+        self.assertNotIn("capabilities.set();", body)
+        self.assertEqual(body.count("fg.disable();"), 1)
+        self.assertRegex(body, r"fg\.disable\(\);\s*return true;\s*$")
+
+    def test_native_only_probe_proves_the_identity_profile(self):
+        source = SOURCE.read_text()
+        setup = source.split("bool qualify_native10_encoder(", 1)[1].split("\n  }", 1)[0]
+        probe, publish = setup.split("const auto flags = validate_config(display, encoder, config);", 1)
+        self.assertIn('plank_capture_source_available("x11-native10"sv)', probe)
+        self.assertIn("capture_source_e::x11_native10", probe)
+        self.assertIn("COLORSPACE_IDENTITY_GBR", probe)
+        self.assertIn("flags < 0 || !(flags & VUI_PARAMS)", publish)
+        self.assertIn("encoder.hevc[encoder_t::TEN_BIT_YUV444] = true", publish)
+        self.assertNotIn("encoder.h264[", publish)
+
     def test_eligibility_precedes_capture(self):
         source = SOURCE.read_text()
         probes = {
