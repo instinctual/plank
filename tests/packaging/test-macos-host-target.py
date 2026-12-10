@@ -111,15 +111,22 @@ class HostBinaryTarget(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source = root / 'test.c'
-            source.write_text('int sample(void) { return 0; }\n')
-            (root / 'Contents').mkdir()
+            source.write_text('int main(void) { return 0; }\n')
+            binary = root / 'Contents/MacOS/plank-host'
+            binary.parent.mkdir(parents=True)
             metadata = root / 'Contents/Info.plist'
-            metadata.write_bytes(plistlib.dumps({'LSMinimumSystemVersion': '26.7'}))
-            for minimum, passed in [('26.7', True), ('27.0', False)]:
-                subprocess.run(['xcrun', 'clang', '-dynamiclib', '-arch', 'arm64',
+            for minimum in ('26.7', '27.0'):
+                subprocess.run(['xcrun', 'clang', '-arch', 'arm64',
                                 '-mmacosx-version-min=' + minimum, str(source),
-                                '-o', str(root / 'test.dylib')], check=True, capture_output=True)
-                self.assertEqual(CHECKER.check(root, '26.7')['passed'], passed)
+                                '-o', str(binary)], check=True, capture_output=True)
+                for declared in ('26.7', '27.0'):
+                    with self.subTest(binary=minimum, metadata=declared):
+                        metadata.write_bytes(plistlib.dumps({
+                            'CFBundleExecutable': binary.name, 'LSMinimumSystemVersion': declared,
+                        }))
+                        result = CHECKER.check(root, '26.7')
+                        self.assertEqual(result['passed'], minimum == declared == '26.7',
+                                         result['failures'])
 
 
 if __name__ == '__main__':
