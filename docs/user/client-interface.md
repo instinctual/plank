@@ -37,7 +37,9 @@ A desktop handoff shows **Opening your desktop** or **Returning to the sign-in s
 
 In a fullscreen Mac session, pause the pointer for about a second at the top of the display or just inside the picture near the upper center. PLANK places its toolbar below the macOS menu and title bar. If you have dragged the toolbar to one side, you can also hover near its new position. Click the pin to keep it visible.
 
-To dock the toolbar vertically, drag its dotted handle to the left or right edge and release when the outline appears. The side toolbar has the same 39-pixel thickness as the top toolbar. Labels and values turn sideways at their usual size, and button icons stay upright. Drag the vertical bitrate slider up to increase the target. The Client remembers the dock for later sessions. Hover at that edge to reveal it, or pause at top center to bring it back under the pointer temporarily. To keep the toolbar at the top, drag the handle there and release. A short session window lets you scroll the side toolbar to reach every control.
+To dock the toolbar vertically, drag its dotted handle to the left or right edge and release when the outline appears. The side toolbar is 39 pixels wide. FPS, Video, Loss and RTT read upright. The side toolbar shows loss to one decimal place and displays `<0.1` for nonzero loss below 0.1%. Open Performance statistics for the three-decimal before- and after-FEC measurements.
+
+Drag the vertical bitrate slider up to increase the encoder target. Its value and Mbps unit appear below the slider. The Client remembers the dock for later sessions. Hover at that edge to reveal it, or pause at top center to bring it back under the pointer temporarily. To keep the toolbar at the top, drag the handle there and release. A short session window lets you scroll the side toolbar to reach every control.
 
 Click **Video** in the session toolbar to confirm the capture source, stream format and encoder settings. **Video Details** stays attached to the toolbar and closes when you click outside it.
 

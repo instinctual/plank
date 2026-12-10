@@ -88,7 +88,8 @@ jobs:
           qmake6 "$GITHUB_WORKSPACE/apps/client/tests/qtsession/qtsession.pro" 'QMAKE_CXXFLAGS_RELEASE=-O0'
           make -j4
           ./qtsession toolbarReadoutsAreStackedAndStable liveVideoDetailsStayLocal \
-            performanceStatisticsShowReportedDetails toolbarDocksOnReleaseWithRotatedTextAndUprightButtons
+            performanceStatisticsShowReportedDetails toolbarDocksWithUprightReadoutsAndVerticalSlider \
+            sideToolbarKeepsSmallLossVisibleAndValuesInBounds
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
