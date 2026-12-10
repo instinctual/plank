@@ -403,12 +403,21 @@ private slots:
             {"stream", "5120 × 2160 · 60 fps"}, {"format", "HEVC 10-bit 4:4:4 · Full range · RGB identity"}};
         telemetry.insert("videoDetails", details);
         window.setTelemetry(telemetry);
-        const auto shows = [&](const QString& value) {
+        const auto label = [&](const QString& value) -> QQuickItem* {
             for (auto* item : panel->findChildren<QQuickItem*>())
-                if (item->isVisible() && item->property("text").toString() == value) return true;
-            return false;
+                if (item->isVisible() && item->property("text").toString() == value) return item;
+            return nullptr;
         };
-        for (const auto& value : details) QTRY_VERIFY2(shows(value.toString()), qPrintable(value.toString()));
+        QTRY_VERIFY(label(details.value("source").toString()) && label(details.value("encoder").toString()));
+        QVERIFY(!label(details.value("stream").toString()) && !label(details.value("format").toString()));
+        qreal previousHeading = -1;
+        for (const auto* text : {"Transport", "Incoming video packet loss", "Frame rate", "Frame time"}) {
+            auto* heading = label(text);
+            QVERIFY(heading);
+            const qreal y = heading->mapToItem(viewport, QPointF()).y();
+            QVERIFY(y > previousHeading);
+            previousHeading = y;
+        }
         QTRY_VERIFY(panel->height() > compactHeight && panel->height() == panel->implicitHeight());
         QTRY_VERIFY(viewport->height() + 1 >= viewport->property("contentHeight").toReal());
         QVERIFY(last->mapToItem(viewport, {0, last->height()}).y() <= viewport->height() + 1);
@@ -446,18 +455,18 @@ private slots:
         auto* grip = window.rootObject()->findChild<QQuickItem*>("statisticsDragHandle");
         QVERIFY(panel && grip);
         QVERIFY(!window.grabWindow().isNull());
-        auto* moreButton = panel->findChild<QQuickItem*>("expandPerformanceStatistics");
-        QVERIFY(moreButton);
-        QTRY_VERIFY(grip->isVisible() && grip->width() > 0 && moreButton->mapToItem(panel, QPointF()).y() > 300);
+        QTRY_VERIFY(grip->isVisible() && grip->width() > 0);
         QSignalSpy buttons(&window, &QtSessionWindow::remoteButton);
         QSignalSpy motion(&window, &QtSessionWindow::remoteMotion);
-        const QPointF to(window.width() - panel->width() - 16, window.height() - panel->height() - 12);
-        const auto start = controlCenter(window, "statisticsDragHandle");
-        const auto end = start + to - panel->position();
-        mouse(window, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
-        mouse(window, QEvent::MouseMove, end, Qt::NoButton, Qt::LeftButton);
-        mouse(window, QEvent::MouseButtonRelease, end, Qt::LeftButton);
-        QTRY_VERIFY(QLineF(panel->position(), to).length() < 2);
+        const auto dragTo = [&](QPointF to) {
+            const auto start = controlCenter(window, "statisticsDragHandle");
+            const auto end = start + to - panel->position();
+            mouse(window, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
+            mouse(window, QEvent::MouseMove, end, Qt::NoButton, Qt::LeftButton);
+            mouse(window, QEvent::MouseButtonRelease, end, Qt::LeftButton);
+            QTRY_VERIFY(QLineF(panel->position(), to).length() < 2);
+        };
+        dragTo({window.width() - panel->width() - 16, window.height() / 4.0});
         QVERIFY(buttons.isEmpty() && motion.isEmpty());
         const auto placed = panel->position();
         window.moveToolbar(0);
@@ -468,10 +477,12 @@ private slots:
         window.setStatisticsVisible(false);
         window.setStatisticsVisible(true);
         QCOMPARE(panel->position(), placed);
+        dragTo({placed.x(), window.height() - panel->height() - 12});
+        const auto nearBottom = panel->y();
         const auto more = controlCenter(window, "expandPerformanceStatistics");
         mouse(window, QEvent::MouseButtonPress, more, Qt::LeftButton, Qt::LeftButton);
         mouse(window, QEvent::MouseButtonRelease, more, Qt::LeftButton);
-        QTRY_VERIFY(panel->property("expanded").toBool() && panel->y() < placed.y());
+        QTRY_VERIFY(panel->property("expanded").toBool() && panel->y() < nearBottom);
         QVERIFY(panel->y() + panel->height() <= window.height());
         QVERIFY(buttons.isEmpty());
         const QPointF remotePoint(32, window.height() - 16);

@@ -81,17 +81,6 @@ Rectangle {
             id: body
             width: Math.max(1, scroll.width - 8)
             spacing: 7
-            Label {
-                Layout.fillWidth: true; wrapMode: Text.Wrap
-                text: panel.details.stream || (panel.snapshot.width ? qsTr("%1 × %2").arg(panel.snapshot.width).arg(panel.snapshot.height) : qsTr("Waiting for video measurements…"))
-                textFormat: Text.PlainText
-                font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textPrimary
-            }
-            Label {
-                Layout.fillWidth: true; wrapMode: Text.Wrap; visible: text.length > 0
-                text: panel.details.format || [panel.snapshot.codec, panel.snapshot.identityBits ? qsTr("RGB identity") : ""].filter(Boolean).join(" · ")
-                textFormat: Text.PlainText; color: theme.textSecondary; font.pixelSize: 12
-            }
             component MetricGroup: ColumnLayout {
                 id: group
                 required property string headingText
@@ -117,6 +106,11 @@ Rectangle {
                 }
             }
             MetricGroup {
+                headingText: qsTr("Transport")
+                labels: [qsTr("Video received"), qsTr("Round trip")]
+                values: [panel.metric("videoMbps", 2, "Mbps"), panel.snapshot.rtt > 0 ? panel.metric("rtt", 0, "ms") : "—"]
+            }
+            MetricGroup {
                 headingText: qsTr("Incoming video packet loss")
                 labels: [qsTr("Before FEC"), qsTr("After FEC")]
                 values: [panel.metric("beforeFec", 3, "%"), panel.metric("afterFec", 3, "%")]
@@ -130,11 +124,6 @@ Rectangle {
                 headingText: qsTr("Frame time")
                 labels: [qsTr("Decode"), qsTr("Queue"), qsTr("Render incl. V-sync")]
                 values: [panel.metric("decodeMs", 2, "ms"), panel.metric("queueMs", 2, "ms"), panel.metric("renderMs", 2, "ms")]
-            }
-            MetricGroup {
-                headingText: qsTr("Transport")
-                labels: [qsTr("Video received"), qsTr("Round trip")]
-                values: [panel.metric("videoMbps", 2, "Mbps"), panel.snapshot.rtt > 0 ? panel.metric("rtt", 0, "ms") : "—"]
             }
             Button {
                 objectName: "expandPerformanceStatistics"
