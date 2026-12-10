@@ -56,10 +56,12 @@
 #include "platform/common.h"
 #include "process.h"
 #include "session/session_context.h"
+#include "session/video_request_status.h"
 #include "session_stream.h"
 #include "utility.h"
 #include "uuid.h"
 #include "video.h"
+#include "video_startup.h"
 
 using namespace std::literals;
 
@@ -459,25 +461,15 @@ namespace nvhttp {
   }
 
   /**
-   * @brief Return a GameStream-compatible authorization failure.
+   * @brief Send the PLANK status envelope read by existing topology, app-list and launch clients.
    *
    * @param response HTTPS response.
    * @param request Rejected request.
-   * @return False for convenient handler guards.
+   * @param error PLANK status and reason shown to the connecting user.
    */
-  bool require_authentication(const resp_https_t &response, const req_https_t &request) {
-    if (authenticated(request)) {
-      return true;
-    }
-    pt::ptree tree;
-    tree.put("root.<xmlattr>.status_code", 401);
-    tree.put("root.<xmlattr>.query", request->path);
-    tree.put("root.<xmlattr>.status_message", "Operating-system authentication required.");
-    std::ostringstream data;
-    pt::write_xml(data, tree);
-    response->write(data.str());
+  void write_session_error(const resp_https_t &response, const req_https_t &request, const session_error_t &error) {
+    response->write(error.xml(request->path));
     response->close_connection_after_response = true;
-    return false;
   }
 
   struct live_layout_t {
@@ -531,8 +523,7 @@ namespace nvhttp {
     return result;
   }
 
-  nlohmann::json output_topology_json() {
-    auto outputs = video::output_topology();
+  nlohmann::json output_topology_json(std::vector<platf::display_info_t> outputs) {
     std::sort(outputs.begin(), outputs.end(), [](const auto &left, const auto &right) {
       return std::tie(left.x, left.y, left.id) < std::tie(right.x, right.y, right.id);
     });
@@ -752,8 +743,13 @@ namespace nvhttp {
     return true;
   }
 
-  void output_topology(const resp_https_t &response, const req_https_t &) {
-    write_auth_json(response, SimpleWeb::StatusCode::success_ok, output_topology_json());
+  void output_topology(const resp_https_t &response, const req_https_t &request) {
+    auto outputs = video::output_topology();
+    if (outputs.empty()) {
+      write_session_error(response, request, display_unavailable);
+      return;
+    }
+    write_auth_json(response, SimpleWeb::StatusCode::success_ok, output_topology_json(std::move(outputs)));
   }
 
   bool bind_topology_generation(session_stream::launch_session_t &session, const std::vector<platf::display_info_t> &outputs, pt::ptree &tree) {
@@ -1175,14 +1171,29 @@ namespace nvhttp {
     return result;
   }
 
+  /** @brief List the capture sources discovered for this worker. */
+  std::string get_plank_capture_sources() {
+    std::string result;
+    for (const auto name : {"nvfbc"sv, "x11-native10"sv}) {
+      if (video::capture_source_available(name)) {
+        if (!result.empty()) {
+          result += ',';
+        }
+        result += name;
+      }
+    }
+    return result;
+  }
+
   /**
    * @brief Build the PLANK discovery and authenticated server-info response.
    *
    * @param response HTTP response object to populate.
    * @param request HTTP request data from the client.
+   * @param video_ready Whether the worker has published its qualified video capabilities.
    */
   template<class T>
-  void serverinfo(std::shared_ptr<typename SimpleWeb::ServerBase<T>::Response> response, std::shared_ptr<typename SimpleWeb::ServerBase<T>::Request> request) {
+  void serverinfo(std::shared_ptr<typename SimpleWeb::ServerBase<T>::Response> response, std::shared_ptr<typename SimpleWeb::ServerBase<T>::Request> request, bool video_ready) {
     print_req<T>(request);
 
     int authorization_status = 0;
@@ -1214,10 +1225,11 @@ namespace nvhttp {
     // Public UI hint only; authenticated topology still enforces allowed layouts.
     tree.put("root.PlankDisplayPolicyVersion", 1);
     tree.put("root.PlankDisplayPolicy", config::sunshine.startup_layout);
-    tree.put("root.PlankCaptureSources", "nvfbc,x11-native10");
-    tree.put("root.PlankEncoderBackends", video::encoder_backend_available("nvenc-direct") ? "nvenc-direct" : "");
-    tree.put("root.PlankEncodingModes", get_plank_encoding_modes());
-    tree.put("root.MaxLumaPixelsHEVC", video::nvenc_direct_supports_hevc_444_8bit() || video::nvenc_direct_supports_hevc_444_10bit() ? "1869449984" : "0");
+    tree.put("root.PlankCaptureSources", video_ready ? get_plank_capture_sources() : "");
+    tree.put("root.PlankEncoderBackends", video_ready && video::encoder_backend_available("nvenc-direct") ? "nvenc-direct" : "");
+    tree.put("root.PlankEncodingModes", video_ready ? get_plank_encoding_modes() : "");
+    const uint32_t codec_mode_flags = video_ready ? get_codec_mode_flags() : 0;
+    tree.put("root.MaxLumaPixelsHEVC", (codec_mode_flags & SCM_HEVC) ? "1869449984" : "0");
 
     // Moonlight clients track LAN IPv6 addresses separately from LocalIP which is expected to
     // always be an IPv4 address. If we return that same IPv6 address here, it will clobber the
@@ -1234,7 +1246,6 @@ namespace nvhttp {
       tree.put("root.LocalIP", net::addr_to_normalized_string(local_endpoint.address()));
     }
 
-    const uint32_t codec_mode_flags = get_codec_mode_flags();
     tree.put("root.ServerCodecModeSupport", codec_mode_flags);
 
     auto current_appid = authorization_status == 1 ? proc::proc.running() : 0;
@@ -1417,8 +1428,7 @@ namespace nvhttp {
         tree.put("root.gamesession", 0);
         return;
       }
-      // The media worker probes capture and encoding before its HTTP interface
-      // starts. Reprobing here can race a reconnecting NvFBC capture thread.
+      // Startup qualification is complete before a launch is admitted.
     }
 
     if (appid > 0) {
@@ -1600,7 +1610,7 @@ namespace nvhttp {
     session_stream::launch_session_raise(launch_session);
   }
 
-  void start() {
+  void start(const video::startup_readiness_t &video_startup) {
     platf::set_thread_name("nvhttp");
     auto shutdown_event = mail::man->event<bool>(mail::shutdown);
 
@@ -1630,7 +1640,9 @@ namespace nvhttp {
       true,
     };
     https_server.default_resource["GET"] = not_found<SunshineHTTPS>;
-    https_server.resource["^/serverinfo$"]["GET"] = serverinfo<SunshineHTTPS>;
+    https_server.resource["^/serverinfo$"]["GET"] = [&video_startup](auto resp, auto req) {
+      serverinfo<SunshineHTTPS>(resp, req, video_startup.ready());
+    };
     plank::auth::auth_executor_t authentication;
     auto dispatch_auth = [&authentication, &https_server](auto handler) {
       return [&authentication, &https_server, handler](auto response, auto request) {
@@ -1651,26 +1663,23 @@ namespace nvhttp {
     };
     https_server.resource["^/plank/auth/start$"]["POST"] = dispatch_auth(auth_start);
     https_server.resource["^/plank/auth/respond$"]["POST"] = dispatch_auth(auth_respond);
-    https_server.resource["^/plank/topology$"]["GET"] = [](auto resp, auto req) {
-      if (require_authentication(resp, req)) {
-        output_topology(resp, req);
-      }
+    auto session_request = [&video_startup](auto handler) {
+      return [&video_startup, handler](auto resp, auto req) {
+        if (const auto *error = video_request_error(authenticated(req), video_startup.ready())) {
+          write_session_error(resp, req, *error);
+        } else {
+          handler(resp, req);
+        }
+      };
     };
-    https_server.resource["^/applist$"]["GET"] = [](auto resp, auto req) {
-      if (require_authentication(resp, req)) {
-        applist(resp, req);
-      }
-    };
-    https_server.resource["^/launch$"]["GET"] = [&host_audio](auto resp, auto req) {
-      if (require_authentication(resp, req)) {
-        launch(host_audio, resp, req);
-      }
-    };
-    https_server.resource["^/resume$"]["GET"] = [&host_audio](auto resp, auto req) {
-      if (require_authentication(resp, req)) {
-        resume(host_audio, resp, req);
-      }
-    };
+    https_server.resource["^/plank/topology$"]["GET"] = session_request(output_topology);
+    https_server.resource["^/applist$"]["GET"] = session_request(applist);
+    https_server.resource["^/launch$"]["GET"] = session_request([&host_audio](auto resp, auto req) {
+      launch(host_audio, resp, req);
+    });
+    https_server.resource["^/resume$"]["GET"] = session_request([&host_audio](auto resp, auto req) {
+      resume(host_audio, resp, req);
+    });
 
     https_server.config.reuse_address = true;
     // Preserve the qualified dual-stack wildcard HTTPS listener. Native QUIC

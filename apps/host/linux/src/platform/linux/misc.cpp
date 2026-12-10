@@ -963,7 +963,7 @@ namespace platf {
   std::shared_ptr<display_t> x11_display(mem_type_e hwdevice_type, const std::string &display_name, const video::config_t &config);
 
   bool verify_x11() {
-    return window_system == window_system_e::X11 && !x11_display_names().empty();
+    return window_system == window_system_e::X11 && !x11_display_infos().empty();
   }
 #endif
 
@@ -1070,9 +1070,10 @@ namespace platf {
   }
 
   /**
-   * @brief Initialize the Linux high-precision timer file descriptor.
+   * @brief Rediscover the worker's capture sources before qualifying encoders.
    */
   std::unique_ptr<deinit_t> init() {
+    sources.reset();
     window_system = window_system_e::NONE;
 #if defined(SUNSHINE_BUILD_X11) || defined(SUNSHINE_BUILD_CUDA)
     if (std::string v; lizardbyte::common::get_env("DISPLAY", v)) {
@@ -1092,8 +1093,7 @@ namespace platf {
     }
 #endif
 #ifdef SUNSHINE_BUILD_X11
-    // Native X11 is an independent per-bookmark source and may also be
-    // needed as a software-encoder fallback. Always discover it on X11.
+    // Native X11 can feed NVENC independently of NvFBC.
     if (verify_x11()) {
       sources[source::X11] = true;
     }

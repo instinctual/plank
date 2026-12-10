@@ -228,11 +228,8 @@ namespace video {
 
   /**
    * @brief Probe encoders and select the preferred encoder.
-   * This is called once at startup and each time a stream is launched to
-   * ensure the best encoder is selected. Encoder availability can change
-   * at runtime due to all sorts of things from driver updates to eGPUs.
-   *
-   * @warning This is only safe to call when there is no client actively streaming.
+   * The startup thread retries failed qualification before admitting sessions.
+   * @warning Published capabilities must never be modified by a subsequent probe.
    * @return 0 when a usable encoder is selected; nonzero when probing fails.
    */
   int probe_encoders();

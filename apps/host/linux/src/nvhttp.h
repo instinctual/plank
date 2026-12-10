@@ -9,6 +9,10 @@
 #include <Simple-Web-Server/server_https.hpp>
 #include <stdexcept>
 
+namespace video {
+  class startup_readiness_t;
+}
+
 namespace nvhttp {
 
   constexpr auto VERSION = "7.1.431.-1";
@@ -17,8 +21,9 @@ namespace nvhttp {
 
   /**
    * @brief Start the PLANK authentication and session-negotiation server.
+   * @param video_startup Worker-local capture and encoder qualification.
    */
-  void start();
+  void start(const video::startup_readiness_t &video_startup);
 
   /**
    * @brief Simple-Web-Server HTTPS transport used by PLANK.

@@ -855,9 +855,9 @@ namespace platf {
   }
 
   /**
-   * @brief Initialize the platform-specific high precision timer.
+   * @brief Discover capture sources before the media worker accepts sessions.
    *
-   * @return Cleanup handle for initialized platform resources, or null if none are needed.
+   * @return Platform lifetime guard, or null if capture is unavailable.
    */
   [[nodiscard]] std::unique_ptr<deinit_t> init();
 

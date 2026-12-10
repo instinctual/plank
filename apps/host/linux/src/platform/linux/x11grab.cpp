@@ -509,7 +509,9 @@ namespace platf {
 
       xwindow = DefaultRootWindow(xdisplay.get());
 
-      refresh();
+      if (!x11::GetWindowAttributes(xdisplay.get(), xwindow, &xattr) || xattr.width <= 0 || xattr.height <= 0) {
+        return -1;
+      }
 
       int streamedMonitor = -1;
       if (!display_name.empty() && std::ranges::all_of(display_name, ::isdigit)) {
@@ -518,6 +520,9 @@ namespace platf {
       }
 
       screen_res_t screenr {x11::rr::GetScreenResources(xdisplay.get(), xwindow)};
+      if (!screenr) {
+        return -1;
+      }
       int output = screenr->noutput;
 
       output_info_t result;
@@ -538,6 +543,9 @@ namespace platf {
 
       if (result_found && result->crtc) {
         crtc_info_t crt_info {x11::rr::GetCrtcInfo(xdisplay.get(), screenr.get(), result->crtc)};
+        if (!crt_info || !crt_info->width || !crt_info->height) {
+          return -1;
+        }
         BOOST_LOG(info)
           << "Streaming display: "sv << result->name << " with res "sv << crt_info->width << 'x' << crt_info->height << " offset by "sv << crt_info->x << 'x' << crt_info->y;
 
@@ -555,13 +563,6 @@ namespace platf {
       env_height = xattr.height;
 
       return 0;
-    }
-
-    /**
-     * Called when the display attributes should change.
-     */
-    void refresh() {
-      x11::GetWindowAttributes(xdisplay.get(), xwindow, &xattr);  // Update xattr's
     }
   };
 
@@ -1111,6 +1112,9 @@ namespace platf {
 
     auto xwindow = DefaultRootWindow(xdisplay.get());
     screen_res_t screenr {x11::rr::GetScreenResources(xdisplay.get(), xwindow)};
+    if (!screenr) {
+      return {};
+    }
     int output = screenr->noutput;
 
     std::vector<std::string> names;
@@ -1220,12 +1224,11 @@ namespace platf {
    * @brief Load X11 entry points used by the X11 capture backend.
    */
   int load_x11() {
-    // This will be called once only
-    static int x11_status =
-      window_system == window_system_e::NONE ||
-      x11::init() || x11::rr::init() || x11::fix::init();
-
-    return x11_status;
+    if (window_system == window_system_e::NONE) {
+      return -1;
+    }
+    static const int library_status = x11::init() || x11::rr::init() || x11::fix::init();
+    return library_status;
   }
 
   namespace x11 {

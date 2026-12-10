@@ -240,12 +240,12 @@ namespace video {
   static encoder_t *chosen_encoder;
   bool last_encoder_probe_supported_ref_frames_invalidation = false;  ///< Whether the last probe found reference-frame invalidation support.
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-  static bool nvenc_direct_qualified = false;
+  static bool nvfbc_qualified = false;  ///< The NvFBC path produced a supported NVENC profile during startup.
 #endif
 
   bool nvenc_direct_supports_h264_444_8bit() {
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    return nvenc_direct_qualified && nvenc_direct.h264[encoder_t::PASSED] &&
+    return nvenc_direct.h264[encoder_t::PASSED] &&
            nvenc_direct.h264[encoder_t::YUV444];
 #else
     return false;
@@ -254,7 +254,7 @@ namespace video {
 
   bool nvenc_direct_supports_hevc_444_8bit() {
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    return nvenc_direct_qualified && nvenc_direct.hevc[encoder_t::PASSED] &&
+    return nvenc_direct.hevc[encoder_t::PASSED] &&
            nvenc_direct.hevc[encoder_t::YUV444];
 #else
     return false;
@@ -263,7 +263,7 @@ namespace video {
 
   bool nvenc_direct_supports_hevc_444_10bit() {
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    return nvenc_direct_qualified && nvenc_direct.hevc[encoder_t::PASSED] &&
+    return nvenc_direct.hevc[encoder_t::PASSED] &&
            nvenc_direct.hevc[encoder_t::TEN_BIT_YUV444];
 #else
     return false;
@@ -300,8 +300,12 @@ namespace video {
   }
 
   bool capture_source_available(std::string_view source) {
-#if defined(__linux__)
-    return platf::plank_capture_source_available(source);
+#if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
+    if (source == "nvfbc"sv) {
+      return nvfbc_qualified;
+    }
+    return source == "x11-native10"sv && nvenc_direct_supports_hevc_444_10bit() &&
+           platf::plank_capture_source_available(source);
 #else
     return false;
 #endif
@@ -312,9 +316,8 @@ namespace video {
       return false;
     }
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    chosen_encoder = &nvenc_direct;
     BOOST_LOG(info) << "PLANK selected per-session encoder backend ["sv
-                    << chosen_encoder->name << ']';
+                    << nvenc_direct.name << ']';
     return true;
 #else
     return false;
@@ -1190,11 +1193,13 @@ namespace video {
 
     BOOST_LOG(info) << "Trying encoder ["sv << encoder.name << ']';
     auto fg = util::fail_guard([&]() {
+      encoder.h264.capabilities.reset();
+      encoder.hevc.capabilities.reset();
       BOOST_LOG(info) << "Encoder ["sv << encoder.name << "] failed"sv;
     });
 
-    encoder.h264.capabilities.set();
-    encoder.hevc.capabilities.set();
+    encoder.h264.capabilities.reset();
+    encoder.hevc.capabilities.reset();
 
     // First, test encoder viability
     config_t config_max_ref_frames {"", 1920, 1080, 60, 6000, 1000, 1, 1, 1, 0, 0, 0};
@@ -1213,7 +1218,6 @@ namespace video {
       return false;
     }
     if (!disp->is_codec_supported(encoder.h264.name, config_autoselect)) {
-      fg.disable();
       BOOST_LOG(info) << "Encoder ["sv << encoder.name << "] is not supported on this GPU"sv;
       return false;
     }
@@ -1364,6 +1368,34 @@ namespace video {
     return true;
   }
 
+#if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
+  /** @brief Qualify Native X11's HEVC 10-bit identity path when NvFBC cannot supply a test frame. */
+  static bool qualify_native10_encoder(encoder_t &encoder) {
+    encoder.h264.capabilities.reset();
+    encoder.hevc.capabilities.reset();
+    if (!platf::plank_capture_source_available("x11-native10"sv)) {
+      return false;
+    }
+
+    config_t config {"", 1920, 1080, 60, 6000, 1000, 1, 0, (COLORSPACE_IDENTITY_GBR << 1) | 1, 1, 1, 1};
+    config.capture_source = capture_source_e::x11_native10;
+    config.encoder_backend = "nvenc-direct";
+    std::shared_ptr<platf::display_t> display;
+    reset_display(display, encoder.platform_formats.dev_type, {}, config);
+    if (!display || !display->is_codec_supported(encoder.hevc.name, config)) {
+      return false;
+    }
+    const auto flags = validate_config(display, encoder, config);
+    if (flags < 0 || !(flags & VUI_PARAMS)) {
+      return false;
+    }
+    encoder.hevc[encoder_t::PASSED] = true;
+    encoder.hevc[encoder_t::TEN_BIT_YUV444] = true;
+    encoder.hevc[encoder_t::VUI_PARAMETERS] = true;
+    return true;
+  }
+#endif
+
   int probe_encoders() {
     // Keep the successful probe until the platform requests re-enumeration.
     if (chosen_encoder && !platf::needs_encoder_reenumeration()) {
@@ -1377,8 +1409,10 @@ namespace video {
     BOOST_LOG(info) << "Probing NVIDIA NVENC capture and encoding modes"sv;
 
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    nvenc_direct_qualified = validate_encoder(nvenc_direct, false, true);
-    if (!nvenc_direct_qualified) {
+    nvfbc_qualified = platf::plank_capture_source_available("nvfbc"sv) &&
+                      validate_encoder(nvenc_direct, false, true) &&
+                      encoder_backend_available("nvenc-direct"sv);
+    if (!nvfbc_qualified && !qualify_native10_encoder(nvenc_direct)) {
       BOOST_LOG(error) << "No usable NVIDIA NVENC encoder or capture display was found"sv;
       return -1;
     }
@@ -1397,7 +1431,9 @@ namespace video {
       BOOST_LOG(debug) << encoder_t::from_flag(flag) << (encoder.h264[flag] ? ": supported"sv : ": unsupported"sv);
     }
     BOOST_LOG(debug) << "-------------------"sv;
-    BOOST_LOG(info) << "Found H.264 encoder: "sv << encoder.h264.name << " ["sv << encoder.name << ']';
+    if (encoder.h264[encoder_t::PASSED]) {
+      BOOST_LOG(info) << "Found H.264 encoder: "sv << encoder.h264.name << " ["sv << encoder.name << ']';
+    }
 
     if (encoder.hevc[encoder_t::PASSED]) {
       BOOST_LOG(debug) << "------  hevc ------"sv;

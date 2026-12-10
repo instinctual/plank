@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
 
 
@@ -23,6 +24,7 @@
   #include "session/session_context.h"
 #endif
 #include "video.h"
+#include "video_startup.h"
 
 #ifdef PLANK_TRANSPORT
   #include <plank_transport.h>
@@ -66,15 +68,6 @@ std::map<std::string_view, std::function<int(const char *name, int argc, char **
    }},
 };
 
-
-/**
- * @brief Run the main event loop until Sunshine is asked to exit.
- *
- * @param shutdown_event Shutdown event.
- */
-void mainThreadLoop(const std::shared_ptr<safe::event_t<bool>> &shutdown_event) {
-  shutdown_event->view();
-}
 
 /**
  * @brief Run the main application or worker loop.
@@ -197,9 +190,18 @@ int main(int argc, char *argv[]) {
 
   // If any of the following fail, log an error and continue so the failure is diagnosable.
 
-  auto platf_deinit_guard = platf::init();
-  if (!platf_deinit_guard) {
-    BOOST_LOG(error) << "Platform failed to initialize"sv;
+  std::unique_ptr<platf::deinit_t> platf_deinit_guard;
+  video::startup_readiness_t video_startup;
+  auto probe_video = [&platf_deinit_guard] {
+    platf_deinit_guard = platf::init();
+    return platf_deinit_guard && video::probe_encoders() == 0;
+  };
+  // A cold NVIDIA boot may publish the UVM node just after GDM starts.
+  // Give udev the first retry interval before touching CUDA in this worker.
+  // Subsequent attempts always exercise the driver, including on-demand UVM.
+  std::error_code device_error;
+  if (std::filesystem::exists("/dev/nvidia-uvm", device_error) || device_error) {
+    video_startup.try_probe(probe_video);
   }
 
   auto proc_deinit_guard = proc::init();
@@ -208,10 +210,6 @@ int main(int argc, char *argv[]) {
   }
 
   auto input_deinit_guard = input::init();
-
-  if (video::probe_encoders()) {
-    BOOST_LOG(error) << "Video failed to find working encoder"sv;
-  }
 
   if (http::init()) {
     BOOST_LOG(fatal) << "HTTP interface failed to initialize"sv;
@@ -236,11 +234,20 @@ int main(int argc, char *argv[]) {
     return lifetime::desired_exit_code;
   }
 
-  std::jthread httpThread {nvhttp::start};
+  std::jthread httpThread {nvhttp::start, std::cref(video_startup)};
   std::jthread nativeSessionThread {session_stream::start};
 
 
-  mainThreadLoop(shutdown_event);
+  if (!video_startup.ready()) {
+    BOOST_LOG(warning) << "Host video is unavailable. Retrying capture and encoder discovery."sv;
+    video_startup.recover(probe_video, [&shutdown_event](auto delay) {
+      return static_cast<bool>(shutdown_event->view(delay));
+    });
+    if (video_startup.ready()) {
+      BOOST_LOG(info) << "Host video is ready after retrying capture and encoder discovery."sv;
+    }
+  }
+  shutdown_event->view();
 
   httpThread.join();
   nativeSessionThread.join();
