@@ -18,7 +18,6 @@
 #define SER_MICROPHONE_AUTOMATIC "microphone-automatic"
 #define SER_MICROPHONE_AUTOMATIC_INPUT "microphone-automatic-host-input"
 #define SER_PLANK_TOOLBAR_PINNED "planktoolbarpinned"
-#define SER_PLANK_TOOLBAR_DOCK "plank-toolbar-dock"
 #define SER_MDNS "mdns"
 #define SER_CONNWARNINGS "connwarnings"
 #define SER_QUIC_UDP_PAYLOAD_MTU "plank-quic-udp-payload-mtu"
@@ -42,20 +41,6 @@ StreamingPreferences::StreamingPreferences(QQmlEngine *qmlEngine)
 QString StreamingPreferences::policyConfigPath() const
 {
     return PlankClientPolicy::defaultConfigPath();
-}
-
-Qt::Edge StreamingPreferences::toolbarDock()
-{
-    const QString dock = QSettings().value(SER_PLANK_TOOLBAR_DOCK).toString();
-    if (dock == QStringLiteral("left")) return Qt::LeftEdge;
-    if (dock == QStringLiteral("right")) return Qt::RightEdge;
-    return Qt::TopEdge;
-}
-
-void StreamingPreferences::saveToolbarDock(Qt::Edge edge)
-{
-    QSettings().setValue(SER_PLANK_TOOLBAR_DOCK, edge == Qt::LeftEdge ? QStringLiteral("left") :
-                         edge == Qt::RightEdge ? QStringLiteral("right") : QStringLiteral("top"));
 }
 
 StreamingPreferences* StreamingPreferences::get(QQmlEngine *qmlEngine)

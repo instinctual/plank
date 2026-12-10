@@ -211,7 +211,7 @@ Item {
         width: Math.min(surface.width, side ? toolbar.thickness : row.implicitWidth + 16)
         height: Math.min(surface.height - sessionWindow.toolbarTop, side ? row.implicitWidth + 16 : toolbar.thickness)
         x: side ? (edge === Qt.LeftEdge ? 0 : surface.width - width) : (surface.width - width) / 2
-        y: side ? (surface.height - height + sessionWindow.toolbarTop) / 2 : sessionWindow.toolbarTop
+        y: side ? toolbar.sideY(height, handleArea.dropPosition(edge)) : sessionWindow.toolbarTop
         radius: 6; color: "#4439322c"; border.width: 2; border.color: theme.accent
     }
 
@@ -220,18 +220,22 @@ Item {
         z: 2
         objectName: "sessionToolbar"
         visible: sessionWindow.toolbarVisible && !sessionWindow.waiting
-        readonly property bool vertical: sessionWindow.shownToolbarEdge !== Qt.TopEdge
+        readonly property bool vertical: sessionWindow.toolbarDock !== Qt.TopEdge
+        readonly property real positionAlongEdge: handleArea.dragging ? handleArea.dragFraction : sessionWindow.toolbarPosition
         readonly property int thickness: 39
         readonly property int angle: vertical ? 90 : 0
         function along(rowPosition) {
             return (vertical ? y : x) + 8 + rowPosition - toolScroll.contentX
         }
         function nextTo(popupWidth) {
-            return sessionWindow.shownToolbarEdge === Qt.LeftEdge ? x + width + 8 : x - popupWidth - 8
+            return sessionWindow.toolbarDock === Qt.LeftEdge ? x + width + 8 : x - popupWidth - 8
         }
-        x: vertical ? (sessionWindow.shownToolbarEdge === Qt.LeftEdge ? 0 : surface.width - width) :
-            Math.round(Math.max(0, surface.width - width) * (sessionWindow.toolbarDock === Qt.TopEdge ? sessionWindow.toolbarPosition : 0.5))
-        y: vertical ? Math.round((surface.height - height + sessionWindow.toolbarTop) / 2) : sessionWindow.toolbarTop
+        function sideY(length, fraction) {
+            return sessionWindow.toolbarTop + Math.round(Math.max(0, surface.height - sessionWindow.toolbarTop - length) * fraction)
+        }
+        x: vertical ? (sessionWindow.toolbarDock === Qt.LeftEdge ? 0 : surface.width - width) :
+            Math.round(Math.max(0, surface.width - width) * positionAlongEdge)
+        y: vertical ? sideY(height, positionAlongEdge) : sessionWindow.toolbarTop
         width: Math.max(1, Math.min(surface.width, vertical ? thickness : row.implicitWidth + 16))
         height: vertical ? Math.max(1, Math.min(surface.height - sessionWindow.toolbarTop, row.implicitWidth + 16)) : thickness
         color: theme.surface
@@ -279,17 +283,34 @@ Item {
                         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                         property point start
                         property real grabOffset: 0
+                        property real dragFraction: 0.5
                         property bool dragging: false
                         property int targetEdge: 0
                         function edgeAt(p) {
+                            // The whole handle can reach the upper corner of its own side.
+                            if (sessionWindow.toolbarDock === Qt.LeftEdge && p.x <= toolbar.thickness) return Qt.LeftEdge
+                            if (sessionWindow.toolbarDock === Qt.RightEdge && p.x >= surface.width - toolbar.thickness) return Qt.RightEdge
                             if (p.x <= 28) return Qt.LeftEdge
                             if (p.x >= surface.width - 28) return Qt.RightEdge
                             if (p.y <= sessionWindow.toolbarTop + 38) return Qt.TopEdge
                             return 0
                         }
+                        function track(p) {
+                            targetEdge = edgeAt(p)
+                            if (targetEdge && targetEdge !== sessionWindow.toolbarDock) return
+                            const side = toolbar.vertical
+                            const travel = side ? surface.height - sessionWindow.toolbarTop - toolbar.height : surface.width - toolbar.width
+                            const start = (side ? p.y - sessionWindow.toolbarTop : p.x) - grabOffset
+                            if (travel > 0) dragFraction = Math.max(0, Math.min(1, start / travel))
+                        }
+                        function dropPosition(edge) {
+                            // Changing orientation starts centered. Crossing between the two sides keeps the height.
+                            return edge === sessionWindow.toolbarDock || (toolbar.vertical && edge !== Qt.TopEdge) ? dragFraction : 0.5
+                        }
                         onPressed: mouse => {
                             start = mapToItem(surface, mouse.x, mouse.y)
-                            grabOffset = start.x - toolbar.x
+                            grabOffset = toolbar.vertical ? start.y - toolbar.y : start.x - toolbar.x
+                            dragFraction = sessionWindow.toolbarPosition
                             dragging = false
                             targetEdge = 0
                         }
@@ -298,13 +319,14 @@ Item {
                             const p = mapToItem(surface, mouse.x, mouse.y)
                             if (!dragging && Math.hypot(p.x - start.x, p.y - start.y) < Qt.styleHints.startDragDistance) return
                             dragging = true
-                            targetEdge = edgeAt(p)
-                            if (!toolbar.vertical && sessionWindow.toolbarDock === Qt.TopEdge && targetEdge !== Qt.LeftEdge && targetEdge !== Qt.RightEdge)
-                                sessionWindow.moveToolbar(p.x - grabOffset)
+                            track(p)
                         }
                         onReleased: mouse => {
-                            const edge = edgeAt(mapToItem(surface, mouse.x, mouse.y))
-                            if (dragging && edge) sessionWindow.dockToolbar(edge)
+                            if (dragging) {
+                                track(mapToItem(surface, mouse.x, mouse.y))
+                                const edge = targetEdge || sessionWindow.toolbarDock
+                                sessionWindow.dockToolbar(edge, dropPosition(edge))
+                            }
                             dragging = false
                             targetEdge = 0
                         }

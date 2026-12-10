@@ -160,8 +160,16 @@ private slots:
         QCOMPARE(host.cursor().shape(), Qt::ArrowCursor);
         control.invalidate();
     }
+    void fullscreenToolbarRemainsReachableWhenAppKitTakesTheEdge_data()
+    {
+        QTest::addColumn<int>("dock");
+        QTest::newRow("top") << int(Qt::TopEdge);
+        QTest::newRow("remembered-side") << int(Qt::RightEdge);
+    }
     void fullscreenToolbarRemainsReachableWhenAppKitTakesTheEdge()
     {
+        QFETCH(int, dock);
+        const auto edge = static_cast<Qt::Edge>(dock);
         QWindow host;
         host.resize(1440, 900);
         host.setWindowState(Qt::WindowFullScreen);
@@ -170,12 +178,17 @@ private slots:
         scene.resize(host.size());
         scene.setLiveSession(true);
         scene.setFullscreenToolbarInset(58);
+        scene.setToolbarDock(edge, 0.75);
         scene.setPresentation({host.size(), QRectF(0, 0, 1440, 900), QRectF(0, 0, 1440, 900), host.size(), host.size()});
         scene.setRemoteInputEnabled(true);
         QSignalSpy buttons(&scene, &QtSessionWindow::remoteButton);
         auto* toolbar = scene.rootObject()->findChild<QQuickItem*>("sessionToolbar");
         QVERIFY(toolbar);
-        QCOMPARE(toolbar->y(), 58);
+        if (edge == Qt::TopEdge) QCOMPARE(toolbar->y(), 58);
+        else {
+            QVERIFY(scene.inTopRevealStrip({host.width() / 2.0 + 220, 15}, host.width()));
+            QVERIFY(!scene.inTopRevealStrip({host.width() / 2.0 + 220, 16}, host.width()));
+        }
         pointer(scene, QEvent::MouseButtonPress, {720, 450}, Qt::LeftButton);
         scene.setSystemEdgeHovered(true);
         QTest::qWait(1150);
@@ -189,10 +202,17 @@ private slots:
         QCoreApplication::sendEvent(&scene, &leave);
         scene.setSystemEdgeHovered(true);
         QTRY_VERIFY(scene.toolbarVisible());
+        QCOMPARE(scene.toolbarDock(), edge);
+        if (edge == Qt::RightEdge) {
+            QCOMPARE(toolbar->width(), 39.0);
+            QCOMPARE(toolbar->x() + toolbar->width(), qreal(scene.width()));
+            QCOMPARE(toolbar->y(), qreal(58 + qRound((scene.height() - toolbar->height() - 58) * 0.75)));
+        }
         QCOMPARE(buttons.count(), 2);
         scene.setSystemEdgeHovered(false);
         host.setWindowState(Qt::WindowNoState);
-        QTRY_COMPARE(toolbar->y(), 0);
+        QTRY_COMPARE(scene.toolbarTop(), 0);
+        QCOMPARE(toolbar->y(), edge == Qt::TopEdge ? 0.0 : qreal(qRound((scene.height() - toolbar->height()) * 0.75)));
     }
     void windowedSizeUsesLogicalAvailableArea()
     {

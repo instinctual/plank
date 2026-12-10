@@ -153,6 +153,7 @@ HEADERS += \
     cli/commandlineparser.h \
     cli/startstream.h \
     settings/streamingpreferences.h \
+    settings/toolbarplacement.h \
     settings/plankclientpolicy.h \
     backend/internetconnectivity.h \
     streaming/avsynccontroller.h \

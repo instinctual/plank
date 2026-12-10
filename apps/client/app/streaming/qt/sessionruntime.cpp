@@ -8,6 +8,7 @@
 #include "../../backend/clientdisplays.h"
 #include "../../backend/nvhttp.h"
 #include "../../settings/plankclientpolicy.h"
+#include "../../settings/toolbarplacement.h"
 #include "../audio/microphone.h"
 #include "../camera/camera.h"
 #ifdef Q_OS_MACOS
@@ -184,7 +185,7 @@ void QtSessionRuntime::start(QWindow* launcher)
     auto presentationScreens = screens;
     auto* target = screens[int(m_Session->m_TargetDisplayId) - 1];
     const bool canSpan = ClientDisplays::canSpan(ClientDisplays::snapshot());
-    const auto toolbarDock = StreamingPreferences::toolbarDock();
+    const auto toolbar = ToolbarPlacement::load(QSettings());
     if (!canSpan) presentationScreens = {target};
     QSize desktop;
     {
@@ -214,10 +215,11 @@ void QtSessionRuntime::start(QWindow* launcher)
         surface.setLiveSession(true);
         surface.setStatusText(tr("Connecting to workstation…"));
         surface.setBitrateKbps(m_Session->m_PlankBitrateKbps);
-        surface.setToolbarDock(toolbarDock);
-        connect(&surface, &QtSessionWindow::toolbarDockRequested, this, [this](Qt::Edge dock) {
-            StreamingPreferences::saveToolbarDock(dock);
-            for (auto& output : m_Windows) output->surface().setToolbarDock(dock);
+        surface.setToolbarDock(toolbar.edge, toolbar.position);
+        connect(&surface, &QtSessionWindow::toolbarDockRequested, this, [this](Qt::Edge dock, qreal position) {
+            QSettings settings;
+            ToolbarPlacement{dock, position}.save(settings);
+            for (auto& output : m_Windows) output->surface().setToolbarDock(dock, position);
         });
         surface.setPinned(m_Session->m_Preferences->plankToolbarPinned);
         surface.setStatisticsVisible(primary && m_Session->m_Preferences->showPerformanceOverlay);

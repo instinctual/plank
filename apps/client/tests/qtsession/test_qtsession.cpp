@@ -1,5 +1,7 @@
 #include <QLineF>
 #include <QFont>
+#include <QEnterEvent>
+#include <QTemporaryDir>
 #include <QQuickView>
 #include <QtTest>
 #include <QGuiApplication>
@@ -13,6 +15,7 @@
 
 #include "sessionwindow.h"
 #include "sessionshell.h"
+#include "../../app/settings/toolbarplacement.h"
 
 namespace {
 QtSessionGeometry fullFrame(const QSize& logical = {1280, 720}, qreal scale = 1.0)
@@ -476,7 +479,7 @@ private slots:
         dragTo({window.width() - panel->width() - 16, window.height() / 4.0});
         QVERIFY(buttons.isEmpty() && motion.isEmpty());
         const auto placed = panel->position();
-        window.moveToolbar(0);
+        window.setToolbarDock(Qt::TopEdge, 0);
         window.setPinned(false);
         QTRY_VERIFY_WITH_TIMEOUT(!window.toolbarVisible(), 6000);
         QCOMPARE(panel->position(), placed);
@@ -921,12 +924,16 @@ private slots:
         QSignalSpy buttons(&window, &QtSessionWindow::remoteButton);
         QSignalSpy motion(&window, &QtSessionWindow::remoteMotion);
         const auto handle = controlCenter(window, "toolbarHandle");
+        auto* toolbar = window.rootObject()->findChild<QQuickItem*>("sessionToolbar");
+        QVERIFY(toolbar);
+        const qreal originalLeft = toolbar->x();
         mouse(window, QEvent::MouseButtonPress, handle, Qt::LeftButton, Qt::LeftButton);
         mouse(window, QEvent::MouseMove, {handle.x() - 100, handle.y()}, Qt::NoButton, Qt::LeftButton);
-        QVERIFY(window.toolbarPosition() < 0.5);
+        QVERIFY(toolbar->x() < originalLeft);
         mouse(window, QEvent::MouseMove, {1100, handle.y()}, Qt::NoButton, Qt::LeftButton);
-        QVERIFY(window.toolbarPosition() > 0.5);
+        QVERIFY(toolbar->x() > originalLeft);
         mouse(window, QEvent::MouseButtonRelease, {1100, 600}, Qt::LeftButton);
+        QVERIFY(window.toolbarPosition() > 0.5);
         QCOMPARE(buttons.count(), 0);
         QCOMPARE(motion.count(), 0);
         mouse(window, QEvent::MouseMove, {600, 600});
@@ -967,7 +974,7 @@ private slots:
             QTRY_VERIFY(preview->isVisible());
             QCOMPARE(preview->property("edge").toInt(), int(edge));
             mouse(window, QEvent::MouseButtonRelease, drop, Qt::LeftButton);
-            QTRY_COMPARE(window.shownToolbarEdge(), edge);
+            QTRY_COMPARE(window.toolbarDock(), edge);
             QTRY_VERIFY(!preview->isVisible());
             if (edge == Qt::TopEdge) continue;
             QTRY_VERIFY(toolbar->height() > toolbar->width());
@@ -1092,33 +1099,150 @@ private slots:
         }
     }
 
-    void sideDockHasATemporaryTopCenterReveal()
+    void sideToolbarFollowsHandleAndRemembersHeight_data()
     {
+        QTest::addColumn<int>("dock");
+        QTest::newRow("left") << int(Qt::LeftEdge);
+        QTest::newRow("right") << int(Qt::RightEdge);
+    }
+
+    void sideToolbarFollowsHandleAndRemembersHeight()
+    {
+        QFETCH(int, dock);
+        const auto edge = static_cast<Qt::Edge>(dock);
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto path = directory.filePath("settings.ini");
+        QSettings settings(path, QSettings::IniFormat);
+        settings.setValue("plank-toolbar-dock", edge == Qt::LeftEdge ? "left" : "right");
+        const auto old = ToolbarPlacement::load(settings);
+        QCOMPARE(old.edge, edge);
+        QCOMPARE(old.position, 0.5);
+
         QtSessionWindow window;
-        prepare(window);
-        window.setToolbarDock(Qt::RightEdge);
+        prepare(window, {1280, 900});
+        window.setToolbarDock(old.edge, old.position);
+        window.setPinned(true);
         auto* toolbar = window.rootObject()->findChild<QQuickItem*>("sessionToolbar");
-        auto* viewport = window.rootObject()->findChild<QQuickItem*>("toolbarViewport");
-        QVERIFY(toolbar && viewport);
+        QVERIFY(toolbar && !window.grabWindow().isNull());
+        const int travel = qRound(window.height() - toolbar->height());
+        QVERIFY(travel > 100);
+        QSignalSpy remote(&window, &QtSessionWindow::remoteButton);
+        QSignalSpy motion(&window, &QtSessionWindow::remoteMotion);
         QSignalSpy saved(&window, &QtSessionWindow::toolbarDockRequested);
-        mouse(window, QEvent::MouseMove, {window.width() - 1.0, window.height() / 2.0});
-        QTRY_VERIFY_WITH_TIMEOUT(window.toolbarVisible() && window.shownToolbarEdge() == Qt::RightEdge, 2000);
-        mouse(window, QEvent::MouseMove, {window.width() / 2.0, 1});
-        QTRY_COMPARE_WITH_TIMEOUT(window.shownToolbarEdge(), Qt::TopEdge, 2000);
-        QCOMPARE(window.toolbarDock(), Qt::RightEdge);
-        QTRY_VERIFY(qAbs(toolbar->x() + toolbar->width() / 2 - window.width() / 2) <= 1);
-        mouse(window, QEvent::MouseMove, {window.width() / 2.0, window.height() - 8.0});
-        QTRY_VERIFY_WITH_TIMEOUT(!window.toolbarVisible(), 6500);
-        mouse(window, QEvent::MouseMove, {window.width() - 1.0, window.height() / 2.0});
-        QTRY_VERIFY_WITH_TIMEOUT(window.toolbarVisible() && window.shownToolbarEdge() == Qt::RightEdge, 2000);
-        QVERIFY(saved.isEmpty());
-        window.resize(520, 225);
-        QTRY_VERIFY(viewport->property("interactive").toBool() && toolbar->height() <= window.height());
+        connect(&window, &QtSessionWindow::toolbarDockRequested, &window, [&](Qt::Edge dock, qreal position) {
+            ToolbarPlacement{dock, position}.save(settings);
+        });
+        const QPointF grip(edge == Qt::LeftEdge ? 31.0 : window.width() - 31.0, controlCenter(window, "toolbarHandle").y());
+        const qreal offset = grip.y() - toolbar->y();
+        mouse(window, QEvent::MouseButtonPress, grip, Qt::LeftButton, Qt::LeftButton);
+        for (const qreal y : {0.0, qreal(travel), qreal(qRound(travel * 0.77))}) {
+            mouse(window, QEvent::MouseMove, {grip.x(), y + offset}, Qt::NoButton, Qt::LeftButton);
+            QTRY_COMPARE(toolbar->y(), y);
+            QCOMPARE(ToolbarPlacement::load(settings).position, 0.5);
+            QVERIFY(saved.isEmpty());
+        }
+        mouse(window, QEvent::MouseButtonRelease, {grip.x(), toolbar->y() + offset}, Qt::LeftButton);
+        QCOMPARE(saved.size(), 1);
+        QVERIFY(remote.isEmpty() && motion.isEmpty());
+        settings.sync();
+        const auto parked = ToolbarPlacement::load(QSettings(path, QSettings::IniFormat));
+        QCOMPARE(parked.edge, edge);
+        QCOMPARE(parked.position, window.toolbarPosition());
+        QVERIFY(qAbs(parked.position - 0.77) < 0.01);
+
+        QtSessionWindow next;
+        prepare(next, {1000, 810});
+        next.setToolbarDock(parked.edge, parked.position);
+        next.setPinned(true);
+        auto* restored = next.rootObject()->findChild<QQuickItem*>("sessionToolbar");
+        QVERIFY(restored && !next.grabWindow().isNull());
+        QCOMPARE(restored->y(), qreal(qRound((next.height() - restored->height()) * parked.position)));
+        next.resize(520, 225);
+        auto* viewport = restored->findChild<QQuickItem*>("toolbarViewport");
+        QVERIFY(viewport);
+        QTRY_VERIFY(viewport->property("interactive").toBool() && restored->height() == next.height());
+        QCOMPARE(restored->y(), 0.0);
         viewport->setProperty("contentX", viewport->property("contentWidth").toReal() - viewport->width());
-        auto* last = toolbar->findChild<QQuickItem*>("disconnectButton");
+        auto* last = restored->findChild<QQuickItem*>("disconnectButton");
         QVERIFY(last);
         QTRY_VERIFY(viewport->contains(last->mapToItem(viewport, last->boundingRect().center())));
-        QVERIFY(saveUiSnapshot(window, QStringLiteral("toolbar-short-session")));
+        QVERIFY(saveUiSnapshot(next, QStringLiteral("toolbar-short-session")));
+        next.resize(1000, 810);
+        QTRY_COMPARE(restored->y(), qreal(qRound((810 - restored->height()) * parked.position)));
+    }
+
+    void hiddenSideToolbarRevealsInPlace_data()
+    {
+        QTest::addColumn<int>("dock");
+        QTest::addColumn<bool>("fullscreen");
+        QTest::newRow("left-windowed") << int(Qt::LeftEdge) << false;
+        QTest::newRow("right-windowed") << int(Qt::RightEdge) << false;
+        QTest::newRow("left-fullscreen") << int(Qt::LeftEdge) << true;
+        QTest::newRow("right-fullscreen") << int(Qt::RightEdge) << true;
+    }
+
+    void hiddenSideToolbarRevealsInPlace()
+    {
+        QFETCH(int, dock);
+        QFETCH(bool, fullscreen);
+        const auto edge = static_cast<Qt::Edge>(dock);
+        QtSessionShell shell;
+        shell.resize(1280, 900);
+        if (fullscreen) shell.showFullScreen();
+        else shell.show();
+        auto& scene = shell.surface();
+        QTRY_VERIFY(scene.isExposed() && scene.fullscreen() == fullscreen && scene.size() == shell.size());
+        scene.setToolbarDock(edge, 0.8);
+        scene.setLiveSession(true);
+        scene.setBitrateKbps(75000);
+        scene.setTelemetry({{"fps", 59.9}, {"videoMbps", 68.4}, {"rtt", 12}, {"loss", 1.26},
+                            {"bitrateConfirmed", true}, {"microphoneSupported", true}, {"cameraSupported", true}});
+        scene.setPresentation(fullFrame(scene.size()));
+        scene.setRemoteInputEnabled(true);
+        auto* toolbar = scene.rootObject()->findChild<QQuickItem*>("sessionToolbar");
+        QVERIFY(toolbar && !scene.pinned() && !scene.toolbarVisible());
+        QSignalSpy saved(&scene, &QtSessionWindow::toolbarDockRequested);
+        QSignalSpy buttons(&scene, &QtSessionWindow::remoteButton);
+        const qreal x = scene.width() / 2.0 + qMin(220.0, scene.width() / 4.0);
+        const QPointF top(x, 15);
+        QVERIFY(!scene.inTopRevealStrip({x, 16}, scene.width()));
+        if (edge == Qt::RightEdge && fullscreen) {
+            const QPointF work(scene.width() / 2.0, scene.height() / 2.0);
+            mouse(scene, QEvent::MouseButtonPress, work, Qt::LeftButton, Qt::LeftButton);
+            mouse(scene, QEvent::MouseMove, top, Qt::NoButton, Qt::LeftButton);
+            QTest::qWait(1150);
+            QVERIFY(!scene.toolbarVisible());
+            mouse(scene, QEvent::MouseButtonRelease, work, Qt::LeftButton);
+            QCOMPARE(buttons.size(), 2);
+            buttons.clear();
+        }
+        if (edge == Qt::RightEdge) {
+            // The last native event when entering from window chrome may be Enter alone.
+            QEnterEvent enter(top, top, scene.mapToGlobal(top.toPoint()));
+            QCoreApplication::sendEvent(&scene, &enter);
+        } else mouse(scene, QEvent::MouseMove, top);
+        QVERIFY(!scene.toolbarVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(scene.toolbarVisible(), 2000);
+        QVERIFY(!scene.grabWindow().isNull());
+        QCOMPARE(toolbar->width(), 39.0);
+        QCOMPARE(toolbar->x(), edge == Qt::LeftEdge ? 0.0 : scene.width() - toolbar->width());
+        QCOMPARE(toolbar->y(), qreal(qRound((scene.height() - toolbar->height()) * 0.8)));
+        QCOMPARE(scene.toolbarDock(), edge);
+        QVERIFY(saved.isEmpty() && buttons.isEmpty());
+        if (edge == Qt::RightEdge && !fullscreen) {
+            QVERIFY(saveUiSnapshot(scene, QStringLiteral("toolbar-recalled-on-right")));
+            const auto parked = toolbar->position();
+            // Keep it visible while locating it, even beyond the normal auto-hide timeout.
+            QTest::qWait(5500);
+            QVERIFY(scene.toolbarVisible());
+            mouse(scene, QEvent::MouseMove, {scene.width() / 2.0, scene.height() / 2.0});
+            QTRY_VERIFY_WITH_TIMEOUT(!scene.toolbarVisible(), 6500);
+            mouse(scene, QEvent::MouseMove, {scene.width() - 1.0, 32});
+            QTRY_VERIFY_WITH_TIMEOUT(scene.toolbarVisible(), 2000);
+            QCOMPARE(toolbar->position(), parked);
+            QVERIFY(saved.isEmpty() && buttons.isEmpty());
+        }
     }
 
     void localButtonsRemainInteractive()
