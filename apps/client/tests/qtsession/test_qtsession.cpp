@@ -359,10 +359,7 @@ private slots:
         QTRY_VERIFY(window.toolbarPopupOpen());
         QTest::keyClick(&window, Qt::Key_Escape);
         QTRY_VERIFY(!window.toolbarPopupOpen());
-        click(button);
-        QTRY_VERIFY(popup->property("opened").toBool());
-        click(controlCenter(window, "performanceStatisticsButton"));
-        QTRY_VERIFY(window.statisticsVisible() && !window.toolbarPopupOpen());
+        QVERIFY(!window.statisticsVisible());
         QVERIFY(keys.isEmpty());
         QVERIFY(buttons.isEmpty());
     }

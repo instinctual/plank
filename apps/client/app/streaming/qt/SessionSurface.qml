@@ -450,21 +450,6 @@ Item {
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
                 }
-                Rectangle { Layout.fillWidth: true; height: 1; color: theme.borderSubtle }
-                T.Button {
-                    id: statsAction
-                    objectName: "performanceStatisticsButton"
-                    Layout.fillWidth: true
-                    implicitHeight: 34
-                    text: sessionWindow.statisticsVisible ? qsTr("Hide performance statistics") : qsTr("Show performance statistics")
-                    Accessible.name: text
-                    contentItem: RowLayout {
-                        Label { text: statsAction.text; Layout.fillWidth: true; color: theme.textPrimary; font.pixelSize: 13 }
-                        Label { text: Qt.platform.os === "osx" ? "⌃⌥⇧S" : "Ctrl+Alt+Shift+S"; color: theme.textSecondary; font.pixelSize: 11 }
-                    }
-                    background: Rectangle { radius: 4; color: statsAction.hovered || statsAction.visualFocus ? theme.surfaceHover : "transparent" }
-                    onClicked: { videoDetailsPopup.close(); sessionWindow.toggleStatistics() }
-                }
             }
         }
     }
