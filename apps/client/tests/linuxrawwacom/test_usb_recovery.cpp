@@ -179,13 +179,13 @@ void inject(Fault fault)
     changed.notify_all();
 }
 
-void penReport(unsigned marker)
+void penReport(unsigned marker, unsigned char reportId = 0x10)
 {
     std::lock_guard<std::mutex> lock(mutex);
     for (auto& [fd, handle] : handles) {
         (void)fd;
         if (handle.device->subsystem == "hidraw" && handle.device->interfaceNumber == 0) {
-            handle.reports.push_back({0x10, static_cast<unsigned char>(marker)});
+            handle.reports.push_back({reportId, static_cast<unsigned char>(marker)});
             changed.notify_all();
             return;
         }
@@ -318,6 +318,12 @@ int __wrap_ioctl(int fd, unsigned long request, ...)
         auto id = static_cast<input_id*>(data);
         *id = {}; id->version = 0x100;
     }
+    else if (request == EVIOCGABS(ABS_X) || request == EVIOCGABS(ABS_Y)) {
+        *static_cast<input_absinfo*>(data) = {};
+    }
+    else if (request == EVIOCGKEY((KEY_MAX + 8) / 8)) {
+        std::memset(data, 0, (KEY_MAX + 8) / 8);
+    }
     else if (request == EVIOCGBIT(EV_KEY, (KEY_MAX + 8) / 8)) {
         std::memset(data, 0, (KEY_MAX + 8) / 8);
         if (device.interfaceNumber == 0)
@@ -367,8 +373,11 @@ ssize_t __wrap_read(int fd, void* data, size_t size)
 {
     std::unique_lock<std::mutex> lock(mutex);
     if (!handles.count(fd)) { lock.unlock(); return __real_read(fd, data, size); }
-    auto fault = readFault;
-    readFault = Fault::None;
+    auto fault = Fault::None;
+    if (handles.at(fd).device->subsystem == "hidraw") {
+        fault = readFault;
+        readFault = Fault::None;
+    }
     if (fault == Fault::ReadEof) return 0;
     if (fault != Fault::None) {
         errno = fault == Fault::ReadError ? ENODEV : fault == Fault::ReadInterrupt ? EINTR : EAGAIN;
@@ -412,7 +421,12 @@ int main()
 {
     topology(false);
     {
-        LinuxRawWacomInput raw([] {});
+        unsigned cursorClaims = 0;
+        LinuxRawWacomInput raw([&] {
+            std::lock_guard<std::mutex> lock(mutex);
+            ++cursorClaims;
+            changed.notify_all();
+        });
         raw.setActive(true);
         auto first = attachment(1);
         acknowledge(raw, first);
@@ -480,6 +494,23 @@ int main()
             CHECK(input.type == PLANK_RAW_HID_INPUT && input.interfaceId == 0);
             CHECK(input.payload == std::vector<unsigned char>({0x10, static_cast<unsigned char>(inputs)}));
         }
+        // An idle tablet sends periodic status reports even with the pen out of range.
+        for (unsigned n = 0; n < 6; ++n) penReport(n, 0x13);
+        waitFor([&] { return count(PLANK_RAW_HID_INPUT) == inputs + 6; });
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            CHECK(cursorClaims == 0 && frames.back().payload == std::vector<unsigned char>({0x13, 5}));
+            for (auto& fixture : handles) {
+                auto& h = fixture.second;
+                if (h.device->subsystem != "input" || h.device->interfaceNumber != 0 || !h.grabbed) continue;
+                std::array<input_event, 2> events{};
+                events[0].type = EV_KEY; events[0].code = BTN_TOOL_PEN; events[0].value = 1;
+                events[1].type = EV_SYN; events[1].code = SYN_REPORT;
+                const auto* bytes = reinterpret_cast<const unsigned char*>(events.data());
+                h.reports.emplace_back(bytes, bytes + sizeof(events));
+            }
+        }
+        waitFor([&] { return cursorClaims == 1; });
         // Keep the reconnect barrier and focus lifecycle after physical recovery.
         for (unsigned cycle = 0; cycle < 10; ++cycle) {
             raw.beginReconnect();

@@ -10,6 +10,7 @@ struct PlankPenActivity
     bool observed = false;
     std::uint64_t motion = 0;
     std::uint64_t tipDown = 0;
+    bool claimsCursor = false;
 };
 
 using PlankPenObserver = std::function<void(const PlankPenActivity&)>;
@@ -28,6 +29,7 @@ public:
         result.observed = true;
         result.motion = m_Known && m_Near && near && (x != m_X || y != m_Y);
         result.tipDown = m_Known && near && down && !m_Down;
+        result.claimsCursor = near && (!m_Known || !m_Near || result.motion || down != m_Down);
         prime(x, y, near, down);
         return result;
     }

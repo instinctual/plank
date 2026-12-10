@@ -523,7 +523,7 @@ bool LinuxRawWacomInput::discover()
                 if (ioctl(fd, EVIOCGBIT(EV_KEY, keys.size()), keys.data()) >= 0 &&
                         (keys[BTN_TOOL_PEN / 8] & (1u << (BTN_TOOL_PEN % 8)))) {
                     penReady = true;
-                    if (m_PenObserver) m_PenNodes.push_back(std::make_unique<PenNode>(PenNode {fd, {}, false}));
+                    if (m_TabletActivity || m_PenObserver) m_PenNodes.push_back(std::make_unique<PenNode>(PenNode {fd, {}, false}));
                 }
             } else {
                 allEventsOpened = false;
@@ -673,7 +673,6 @@ void LinuxRawWacomInput::handlePhysicalReports()
                 m_AttachFailed.store(true);
                 return;
             }
-            if (m_TabletActivity) m_TabletActivity();
         }
     }
     observePenEvents();
@@ -681,12 +680,12 @@ void LinuxRawWacomInput::handlePhysicalReports()
 
 void LinuxRawWacomInput::observePenEvents()
 {
-    if (!m_PenObserver || !m_Active.load() || m_Reconnecting.load() || !m_Attached) return;
+    if (m_PenNodes.empty() || !m_Active.load() || m_Reconnecting.load() || !m_Attached) return;
     PlankPenActivity total;
     for (auto& node : m_PenNodes) {
         if (node->failed) continue;
-        // Bound optional observation work. Never delay the raw report sender
-        // to catch up with a metrics backlog; discard it and rebase instead.
+        // Read kernel-decoded pen input after forwarding the raw reports. Tablet
+        // status traffic also arrives while the pen is on the desk.
         std::array<input_event, 64> events {};
         for (unsigned batch = 0; batch < 8; ++batch) {
             const auto bytes = read(node->fd, events.data(), sizeof(events));
@@ -713,12 +712,14 @@ void LinuxRawWacomInput::observePenEvents()
                 const auto sample = node->tracker.consume(events[n]);
                 total.motion += sample.motion;
                 total.tipDown += sample.tipDown;
+                total.claimsCursor |= sample.claimsCursor;
             }
             if (batch == 7) node->tracker.reset();
         }
         total.observed = total.observed || node->tracker.ready();
     }
-    m_PenObserver(total);
+    if (total.claimsCursor && m_TabletActivity) m_TabletActivity();
+    if (m_PenObserver) m_PenObserver(total);
 }
 
 void LinuxRawWacomInput::handleControl(const unsigned char* data,

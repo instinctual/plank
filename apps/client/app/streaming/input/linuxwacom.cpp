@@ -250,12 +250,12 @@ void LinuxWacomInput::run()
         libinput_event* event = nullptr;
         while ((event = libinput_get_event(input)) != nullptr) {
             const libinput_event_type type = libinput_event_get_type(event);
-            if (m_PenObserver && type == LIBINPUT_EVENT_DEVICE_REMOVED &&
+            if (type == LIBINPUT_EVENT_DEVICE_REMOVED &&
                 libinput_device_get_id_vendor(libinput_event_get_device(event)) == kWacomVendorId) {
                 std::lock_guard<std::mutex> lock(m_StateMutex);
                 m_PenMetrics.reset();
                 m_PenNear = false;
-                m_PenObserver({});
+                if (m_PenObserver) m_PenObserver({});
             }
             if (type >= LIBINPUT_EVENT_TABLET_TOOL_AXIS &&
                     type <= LIBINPUT_EVENT_TABLET_TOOL_BUTTON) {
@@ -353,17 +353,15 @@ void LinuxWacomInput::handleTabletEvent(libinput_event_tablet_tool* event,
                        std::max(0.0f, std::min(1.0f, m_Y)),
                        std::max(0.0f, std::min(1.0f, pressureOrDistance)),
                        0.0f, 0.0f, m_Rotation, m_Tilt);
-        if (m_PenObserver) {
-            if (sent == 0) {
-                m_PenObserver(m_PenMetrics.sample(std::llround(double(m_X) * 65535.0),
-                    std::llround(double(m_Y) * 65535.0), m_PenNear, m_TipDown));
-            } else {
-                m_PenMetrics.reset();
-                m_PenObserver({});
-            }
-        }
-        if (m_TabletActivity) {
-            m_TabletActivity();
+        if (sent == 0) {
+            auto sample = m_PenMetrics.sample(std::llround(double(m_X) * 65535.0),
+                std::llround(double(m_Y) * 65535.0), m_PenNear, m_TipDown);
+            sample.claimsCursor |= m_PenNear && type == LIBINPUT_EVENT_TABLET_TOOL_BUTTON;
+            if (sample.claimsCursor && m_TabletActivity) m_TabletActivity();
+            if (m_PenObserver) m_PenObserver(sample);
+        } else {
+            m_PenMetrics.reset();
+            if (m_PenObserver) m_PenObserver({});
         }
     }
 
