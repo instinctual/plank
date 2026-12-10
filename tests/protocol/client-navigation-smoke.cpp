@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Loaded only by the hosted test into the uninstalled Client, under a fresh XDG profile.
+#include <QAccessible>
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
@@ -108,6 +109,73 @@ void openBookmarkEditor(QObject* grid, int index)
             "Edit bookmark action");
 }
 
+// Measure the space the open controls actually use, independently of the
+// launcher's estimate while the same editor is closed.
+qreal fittedHeight(QQuickWindow* window, QQuickItem* field)
+{
+    auto* viewport = scrollingViewport(field);
+    return window->height() - viewport->height() + viewport->property("contentHeight").toReal();
+}
+
+void checkSessionPreview(QObject* preview)
+{
+    const auto graphics = preview->findChildren<QQuickItem*>();
+    int count = 0;
+    for (auto* item : graphics) {
+        auto* accessible = QAccessible::queryAccessibleInterface(item);
+        if (accessible && accessible->role() == QAccessible::Graphic) {
+            require(accessible->text(QAccessible::Name) == QStringLiteral("Session preview"), "preview has a descriptive name");
+            ++count;
+        }
+    }
+    require(count == 1, "one session preview in the display editor");
+}
+
+void checkTwoBookmarks(QQuickWindow* window, QObject* grid)
+{
+    require(grid->property("count").toInt() == 2, "two saved bookmarks at startup");
+    const int initial = window->height();
+    const int cap = window->property("heightLimit").toInt();
+    require(!window->property("manuallySized").toBool(), "initial platform sizing permits automatic fitting");
+    capture(window, "workstations-two-bookmarks");
+    openBookmarkEditor(grid, 0);
+    auto* pc = qmlContext(grid);
+    auto* editor = named(pc, "editBookmarkDialog");
+    auto* pages = named(pc, "editPages");
+    await([&] { return editor->property("opened").toBool(); }, "edit saved bookmark");
+    evaluate(pc, grid, "editHostLayout.selectLayout(3)");
+    qreal tallest = 0;
+    const QStringList fields{"editAddressText", "editWindowMode", "editBitrateSlider", "editUsb"};
+    for (int i = 0; i < fields.size(); ++i) {
+        pages->setProperty("currentPage", i);
+        QTest::qWait(100);
+        auto* field = qobject_cast<QQuickItem*>(named(pc, qPrintable(fields[i])));
+        require(field && field->isVisible(), "measured an open bookmark tab");
+        tallest = std::max(tallest, fittedHeight(window, field));
+        require(window->height() == initial, "opening bookmark tabs preserves launch height");
+    }
+    invoke(editor, "reject");
+    await([&] { return !editor->property("visible").toBool(); }, "dismiss saved bookmark");
+    auto* context = qmlContext(window);
+    auto* stack = named(context, "stackView");
+    invoke(named(context, "settingsButton"), "clicked");
+    await([&] { return stack->property("currentItem").value<QObject*>() != grid; }, "open Preferences");
+    auto* settings = stack->property("currentItem").value<QObject*>();
+    auto* section = settings->findChild<QQuickItem*>("transportPreferences");
+    require(section, "Preferences scroll area");
+    for (int category = 0; category < 5; ++category) {
+        settings->setProperty("category", category);
+        QTest::qWait(100);
+        tallest = std::max(tallest, fittedHeight(window, section));
+        require(window->height() == initial, "opening Preferences preserves launch height");
+    }
+    const int required = qBound(window->minimumHeight(), qCeil(tallest), cap);
+    std::fprintf(stderr, "Two saved bookmarks: screen %dx%d, window %dx%d, tallest open panel needs %d, ceiling %d\n",
+                 window->screen()->geometry().width(), window->screen()->geometry().height(),
+                 window->width(), initial, qCeil(tallest), cap);
+    require(initial >= required - 1 && initial <= required + 4, "opening height matches the tallest open panel");
+}
+
 void checkHeadlessBookmark(QQuickWindow* window, QObject* grid)
 {
     auto* pc = qmlContext(grid);
@@ -143,6 +211,11 @@ void navigate()
     auto* stack = named(context, "stackView");
     auto* grid = stack->property("currentItem").value<QObject*>();
     require(grid, "bookmark list");
+    if (qEnvironmentVariableIsSet("PLANK_UI_TWO_BOOKMARKS")) {
+        checkTwoBookmarks(window, grid);
+        QCoreApplication::quit();
+        return;
+    }
     if (qEnvironmentVariableIsSet("PLANK_UI_HEADLESS_TOPOLOGY")) {
         checkHeadlessBookmark(window, grid);
         QCoreApplication::quit();
@@ -153,10 +226,7 @@ void navigate()
     const int listHeight = window->height();
     auto* prefs = named(context, "preferencesLoader")->property("item").value<QQuickItem*>();
     require(prefs, "Preferences measured at startup");
-    const qreal editorHeight = evaluate(context, window,
-        "addPages.tallestFormHeight + addPages.tabStripHeight + addPcDialog.topPadding + addPcDialog.bottomPadding + "
-        "Math.max(addPcDialog.header.implicitHeight, bookmarkPage.editorHeaderHeight) + addPcDialog.footer.implicitHeight + "
-        "2 * (addPcDialog.spacing + addPcDialog.verticalMargin)").toReal();
+    const qreal editorHeight = window->property("preferredEditorHeight").toReal();
     const int heightLimit = window->property("heightLimit").toInt();
     const auto natural = qCeil(std::max(editorHeight, prefs->implicitHeight()) + window->property("chromeHeight").toInt());
     std::fprintf(stderr, "Short list: window %dx%d, ceiling %d, bookmark %.0f, Preferences %.0f, natural %d\n",
@@ -182,6 +252,7 @@ void navigate()
             await([&] { return preview().value("streamSize").toSize() == QSize(5120, 2160); }, "two-display preview");
             const QVariantList expectedRects{QRect(0, 0, 3840, 2160), QRect(3840, 0, 1280, 2160)};
             require(preview().value("hostRects").toList() == expectedRects, "asymmetric Host displays");
+            checkSessionPreview(diagram);
             checkDisplayFit(window, add, named(context, "addWindowMode"));
             require(window->height() == listHeight, "two virtual displays keep the initial launcher height");
             auto* addFooter = add->property("footer").value<QQuickItem*>();
@@ -246,6 +317,7 @@ void navigate()
         const auto rectangles = editPreview->property("geometry").toMap().value("hostRects").toList();
         return rectangles.size() == 2 && rectangles[1].toRect() == QRect(3840, 0, 1920, 1080);
     }, "edit preview responds to unequal monitor heights");
+    checkSessionPreview(editPreview);
     checkDisplayFit(window, edit, named(pc, "editWindowMode"));
     capture(window, "bookmark-displays-mixed-height");
     named(pc, "editPages")->setProperty("currentPage", 2);
@@ -324,6 +396,22 @@ void navigate()
 }
 void start()
 {
+    if (qEnvironmentVariableIsSet("PLANK_UI_TWO_BOOKMARKS")) {
+        QSettings settings;
+        require(!settings.contains("hosts/size"), "empty fixture for two saved bookmarks");
+        settings.beginWriteArray("hosts", 2);
+        for (int n = 0; n < 2; ++n) {
+            settings.setArrayIndex(n);
+            settings.setValue("uuid", QStringLiteral("plank-bookmark-example-%1").arg(n));
+            settings.setValue("hostname", QStringLiteral("Desktop %1").arg(n + 1));
+            settings.setValue("customname", true);
+            settings.setValue("manualaddress", "127.0.0.1");
+            settings.setValue("plank-manual-bookmark", true);
+        }
+        settings.endArray();
+        settings.sync();
+        require(settings.status() == QSettings::NoError, "two bookmarks saved before launch");
+    }
     if (qEnvironmentVariableIsSet("PLANK_UI_HEADLESS_TOPOLOGY")) {
         QFile topology(qEnvironmentVariable("PLANK_UI_HEADLESS_TOPOLOGY"));
         require(topology.open(QIODevice::ReadOnly), "headless fixture");

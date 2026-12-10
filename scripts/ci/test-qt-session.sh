@@ -78,14 +78,20 @@ c++ -std=c++17 -shared -fPIC tests/protocol/client-navigation-smoke.cpp -o "$nav
 # Exercise both a desktop where the full Displays form fits and one where it must scroll.
 desktop="$PLANK_WORK_ROOT/launcher-screen.json"
 echo '{"screens":[{"name":"Desktop","width":1920,"height":1440}]}' > "$desktop"
+ultrawide="$PLANK_WORK_ROOT/launcher-ultrawide.json"
+echo '{"screens":[{"name":"Ultrawide","width":5120,"height":2160}]}' > "$ultrawide"
 navigation_failed=0
-for layout in headless 1 1.25 compact; do
+for layout in headless 1 1.25 compact ultrawide; do
     scale=$layout
     platform="offscreen:configfile=$desktop"
     extra_env=()
     expected_capture=preferences-4.png
     if [[ $layout == compact ]]; then
         scale=1.25; platform=offscreen; extra_env+=(PLANK_UI_COMPACT_SCREEN=1)
+    elif [[ $layout == ultrawide ]]; then
+        scale=1; platform="offscreen:configfile=$ultrawide"
+        extra_env+=(PLANK_UI_TWO_BOOKMARKS=1)
+        expected_capture=workstations-two-bookmarks.png
     elif [[ $layout == headless ]]; then
         scale=1
         extra_env+=(PLANK_UI_HEADLESS_TOPOLOGY="$PLANK_SOURCE_ROOT/tests/protocol/output-topology-v13-virtual-primary.json")
@@ -113,6 +119,7 @@ for layout in headless 1 1.25 compact; do
 done
 test "$navigation_failed" = 0
 PLANK_QT_CLIENT_BINARY="$PLANK_WORK_ROOT/client-build/app/plank-client" \
+    PLANK_QT_NAVIGATION_DRIVER="$navigation" \
     PLANK_QT_LAUNCHER_REPORTS="$reports" \
     PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-launcher.log" \
     bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/launcher-smoke.log"

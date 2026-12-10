@@ -44,6 +44,21 @@ dbus-run-session -- bash -eu -c '
     if test -n "${PLANK_QT_CLIENT_BINARY:-}"; then
         python3 "$PLANK_SOURCE_ROOT/scripts/test/smoke-qt-client.py" \
             --binary "$PLANK_QT_CLIENT_BINARY" --reports "$PLANK_QT_LAUNCHER_REPORTS"
+        if test -n "${PLANK_QT_NAVIGATION_DRIVER:-}"; then
+            profile="$XDG_RUNTIME_DIR/saved-bookmark-test"
+            report="$PLANK_QT_LAUNCHER_REPORTS/navigation-wayland"
+            mkdir -p "$profile" "$report"
+            if ! env XDG_CONFIG_HOME="$profile/config" XDG_DATA_HOME="$profile/data" \
+                XDG_CACHE_HOME="$profile/cache" XDG_STATE_HOME="$profile/state" \
+                HAS_DESKTOP_ENVIRONMENT=1 PLANK_UI_TWO_BOOKMARKS=1 PLANK_UI_REPORT="$report" \
+                timeout 45 env LD_PRELOAD="$PLANK_QT_NAVIGATION_DRIVER" "$PLANK_QT_CLIENT_BINARY" \
+                >"$report/launcher.log" 2>&1; then
+                cat "$report/launcher.log" >&2
+                find "$profile" -name "*.log" -exec tail -40 {} \;
+                exit 1
+            fi
+            test -s "$report/workstations-two-bookmarks.png"
+        fi
         exit
     fi
     "$PLANK_QT_SESSION_TEST_BUILD/tests/qtsession"
