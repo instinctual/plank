@@ -4,6 +4,7 @@
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QFont>
 #include <QGuiApplication>
 #include <QImage>
 #include <QQmlContext>
@@ -147,15 +148,37 @@ void chooseResolution(QObject* box, const QString& text)
             index >= 0 && box->setProperty("currentIndex", index), "select supported virtual display resolution");
 }
 
-void changeLinuxCapture(QObject* pages, QObject* source, QObject* layout, QObject* preview, int nextSource)
+void checkVideoRow(QObject* source, QObject* profile)
+{
+    auto* left = qobject_cast<QQuickItem*>(source);
+    auto* right = qobject_cast<QQuickItem*>(profile);
+    await([&] { return left && right && left->isVisible() && right->isVisible() && right->width() > 0; },
+          "both Video controls are visible");
+    const QRectF capture = left->mapRectToScene(left->boundingRect());
+    const QRectF encoding = right->mapRectToScene(right->boundingRect());
+    require(capture.height() == encoding.height() &&
+            (encoding.left() < capture.right() || qAbs(capture.top() - encoding.top()) < 1),
+            "capture source and encoding profile have matching field height and row alignment");
+    const auto* captureText = source->property("contentItem").value<QQuickItem*>();
+    const auto* profileText = profile->property("contentItem").value<QQuickItem*>();
+    require(captureText && profileText &&
+            captureText->property("font").value<QFont>().pixelSize() == profileText->property("font").value<QFont>().pixelSize() &&
+            captureText->property("color") == profileText->property("color"),
+            "capture and profile use the same text size and color");
+    require(right->isEnabled() == (profile->property("count").toInt() > 1), "single encoding profile is read-only");
+}
+
+void changeLinuxCapture(QObject* pages, QObject* source, QObject* profile, QObject* layout, QObject* preview, int nextSource)
 {
     const auto hostRects = [&] { return preview->property("geometry").toMap().value("hostRects").toList(); };
     const QVariantList split{QRect(0, 0, 4096, 2160), QRect(4096, 0, 1024, 2160)};
     await([&] { return hostRects() == split; }, "configured two-display split");
     require(source->property("captureSource").toInt() != nextSource, "capture source changes during the test");
     pages->setProperty("currentPage", 2);
+    checkVideoRow(source, profile);
     require(source->setProperty("currentIndex", nextSource), "select Linux capture source in Video");
     await([&] { return source->property("captureSource").toInt() == nextSource; }, "capture source selected");
+    checkVideoRow(source, profile);
     pages->setProperty("currentPage", 1);
     await([&] { return layout->property("layoutChoice").toInt() == 3 && hostRects() == split; },
           "returning to Displays preserves the two-display layout and both resolutions");
@@ -295,7 +318,8 @@ void navigate()
             chooseResolution(named(context, "addVirtualMode2"), QStringLiteral("1024×2160"));
             auto* diagram = named(context, "addDisplayPreview");
             auto preview = [&] { return diagram->property("geometry").toMap(); };
-            changeLinuxCapture(pages, named(context, "addCaptureSource"), named(context, "addHostLayout"), diagram, 1);
+            changeLinuxCapture(pages, named(context, "addCaptureSource"), named(context, "addEncodingProfile"),
+                               named(context, "addHostLayout"), diagram, 1);
             await([&] { return preview().value("streamSize").toSize() == QSize(5120, 2160); }, "two-display preview");
             checkSessionPreview(diagram);
             checkDisplayFit(window, add, named(context, "addWindowMode"));
@@ -359,7 +383,8 @@ void navigate()
     require(named(pc, "editPages")->property("currentPage").toInt() == 1, "edit display tab");
     auto* editPreview = named(pc, "editDisplayPreview");
     require(named(pc, "editCaptureSource")->property("captureSource").toInt() == 1, "saved Native X11 source");
-    changeLinuxCapture(named(pc, "editPages"), named(pc, "editCaptureSource"), named(pc, "editHostLayout"), editPreview, 0);
+    changeLinuxCapture(named(pc, "editPages"), named(pc, "editCaptureSource"), named(pc, "editEncodingProfile"),
+                       named(pc, "editHostLayout"), editPreview, 0);
     chooseResolution(named(pc, "editVirtualMode1"), QStringLiteral("3840×2160"));
     named(pc, "editVirtualMode2")->setProperty("currentIndex", 2);
     await([&] {
