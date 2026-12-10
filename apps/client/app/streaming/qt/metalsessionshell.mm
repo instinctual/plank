@@ -384,15 +384,25 @@ void QtMetalSessionShell::updateToolbarInset()
     NSView* view = (NSView*)winId();
     NSWindow* window = view.window;
     NSScreen* display = window.screen;
-    if (!display) return;
-    // Both the native menu and title bar can slide over our content in a Space.
-    // Account for any space AppKit already reserves above this particular view.
+    if (!display || NSIsEmptyRect(view.safeAreaRect)) return;
+    // Use screen coordinates: a native Space may already place the entire
+    // session below the notch. Count only the part that overlaps our view.
     const NSRect content = [window convertRectToScreen:[view convertRect:view.bounds toView:nil]];
-    const CGFloat reserved = std::max<CGFloat>(0, NSMaxY(display.frame) - NSMaxY(content));
-    const CGFloat menu = std::max(display.safeAreaInsets.top, NSStatusBar.systemStatusBar.thickness);
-    const NSRect reference = NSMakeRect(0, 0, 200, 100);
-    const CGFloat title = NSHeight([NSWindow frameRectForContentRect:reference styleMask:NSWindowStyleMaskTitled]) - NSHeight(reference);
-    m_Surface->setFullscreenToolbarInset(qMax(0, int(std::ceil(menu + title - reserved))) + 6);
+    const NSRect safe = [window convertRectToScreen:[view convertRect:view.safeAreaRect toView:nil]];
+    CGFloat top = std::min(NSMaxY(safe), NSMaxY(display.frame) - display.safeAreaInsets.top);
+    if (m_Surface->toolbarDock() == Qt::TopEdge) {
+        // AppKit can put the sliding title bar in a separate window. Its
+        // visible lower edge includes the menu above it without assuming
+        // either bar's height or permanently reserving space for them.
+        NSButton* close = [window standardWindowButton:NSWindowCloseButton];
+        NSWindow* titleBar = close.window;
+        if (titleBar && titleBar != window && titleBar.screen == display && titleBar.isVisible &&
+                !close.isHiddenOrHasHiddenAncestor && !NSIsEmptyRect(close.visibleRect) &&
+                NSIntersectsRect(content, titleBar.frame) && NSMinY(titleBar.frame) > NSMidY(content)) {
+            top = std::min(top, NSMinY(titleBar.frame));
+        }
+    }
+    m_Surface->setFullscreenToolbarInset(qMax(0, int(std::ceil(NSMaxY(content) - top))));
 }
 
 void QtMetalSessionShell::updateFullscreenToolbarHover(QPoint globalPointer)
@@ -402,6 +412,9 @@ void QtMetalSessionShell::updateFullscreenToolbarHover(QPoint globalPointer)
     const QRect bounds = screen() ? screen()->geometry() : QRect();
     const bool edge = bounds.contains(globalPointer) &&
         m_Surface->inTopRevealStrip(globalPointer - bounds.topLeft(), bounds.width());
+    // Auto-hidden system bars can slide without resizing the session.
+    if (m_Surface->fullscreen() && isVisible() && (edge || m_Surface->toolbarVisible()))
+        updateToolbarInset();
     bool hovered = false;
     if (edge && m_Surface->fullscreen() && !m_Surface->waiting() && isVisible() && handle() &&
             NSApp.isActive && !NSEvent.pressedMouseButtons) {

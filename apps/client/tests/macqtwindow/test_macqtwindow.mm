@@ -8,6 +8,7 @@
 #include <QtTest>
 #include <QElapsedTimer>
 #include <atomic>
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -165,8 +166,27 @@ private slots:
                     scene.size() == shell.size(); }));
                 auto* toolbar = scene.rootObject()->findChild<QQuickItem*>("sessionToolbar");
                 QVERIFY(toolbar);
-                QVERIFY(scene.toolbarTop() > 0);
-                QCOMPARE(toolbar->y(), scene.toolbarTop());
+                const QPoint middle = shell.mapToGlobal(QPoint(shell.width() / 2, shell.height() / 2));
+                const NSRect content = [view.window convertRectToScreen:[view convertRect:view.bounds toView:nil]];
+                NSScreen* display = view.window.screen;
+                // The notch or menu can already be outside this window's content.
+                const int notchOverlap = qMax(0, int(std::ceil(NSMaxY(content) -
+                    (NSMaxY(display.frame) - display.safeAreaInsets.top))));
+                const int restingTop = qMax(notchOverlap, int(std::ceil(view.safeAreaInsets.top)));
+                const auto atTop = [&](int expected) {
+                    shell.updateFullscreenToolbarHover(middle);
+                    return scene.toolbarTop() == expected && toolbar->y() == expected;
+                };
+                QVERIFY2(until([&] { return atTop(restingTop); }), "Toolbar left a gap above unobstructed content");
+                // Exercise an actual AppKit safe-area change without a window resize.
+                const NSEdgeInsets originalInsets = view.additionalSafeAreaInsets;
+                NSEdgeInsets covered = originalInsets;
+                covered.top += restingTop + 40;
+                view.additionalSafeAreaInsets = covered;
+                QVERIFY(until([&] { return view.safeAreaInsets.top >= covered.top &&
+                    atTop(int(std::ceil(view.safeAreaInsets.top))); }));
+                view.additionalSafeAreaInsets = originalInsets;
+                QVERIFY(until([&] { return atTop(restingTop); }));
                 scene.setPinned(false);
                 auto move = [&](QPointF point) {
                     QMouseEvent e(QEvent::MouseMove, point, point, shell.mapToGlobal(point.toPoint()),

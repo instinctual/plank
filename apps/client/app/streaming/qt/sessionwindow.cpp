@@ -369,11 +369,17 @@ Qt::Edge QtSessionWindow::toolbarRevealEdge() const
     if (m_ToolbarDock == Qt::LeftEdge && m_Pointer.x() < edgeWidth) return Qt::LeftEdge;
     if (m_ToolbarDock == Qt::RightEdge && m_Pointer.x() >= width() - edgeWidth) return Qt::RightEdge;
     if (inTopRevealStrip(m_Pointer, width())) return Qt::TopEdge;
-    // In a native Mac Space the menu and title bar can cover the physical top edge.
-    if (toolbarTop() > 0 && m_Toolbar && m_Pointer.y() < toolbarTop() + 39 &&
-        (m_ToolbarDock != Qt::TopEdge ? inTopCenter(m_Pointer.x(), width()) :
-         (m_Pointer.x() >= m_Toolbar->x() && m_Pointer.x() < m_Toolbar->x() + m_Toolbar->width())))
+#ifdef Q_OS_MACOS
+    // The top toolbar's footprint is also a reveal target inside the picture,
+    // so the pointer doesn't have to enter the macOS menu bar.
+    if (m_Fullscreen && m_ToolbarDock == Qt::TopEdge && m_Toolbar &&
+            m_Pointer.y() < toolbarTop() + m_Toolbar->height() &&
+            m_Pointer.x() >= m_Toolbar->x() && m_Pointer.x() < m_Toolbar->x() + m_Toolbar->width())
         return Qt::TopEdge;
+    if (toolbarTop() > 0 && m_ToolbarDock != Qt::TopEdge &&
+            inTopRevealStrip(m_Pointer - QPointF(0, toolbarTop()), width()))
+        return Qt::TopEdge;
+#endif
     return {};
 }
 

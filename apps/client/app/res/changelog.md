@@ -1,3 +1,15 @@
+## 1.6.12 — Mac fullscreen toolbar
+
+### Client
+
+- On a Mac, the top toolbar sits against the upper edge of the session. It moves below the system bars when they cover the picture.
+
+## 1.6.11 — Toolbar placement
+
+### Client
+
+- Hovering at top center reveals a side toolbar at its saved position.
+
 ## 1.6.10 — Bookmark displays and session statistics
 
 ### Client
