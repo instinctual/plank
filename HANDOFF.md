@@ -7,36 +7,15 @@ the focused plans and the artifact catalog.
 
 ## Desktop Client interface candidate
 
-**1.6.9-client-ui-refresh** is staged for Ubuntu. The desktop launcher opens at
-775 × 730 logical pixels when space allows. Additional bookmark rows can grow
-the height up to 75% of the monitor’s usable area. The centered Add and Edit
-dialogs keep their own height as the launcher grows. Smaller windows scroll the
-forms above the buttons. Preferences loads on first use. Both bookmark editors
-have one **Session preview** with proportional display sizes, the selected
-Client screens, scaling and window mode. [Desktop Client controls](docs/user/client-interface.md)
+**1.6.10-client-ui-refresh** is staged for Ubuntu. Drag the toolbar handle to either side for a 39-pixel-wide vertical toolbar. FPS, Video, Loss and RTT read upright. The encoder target value and its Mbps unit sit below the vertical slider. The side toolbar shows hundredths of a percent loss. In the 100% render, the full toolbar with all controls is 39 × 673 pixels and the visible gap between the slider track and its value is 17 pixels. Click **Video** for the attached stream details or **FPS** for the live statistics panel. The statistics panel can move within the session and shows Transport and incoming video packet loss first. [Desktop Client controls](docs/user/client-interface.md)
 
-The Ubuntu DEB was built from parent `b178dfa5103af4bb1f87bbb115a7222e396b2282`
-and Client `aefe195b5791db8c844673f24f1a301d5dec9310`. The Client pins common-C
-`c7d1b83143be1511735526ae8ce75a6d5c25f63c` and qmdnsengine
-`920c097ffa742e2968290f15d4dde6693aec02e5`. The downloaded DEB’s SHA-256 is
-`fb88299f0d30d00b9c37c7e792f5c6f893f730d3743e4d30baa8cb09b7469326`.
-The installer is in `artifacts/packages/candidates/1.6.9-client-ui-refresh/linux/`
-and the screenshots are in `artifacts/qualification/client-ui-refresh-1.6.9/`.
+The Ubuntu DEB was built from parent `761ff1a2cec38dfcdecb14099f4e1cc65177a699` and Client `f98f9c5899b4571e05d30ca2cdd910069e4054fa`. The Client pins common-C `c7d1b83143be1511735526ae8ce75a6d5c25f63c` and qmdnsengine `920c097ffa742e2968290f15d4dde6693aec02e5`. Its SHA-256 is `b6d963afd8d528018ca960e790025b9702cc1947035c7ad77d6213bdb22c7e88`. The installer is in `artifacts/packages/candidates/1.6.10-client-ui-refresh/linux/`. The GNOME Wayland toolbar tests passed at 100% and 125% scaling. The qualification screenshots are in `artifacts/qualification/client-ui-refresh-1.6.10/`. The `client-ui-preview` workflow renders the production session controls with sample telemetry independently of the package build. [Ubuntu package and tests](https://github.com/instinctual/plank/actions/runs/48504876938) · [Qt screen renders](https://github.com/instinctual/plank/actions/runs/48504061095)
 
-Two saved bookmarks opened at 775 × 730 on a 5120 × 2160 test display and on
-a 1920 × 1080 GNOME Wayland desktop. All bookmark tabs fit. With 16 bookmarks
-on a 1920 × 1440 test display, the launcher reached 1076 logical pixels at
-100% and 860 at 125%. The bookmark editor stayed 654 pixels tall at both
-scales. The compact desktop and manual-resize tests also passed. The
-navigation driver runs against a temporary profile on the build runner.
-[Ubuntu qualification and DEB](https://github.com/instinctual/plank/actions/runs/48485361519)
+Both bookmark editors preserve the selected Linux display layout and resolutions across NvFBC and Native X11 capture changes. The saved two-display test used 5120 × 2160 and 2560 × 1440. The preview reported a 7680 × 2160 stream at Native 1:1 and 5120 × 1440 in Scaled-Span on the test ultrawide display. Two bookmarks opened at 775 × 730 logical pixels. More rows grew the launcher to its 75% ceiling, while the editor stayed 654 pixels tall. The bookmark and Preferences screenshots use isolated test profiles.
 
-The unsigned Apple Silicon Client build and launcher sizing tests passed on
-SDK 27 with deployment target 26.7. Installed acceptance remains open for this
-candidate. Mac qualification still includes native fullscreen toolbar reveal,
-a two-monitor Mac-to-Mac bookmark and sessions on both supported OS versions.
-[macOS checks](https://github.com/instinctual/plank/actions/runs/48485361399)
-[Previous signed desktop Client checkpoint](https://github.com/instinctual/plank/blob/d66fab5814b4cabf9ab774cb112a19ef4010164f/HANDOFF.md#desktop-client-interface-candidate)
+The Ubuntu Client selects the local pen cursor on decoded pen activity. An idle Wacom status report continues through raw forwarding without taking cursor ownership from the mouse. Normal and sanitizer tests exercised simulated idle reports, pen proximity, tip actions and rebinds. Testing the exact candidate with a mouse and a physical pen in Flame remains open.
+
+The unsigned Apple Silicon build and Qt/Metal session checks passed with SDK 27 and a macOS 26.7 deployment target. Installed Mac streaming, input and toolbar acceptance on both macOS 26.7 and 27 remain open. [macOS checks](https://github.com/instinctual/plank/actions/runs/48504507314) · [Previous desktop Client checkpoint](https://github.com/instinctual/plank/blob/c69c54cddaddd2d9d0441f9f84898046659060c3/HANDOFF.md#desktop-client-interface-candidate)
 
 ## Published 1.5.10 release
 
