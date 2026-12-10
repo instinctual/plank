@@ -64,7 +64,7 @@ bash "$PLANK_SOURCE_ROOT/scripts/build/bootstrap-macos-client-deps.sh"
 ```
 
 The script pins archive SHA256 values and prepares private OpenSSL3.5.9,
-Opus1.6.1 and FFmpeg9.0.2. It applies
+Opus1.6.1 and FFmpeg9.0.3. It applies
 the same required HEVC identity-GBR patch as Linux (also enables VideoToolbox
 format probing). A missing Client checkout is an input-preflight error, not a
 compiler failure. `ffmpeg` as the optional argument resumes only that stage.

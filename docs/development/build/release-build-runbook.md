@@ -539,7 +539,7 @@ Existing AVFrame presentation timestamps have millisecond precision, so render
 joins use that precision and flag duplicate receive timestamps as ambiguous.
 
 Canonical build machine: `linux-client-builder` (`192.0.2.42`). Its qualified
-toolchain is Qt 6.10.2 and the prepared private FFmpeg 9.0.2 work directory at
+toolchain is Qt 6.10.2 and the prepared private FFmpeg 9.0.3 work directory at
 `$PLANK_CLIENT_FFMPEG_WORK`. `client-test-machine` is the separate
 install/functional-test target; never compile a release candidate there.
 The prepared FFmpeg source must contain the tracked identity-GBR hardware
@@ -619,7 +619,7 @@ The bootstrap may retain the checksum-verified release archive under the
 dependency root. Do not redownload FFmpeg during an ordinary candidate build.
 Packaging checks
 the prepared source's `VERSION` and `RELEASE` identity and requires exactly
-9.0.2 before reusing its installed libraries.
+9.0.3 before reusing its installed libraries.
 
 The prepared tree's pkg-config metadata must name its current PLANK path. A
 directory rename does not relocate the absolute prefix embedded by FFmpeg's

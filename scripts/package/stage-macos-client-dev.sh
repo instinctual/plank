@@ -34,7 +34,7 @@ for plugin in "$app/Contents/PlugIns/sqldrivers/"*.dylib; do
 done
 mkdir -p "$app/Contents/Resources/licenses"
 cp "$source_root/apps/client/LICENSE" "$app/Contents/Resources/licenses/client.txt"
-for name in opus-1.6.1 openssl-3.5.9 ffmpeg-9.0.2; do
+for name in opus-1.6.1 openssl-3.5.9 ffmpeg-9.0.3; do
     mkdir "$app/Contents/Resources/licenses/$name"
     find "$PLANK_MAC_CLIENT_DEPS/src/$name" -maxdepth 1 -type f \
         \( -name 'COPYING*' -o -name 'LICENSE*' \) \

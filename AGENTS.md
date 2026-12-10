@@ -170,7 +170,7 @@ until the hosted replacements pass their clean-build gates.
 
 - Build Host binaries and RPMs only on the Linux Host builder (Rocky Linux 9.7).
 - Build Client binaries and DEBs only on the Linux Client builder (Ubuntu
-  26.04), using Qt 6.10.2 and the pinned private FFmpeg 9.0.2 tree.
+  26.04), using Qt 6.10.2 and the pinned private FFmpeg 9.0.3 tree.
 - Install Host candidates and run NVIDIA/display/input hardware qualification
   on the authorized hardware test Host; do not compile release packages there.
 - Install Client candidates and run interactive video/audio/input/Wacom tests

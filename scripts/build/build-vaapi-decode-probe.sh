@@ -8,7 +8,7 @@ prefix="$PLANK_DEP_ROOT/client-ffmpeg/install"
 output="$PLANK_WORK_ROOT/vaapi-decode-probe"
 mkdir -p "$output"
 python3 "$PLANK_SOURCE_ROOT/scripts/test/check-client-ffmpeg-identity.py" \
-  "$PLANK_DEP_ROOT/client-ffmpeg/ffmpeg-9.0.2/libavcodec/hevc/hevcdec.c"
+  "$PLANK_DEP_ROOT/client-ffmpeg/ffmpeg-9.0.3/libavcodec/hevc/hevcdec.c"
 source "$PLANK_SOURCE_ROOT/scripts/build/build-paths.sh"
 plank_build_path_flags "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"

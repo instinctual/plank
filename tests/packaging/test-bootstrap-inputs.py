@@ -29,7 +29,7 @@ class BootstrapInputs(unittest.TestCase):
             checker.parent.mkdir(parents=True)
             shutil.copyfile(ROOT / 'scripts/test/check-client-ffmpeg-identity.py', checker)
             work = base / 'deps'
-            source = work / 'ffmpeg-9.0.2'
+            source = work / 'ffmpeg-9.0.3'
             source.mkdir(parents=True)
             # Minimal parsed source for the real post-patch validator. This
             # fixture checks bootstrap paths; exact patch application has its
@@ -41,7 +41,7 @@ class BootstrapInputs(unittest.TestCase):
                 + ('case AV_PIX_FMT_GBRP: case AV_PIX_FMT_YUV444P: break;\n'
                    'case AV_PIX_FMT_GBRP10: case AV_PIX_FMT_YUV444P10: break;\n'
                    if valid_source else '') + '} }\n')
-            (work / 'ffmpeg-9.0.2.tar.xz').touch()
+            (work / 'ffmpeg-9.0.3.tar.xz').touch()
             configure = source / 'configure'
             configure.write_text('#!/bin/sh\nexit 37\n')
             configure.chmod(0o755)
@@ -60,7 +60,7 @@ class BootstrapInputs(unittest.TestCase):
                     'print(Path(sys.argv[3]).resolve())\n',
                 'patch': '#!/bin/sh\ncat >/dev/null\nexit 0\n',
                 'sha256sum': '#!/usr/bin/env python3\nimport hashlib,pathlib,sys\ns=sys.stdin.read()\n'
-                    'if "ffmpeg-9.0.2.tar.xz" not in s:\n'
+                    'if "ffmpeg-9.0.3.tar.xz" not in s:\n'
                     ' expected, name = s.strip().split(maxsplit=1)\n'
                     ' actual = hashlib.sha256(pathlib.Path(name.lstrip(" *")).read_bytes()).hexdigest()\n'
                     ' sys.exit(0 if actual == expected else 1)\n',

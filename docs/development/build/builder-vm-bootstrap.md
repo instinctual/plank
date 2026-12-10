@@ -56,7 +56,7 @@ export PLANK_RUSTUP_ROOT="$PLANK_DEP_ROOT/rustup-1.99.1"
 export PLANK_CARGO_ROOT="$PLANK_DEP_ROOT/cargo"
 
 # Client builder only
-export PLANK_CLIENT_FFMPEG_WORK="$PLANK_DEP_ROOT/client-ffmpeg-9.0.2"
+export PLANK_CLIENT_FFMPEG_WORK="$PLANK_DEP_ROOT/client-ffmpeg-9.0.3"
 export PLANK_CLIENT_SUBMODULE_CACHE="$PLANK_DEP_ROOT/client-submodules"
 
 # Host builder only
@@ -221,14 +221,14 @@ mkdir -p "$ffmpeg_bundle_stage"
 test -x "$PLANK_CLIENT_FFMPEG_WORK/install/bin/ffmpeg"
 test "$(LD_LIBRARY_PATH="$PLANK_CLIENT_FFMPEG_WORK/install/lib" \
   $PLANK_CLIENT_FFMPEG_WORK/install/bin/ffmpeg -version \
-  | sed -n '1s/^ffmpeg version \([^ ]*\).*/\1/p')" = 9.0.2
+  | sed -n '1s/^ffmpeg version \([^ ]*\).*/\1/p')" = 9.0.3
 test "$(PKG_CONFIG_PATH="$PLANK_CLIENT_FFMPEG_WORK/install/lib/pkgconfig" \
   pkg-config --variable=prefix libavcodec)" = \
   "$PLANK_CLIENT_FFMPEG_WORK/install"
 ```
 
-The script pins FFmpeg 9.0.2 archive SHA-256
-`8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e`.
+The script pins FFmpeg 9.0.3 archive SHA-256
+`ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da`.
 It also verifies and applies the tracked identity-GBR hardware-decode patch
 from `apps/client/app/deploy/linux/ffmpeg-patches/`. This patch is
 required for HEVC Rext 8/10-bit 4:4:4 matrix-coefficient-0 streams to expose
@@ -361,7 +361,7 @@ That gate reverse-checks every tracked Host build-deps product patch against
 the generated FFmpeg source. Do not preserve a dependency build that
 cannot pass it.
 
-The retained gitlink currently resolves FFmpeg `946fcce0` (9.0.2), NV codec
+The retained gitlink currently resolves FFmpeg `76c070aa` (9.0.3), NV codec
 headers `e844e5b2` (13.0.19.0). Both software encoder libraries are excluded.
 Recursive gitlinks, rather than this prose, are authoritative after an
 intentional update.

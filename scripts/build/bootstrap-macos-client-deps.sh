@@ -71,8 +71,8 @@ elif [[ $1 != ffmpeg ]]; then
     echo 'usage: bootstrap-macos-client-deps.sh [all|ffmpeg]' >&2
     exit 2
 fi
-fetch https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz 8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
-ffmpeg_source="$PLANK_MAC_CLIENT_DEPS/src/ffmpeg-9.0.2"
+fetch https://ffmpeg.org/releases/ffmpeg-9.0.3.tar.xz ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
+ffmpeg_source="$PLANK_MAC_CLIENT_DEPS/src/ffmpeg-9.0.3"
 identity_patch="$PLANK_SOURCE_ROOT/apps/client/app/deploy/linux/ffmpeg-patches/0001-hevc-enable-hwaccel-for-identity-gbr.patch"
 printf '%s  %s\n' eb6ef0c1076f54559b85a6bc4cc89f1c46a980da7b0f1f857258e638475085bb "$identity_patch" | shasum -a 256 -c -
 patch --batch --fuzz=0 --forward -d "$ffmpeg_source" -p1 < "$identity_patch"

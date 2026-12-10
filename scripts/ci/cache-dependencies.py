@@ -122,7 +122,7 @@ def cache_paths(root, deps, product, component):
         paths = [deps / 'host-ffmpeg', root / HOST_DEPS / 'build']
     else:
         paths = [deps / 'client-ffmpeg' / name for name in
-                 ('install', 'ffmpeg-9.0.2', 'ffmpeg-9.0.2.tar.xz')]
+                 ('install', 'ffmpeg-9.0.3', 'ffmpeg-9.0.3.tar.xz')]
     paths.append(deps / 'cache-receipts' / f'{product}-{component}.json')
     return paths
 
@@ -154,7 +154,7 @@ def check_prepared(root, deps, product, component):
                     'libssl', 'libcrypto', 'libopus')],
         'ffmpeg': (['host-ffmpeg/lib/libavcodec.a', 'host-ffmpeg/lib/libavutil.a']
                    if product == 'linux-host' else
-                   ['client-ffmpeg/ffmpeg-9.0.2.tar.xz'] +
+                   ['client-ffmpeg/ffmpeg-9.0.3.tar.xz'] +
                    ['client-ffmpeg/install/lib/' + name + '.so' for name in
                     ('libavcodec', 'libavutil', 'libswscale', 'libswresample')]),
     }[component]
@@ -164,8 +164,8 @@ def check_prepared(root, deps, product, component):
         subprocess.run(['bash', str(root / 'scripts/build/verify-host-dependency-patches.sh'),
                         str(root / HOST_DEPS / 'build')], check=True)
     elif component == 'native' or (component == 'ffmpeg' and product == 'linux-client'):
-        source = ('macos-client/src/ffmpeg-9.0.2' if component == 'native'
-                  else 'client-ffmpeg/ffmpeg-9.0.2')
+        source = ('macos-client/src/ffmpeg-9.0.3' if component == 'native'
+                  else 'client-ffmpeg/ffmpeg-9.0.3')
         with (root / IDENTITY_PATCH).open('rb') as patch:
             subprocess.run(['patch', '--batch', '--reverse', '--dry-run', '-p1',
                             '-d', str(deps / source)], stdin=patch, check=True)

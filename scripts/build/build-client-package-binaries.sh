@@ -42,10 +42,10 @@ echo "client_egl_build_input_gate=pass"
 
 identity_gbr_patch="$source_dir/app/deploy/linux/ffmpeg-patches/0001-hevc-enable-hwaccel-for-identity-gbr.patch"
 identity_gbr_patch_sha256=eb6ef0c1076f54559b85a6bc4cc89f1c46a980da7b0f1f857258e638475085bb
-ffmpeg_archive_sha256=8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
-ffmpeg_identity_source_sha256=b4b3523850229d57ac51d931e2a8c17680280f1b84e6df19a6c6884a58fa99c2
-ffmpeg_archive="$ffmpeg_work_dir/ffmpeg-9.0.2.tar.xz"
-ffmpeg_identity_source="$ffmpeg_work_dir/ffmpeg-9.0.2/libavcodec/hevc/hevcdec.c"
+ffmpeg_archive_sha256=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
+ffmpeg_identity_source_sha256=fac865983a8e0c195833180c76a427b5240065ca0034db265cd4b427a9de1ab0
+ffmpeg_archive="$ffmpeg_work_dir/ffmpeg-9.0.3.tar.xz"
+ffmpeg_identity_source="$ffmpeg_work_dir/ffmpeg-9.0.3/libavcodec/hevc/hevcdec.c"
 [[ -f ${identity_gbr_patch} && -f ${ffmpeg_archive} && -f ${ffmpeg_identity_source} ]] || {
   echo "client identity-GBR FFmpeg source inputs are unavailable" >&2
   exit 1
@@ -53,12 +53,12 @@ ffmpeg_identity_source="$ffmpeg_work_dir/ffmpeg-9.0.2/libavcodec/hevc/hevcdec.c"
 printf '%s  %s\n' "$identity_gbr_patch_sha256" "$identity_gbr_patch" |
   sha256sum --check --status
 patch --batch --fuzz=0 --reverse --no-backup-if-mismatch --dry-run \
-  -d "$ffmpeg_work_dir/ffmpeg-9.0.2" -p1 \
+  -d "$ffmpeg_work_dir/ffmpeg-9.0.3" -p1 \
   < "$identity_gbr_patch" >/dev/null 2>&1 || {
   echo "prepared Client FFmpeg is missing the identity-GBR hardware-decode patch" >&2
   exit 1
 }
-if find "$ffmpeg_work_dir/ffmpeg-9.0.2" -type f \
+if find "$ffmpeg_work_dir/ffmpeg-9.0.3" -type f \
     \( -name '*.orig' -o -name '*.rej' \) -print -quit | grep -q .; then
   echo "prepared Client FFmpeg contains patch backup or reject files" >&2
   exit 1
@@ -76,8 +76,8 @@ cleanup_ffmpeg_source_audit() {
 trap cleanup_ffmpeg_source_audit EXIT
 tar -xJf "$ffmpeg_archive" -C "$ffmpeg_source_audit_dir"
 if ! diff -qr --exclude=hevcdec.c \
-    "$ffmpeg_source_audit_dir/ffmpeg-9.0.2" \
-    "$ffmpeg_work_dir/ffmpeg-9.0.2"; then
+    "$ffmpeg_source_audit_dir/ffmpeg-9.0.3" \
+    "$ffmpeg_work_dir/ffmpeg-9.0.3"; then
   echo "prepared Client FFmpeg contains changes beyond the tracked identity-GBR patch" >&2
   exit 1
 fi

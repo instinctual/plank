@@ -274,7 +274,7 @@ class ProductDependencyCacheTests(unittest.TestCase):
             self.assertNotIn(cache.hits_path(self.deps, product), paths)
         self.assertEqual(cache.cache_paths(self.root, self.deps, 'linux-client', 'rust')[:-1],
                          [self.deps / 'rustup', self.deps / 'cargo/bin'])
-        self.assertIn(self.deps / 'client-ffmpeg/ffmpeg-9.0.2.tar.xz',
+        self.assertIn(self.deps / 'client-ffmpeg/ffmpeg-9.0.3.tar.xz',
                       cache.cache_paths(self.root, self.deps, 'linux-client', 'ffmpeg'))
 
     def test_receipts_reject_wrong_component_key_schema_or_missing_file(self):
@@ -311,7 +311,7 @@ class ProductDependencyCacheTests(unittest.TestCase):
     def test_prepared_source_patch_checks_remain_mandatory(self):
         for product, component, names in (
             ('linux-host', 'ffmpeg', ['host-ffmpeg/lib/libavcodec.a', 'host-ffmpeg/lib/libavutil.a']),
-            ('linux-client', 'ffmpeg', ['client-ffmpeg/ffmpeg-9.0.2.tar.xz'] +
+            ('linux-client', 'ffmpeg', ['client-ffmpeg/ffmpeg-9.0.3.tar.xz'] +
              ['client-ffmpeg/install/lib/' + name + '.so' for name in
               ('libavcodec', 'libavutil', 'libswscale', 'libswresample')]),
             ('macos-client', 'native', ['macos-client/install/lib/' + name + '.dylib' for name in
@@ -358,7 +358,7 @@ class ProductDependencyCacheTests(unittest.TestCase):
         self.assertIn('rust-hit=false', output_path.read_text())
         self.assertIn('ffmpeg-hit=false', output_path.read_text())
         for name in ('cargo/bin/rustup', 'rustup/settings.toml',
-                     'client-ffmpeg/ffmpeg-9.0.2.tar.xz',
+                     'client-ffmpeg/ffmpeg-9.0.3.tar.xz',
                      *(f'client-ffmpeg/install/lib/{name}.so' for name in
                        ('libavcodec', 'libavutil', 'libswscale', 'libswresample'))):
             self.write(self.deps / name, 'fixture')

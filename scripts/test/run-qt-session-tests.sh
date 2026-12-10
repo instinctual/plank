@@ -3,13 +3,13 @@ set -euo pipefail
 source_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 build_root=${PLANK_QT_SESSION_TEST_BUILD:?Set a dedicated Qt-session test build directory}
 : "${PLANK_CLIENT_FFMPEG_WORK:?Set the retained private Client FFmpeg work directory}"
-ffmpeg_source="$PLANK_CLIENT_FFMPEG_WORK/ffmpeg-9.0.2"
+ffmpeg_source="$PLANK_CLIENT_FFMPEG_WORK/ffmpeg-9.0.3"
 patch="$source_root/apps/client/app/deploy/linux/ffmpeg-patches/0001-hevc-enable-hwaccel-for-identity-gbr.patch"
 patch --batch --fuzz=0 --reverse --no-backup-if-mismatch --dry-run -d "$ffmpeg_source" -p1 < "$patch"
 # The release preflight pins the resulting source too: patch-context offsets
 # alone are not proof that this is the qualified prepared dependency.
 test "$(sha256sum "$ffmpeg_source/libavcodec/hevc/hevcdec.c" | cut -d' ' -f1)" = \
-    b4b3523850229d57ac51d931e2a8c17680280f1b84e6df19a6c6884a58fa99c2
+    fac865983a8e0c195833180c76a427b5240065ca0034db265cd4b427a9de1ab0
 export PKG_CONFIG_PATH="$PLANK_CLIENT_FFMPEG_WORK/install/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
 test "$(pkg-config --variable=prefix libavutil)" = "$PLANK_CLIENT_FFMPEG_WORK/install"
 qmake=${QMAKE:-qmake6}
