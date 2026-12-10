@@ -576,7 +576,8 @@ FocusScope {
                             ToolTip.timeout: 5000
                             ToolTip.visible: hovered
                             ToolTip.text: qsTr("Display real-time stream performance information while streaming.") + "\n\n" +
-                                          qsTr("Open Video details in the session toolbar, or press Ctrl+Alt+Shift+S.")
+                                          (Qt.platform.os === "osx" ? qsTr("Click FPS in the session toolbar, or press Control+Option+Shift+S.") :
+                                                                      qsTr("Click FPS in the session toolbar, or press Ctrl+Alt+Shift+S."))
 
                         }
                     }

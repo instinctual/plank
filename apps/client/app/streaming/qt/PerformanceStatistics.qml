@@ -8,30 +8,57 @@ Rectangle {
     required property var details
     required property string bookmark
     signal dismiss()
+    signal moveRequested(real left, real top)
     PlankTheme { id: theme }
     property bool expanded: false
+    readonly property int inset: 12
+    readonly property int headingGap: 8
     function metric(key, precision, unit) {
         const value = snapshot[key]
         return value === undefined || !Number.isFinite(value) || value < 0 ? "—" : Number(value).toFixed(precision) + (unit ? " " + unit : "")
     }
     function hostTimes() {
-        return snapshot.hostAvgMs === undefined ? "—" : [snapshot.hostMinMs, snapshot.hostMaxMs, snapshot.hostAvgMs].map(v => v.toFixed(1)).join(" / ") + " ms"
+        const times = [snapshot.hostMinMs, snapshot.hostMaxMs, snapshot.hostAvgMs]
+        return times.every(v => Number.isFinite(v) && v >= 0) ? times.map(v => v.toFixed(1)).join(" / ") + " ms" : "—"
     }
-    implicitWidth: 384
-    implicitHeight: heading.height + body.implicitHeight + 24
+    implicitWidth: expanded ? 448 : 384
+    implicitHeight: 2 * inset + heading.implicitHeight + headingGap + body.implicitHeight
     color: theme.surface
     border.color: theme.border
     radius: 8
     clip: true
-    onVisibleChanged: if (!visible) expanded = false
-
     RowLayout {
         id: heading
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-        anchors.margins: 10
+        anchors.margins: panel.inset
         spacing: 8
-        Image { source: "icons/activity.svg"; Layout.preferredWidth: 17; Layout.preferredHeight: 17 }
-        Label { text: qsTr("Performance statistics"); font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.textPrimary; Layout.fillWidth: true }
+        Item {
+            Layout.fillWidth: true
+            implicitHeight: title.implicitHeight
+            RowLayout {
+                id: title
+                anchors.fill: parent; spacing: 8
+                Image { source: "icons/activity.svg"; Layout.preferredWidth: 17; Layout.preferredHeight: 17 }
+                Label {
+                    text: qsTr("Performance statistics"); font.pixelSize: 15; font.weight: Font.DemiBold
+                    color: theme.textPrimary; Layout.fillWidth: true; elide: Text.ElideRight
+                }
+            }
+            MouseArea {
+                objectName: "statisticsDragHandle"
+                anchors.fill: parent
+                acceptedButtons: Qt.LeftButton
+                preventStealing: true
+                cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                property point offset
+                onPressed: mouse => { offset = mapToItem(panel, mouse.x, mouse.y) }
+                onPositionChanged: mouse => {
+                    if (!pressed) return
+                    const pointer = mapToItem(panel.parent, mouse.x, mouse.y)
+                    panel.moveRequested(pointer.x - offset.x, pointer.y - offset.y)
+                }
+            }
+        }
         ToolButton {
             objectName: "closePerformanceStatistics"
             implicitWidth: 27; implicitHeight: 26; focusPolicy: Qt.NoFocus
@@ -40,19 +67,24 @@ Rectangle {
             onClicked: panel.dismiss()
         }
     }
-    ScrollView {
+    Flickable {
         id: scroll
-        anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom; margins: 11 }
-        contentWidth: availableWidth
+        objectName: "statisticsViewport"
+        anchors { left: parent.left; right: parent.right; top: heading.bottom; bottom: parent.bottom; margins: panel.inset; topMargin: panel.headingGap }
+        contentWidth: width
+        contentHeight: body.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
         clip: true
-        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: ScrollBar { policy: scroll.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
         ColumnLayout {
             id: body
-            width: scroll.availableWidth
+            width: Math.max(1, scroll.width - 8)
             spacing: 7
             Label {
                 Layout.fillWidth: true; wrapMode: Text.Wrap
-                text: panel.snapshot.width ? qsTr("%1 × %2").arg(panel.snapshot.width).arg(panel.snapshot.height) : qsTr("Waiting for video measurements…")
+                text: panel.details.stream || (panel.snapshot.width ? qsTr("%1 × %2").arg(panel.snapshot.width).arg(panel.snapshot.height) : qsTr("Waiting for video measurements…"))
+                textFormat: Text.PlainText
                 font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textPrimary
             }
             Label {
@@ -78,8 +110,8 @@ Rectangle {
                             required property int index
                             width: group.width / Math.max(1, group.labels.length)
                             spacing: 1
-                            Label { text: modelData; font.pixelSize: 11; color: theme.textSecondary }
-                            Label { text: group.values[index]; font.features: ({ "tnum": 1 }); font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textPrimary }
+                            Label { width: parent.width; wrapMode: Text.Wrap; text: modelData; font.pixelSize: 11; color: theme.textSecondary }
+                            Label { width: parent.width; wrapMode: Text.Wrap; text: group.values[index]; font.features: ({ "tnum": 1 }); font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textPrimary }
                         }
                     }
                 }
@@ -105,26 +137,44 @@ Rectangle {
                 values: [panel.metric("videoMbps", 2, "Mbps"), panel.snapshot.rtt > 0 ? panel.metric("rtt", 0, "ms") : "—"]
             }
             Button {
+                objectName: "expandPerformanceStatistics"
                 text: panel.expanded ? qsTr("Fewer statistics") : qsTr("More statistics")
                 flat: true; focusPolicy: Qt.NoFocus
                 onClicked: panel.expanded = !panel.expanded
             }
-            GridLayout {
-                visible: panel.expanded; columns: 2; Layout.fillWidth: true
-                Repeater {
-                    model: [qsTr("Capture source"), panel.details.source || panel.bookmark || "—",
-                            qsTr("Encoder"), panel.details.encoder || "—",
-                            qsTr("Presentation precision"), panel.snapshot.identityBits ? qsTr("%1-bit RGB identity").arg(panel.snapshot.identityBits) : "—",
-                            qsTr("Host processing (min / max / avg)"), panel.hostTimes(),
-                            qsTr("Client queue drops"), panel.metric("queueDropsPercent", 2, "%"),
-                            qsTr("Render / overflow drops"), panel.metric("renderDrops", 0, "") + " / " + panel.metric("overflowDrops", 0, "")]
+            ColumnLayout {
+                visible: panel.expanded
+                Layout.fillWidth: true
+                spacing: 4
+                component DetailRow: RowLayout {
+                    id: detail
+                    required property string label
+                    required property string value
+                    visible: value.length > 0
+                    Layout.fillWidth: true
+                    spacing: 10
                     Label {
-                        required property int index
-                        required property var modelData
-                        Layout.fillWidth: true; text: modelData; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                        horizontalAlignment: index % 2 ? Text.AlignRight : Text.AlignLeft
-                        color: index % 2 ? theme.textPrimary : theme.textSecondary; font.pixelSize: 12
+                        Layout.preferredWidth: Math.min(178, body.width * 0.45); Layout.minimumWidth: 0
+                        text: detail.label; wrapMode: Text.Wrap; color: theme.textSecondary; font.pixelSize: 12
                     }
+                    Label {
+                        Layout.fillWidth: true; Layout.minimumWidth: 0; horizontalAlignment: Text.AlignRight
+                        text: detail.value; textFormat: Text.PlainText; wrapMode: Text.Wrap
+                        color: theme.textPrimary; font.pixelSize: 12
+                    }
+                }
+                DetailRow {
+                    label: panel.details.source ? qsTr("Capture source") : qsTr("Bookmark capture")
+                    value: panel.details.source || panel.bookmark || "—"
+                }
+                DetailRow { label: qsTr("Encoder"); value: panel.details.encoder || "—" }
+                DetailRow { label: qsTr("Presentation precision"); value: panel.snapshot.identityBits ? qsTr("%1-bit RGB identity").arg(panel.snapshot.identityBits) : "—" }
+                DetailRow { label: qsTr("Host processing (min / max / avg)"); value: panel.hostTimes() }
+                DetailRow { label: qsTr("Client queue drops"); value: panel.metric("queueDropsPercent", 2, "%") }
+                DetailRow {
+                    objectName: "lastStatisticsRow"
+                    label: qsTr("Render / overflow drops")
+                    value: panel.metric("renderDrops", 0, "") + " / " + panel.metric("overflowDrops", 0, "")
                 }
             }
         }

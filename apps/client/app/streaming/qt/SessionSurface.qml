@@ -48,9 +48,22 @@ Item {
     PerformanceStatistics {
         objectName: "performanceStatistics"
         visible: sessionWindow.statisticsVisible && !sessionWindow.waiting
-        x: 12; y: toolbar.y + (toolbar.visible ? toolbar.height + 8 : 12)
-        width: Math.min(implicitWidth, Math.max(0, surface.width - 24))
-        height: Math.min(implicitHeight, Math.max(0, surface.height - y - 12))
+        z: 1
+        readonly property int margin: 8
+        property point draggedPosition: Qt.point(-1, -1)
+        readonly property real defaultX: toolbar.x + row.x + fpsStat.x + (fpsStat.width - width) / 2
+        readonly property real defaultY: toolbar.y + toolbar.height + margin
+        function fit(value, extent, panelExtent, reserved) {
+            const gap = Math.min(margin, Math.max(0, (extent - panelExtent) / 2))
+            return Math.round(Math.min(extent - panelExtent - gap, Math.max(gap + reserved, value)))
+        }
+        width: Math.min(implicitWidth, Math.max(1, surface.width - 2 * margin))
+        height: Math.min(implicitHeight, Math.max(1, surface.height - sessionWindow.toolbarTop - 2 * margin))
+        x: fit(draggedPosition.x < 0 ? defaultX : draggedPosition.x, surface.width, width, 0)
+        y: fit(draggedPosition.y < 0 ? defaultY : draggedPosition.y, surface.height, height, sessionWindow.toolbarTop)
+        onMoveRequested: (left, top) => {
+            draggedPosition = Qt.point(fit(left, surface.width, width, 0), fit(top, surface.height, height, sessionWindow.toolbarTop))
+        }
         snapshot: sessionWindow.statistics
         details: sessionWindow.videoDetails
         bookmark: sessionWindow.bookmarkCapture
@@ -139,6 +152,18 @@ Item {
         }
     }
 
+    component ReadoutButton: T.Button {
+        required property bool panelVisible
+        anchors.fill: parent
+        anchors.topMargin: -3; anchors.bottomMargin: -3
+        focusPolicy: Qt.NoFocus
+        hoverEnabled: true
+        background: Rectangle { radius: 3; color: parent.hovered ? "#18ffffff" : "transparent" }
+        Accessible.name: text
+        ToolTip.text: text
+        ToolTip.visible: hovered && !panelVisible
+    }
+
     Rectangle {
         id: toolbar
         z: 2
@@ -185,11 +210,19 @@ Item {
                 onClicked: sessionWindow.pinned = !sessionWindow.pinned
             }
             StatReadout {
+                id: fpsStat
                 objectName: "fpsStat"
                 Divider {}
                 label: "FPS"
+                information: true
                 value: (sessionWindow.telemetry.fps || 0).toFixed(1)
                 widthSample: "999.9"
+                ReadoutButton {
+                    objectName: "fpsStatisticsButton"
+                    text: qsTr("Performance statistics")
+                    panelVisible: sessionWindow.statisticsVisible
+                    onClicked: sessionWindow.toggleStatistics()
+                }
             }
             StatReadout {
                 id: videoStat
@@ -198,17 +231,10 @@ Item {
                 information: true
                 value: (sessionWindow.telemetry.videoMbps || 0).toFixed(1) + " Mbps"
                 widthSample: "999.9 Mbps"
-                T.Button {
-                    anchors.fill: parent
-                    anchors.topMargin: -3
-                    anchors.bottomMargin: -3
+                ReadoutButton {
                     objectName: "videoDetailsButton"
-                    focusPolicy: Qt.NoFocus
-                    hoverEnabled: true
-                    background: Rectangle { radius: 3; color: parent.hovered ? "#18ffffff" : "transparent" }
-                    Accessible.name: qsTr("Video details")
-                    ToolTip.text: qsTr("Video details")
-                    ToolTip.visible: hovered && !videoDetailsPopup.visible
+                    text: qsTr("Video details")
+                    panelVisible: videoDetailsPopup.visible
                     onClicked: videoDetailsPopup.open()
                 }
             }

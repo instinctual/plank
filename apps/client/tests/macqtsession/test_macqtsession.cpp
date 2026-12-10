@@ -23,7 +23,7 @@ private:
 };
 void pointer(QQuickWindow& window, QEvent::Type type, QPointF point, Qt::MouseButton button)
 {
-    QMouseEvent event(type, point, point, point, button,
+    QMouseEvent event(type, point, point, point, type == QEvent::MouseMove ? Qt::NoButton : button,
         type == QEvent::MouseButtonRelease ? Qt::NoButton : button, Qt::NoModifier);
     QCoreApplication::sendEvent(&window, &event);
 }
@@ -96,6 +96,33 @@ private slots:
         pointer(scene, QEvent::MouseButtonPress, point, Qt::LeftButton);
         pointer(scene, QEvent::MouseButtonRelease, point, Qt::LeftButton);
         QCOMPARE(toggles.count(), 1);
+        QCOMPARE(buttons.count(), 2);
+
+        auto click = [&](QQuickItem* item) {
+            const auto center = item->mapToScene(item->boundingRect().center());
+            pointer(scene, QEvent::MouseButtonPress, center, Qt::LeftButton);
+            pointer(scene, QEvent::MouseButtonRelease, center, Qt::LeftButton);
+            control.polishItems();
+        };
+        auto* fps = scene.rootObject()->findChild<QQuickItem*>("fpsStatisticsButton");
+        auto* stats = scene.rootObject()->findChild<QQuickItem*>("performanceStatistics");
+        auto* grip = scene.rootObject()->findChild<QQuickItem*>("statisticsDragHandle");
+        auto* expand = scene.rootObject()->findChild<QQuickItem*>("expandPerformanceStatistics");
+        QVERIFY(fps && stats && grip && expand);
+        click(fps);
+        QVERIFY(scene.statisticsVisible() && stats->isVisible() && !scene.toolbarPopupOpen());
+        const auto initial = stats->position();
+        const auto from = grip->mapToScene(grip->boundingRect().center());
+        const QPointF delta(90, 40);
+        pointer(scene, QEvent::MouseButtonPress, from, Qt::LeftButton);
+        pointer(scene, QEvent::MouseMove, from + delta, Qt::LeftButton);
+        pointer(scene, QEvent::MouseButtonRelease, from + delta, Qt::LeftButton);
+        QCOMPARE(stats->position(), initial + delta);
+        const auto compact = stats->height();
+        click(expand);
+        QTRY_VERIFY(stats->height() > compact);
+        click(fps);
+        QVERIFY(!scene.statisticsVisible());
         QCOMPARE(buttons.count(), 2);
 
         const QPointingDevice pen(QStringLiteral("test pen"), 1, QInputDevice::DeviceType::Stylus,

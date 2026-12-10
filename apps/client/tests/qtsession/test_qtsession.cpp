@@ -1,3 +1,4 @@
+#include <QLineF>
 #include <QQuickView>
 #include <QtTest>
 #include <QGuiApplication>
@@ -358,37 +359,119 @@ private slots:
         QTRY_VERIFY(window.toolbarPopupOpen());
         QTest::keyClick(&window, Qt::Key_Escape);
         QTRY_VERIFY(!window.toolbarPopupOpen());
+        click(button);
+        QTRY_VERIFY(popup->property("opened").toBool());
+        click(controlCenter(window, "performanceStatisticsButton"));
+        QTRY_VERIFY(window.statisticsVisible() && !window.toolbarPopupOpen());
         QVERIFY(keys.isEmpty());
         QVERIFY(buttons.isEmpty());
     }
 
-    void performanceStatisticsBelongToLocalSession()
+    void performanceStatisticsShowReportedDetails()
+    {
+        QtSessionWindow window;
+        prepare(window);
+        window.resize(1280, 900);
+        window.setPinned(true);
+        const auto click = [&](const char* control) {
+            const auto at = controlCenter(window, control);
+            mouse(window, QEvent::MouseButtonPress, at, Qt::LeftButton, Qt::LeftButton);
+            mouse(window, QEvent::MouseButtonRelease, at, Qt::LeftButton);
+        };
+        auto* panel = window.rootObject()->findChild<QQuickItem*>("performanceStatistics");
+        auto* viewport = window.rootObject()->findChild<QQuickItem*>("statisticsViewport");
+        auto* last = window.rootObject()->findChild<QQuickItem*>("lastStatisticsRow");
+        QVERIFY(panel && viewport && last);
+        QSignalSpy remote(&window, &QtSessionWindow::remoteButton);
+        window.setTelemetry({{"bookmarkCapture", "Native X11"}});
+        click("fpsStatisticsButton");
+        QTRY_VERIFY(window.statisticsVisible() && panel->isVisible());
+        QVERIFY(!window.toolbarPopupOpen());
+        const auto anchor = controlCenter(window, "fpsStatisticsButton");
+        QVERIFY(panel->x() < anchor.x() && panel->x() + panel->width() > anchor.x());
+        QVERIFY(panel->x() > 12 && panel->y() > anchor.y());
+        window.setStatistics({{"width", 5120}, {"height", 2160}, {"codec", "HEVC 10-bit 4:4:4"}, {"identityBits", 10},
+            {"beforeFec", 1.25}, {"afterFec", 0.0}, {"receivedFps", 60.0}, {"decodedFps", 60.0}, {"renderedFps", 60.0},
+            {"decodeMs", 2.1}, {"queueMs", 0.6}, {"renderMs", 1.3}, {"videoMbps", 68.4}, {"rtt", 12},
+            {"hostMinMs", 1.1}, {"hostMaxMs", 3.2}, {"hostAvgMs", 2.5}, {"queueDropsPercent", 0.0}, {"renderDrops", 0}, {"overflowDrops", 0}});
+        QCOMPARE(panel->property("snapshot").toMap().value("beforeFec").toDouble(), 1.25);
+        QVERIFY(saveUiSnapshot(window, QStringLiteral("performance-statistics")));
+        const qreal compactHeight = panel->height();
+        click("expandPerformanceStatistics");
+        QTRY_VERIFY(panel->property("expanded").toBool());
+        const QVariantMap details{{"source", "Mutter GPU · 10-bit"}, {"encoder", "NVIDIA NVENC"},
+            {"stream", "5120 × 2160 · 60 fps"}, {"format", "HEVC 10-bit 4:4:4 · Full range · RGB identity"}};
+        window.setTelemetry({{"bookmarkCapture", "Native X11"}, {"videoDetails", details}});
+        const auto shows = [&](const QString& value) {
+            for (auto* item : panel->findChildren<QQuickItem*>())
+                if (item->isVisible() && item->property("text").toString() == value) return true;
+            return false;
+        };
+        for (const auto& value : details) QTRY_VERIFY2(shows(value.toString()), qPrintable(value.toString()));
+        QTRY_VERIFY(panel->height() > compactHeight && panel->height() == panel->implicitHeight());
+        QTRY_VERIFY(viewport->height() + 1 >= viewport->property("contentHeight").toReal());
+        QVERIFY(last->mapToItem(viewport, {0, last->height()}).y() <= viewport->height() + 1);
+        QSignalSpy detailsChanged(&window, &QtSessionWindow::videoDetailsChanged);
+        window.setTelemetry({{"bookmarkCapture", "Native X11"}, {"videoDetails", details}, {"videoMbps", 75.2}});
+        QVERIFY(detailsChanged.isEmpty());
+        QVERIFY(saveUiSnapshot(window, QStringLiteral("performance-statistics-expanded")));
+
+        window.resize(640, 320);
+        QTRY_VERIFY(panel->y() >= 0 && panel->y() + panel->height() <= window.height());
+        QTRY_VERIFY(viewport->property("contentHeight").toReal() > viewport->height());
+        QSignalSpy remoteWheel(&window, &QtSessionWindow::remoteWheel);
+        const auto inside = viewport->mapToScene(viewport->boundingRect().center());
+        QWheelEvent wheel(inside, inside, {}, {0, -120}, {}, {}, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(&window, &wheel);
+        QTRY_VERIFY(viewport->property("contentY").toReal() > 0);
+        QVERIFY(remoteWheel.isEmpty());
+        viewport->setProperty("contentY", viewport->property("contentHeight").toReal() - viewport->height());
+        QTRY_VERIFY(last->mapToItem(viewport, {0, last->height()}).y() <= viewport->height() + 1);
+        click("closePerformanceStatistics");
+        QTRY_VERIFY(!window.statisticsVisible());
+        QVERIFY(remote.isEmpty());
+    }
+
+    void performanceStatisticsCanBeDraggedWithinTheSession()
     {
         QtSessionWindow window;
         prepare(window);
         window.setPinned(true);
-        QTRY_VERIFY(window.toolbarVisible());
-        QSignalSpy remote(&window, &QtSessionWindow::remoteButton);
-        const auto click = [&](const QPointF& point) {
-            mouse(window, QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton);
-            mouse(window, QEvent::MouseButtonRelease, point, Qt::LeftButton);
-        };
-        click(controlCenter(window, "videoDetailsButton"));
-        QTRY_VERIFY(window.toolbarPopupOpen());
-        click(controlCenter(window, "performanceStatisticsButton"));
-        QTRY_VERIFY(window.statisticsVisible());
-        QTRY_VERIFY(!window.toolbarPopupOpen());
+        window.setStatisticsVisible(true);
         auto* panel = window.rootObject()->findChild<QQuickItem*>("performanceStatistics");
-        QVERIFY(panel);
+        auto* grip = window.rootObject()->findChild<QQuickItem*>("statisticsDragHandle");
+        QVERIFY(panel && grip);
+        QTRY_VERIFY(grip->isVisible() && grip->width() > 0);
+        QSignalSpy buttons(&window, &QtSessionWindow::remoteButton);
+        QSignalSpy motion(&window, &QtSessionWindow::remoteMotion);
+        const QPointF to(window.width() - panel->width() - 16, window.height() - panel->height() - 12);
+        const auto start = controlCenter(window, "statisticsDragHandle");
+        const auto end = start + to - panel->position();
+        mouse(window, QEvent::MouseButtonPress, start, Qt::LeftButton, Qt::LeftButton);
+        mouse(window, QEvent::MouseMove, end, Qt::NoButton, Qt::LeftButton);
+        mouse(window, QEvent::MouseButtonRelease, end, Qt::LeftButton);
+        QTRY_VERIFY(QLineF(panel->position(), to).length() < 2);
+        QVERIFY(buttons.isEmpty() && motion.isEmpty());
+        const auto placed = panel->position();
+        window.moveToolbar(0);
+        window.setPinned(false);
+        QTRY_VERIFY_WITH_TIMEOUT(!window.toolbarVisible(), 6000);
+        QCOMPARE(panel->position(), placed);
         QVERIFY(panel->isVisible());
-        window.setStatistics({{"beforeFec", 1.25}, {"afterFec", 0.0}, {"decodedFps", 60.0}});
-        QCOMPARE(panel->property("snapshot").toMap().value("beforeFec").toDouble(), 1.25);
-        QVERIFY(saveUiSnapshot(window, QStringLiteral("performance-statistics")));
-        click(controlCenter(window, "closePerformanceStatistics"));
-        QTRY_VERIFY(!window.statisticsVisible());
-        QVERIFY(remote.isEmpty());
-        click({window.width() - 12.0, 200.0});
-        QCOMPARE(remote.count(), 2);
+        window.setStatisticsVisible(false);
+        window.setStatisticsVisible(true);
+        QCOMPARE(panel->position(), placed);
+        const auto more = controlCenter(window, "expandPerformanceStatistics");
+        mouse(window, QEvent::MouseButtonPress, more, Qt::LeftButton, Qt::LeftButton);
+        mouse(window, QEvent::MouseButtonRelease, more, Qt::LeftButton);
+        QTRY_VERIFY(panel->property("expanded").toBool() && panel->y() < placed.y());
+        QVERIFY(panel->y() + panel->height() <= window.height());
+        QVERIFY(buttons.isEmpty());
+        const QPointF remotePoint(32, window.height() - 16);
+        mouse(window, QEvent::MouseButtonPress, remotePoint, Qt::LeftButton, Qt::LeftButton);
+        mouse(window, QEvent::MouseButtonRelease, remotePoint, Qt::LeftButton);
+        QCOMPARE(buttons.count(), 2);
+        QVERIFY(panel->isVisible());
     }
 
     void coordinateScale_data()

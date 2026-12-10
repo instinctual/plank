@@ -214,9 +214,12 @@ void QtSessionRuntime::start(QWindow* launcher)
         surface.setStatusText(tr("Connecting to workstation…"));
         surface.setBitrateKbps(m_Session->m_PlankBitrateKbps);
         surface.setPinned(m_Session->m_Preferences->plankToolbarPinned);
-        surface.setStatisticsVisible(m_Session->m_Preferences->showPerformanceOverlay);
-        connect(&surface, &QtSessionWindow::statisticsVisibilityChanged, this, [this](bool visible) {
-            for (auto& output : m_Windows) output->surface().setStatisticsVisible(visible);
+        surface.setStatisticsVisible(primary && m_Session->m_Preferences->showPerformanceOverlay);
+        connect(&surface, &QtSessionWindow::statisticsVisibilityChanged, this, [this, &surface](bool visible) {
+            if (visible) {
+                for (auto& output : m_Windows)
+                    if (&output->surface() != &surface) output->surface().setStatisticsVisible(false);
+            }
         });
         surface.setDragMapper([this, &surface](QPointF logical, QPointF& stream) {
             if (!m_Fullscreen || !m_SpanDisplays || m_Windows.size() < 2 || !surface.screen())
@@ -572,7 +575,11 @@ void QtSessionRuntime::updateGeometry()
     }
     for (size_t index = 0; index < m_Windows.size(); ++index) {
         auto& shell = *m_Windows[index];
-        if (index && !multi) { shell.hide(); continue; }
+        if (index && !multi) {
+            if (shell.surface().statisticsVisible()) m_Windows.front()->surface().setStatisticsVisible(true);
+            shell.hide();
+            continue;
+        }
         if (index && !shell.isVisible()) shell.showSession(true);
         auto& surface = shell.surface();
         const QSize drawable(qRound(surface.width() * shell.devicePixelRatio()), qRound(surface.height() * shell.devicePixelRatio()));
@@ -714,7 +721,15 @@ void QtSessionRuntime::handleShortcut(int key)
     case Qt::Key_Q: stop(); break;
     case Qt::Key_Z: m_InputGrabbed = !m_InputGrabbed; setInputEnabled(m_Session->m_Lifecycle.streaming() && m_InputGrabbed); break;
     case Qt::Key_X: surface.toggleFullscreen(); break;
-    case Qt::Key_S: surface.toggleStatistics(); break;
+    case Qt::Key_S:
+        for (auto& shell : m_Windows) {
+            if (shell->surface().statisticsVisible()) {
+                shell->surface().setStatisticsVisible(false);
+                return;
+            }
+        }
+        surface.setStatisticsVisible(true);
+        break;
     case Qt::Key_D: surface.minimize(); break;
     case Qt::Key_V: m_Input->pasteText(); break;
     case Qt::Key_K:
