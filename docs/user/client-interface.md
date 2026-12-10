@@ -39,7 +39,11 @@ In a fullscreen Mac session, pause the pointer for about a second at the top of 
 
 To dock the toolbar vertically, drag its dotted handle to the left or right edge and release when the outline appears. The side toolbar is 39 pixels wide. FPS, Video, Loss and RTT read upright. Under **Loss %**, `0.00` means zero measured loss and `<.01` means some loss below 0.01%. Open Performance statistics for the three-decimal before- and after-FEC measurements.
 
-Drag the vertical bitrate slider up to increase the encoder target. Its value and Mbps unit appear below the slider. The Client remembers the dock for later sessions. Hover at that edge to reveal it, or pause at top center to bring it back under the pointer temporarily. To keep the toolbar at the top, drag the handle there and release. A short session window lets you scroll the side toolbar to reach every control.
+Drag the dotted handle up or down to park the toolbar anywhere along its side. PLANK remembers the edge and relative position for later sessions and when you resize the window. Drag the handle to another edge to change the dock. In a short window you can scroll the toolbar to reach every control.
+
+If the toolbar is hidden, hover at its side or pause for one second at the top center of the session. Both gestures reveal it at its saved location. It stays visible while you hover there, giving you time to find it. In windowed mode, the top-center area is just below the title bar.
+
+Drag the vertical bitrate slider up to increase the encoder target. Its value and Mbps unit appear below the slider.
 
 Click **Video** in the session toolbar to confirm the capture source, stream format and encoder settings. **Video Details** stays attached to the toolbar and closes when you click outside it.
 
