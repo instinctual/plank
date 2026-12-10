@@ -5,6 +5,16 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Transport and media qualification for 1.6.15
+
+The Rocky Host, Ubuntu Client and macOS Client use the signed FFmpeg 9.0.3 release at `76c070aa057b590b75343e848f8b98b03c496572`. The Mac Host uses Apple's media frameworks. The build dependencies also carry Vulkan Loader and Headers 1.4.370. All 53 Vulkan loader checks passed. The NVIDIA headers remain at Video Codec SDK 13.0.19 for the supported 595.104.02 driver. [FFmpeg update](https://github.com/instinctual/plank-build-deps/pull/7) · [Vulkan update](https://github.com/instinctual/plank-build-deps/pull/6) · [Pending NVIDIA headers](https://github.com/instinctual/plank-build-deps/pull/8)
+
+All four product builds passed at parent `e4cddfb5426f338d7d22aebbdc4b18af6b8a8f9e`. It pins Linux Host `05d568d5880ec76200f919f66ce9001ce17c051b`, Client `2222d3f0a97460e1b4bec803eb57bbdd6e89c758`, Kymux `e4542d4f0eef0f11fa98da9efccffff85514da91` and Host build dependencies `45a2606cb2b03f6e5a93dfbc9cd018d2a305d795`. The Rocky RPM, Ubuntu DEB and their SHA-256 manifest are in `artifacts/packages/candidates/1.6.15-media-dependency-updates/`. The two Mac builds were unsigned. [Product builds](https://github.com/instinctual/plank/actions/runs/48611965374)
+
+On an Intel N150, the Ubuntu package's FFmpeg libraries decoded full-range HEVC 10-bit 4:4:4 RGB through VA-API. The decoder, Y410 surface export and GPU sampling checks each passed 180 frames at 60 fps. On Apple Silicon with macOS 27.2.1, the exact candidate libraries passed all four VideoToolbox hardware fixtures, including full-range RGB identity in 8 and 10 bits. On the Rocky workstation, the installed 1.6.15 worker advertised NvFBC, Native X11 and all three NVENC profiles on the existing kernel and NVIDIA driver. A live session on that RPM and installed Mac Client sessions on 26.7 and 27 remain to be checked. [Ubuntu hardware probe build](https://github.com/instinctual/plank/actions/runs/48612049696) · [Mac hardware probe build](https://github.com/instinctual/plank/actions/runs/48612043424)
+
+The shared transport includes Quinn's Unix UDP receive-address fix. Each incoming FEC video stream can queue up to 4 MiB of payload or 4,096 datagrams, whichever limit it reaches first. This caught all packets in 100 isolated 1.6 MB keyframe bursts. Linux and macOS each recovered all 2,700 frames across three 150 Mbps runs with 0–5% induced loss. The worst per-phase p95 was 5.32 ms on Linux and 11.06 ms on the qualification Mac. [Quinn change](https://github.com/quinn-rs/quinn/pull/3043) · [Transport qualification](https://github.com/instinctual/plank/actions/runs/48611564490)
+
 ## Linux Host startup recovery
 
 The 1.6.13 Linux Host retries capture and NVENC initialization when the GPU or X display starts late. Discovery and sign-in stay available. While video is unavailable, an authenticated video request receives a temporary 503 explaining that the Host is initializing. The Host advertises each capture source and encoder profile after it passes its probe. [Linux Host startup and session ownership](docs/architecture/host-session-supervisor.md)
