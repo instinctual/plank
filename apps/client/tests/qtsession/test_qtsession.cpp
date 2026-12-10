@@ -1009,7 +1009,9 @@ private slots:
                                                           " in rail " + QDebug::toString(rail)));
                 if (!label->property("text").toString().isEmpty()) {
                     const QRectF heading = label->mapRectToScene(label->boundingRect());
-                    QVERIFY(rail.contains(heading) && number.top() >= heading.bottom() - 0.01);
+                    QVERIFY2(rail.contains(heading) && number.top() >= heading.bottom() - 0.01,
+                             qPrintable(readout->objectName() + " heading " + QDebug::toString(heading) +
+                                        " above " + QDebug::toString(number) + " in " + QDebug::toString(rail)));
                 }
                 const auto* unit = readout->findChild<QQuickItem*>("statUnit");
                 QVERIFY(unit);

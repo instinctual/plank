@@ -137,8 +137,8 @@ Item {
             rotation: -toolbar.angle
             width: toolbar.vertical ? stat.height : stat.width
             height: toolbar.vertical ? stat.width : stat.height
-            readonly property int iconGap: toolbar.vertical ? 1 : 3
-            readonly property real headingWidth: labelText.implicitWidth + (stat.information ? info.width + iconGap : 0)
+            readonly property bool showInfoIcon: stat.information && !toolbar.vertical
+            readonly property real headingWidth: labelText.implicitWidth + (showInfoIcon ? info.width + 3 : 0)
             readonly property real headingHeight: stat.label.length ? labelText.implicitHeight : 0
             implicitHeight: headingHeight + valueText.implicitHeight + (stat.separateUnit ? unitText.implicitHeight : 0)
             function leading(lineWidth) {
@@ -151,13 +151,13 @@ Item {
                 text: stat.label
                 color: theme.textSecondary
                 font.pixelSize: 11
+                font.underline: stat.information && toolbar.vertical
             }
             ToolbarIcon {
                 id: info
-                visible: stat.information
-                width: toolbar.vertical ? 10 : 13
-                height: width
-                x: labelText.x + labelText.implicitWidth + reading.iconGap
+                visible: reading.showInfoIcon
+                width: 13; height: 13
+                x: labelText.x + labelText.implicitWidth + 3
                 anchors.verticalCenter: labelText.verticalCenter
                 source: "icons/info.svg"
             }
@@ -351,7 +351,7 @@ Item {
                 StatReadout {
                     objectName: "lossStat"
                     property real loss: sessionWindow.telemetry.loss === undefined ? -1 : sessionWindow.telemetry.loss
-                    label: toolbar.vertical ? qsTr("Loss %") : qsTr("Loss")
+                    label: toolbar.vertical ? qsTr("Loss %") : qsTr("Loss")
                     value: {
                         if (!toolbar.vertical) return (loss < 0 ? "—" : loss.toFixed(3)) + "%"
                         if (loss < 0) return "—"
