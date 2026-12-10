@@ -915,7 +915,7 @@ private slots:
         QCOMPARE(motion.count(), 1);
     }
 
-    void toolbarDocksOnReleaseAndKeepsTextUpright()
+    void toolbarDocksOnReleaseWithRotatedTextAndUprightButtons()
     {
         QtSessionWindow window;
         prepare(window);
@@ -945,18 +945,32 @@ private slots:
             QTRY_VERIFY(!preview->isVisible());
             if (edge == Qt::TopEdge) continue;
             QTRY_VERIFY(toolbar->height() > toolbar->width());
+            QCOMPARE(toolbar->width(), 39.0);
             QCOMPARE(toolbar->x(), edge == Qt::LeftEdge ? 0.0 : window.width() - toolbar->width());
-            QVERIFY(slider->width() > 100 && slider->width() > slider->height());
-            QCOMPARE(slider->property("orientation").toInt(), int(Qt::Horizontal));
+            QVERIFY(slider->height() > 100 && slider->height() > slider->width());
+            QCOMPARE(slider->property("orientation").toInt(), int(Qt::Vertical));
+            const auto axis = [](QQuickItem* item) { return item->mapToScene({1, 0}) - item->mapToScene(QPointF()); };
+            auto* minimize = toolbar->findChild<QQuickItem*>("minimizeIcon");
+            QVERIFY(minimize);
+            QVERIFY(QLineF(axis(minimize), QPointF(1, 0)).length() < 0.01);
+            const auto adjust = [&](qreal y) {
+                const auto point = slider->mapToScene({slider->width() / 2, y});
+                mouse(window, QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton);
+                mouse(window, QEvent::MouseButtonRelease, point, Qt::LeftButton);
+                return window.bitrateKbps();
+            };
+            const int lower = adjust(slider->height() - 12);
+            QVERIFY(adjust(12) > lower);
+            window.setBitrateKbps(75000);
             for (const auto* name : {"fpsStat", "videoStat", "lossStat", "rttStat"}) {
                 auto* readout = toolbar->findChild<QQuickItem*>(name);
                 QVERIFY(readout);
                 const auto* label = readout->findChild<QQuickItem*>("statLabel");
                 const auto* value = readout->findChild<QQuickItem*>("statValue");
                 QVERIFY(label && value);
-                QCOMPARE(label->property("font").value<QFont>().pixelSize(), 12);
-                QCOMPARE(value->property("font").value<QFont>().pixelSize(), 14);
-                QCOMPARE(readout->rotation(), 0.0);
+                QCOMPARE(label->property("font").value<QFont>().pixelSize(), 11);
+                QCOMPARE(value->property("font").value<QFont>().pixelSize(), 13);
+                QVERIFY(QLineF(axis(readout), QPointF(0, 1)).length() < 0.01);
                 QVERIFY(value->width() <= readout->width() && value->y() >= label->height());
             }
             const auto name = edge == Qt::LeftEdge ? QStringLiteral("toolbar-left") : QStringLiteral("toolbar-right");
@@ -1010,7 +1024,7 @@ private slots:
         QVERIFY(saved.isEmpty());
         window.resize(520, 225);
         QTRY_VERIFY(viewport->property("interactive").toBool() && toolbar->height() <= window.height());
-        viewport->setProperty("contentY", viewport->property("contentHeight").toReal() - viewport->height());
+        viewport->setProperty("contentX", viewport->property("contentWidth").toReal() - viewport->width());
         auto* last = toolbar->findChild<QQuickItem*>("disconnectButton");
         QVERIFY(last);
         QTRY_VERIFY(viewport->contains(last->mapToItem(viewport, last->boundingRect().center())));

@@ -53,7 +53,7 @@ Item {
         readonly property int margin: 8
         property point draggedPosition: Qt.point(-1, -1)
         readonly property real defaultX: toolbar.vertical ? toolbar.nextTo(width) :
-            toolbar.contentLeft + fpsStat.x + (fpsStat.width - width) / 2
+            toolbar.along(fpsStat.x + fpsStat.width / 2) - width / 2
         readonly property real topLimit: detached || toolbar.vertical ? sessionWindow.toolbarTop : toolbar.y + toolbar.height
         function fit(value, extent, panelExtent, reserved) {
             const gap = Math.min(margin, Math.max(0, (extent - panelExtent) / 2))
@@ -62,7 +62,7 @@ Item {
         width: Math.min(implicitWidth, Math.max(1, surface.width - 2 * margin))
         height: Math.min(implicitHeight, Math.max(1, surface.height - topLimit - 2 * margin))
         x: fit(detached ? draggedPosition.x : defaultX, surface.width, width, 0)
-        y: fit(detached ? draggedPosition.y : toolbar.vertical ? toolbar.contentTop + fpsStat.y : topLimit + margin,
+        y: fit(detached ? draggedPosition.y : toolbar.vertical ? toolbar.along(fpsStat.x + fpsStat.width / 2) : topLimit + margin,
                surface.height, height, topLimit)
         onMoveRequested: (left, top) => {
             draggedPosition = Qt.point(fit(left, surface.width, width, 0), fit(top, surface.height, height, sessionWindow.toolbarTop))
@@ -80,6 +80,7 @@ Item {
         id: control
         property url iconSource
         property string iconName
+        property int iconRotation: -toolbar.angle
         implicitWidth: 32
         implicitHeight: 32
         focusPolicy: Qt.NoFocus
@@ -92,6 +93,7 @@ Item {
         }
         contentItem: ToolbarIcon {
             objectName: control.iconName
+            rotation: control.iconRotation
             source: control.iconSource
         }
         ToolTip.visible: hovered
@@ -114,7 +116,6 @@ Item {
     }
 
     component Divider: Rectangle {
-        visible: !toolbar.vertical
         x: -5; anchors.verticalCenter: parent.verticalCenter
         width: 1; height: 20; color: theme.borderSubtle
     }
@@ -132,7 +133,7 @@ Item {
             objectName: "statLabel"
             text: stat.label
             color: theme.textSecondary
-            font.pixelSize: toolbar.vertical ? 12 : 11
+            font.pixelSize: 11
         }
         Text {
             id: valueText
@@ -140,10 +141,11 @@ Item {
             y: labelText.height
             text: stat.value
             color: stat.valueColor
-            font.pixelSize: toolbar.vertical ? 14 : 13
+            font.pixelSize: 13
         }
         ToolbarIcon {
             visible: stat.information
+            rotation: -toolbar.angle
             width: 13; height: 13
             x: labelText.implicitWidth + 3
             anchors.verticalCenter: labelText.verticalCenter
@@ -174,8 +176,8 @@ Item {
         visible: handleArea.dragging && edge !== 0 && edge !== sessionWindow.toolbarDock
         readonly property bool side: edge !== Qt.TopEdge
         z: 1
-        width: Math.min(surface.width, side ? toolbar.sideWidth : 580)
-        height: Math.min(surface.height - sessionWindow.toolbarTop, side ? 366 : 39)
+        width: Math.min(surface.width, side ? toolbar.thickness : row.implicitWidth + 16)
+        height: Math.min(surface.height - sessionWindow.toolbarTop, side ? row.implicitWidth + 16 : toolbar.thickness)
         x: side ? (edge === Qt.LeftEdge ? 0 : surface.width - width) : (surface.width - width) / 2
         y: side ? (surface.height - height + sessionWindow.toolbarTop) / 2 : sessionWindow.toolbarTop
         radius: 6; color: "#4439322c"; border.width: 2; border.color: theme.accent
@@ -187,17 +189,19 @@ Item {
         objectName: "sessionToolbar"
         visible: sessionWindow.toolbarVisible && !sessionWindow.waiting
         readonly property bool vertical: sessionWindow.shownToolbarEdge !== Qt.TopEdge
-        readonly property int sideWidth: 168
-        readonly property real contentLeft: x + toolScroll.x - toolScroll.contentX
-        readonly property real contentTop: y + toolScroll.y + row.y - toolScroll.contentY
+        readonly property int thickness: 39
+        readonly property int angle: vertical ? 90 : 0
+        function along(rowPosition) {
+            return (vertical ? y : x) + 8 + rowPosition - toolScroll.contentX
+        }
         function nextTo(popupWidth) {
             return sessionWindow.shownToolbarEdge === Qt.LeftEdge ? x + width + 8 : x - popupWidth - 8
         }
         x: vertical ? (sessionWindow.shownToolbarEdge === Qt.LeftEdge ? 0 : surface.width - width) :
             Math.round(Math.max(0, surface.width - width) * (sessionWindow.toolbarDock === Qt.TopEdge ? sessionWindow.toolbarPosition : 0.5))
         y: vertical ? Math.round((surface.height - height + sessionWindow.toolbarTop) / 2) : sessionWindow.toolbarTop
-        width: Math.max(1, Math.min(surface.width, vertical ? sideWidth : row.implicitWidth + 16))
-        height: vertical ? Math.max(1, Math.min(surface.height - sessionWindow.toolbarTop, row.implicitHeight + 16)) : 39
+        width: Math.max(1, Math.min(surface.width, vertical ? thickness : row.implicitWidth + 16))
+        height: vertical ? Math.max(1, Math.min(surface.height - sessionWindow.toolbarTop, row.implicitWidth + 16)) : thickness
         color: theme.surface
         border.color: theme.border
         radius: 6
@@ -205,78 +209,82 @@ Item {
         Flickable {
             id: toolScroll
             objectName: "toolbarViewport"
-            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
-            anchors.topMargin: toolbar.vertical ? 8 : 0; anchors.bottomMargin: anchors.topMargin
-            contentWidth: toolbar.vertical ? width : row.implicitWidth
-            contentHeight: toolbar.vertical ? row.implicitHeight : height
-            interactive: contentHeight > height + 1 || contentWidth > width + 1
+            anchors.centerIn: parent
+            width: Math.max(1, (toolbar.vertical ? toolbar.height : toolbar.width) - 16)
+            height: Math.min(toolbar.thickness, toolbar.vertical ? toolbar.width : toolbar.height)
+            rotation: toolbar.angle
+            contentWidth: row.implicitWidth
+            contentHeight: height
+            interactive: contentWidth > width + 1
             clip: interactive
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { policy: toolbar.vertical && toolScroll.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-            ScrollBar.horizontal: ScrollBar { policy: !toolbar.vertical && toolScroll.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-            GridLayout {
+            WheelHandler {
+                enabled: toolbar.vertical && toolScroll.interactive
+                target: null
+                onWheel: event => {
+                    const delta = event.pixelDelta.y || event.angleDelta.y / 3
+                    toolScroll.contentX = Math.max(0, Math.min(toolScroll.contentWidth - toolScroll.width,
+                                                              toolScroll.contentX - delta))
+                    event.accepted = true
+                }
+            }
+            RowLayout {
                 id: row
-                width: toolbar.vertical ? toolScroll.width : implicitWidth
-                y: toolbar.vertical ? 0 : (toolScroll.height - height) / 2
-                columns: toolbar.vertical ? 1 : 8
-                columnSpacing: 8; rowSpacing: 8
-                RowLayout {
-                    Layout.fillWidth: toolbar.vertical
-                    spacing: 8
-                    Item {
-                        objectName: "toolbarHandle"
-                        implicitWidth: 18; implicitHeight: 32
-                        Layout.fillWidth: toolbar.vertical
-                        Grid {
-                            anchors.centerIn: parent; columns: 2; spacing: 2
-                            Repeater { model: 8; Rectangle { width: 2; height: 2; radius: 1; color: theme.textSecondary } }
-                        }
-                        MouseArea {
-                            id: handleArea
-                            anchors.fill: parent
-                            preventStealing: true
-                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                            property point start
-                            property real grabOffset: 0
-                            property bool dragging: false
-                            property int targetEdge: 0
-                            function edgeAt(p) {
-                                if (p.x <= 28) return Qt.LeftEdge
-                                if (p.x >= surface.width - 28) return Qt.RightEdge
-                                if (p.y <= sessionWindow.toolbarTop + 38) return Qt.TopEdge
-                                return 0
-                            }
-                            onPressed: mouse => {
-                                start = mapToItem(surface, mouse.x, mouse.y)
-                                grabOffset = start.x - toolbar.x
-                                dragging = false
-                                targetEdge = 0
-                            }
-                            onPositionChanged: mouse => {
-                                if (!pressed) return
-                                const p = mapToItem(surface, mouse.x, mouse.y)
-                                if (!dragging && Math.hypot(p.x - start.x, p.y - start.y) < Qt.styleHints.startDragDistance) return
-                                dragging = true
-                                targetEdge = edgeAt(p)
-                                if (!toolbar.vertical && sessionWindow.toolbarDock === Qt.TopEdge && targetEdge !== Qt.LeftEdge && targetEdge !== Qt.RightEdge)
-                                    sessionWindow.moveToolbar(p.x - grabOffset)
-                            }
-                            onReleased: mouse => {
-                                const edge = edgeAt(mapToItem(surface, mouse.x, mouse.y))
-                                if (dragging && edge) sessionWindow.dockToolbar(edge)
-                                dragging = false
-                                targetEdge = 0
-                            }
-                            onCanceled: { dragging = false; targetEdge = 0 }
-                        }
+                y: (toolScroll.height - height) / 2
+                spacing: 8
+                Item {
+                    objectName: "toolbarHandle"
+                    width: 18
+                    height: 32
+                    Grid {
+                        anchors.centerIn: parent; columns: 2; spacing: 2
+                        Repeater { model: 8; Rectangle { width: 2; height: 2; radius: 1; color: theme.textSecondary } }
                     }
-                    ToolButton {
-                        objectName: "pinButton"
-                        iconName: "pinIcon"
-                        iconSource: sessionWindow.pinned ? "icons/pin.svg" : "icons/pin-off.svg"
-                        ToolTip.text: sessionWindow.pinned ? "Unpin toolbar" : "Pin toolbar"
-                        onClicked: sessionWindow.pinned = !sessionWindow.pinned
+                    MouseArea {
+                        id: handleArea
+                        anchors.fill: parent
+                        preventStealing: true
+                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                        property point start
+                        property real grabOffset: 0
+                        property bool dragging: false
+                        property int targetEdge: 0
+                        function edgeAt(p) {
+                            if (p.x <= 28) return Qt.LeftEdge
+                            if (p.x >= surface.width - 28) return Qt.RightEdge
+                            if (p.y <= sessionWindow.toolbarTop + 38) return Qt.TopEdge
+                            return 0
+                        }
+                        onPressed: mouse => {
+                            start = mapToItem(surface, mouse.x, mouse.y)
+                            grabOffset = start.x - toolbar.x
+                            dragging = false
+                            targetEdge = 0
+                        }
+                        onPositionChanged: mouse => {
+                            if (!pressed) return
+                            const p = mapToItem(surface, mouse.x, mouse.y)
+                            if (!dragging && Math.hypot(p.x - start.x, p.y - start.y) < Qt.styleHints.startDragDistance) return
+                            dragging = true
+                            targetEdge = edgeAt(p)
+                            if (!toolbar.vertical && sessionWindow.toolbarDock === Qt.TopEdge && targetEdge !== Qt.LeftEdge && targetEdge !== Qt.RightEdge)
+                                sessionWindow.moveToolbar(p.x - grabOffset)
+                        }
+                        onReleased: mouse => {
+                            const edge = edgeAt(mapToItem(surface, mouse.x, mouse.y))
+                            if (dragging && edge) sessionWindow.dockToolbar(edge)
+                            dragging = false
+                            targetEdge = 0
+                        }
+                        onCanceled: { dragging = false; targetEdge = 0 }
                     }
+                }
+                ToolButton {
+                    objectName: "pinButton"
+                    iconName: "pinIcon"
+                    iconSource: sessionWindow.pinned ? "icons/pin.svg" : "icons/pin-off.svg"
+                    ToolTip.text: sessionWindow.pinned ? "Unpin toolbar" : "Pin toolbar"
+                    onClicked: sessionWindow.pinned = !sessionWindow.pinned
                 }
                 StatReadout {
                     id: fpsStat
@@ -331,7 +339,6 @@ Item {
                     widthSample: ">999 ms"
                 }
                 ColumnLayout {
-                    Layout.fillWidth: toolbar.vertical
                     spacing: 0
                     TextMetrics {
                         id: targetWidthMetrics
@@ -341,34 +348,37 @@ Item {
                     Text {
                         id: targetText
                         Divider { anchors.verticalCenterOffset: 6 }
-                        Layout.preferredWidth: toolbar.vertical ? implicitWidth : Math.max(implicitWidth, Math.ceil(targetWidthMetrics.advanceWidth))
-                        text: toolbar.vertical ? qsTr("Encoder Target") : "Encoder Target " + (sessionWindow.bitrateKbps / 1000).toFixed(1) + " Mbps"
+                        Layout.preferredWidth: Math.max(implicitWidth, Math.ceil(targetWidthMetrics.advanceWidth))
+                        text: "Encoder Target " + (sessionWindow.bitrateKbps / 1000).toFixed(1) + " Mbps"
                         color: sessionWindow.liveSession && !sessionWindow.telemetry.bitrateConfirmed ? "#edc76b" : "#eff1f4"
-                        font.pixelSize: toolbar.vertical ? 12 : 13
+                        font.pixelSize: 13
                     }
-                    Text {
-                        visible: toolbar.vertical
-                        text: (sessionWindow.bitrateKbps / 1000).toFixed(1) + " Mbps"
-                        color: targetText.color; font.pixelSize: 14
-                    }
-                    Slider {
-                        objectName: "bitrateSlider"
+                    Item {
+                        id: sliderSlot
                         Layout.fillWidth: true
-                        Layout.preferredWidth: toolbar.vertical ? 0 : Math.ceil(targetWidthMetrics.advanceWidth)
+                        Layout.preferredWidth: Math.ceil(targetWidthMetrics.advanceWidth)
                         Layout.preferredHeight: 16
-                        from: sessionWindow.minimumBitrateKbps
-                        to: sessionWindow.maximumBitrateKbps
-                        stepSize: sessionWindow.bitrateStepKbps
-                        value: sessionWindow.bitrateKbps
-                        focusPolicy: Qt.NoFocus
-                        enabled: !sessionWindow.liveSession || !!sessionWindow.telemetry.bitrateEnabled
-                        onMoved: sessionWindow.bitrateKbps = Math.round(value)
+                        Slider {
+                            objectName: "bitrateSlider"
+                            anchors.centerIn: parent
+                            orientation: toolbar.vertical ? Qt.Vertical : Qt.Horizontal
+                            rotation: -toolbar.angle
+                            width: toolbar.vertical ? sliderSlot.height : sliderSlot.width
+                            height: toolbar.vertical ? sliderSlot.width : sliderSlot.height
+                            from: sessionWindow.minimumBitrateKbps
+                            to: sessionWindow.maximumBitrateKbps
+                            stepSize: sessionWindow.bitrateStepKbps
+                            value: sessionWindow.bitrateKbps
+                            focusPolicy: Qt.NoFocus
+                            enabled: !sessionWindow.liveSession || !!sessionWindow.telemetry.bitrateEnabled
+                            onMoved: sessionWindow.bitrateKbps = Math.round(value)
+                        }
                     }
                 }
-                GridLayout {
+                RowLayout {
+                    id: controls
                     objectName: "toolbarControls"
-                    columns: toolbar.vertical ? 3 : 6
-                    rowSpacing: 4; columnSpacing: 4
+                    spacing: 4
                     ToolButton {
                         objectName: "microphoneButton"
                         iconName: "microphoneIcon"
@@ -398,15 +408,17 @@ Item {
                         objectName: "displayMenuButton"
                         iconName: "displayMenuIcon"
                         iconSource: "icons/display-menu.svg"
-                        implicitWidth: toolbar.vertical ? 32 : 20
+                        implicitWidth: 20
                         visible: sessionWindow.canSpanDisplays
                         ToolTip.text: "Fullscreen displays"
                         onClicked: displayMenu.open()
                         Menu {
                             id: displayMenu
                             objectName: "displayMenu"
-                            x: toolbar.vertical ? (sessionWindow.shownToolbarEdge === Qt.LeftEdge ? displayMenuButton.width : -width) : 0
-                            y: toolbar.vertical ? 0 : displayMenuButton.height
+                            parent: surface
+                            readonly property real along: toolbar.along(controls.x + displayMenuButton.x + displayMenuButton.width / 2)
+                            x: Math.max(0, Math.min(toolbar.vertical ? toolbar.nextTo(width) : along - displayMenuButton.width / 2, surface.width - width))
+                            y: toolbar.vertical ? Math.max(sessionWindow.toolbarTop, Math.min(along, surface.height - height)) : toolbar.y + toolbar.height
                             width: Math.max(singleDisplayItem.implicitWidth, spanDisplayItem.implicitWidth) + leftPadding + rightPadding
                             popupType: Popup.Item
 
@@ -464,8 +476,8 @@ Item {
         id: videoDetailsPopup
         objectName: "videoDetailsPopup"
         parent: surface
-        x: Math.max(0, Math.min(toolbar.vertical ? toolbar.nextTo(width) : toolbar.contentLeft + videoStat.x, surface.width - width))
-        y: toolbar.vertical ? Math.max(sessionWindow.toolbarTop, Math.min(toolbar.contentTop + videoStat.y, surface.height - height)) : toolbar.y + toolbar.height + 3
+        x: Math.max(0, Math.min(toolbar.vertical ? toolbar.nextTo(width) : toolbar.along(videoStat.x), surface.width - width))
+        y: toolbar.vertical ? Math.max(sessionWindow.toolbarTop, Math.min(toolbar.along(videoStat.x + videoStat.width / 2), surface.height - height)) : toolbar.y + toolbar.height + 3
         width: Math.min(382, surface.width)
         height: Math.min(detailsColumn.implicitHeight + 2 * padding, Math.max(1, surface.height - (toolbar.vertical ? sessionWindow.toolbarTop : toolbar.y + toolbar.height + 3)))
         padding: 14
@@ -493,7 +505,7 @@ Item {
                     Layout.fillWidth: true
                     Label { text: qsTr("Video details"); Layout.fillWidth: true; color: theme.textPrimary; font.weight: Font.DemiBold; font.pixelSize: 16 }
                     ToolButton {
-                        iconName: "closeVideoDetailsIcon"; iconSource: "icons/close.svg"; implicitWidth: 24; implicitHeight: 24
+                        iconName: "closeVideoDetailsIcon"; iconRotation: 0; iconSource: "icons/close.svg"; implicitWidth: 24; implicitHeight: 24
                         ToolTip.text: qsTr("Close video details"); onClicked: videoDetailsPopup.close()
                     }
                 }
