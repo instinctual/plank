@@ -35,7 +35,7 @@ A desktop handoff shows **Opening your desktop** or **Returning to the sign-in s
 
 ## Viewing performance
 
-In a fullscreen Mac session, pause the pointer for about a second at the top of the display or just inside the picture near the upper center. PLANK places its toolbar below the macOS menu and title bar. If you have dragged the toolbar to one side, you can also hover near its new position. Click the pin to keep it visible.
+In a fullscreen Mac session, pause the pointer for about a second at the top of the display or just inside the picture where the toolbar is docked. The top toolbar sits against the upper edge of the usable picture, below the camera notch on displays that have one. When the macOS bars cover the picture, the controls sit below them. Click the pin to keep the toolbar visible.
 
 To dock the toolbar vertically, drag its dotted handle to the left or right edge and release when the outline appears. The side toolbar is 39 pixels wide. FPS, Video, Loss and RTT read upright. Under **Loss %**, `0.00` means zero measured loss and `<.01` means some loss below 0.01%. Open Performance statistics for the three-decimal before- and after-FEC measurements.
 
