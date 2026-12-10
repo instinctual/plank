@@ -7,6 +7,7 @@ the focused plans and the artifact catalog.
 
 ## Version-matched desktop candidates
 
+The PLANK and PLANK Client `main` branches include the source used for the 1.6.12 candidates.
 **1.6.12-client-ui-refresh** is staged in `artifacts/packages/candidates/1.6.12-client-ui-refresh/`.
 All four packages were built from parent `46ff9642c06adc4326f40fff9c53d56e1c22ed6b`, Client
 `2222d3f0a97460e1b4bec803eb57bbdd6e89c758`, Linux Host `262565f42d31c4f184d321cf74666c3f4f0053a7`
@@ -259,8 +260,8 @@ fixed the black picture when resizing a live macOS session. Its parent was
 revision and the existing mainline transport. Both Clients passed the exact
 2557 × 1430 window regression, adjacent heights and split-display coverage.
 The native Cocoa/Metal test presented a fresh frame after each resize.
-Installation and streaming qualification of the new mainline packages,
-including the macOS 15 Client check, remain open.
+At publication, installed streaming checks for 1.4.27 were still open,
+including the macOS 15 Client check.
 [Candidate tests](https://github.com/instinctual/plank/actions/runs/47159214932) ·
 [Signed candidate](https://github.com/instinctual/plank/actions/runs/47163002151).
 
@@ -426,9 +427,9 @@ Both Mac packages are signed, notarized, stapled and Gatekeeper-accepted.
 | macOS Host | `43121831964` | `signed-macos-host-43121831964-2` |
 | macOS Client | `43121836018` | `signed-macos-client-43121836018-1` |
 
-Host targets remain Rocky 9.7/macOS 26.7+; Clients remain Ubuntu 26.04/macOS 15+.
-Apple packages are Apple Silicon. SDK 27 gates remain; Chris owns macOS 26.7
-installed validation. New 26.7 acceptance was not recorded for this correction.
+The 1.4.18 Hosts targeted Rocky Linux 9.7 and macOS 26.7 or newer. The Clients
+targeted Ubuntu 26.04 and macOS 15 or newer. Both Mac packages used Apple
+Silicon and SDK 27. Installed macOS 26.7 validation was still open for this correction.
 
 Native Mac tests passed 37 display recovery scenarios, nine readiness cases
 (378 checks) and 26 real-QUIC/synthetic capture session scenarios (941 checks).
@@ -590,8 +591,9 @@ the platform-specific gates in [acceptance criteria](docs/development/acceptance
 capture/encode and exact-format 10-bit decoding/presentation, 4K/5K and multi-display
 modes, Wacom/Tablet Margins and recovery, A/V listening/synchronization, microphone,
 camera, clipboard, Mac permissions/uninstall and login/locked takeover.
-Chris owns the identical Host package's macOS 26.7 session validation; Client
-compatibility remains macOS 15 and 27.
+The Apple Silicon Host and Client each require macOS 26.7 or newer. For each
+product, test the same signed installer on both 26.7 and 27. Chris handles the
+installed-session checks on 26.7.
 
 Intel NUC Gen11 is unqualified and its GPU-hang investigation remains stopped;
 do not restore it to acceptance or add a runtime generation blacklist.
