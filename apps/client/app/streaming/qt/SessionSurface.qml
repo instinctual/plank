@@ -48,19 +48,20 @@ Item {
     PerformanceStatistics {
         objectName: "performanceStatistics"
         visible: sessionWindow.statisticsVisible && !sessionWindow.waiting
-        z: 1
+        readonly property bool detached: draggedPosition.x >= 0
+        z: detached ? toolbar.z + 1 : 1
         readonly property int margin: 8
         property point draggedPosition: Qt.point(-1, -1)
         readonly property real defaultX: toolbar.x + row.x + fpsStat.x + (fpsStat.width - width) / 2
-        readonly property real defaultY: toolbar.y + toolbar.height + margin
+        readonly property real topLimit: detached ? sessionWindow.toolbarTop : toolbar.y + toolbar.height
         function fit(value, extent, panelExtent, reserved) {
             const gap = Math.min(margin, Math.max(0, (extent - panelExtent) / 2))
             return Math.round(Math.min(extent - panelExtent - gap, Math.max(gap + reserved, value)))
         }
         width: Math.min(implicitWidth, Math.max(1, surface.width - 2 * margin))
-        height: Math.min(implicitHeight, Math.max(1, surface.height - sessionWindow.toolbarTop - 2 * margin))
-        x: fit(draggedPosition.x < 0 ? defaultX : draggedPosition.x, surface.width, width, 0)
-        y: fit(draggedPosition.y < 0 ? defaultY : draggedPosition.y, surface.height, height, sessionWindow.toolbarTop)
+        height: Math.min(implicitHeight, Math.max(1, surface.height - topLimit - 2 * margin))
+        x: fit(detached ? draggedPosition.x : defaultX, surface.width, width, 0)
+        y: fit(detached ? draggedPosition.y : topLimit + margin, surface.height, height, topLimit)
         onMoveRequested: (left, top) => {
             draggedPosition = Qt.point(fit(left, surface.width, width, 0), fit(top, surface.height, height, sessionWindow.toolbarTop))
         }

@@ -380,7 +380,9 @@ private slots:
         auto* last = window.rootObject()->findChild<QQuickItem*>("lastStatisticsRow");
         QVERIFY(panel && viewport && last);
         QSignalSpy remote(&window, &QtSessionWindow::remoteButton);
-        window.setTelemetry({{"bookmarkCapture", "Native X11"}});
+        window.setBitrateKbps(75000);
+        QVariantMap telemetry{{"bookmarkCapture", "Native X11"}, {"fps", 60.0}, {"videoMbps", 68.4}, {"rtt", 12}, {"loss", 1.25}};
+        window.setTelemetry(telemetry);
         click("fpsStatisticsButton");
         QTRY_VERIFY(window.statisticsVisible() && panel->isVisible());
         QVERIFY(!window.toolbarPopupOpen());
@@ -398,7 +400,8 @@ private slots:
         QTRY_VERIFY(panel->property("expanded").toBool());
         const QVariantMap details{{"source", "Mutter GPU · 10-bit"}, {"encoder", "NVIDIA NVENC"},
             {"stream", "5120 × 2160 · 60 fps"}, {"format", "HEVC 10-bit 4:4:4 · Full range · RGB identity"}};
-        window.setTelemetry({{"bookmarkCapture", "Native X11"}, {"videoDetails", details}});
+        telemetry.insert("videoDetails", details);
+        window.setTelemetry(telemetry);
         const auto shows = [&](const QString& value) {
             for (auto* item : panel->findChildren<QQuickItem*>())
                 if (item->isVisible() && item->property("text").toString() == value) return true;
@@ -409,12 +412,15 @@ private slots:
         QTRY_VERIFY(viewport->height() + 1 >= viewport->property("contentHeight").toReal());
         QVERIFY(last->mapToItem(viewport, {0, last->height()}).y() <= viewport->height() + 1);
         QSignalSpy detailsChanged(&window, &QtSessionWindow::videoDetailsChanged);
-        window.setTelemetry({{"bookmarkCapture", "Native X11"}, {"videoDetails", details}, {"videoMbps", 75.2}});
+        telemetry.insert("fps", 59.99);
+        window.setTelemetry(telemetry);
         QVERIFY(detailsChanged.isEmpty());
         QVERIFY(saveUiSnapshot(window, QStringLiteral("performance-statistics-expanded")));
 
         window.resize(640, 320);
-        QTRY_VERIFY(panel->y() >= 0 && panel->y() + panel->height() <= window.height());
+        auto* toolbar = window.rootObject()->findChild<QQuickItem*>("sessionToolbar");
+        QVERIFY(toolbar);
+        QTRY_VERIFY(panel->y() >= toolbar->y() + toolbar->height() && panel->y() + panel->height() <= window.height());
         QTRY_VERIFY(viewport->property("contentHeight").toReal() > viewport->height());
         QSignalSpy remoteWheel(&window, &QtSessionWindow::remoteWheel);
         const auto inside = viewport->mapToScene(viewport->boundingRect().center());
