@@ -29,13 +29,16 @@ ComboBox {
         contextType: "2d"
 
         onPaint: {
-            context.reset()
-            context.moveTo(1, 1)
-            context.lineTo(width / 2, height - 1)
-            context.lineTo(width - 1, 1)
-            context.lineWidth = 1.5
-            context.strokeStyle = control.enabled ? theme.textSecondary : theme.textDisabled
-            context.stroke()
+            if (!available) return
+            const painter = getContext("2d")
+            if (!painter) return
+            painter.reset()
+            painter.moveTo(1, 1)
+            painter.lineTo(width / 2, height - 1)
+            painter.lineTo(width - 1, 1)
+            painter.lineWidth = 1.5
+            painter.strokeStyle = control.enabled ? theme.textSecondary : theme.textDisabled
+            painter.stroke()
         }
     }
 

@@ -15,6 +15,8 @@ PlankSizedDialog {
     property string acceptText: ""
 
     padding: 20
+    topPadding: bookmarkEditor ? 10 : padding
+    bottomPadding: bookmarkEditor ? 10 : padding
     Overlay.modal: Rectangle { color: "#99101316" }
     background: Rectangle {
         color: theme.surface
