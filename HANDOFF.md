@@ -5,6 +5,35 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Rocky Host candidate with optional Tangent forwarding
+
+**1.6.7-optional-tangent-driver** is staged under
+`artifacts/packages/candidates/1.6.7-optional-tangent-driver/linux/`.
+The Host installs without ELRepo. Provision the kernel-matched driver on
+workstations using Tangent panels. The Host unit makes a best-effort module
+load before opening its restricted sysfs namespace.
+[Installation](packaging/README.md#tangent-element-panels)
+
+GitHub built `plank-host-1.6.7-0.optional_tangent_driver.1.el9.x86_64.rpm`
+(5,495,031 bytes, SHA-256
+`c4633ce9a9a449f6ffb3a65631f0c4cb8d63939dfdefc41130eb979c12d838e3`)
+from parent `28a4e73021d6325315c0a4319aadef0a56e12456`, Host
+`262565f42d31c4f184d321cf74666c3f4f0053a7`, build dependencies
+`2c41dbaff9745a52b4e3f4533db97124310074a7` and Kymux
+`4ee4654d6f15ae30e39056f97b51761fe15322fe`. Rocky 9.7, GCC 14.2.1
+and NVCC 13.2.86 passed the hosted build and package gates.
+[Build and recursive source pins](https://github.com/instinctual/plank/actions/runs/48445565322)
+
+On `5.14.0-611.55.1.el9_7.x86_64`, DNF reproduced the 1.5.10 transaction
+that selected two newer kernel RPMs and the EL9.9 driver. With the candidate,
+DNF selected only PLANK on both a fresh workstation model and an upgrade with
+the EL9.7 driver already installed. These were dependency-resolution tests
+with weak dependencies enabled and no kernel exclusions. The packaged
+scriptlet passed missing, available, loaded and failing module cases.
+Systemd unit verification and a module-load dry run passed. Live panel
+acceptance on the exact RPM remains open. Evidence is under
+`artifacts/qualification/optional-tangent-driver-1.6.7/`.
+
 ## Desktop Client interface candidate
 
 **1.6.6-client-ui-refresh** is staged for Ubuntu and macOS. The launcher starts at
