@@ -5,6 +5,29 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Mainline installers for 1.6.15
+
+All four installers were built from `587272c2c23db4016bbba921374df823362d0e20`.
+Their product source and dependency pins match the qualified candidate described below.
+The packages and checksum manifest are staged in `artifacts/packages/releases/1.6.15/`.
+The protected signing runs produced one Apple Silicon PKG per product for macOS 26.7
+and newer. Apple accepted both for notarization. Stapled ticket validation, Gatekeeper
+assessment and the downloaded-package SHA-256 checks all passed.
+
+| Installer | Size in bytes | SHA-256 | Build |
+| --- | ---: | --- | --- |
+| Rocky Host | 5,496,442 | `f2b3b88d3a4abcdbaec9a0b92d2a430e60428f66a25bc5c9076b73435a48b979` | [Linux](https://github.com/instinctual/plank/actions/runs/48617045801) |
+| Ubuntu Client | 15,137,480 | `3b27b60eedd61303568c26a44d3947f6004fb19364ed5fde73b4964e26e59064` | [Linux](https://github.com/instinctual/plank/actions/runs/48617045801) |
+| macOS Host | 6,593,105 | `215b62cbbcf704984807f40f3fb826ae8eb8f64e7a8ce7d37ce3f372dd2621e1` | [Signed Host](https://github.com/instinctual/plank/actions/runs/48618313532) |
+| macOS Client | 71,137,840 | `9ae7ea0944ceb6863c4c87885cec8147d2ebb4913d5d0ca58993284272ea93c5` | [Signed Client](https://github.com/instinctual/plank/actions/runs/48618319051) |
+
+On the Rocky test workstation, reinstalling the same 1.6.15 candidate with
+`host.conf` absent restored the full packaged template. After site overrides and
+a reboot, local discovery advertised both capture sources and NVENC within 18 seconds.
+The LAN check also passed, and the Host retained its TLS identity. Installed session
+acceptance for the signed Mac packages on 26.7 and 27 is still open.
+[Diagnosing an incomplete Rocky Host configuration](docs/development/build/release-build-runbook.md#rocky-host-shows-offline-after-a-configuration-change)
+
 ## Transport and media qualification for 1.6.15
 
 The Rocky Host, Ubuntu Client and macOS Client use the signed FFmpeg 9.0.3 release at `76c070aa057b590b75343e848f8b98b03c496572`. The Mac Host uses Apple's media frameworks. The build dependencies also carry Vulkan Loader and Headers 1.4.370. All 53 Vulkan loader checks passed. The NVIDIA headers remain at Video Codec SDK 13.0.19 for the supported 595.104.02 driver. [FFmpeg update](https://github.com/instinctual/plank-build-deps/pull/7) · [Vulkan update](https://github.com/instinctual/plank-build-deps/pull/6) · [Pending NVIDIA headers](https://github.com/instinctual/plank-build-deps/pull/8)

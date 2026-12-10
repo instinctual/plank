@@ -152,6 +152,26 @@ inside their specific QtQuick/QtWidgets frameworks, never a general vendor or
 home-directory exemption. They are not operator metadata; do not rebuild Qt or
 edit its runtime strings solely to remove public upstream diagnostics.
 
+## Rocky Host shows Offline after a configuration change
+
+A running `plank-host.service` confirms that the supervisor is alive. Its worker opens
+the HTTPS discovery port. If the port refuses connections and the supervisor reports
+`Unable to fork PLANK worker: Connection reset by peer`, check the preceding worker
+message in `/var/log/plank/host-supervisor.log`.
+
+A read-only filesystem error creating `/etc/plank/credentials/` means the worker fell
+back to a relative TLS path while reading `/etc/plank/host.conf`. Compare the active
+file with the matching RPM's template. Check `cert`, `pkey` and `file_state` under
+`[security]`, and `log_path` under `[logging]`. Restore missing entries while keeping
+the site's overrides and the existing machine certificate, key and state. The
+supervisor retries the worker automatically. Verify that `/serverinfo` answers on the
+configured port and lists the expected capture sources.
+
+The RPM marks `host.conf` as `%config(noreplace)`. An upgrade can leave a customized
+file active and place the packaged template in `host.conf.rpmnew`. When the active
+file was absent in an installed Rocky test, reinstalling the same RPM restored the
+full template. [Packaged Host configuration](../../../packaging/host/linux/config/plank-host.conf)
+
 ## Classify failures correctly
 
 The macOS Host requires FileVault off for access after restart. Introduction
