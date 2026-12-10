@@ -28,12 +28,12 @@ void mouse(QtSessionWindow& window, QEvent::Type type, QPointF position,
     QCoreApplication::sendEvent(&window, &event);
 }
 
-void prepare(QtSessionWindow& window)
+void prepare(QtSessionWindow& window, const QSize& size = QSize(1280, 720))
 {
-    window.resize(1280, 720);
+    window.resize(size);
     window.show();
     QCoreApplication::processEvents();
-    window.setPresentation(fullFrame());
+    window.setPresentation(fullFrame(size));
     window.setRemoteInputEnabled(true);
 }
 
@@ -934,15 +934,15 @@ private slots:
         QCOMPARE(motion.count(), 1);
     }
 
-    void toolbarDocksOnReleaseWithRotatedTextAndUprightButtons()
+    void toolbarDocksWithUprightReadoutsAndVerticalSlider()
     {
         QtSessionWindow window;
-        prepare(window);
-        window.resize(1280, 900);
+        prepare(window, {1280, 900});
+        QTRY_COMPARE(window.rootObject()->size(), QSizeF(window.size()));
         window.setPinned(true);
         window.setDisplayMode(true, false);
         window.setBitrateKbps(75000);
-        window.setTelemetry({{"fps", 60}, {"videoMbps", 68.4}, {"rtt", 12}, {"loss", 0.0},
+        window.setTelemetry({{"fps", 59.9}, {"videoMbps", 68.4}, {"rtt", 12}, {"loss", 1.26},
                              {"microphoneSupported", true}, {"cameraSupported", true}});
         auto* toolbar = window.rootObject()->findChild<QQuickItem*>("sessionToolbar");
         auto* preview = window.rootObject()->findChild<QQuickItem*>("toolbarDockPreview");
@@ -989,7 +989,9 @@ private slots:
             const int lower = adjust(slider->height() - 12);
             QVERIFY(adjust(12) > lower);
             window.setBitrateKbps(75000);
-            for (const auto* name : {"fpsStat", "videoStat", "lossStat", "rttStat"}) {
+            const QRectF rail = toolbar->mapRectToScene(toolbar->boundingRect());
+            const auto sliderBounds = slider->mapRectToScene(slider->boundingRect());
+            for (const auto* name : {"fpsStat", "videoStat", "lossStat", "rttStat", "sideEncoderTarget"}) {
                 auto* readout = toolbar->findChild<QQuickItem*>(name);
                 QVERIFY(readout);
                 const auto* label = readout->findChild<QQuickItem*>("statLabel");
@@ -997,9 +999,31 @@ private slots:
                 QVERIFY(label && value);
                 QCOMPARE(label->property("font").value<QFont>().pixelSize(), 11);
                 QCOMPARE(value->property("font").value<QFont>().pixelSize(), 13);
-                QVERIFY(QLineF(axis(readout), QPointF(0, 1)).length() < 0.01);
-                QVERIFY(value->width() <= readout->width() && value->y() >= label->height());
+                QVERIFY(QLineF(axis(value), QPointF(1, 0)).length() < 0.01);
+                QVERIFY(QLineF(axis(label), QPointF(1, 0)).length() < 0.01);
+                const QRectF number = value->mapRectToScene(value->boundingRect());
+                QVERIFY(rail.contains(number));
+                if (!label->property("text").toString().isEmpty()) {
+                    const QRectF heading = label->mapRectToScene(label->boundingRect());
+                    QVERIFY(rail.contains(heading) && number.top() >= heading.bottom() - 0.01);
+                }
+                const auto* unit = readout->findChild<QQuickItem*>("statUnit");
+                QVERIFY(unit);
+                if (unit->isVisible()) {
+                    QVERIFY(QLineF(axis(unit), QPointF(1, 0)).length() < 0.01);
+                    const QRectF bounds = unit->mapRectToScene(unit->boundingRect());
+                    QVERIFY(rail.contains(bounds) && bounds.top() >= number.bottom() - 0.01);
+                }
+                if (readout->objectName() == QStringLiteral("sideEncoderTarget")) {
+                    QCOMPARE(value->property("text").toString(), QStringLiteral("75.0"));
+                    QCOMPARE(unit->property("text").toString(), QStringLiteral("Mbps"));
+                    QVERIFY(unit->isVisible() && number.top() >= sliderBounds.bottom());
+                }
             }
+            const auto* targetLabel = toolbar->findChild<QQuickItem*>("encoderTargetLabel");
+            QVERIFY(targetLabel);
+            QCOMPARE(targetLabel->property("text").toString(), QStringLiteral("Encoder Target"));
+            QVERIFY(QLineF(axis(targetLabel), QPointF(0, 1)).length() < 0.01);
             const auto name = edge == Qt::LeftEdge ? QStringLiteral("toolbar-left") : QStringLiteral("toolbar-right");
             QVERIFY(saveDock(name));
             const auto control = controlCenter(window, edge == Qt::LeftEdge ? "fpsStatisticsButton" : "videoDetailsButton");
@@ -1022,6 +1046,33 @@ private slots:
         QCOMPARE(saved.size(), 3);
         QVERIFY(remote.isEmpty());
         QTRY_COMPARE(toolbar->height(), 39.0);
+    }
+
+    void sideToolbarKeepsSmallLossVisibleAndValuesInBounds()
+    {
+        QtSessionWindow window;
+        prepare(window);
+        window.setToolbarDock(Qt::LeftEdge);
+        window.setPinned(true);
+        auto* toolbar = window.rootObject()->findChild<QQuickItem*>("sessionToolbar");
+        auto* loss = window.rootObject()->findChild<QQuickItem*>("lossStat");
+        QVERIFY(toolbar && loss);
+        auto* value = loss->findChild<QQuickItem*>("statValue");
+        QVERIFY(value);
+        const QList<QPair<double, QString>> samples{{-1, "—"}, {0, "0.0"}, {0.001, "<0.1"},
+                                                   {0.099, "<0.1"}, {0.1, "0.1"}, {1.26, "1.3"}, {100, "100.0"}};
+        for (const auto& sample : samples) {
+            window.setTelemetry({{"fps", 240}, {"videoMbps", 150.1}, {"rtt", 1234}, {"loss", sample.first}});
+            QCOMPARE(value->property("text").toString(), sample.second);
+            for (const auto* statName : {"fpsStat", "videoStat", "lossStat", "rttStat", "sideEncoderTarget"}) {
+                auto* readout = toolbar->findChild<QQuickItem*>(statName);
+                QVERIFY(readout);
+                auto* number = readout->findChild<QQuickItem*>("statValue");
+                QVERIFY(number);
+                const QRectF fitted = number->mapRectToItem(toolbar, number->boundingRect());
+                QVERIFY2(fitted.left() >= 0 && fitted.right() <= toolbar->width(), statName);
+            }
+        }
     }
 
     void sideDockHasATemporaryTopCenterReveal()

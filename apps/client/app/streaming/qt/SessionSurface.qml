@@ -124,32 +124,62 @@ Item {
         required property string label
         required property string value
         required property string widthSample
+        property string unit: ""
         property bool information: false
         property color valueColor: theme.textPrimary
-        implicitWidth: Math.max(labelText.implicitWidth + (information ? 16 : 0), valueText.implicitWidth, Math.ceil(valueMetrics.advanceWidth))
-        implicitHeight: labelText.implicitHeight + valueText.implicitHeight
-        Text {
-            id: labelText
-            objectName: "statLabel"
-            text: stat.label
-            color: theme.textSecondary
-            font.pixelSize: 11
-        }
-        Text {
-            id: valueText
-            objectName: "statValue"
-            y: labelText.height
-            text: stat.value
-            color: stat.valueColor
-            font.pixelSize: 13
-        }
-        ToolbarIcon {
-            visible: stat.information
+        readonly property bool separateUnit: toolbar.vertical && unit.length > 0
+        implicitWidth: toolbar.vertical ? reading.implicitHeight :
+            Math.max(reading.headingWidth, valueText.implicitWidth, Math.ceil(valueMetrics.advanceWidth))
+        implicitHeight: toolbar.vertical ? toolbar.thickness : reading.implicitHeight
+        Item {
+            id: reading
+            anchors.centerIn: parent
             rotation: -toolbar.angle
-            width: 13; height: 13
-            x: labelText.implicitWidth + 3
-            anchors.verticalCenter: labelText.verticalCenter
-            source: "icons/info.svg"
+            width: toolbar.vertical ? stat.height : stat.width
+            height: toolbar.vertical ? stat.width : stat.height
+            readonly property int iconGap: toolbar.vertical ? 1 : 3
+            readonly property real headingWidth: labelText.implicitWidth + (stat.information ? info.width + iconGap : 0)
+            readonly property real headingHeight: stat.label.length ? labelText.implicitHeight : 0
+            implicitHeight: headingHeight + valueText.implicitHeight + (stat.separateUnit ? unitText.implicitHeight : 0)
+            function leading(lineWidth) {
+                return toolbar.vertical ? Math.round((width - lineWidth) / 2) : 0
+            }
+            Text {
+                id: labelText
+                objectName: "statLabel"
+                x: reading.leading(reading.headingWidth)
+                text: stat.label
+                color: theme.textSecondary
+                font.pixelSize: 11
+            }
+            ToolbarIcon {
+                id: info
+                visible: stat.information
+                width: toolbar.vertical ? 10 : 13
+                height: width
+                x: labelText.x + labelText.implicitWidth + reading.iconGap
+                anchors.verticalCenter: labelText.verticalCenter
+                source: "icons/info.svg"
+            }
+            Text {
+                id: valueText
+                objectName: "statValue"
+                x: reading.leading(implicitWidth)
+                y: reading.headingHeight
+                text: stat.value + (stat.unit && !stat.separateUnit ? " " + stat.unit : "")
+                color: stat.valueColor
+                font.pixelSize: 13
+            }
+            Text {
+                id: unitText
+                objectName: "statUnit"
+                x: reading.leading(implicitWidth)
+                y: valueText.y + valueText.implicitHeight
+                visible: stat.separateUnit
+                text: stat.unit
+                color: theme.textSecondary
+                font.pixelSize: 11
+            }
         }
         TextMetrics {
             id: valueMetrics
@@ -306,7 +336,8 @@ Item {
                     objectName: "videoStat"
                     label: qsTr("Video")
                     information: true
-                    value: (sessionWindow.telemetry.videoMbps || 0).toFixed(1) + " Mbps"
+                    value: (sessionWindow.telemetry.videoMbps || 0).toFixed(1)
+                    unit: "Mbps"
                     widthSample: "999.9 Mbps"
                     ReadoutButton {
                         objectName: "videoDetailsButton"
@@ -318,8 +349,13 @@ Item {
                 StatReadout {
                     objectName: "lossStat"
                     property real loss: sessionWindow.telemetry.loss === undefined ? -1 : sessionWindow.telemetry.loss
-                    label: "Loss"
-                    value: (loss < 0 ? "—" : loss.toFixed(3)) + "%"
+                    label: toolbar.vertical ? qsTr("Loss %") : qsTr("Loss")
+                    value: {
+                        if (!toolbar.vertical) return (loss < 0 ? "—" : loss.toFixed(3)) + "%"
+                        if (loss < 0) return "—"
+                        if (loss > 0 && loss < 0.1) return "<0.1"
+                        return loss.toFixed(1)
+                    }
                     widthSample: "100.000%"
                     valueColor: {
                         if (loss < 0) return "#8aa6c9"
@@ -334,11 +370,14 @@ Item {
                     objectName: "rttStat"
                     readonly property real milliseconds: Number(sessionWindow.telemetry.rtt || 0)
                     label: "RTT"
-                    value: (milliseconds > 0 && isFinite(milliseconds) ?
-                                (milliseconds > 999 ? ">999" : Math.round(milliseconds).toString()) : "—") + " ms"
+                    value: milliseconds > 0 && isFinite(milliseconds) ?
+                               (milliseconds > 999 ? ">999" : Math.round(milliseconds).toString()) : "—"
+                    unit: "ms"
                     widthSample: ">999 ms"
                 }
                 ColumnLayout {
+                    id: targetControls
+                    readonly property string megabits: (sessionWindow.bitrateKbps / 1000).toFixed(1)
                     spacing: 0
                     TextMetrics {
                         id: targetWidthMetrics
@@ -347,9 +386,11 @@ Item {
                     }
                     Text {
                         id: targetText
+                        objectName: "encoderTargetLabel"
                         Divider { anchors.verticalCenterOffset: 6 }
                         Layout.preferredWidth: Math.max(implicitWidth, Math.ceil(targetWidthMetrics.advanceWidth))
-                        text: "Encoder Target " + (sessionWindow.bitrateKbps / 1000).toFixed(1) + " Mbps"
+                        horizontalAlignment: toolbar.vertical ? Text.AlignHCenter : Text.AlignLeft
+                        text: toolbar.vertical ? qsTr("Encoder Target") : qsTr("Encoder Target %1 Mbps").arg(targetControls.megabits)
                         color: sessionWindow.liveSession && !sessionWindow.telemetry.bitrateConfirmed ? "#edc76b" : "#eff1f4"
                         font.pixelSize: 13
                     }
@@ -369,11 +410,21 @@ Item {
                             to: sessionWindow.maximumBitrateKbps
                             stepSize: sessionWindow.bitrateStepKbps
                             value: sessionWindow.bitrateKbps
+                            Accessible.name: qsTr("Encoder target bitrate")
                             focusPolicy: Qt.NoFocus
                             enabled: !sessionWindow.liveSession || !!sessionWindow.telemetry.bitrateEnabled
                             onMoved: sessionWindow.bitrateKbps = Math.round(value)
                         }
                     }
+                }
+                StatReadout {
+                    objectName: "sideEncoderTarget"
+                    visible: toolbar.vertical
+                    label: ""
+                    value: targetControls.megabits
+                    unit: "Mbps"
+                    widthSample: "999.9"
+                    valueColor: targetText.color
                 }
                 RowLayout {
                     id: controls
