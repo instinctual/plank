@@ -660,6 +660,7 @@ GridView {
 
         contentItem: PlankBookmarkPages {
             id: editPages
+            formWidth: editBookmarkDialog.availableWidth
             showUsb: Qt.platform.os === "linux" && editCaptureSource.captureSource !== 2
             connectionFields: [
                 Label {
@@ -760,7 +761,7 @@ GridView {
                 Label { text: qsTr("Client window"); font.bold: true },
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: width >= 560 ? 3 : 1
+                    columns: editPages.formWidth >= 560 ? 3 : 1
                     columnSpacing: 12
                     PlankClientDisplayBox {
                         id: editClientDisplays
@@ -801,7 +802,7 @@ GridView {
             videoFields: [
                 Label { text: qsTr("Capture and encoding"); font.weight: Font.DemiBold },
                 GridLayout {
-                    Layout.fillWidth: true; columns: width >= 490 ? 2 : 1; columnSpacing: 12
+                    Layout.fillWidth: true; columns: editPages.formWidth >= 490 ? 2 : 1; columnSpacing: 12
                     ColumnLayout {
                         Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
                         Label {

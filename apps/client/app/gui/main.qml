@@ -20,6 +20,7 @@ PlankLauncherWindow {
     readonly property var bookmarkPage: stackView.depth > 1 ? stackView.get(0) : stackView.currentItem
     property real preferredEditorHeight: 0
     property bool editorSizeLocked: false
+    property bool launcherMeasured: false
     onScreenChanged: editorSizeLocked = false
     onFontChanged: editorSizeLocked = false
     // Once the editor opens, its draft and previously visited tabs have their
@@ -28,14 +29,14 @@ PlankLauncherWindow {
         target: window
         property: "preferredEditorHeight"
         when: !window.editorSizeLocked && !addPcDialog.visible
-        value: addPages.tallestFormHeight + addPages.tabStripHeight + addPcDialog.topPadding + addPcDialog.bottomPadding +
+        value: addPages.implicitHeight + addPcDialog.topPadding + addPcDialog.bottomPadding +
                Math.max(addPcDialog.header.implicitHeight, window.bookmarkPage?.editorHeaderHeight ?? 0) +
                addPcDialog.footer.implicitHeight + 2 * (addPcDialog.spacing + addPcDialog.verticalMargin)
         restoreMode: Binding.RestoreNone
     }
     // Preferences occupies the launcher page directly. Only the bookmark editor
     // needs the space for a dialog title, tabs and Save/Cancel.
-    pageContentHeight: runConfigChecks ? Math.max(bookmarkPage?.bookmarkListHeight ?? 0,
+    pageContentHeight: runConfigChecks && launcherMeasured ? Math.max(bookmarkPage?.bookmarkListHeight ?? 0,
         preferencesLoader.item?.implicitHeight ?? 0, preferredEditorHeight) : 0
 
     Loader {
@@ -57,7 +58,11 @@ PlankLauncherWindow {
     Material.primary: theme.chrome
     Material.accent: theme.accent
 
-    Component.onCompleted: {
+    Component.onCompleted: Qt.callLater(openLauncher)
+    function openLauncher() {
+        addPages.measureForms()
+        launcherMeasured = true
+        fitContents()
         // The PLANK launcher is always a normal desktop window.
         window.show()
 
@@ -388,7 +393,10 @@ PlankLauncherWindow {
         // keeping the dialog inside smaller launcher windows. The dialog still
         // blocks the launcher, but it must not wash out the UI behind it.
         width: Math.min(720, parent.width - 32)
-        onWidthChanged: window.editorSizeLocked = false
+        onWidthChanged: {
+            window.editorSizeLocked = false
+            if (window.launcherMeasured && !visible) Qt.callLater(addPages.measureForms)
+        }
         dim: false
 
         function suggestedNickname(address) {
@@ -499,9 +507,7 @@ PlankLauncherWindow {
 
         contentItem: PlankBookmarkPages {
             id: addPages
-            unmeasuredDisplayHeight: addDisplayPreview.pendingCaptionHeight + Math.max(0,
-                addResolutionTitle.implicitHeight + addResolutionColumn.spacing + addVirtualMode1.implicitHeight -
-                addResolutionRow.implicitHeight)
+            formWidth: addPcDialog.availableWidth
             showUsb: Qt.platform.os === "linux" && addCaptureSource.captureSource !== 2
             connectionFields: [
                 Label {
@@ -573,16 +579,15 @@ PlankLauncherWindow {
                     windowed: addWindowMode.startWindowed
                 },
                 RowLayout {
-                    id: addResolutionRow
                     Layout.fillWidth: true
                     spacing: 12
                     ColumnLayout {
-                        id: addResolutionColumn
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        visible: addCaptureSource.captureSource === 2 ? addHostLayout.layoutChoice === 1 : addHostLayout.layoutChoice >= 2
+                        // Measure the tallest selectable form before showing the launcher.
+                        visible: !addPcDialog.visible || (addCaptureSource.captureSource === 2 ?
+                            addHostLayout.layoutChoice === 1 : addHostLayout.layoutChoice >= 2)
                         Label {
-                            id: addResolutionTitle
                             text: addCaptureSource.captureSource === 2 ? qsTr("Mac desktop resolution") : (addHostLayout.layoutChoice === 3 ? qsTr("Left display resolution") : qsTr("Virtual display resolution"))
                             font.bold: true
                         }
@@ -603,7 +608,7 @@ PlankLauncherWindow {
                     ColumnLayout {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
-                        visible: addCaptureSource.captureSource !== 2 && addHostLayout.layoutChoice === 3
+                        visible: !addPcDialog.visible || (addCaptureSource.captureSource !== 2 && addHostLayout.layoutChoice === 3)
                         Label {
                             text: qsTr("Right display resolution")
                             font.bold: true
@@ -628,7 +633,7 @@ PlankLauncherWindow {
                 Label { text: qsTr("Client window"); font.bold: true },
                 GridLayout {
                     Layout.fillWidth: true
-                    columns: width >= 560 ? 3 : 1
+                    columns: addPages.formWidth >= 560 ? 3 : 1
                     columnSpacing: 12
                     PlankClientDisplayBox {
                         id: addClientDisplays
@@ -670,7 +675,7 @@ PlankLauncherWindow {
             videoFields: [
                 Label { text: qsTr("Capture and encoding"); font.weight: Font.DemiBold },
                 GridLayout {
-                    Layout.fillWidth: true; columns: width >= 490 ? 2 : 1; columnSpacing: 12
+                    Layout.fillWidth: true; columns: addPages.formWidth >= 490 ? 2 : 1; columnSpacing: 12
                     ColumnLayout {
                         Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
                         Label {

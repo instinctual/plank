@@ -1,3 +1,10 @@
+## 1.6.8 — Launcher and bookmark displays
+
+### Client
+
+- With a short bookmark list, the launcher sizes itself to the controls at their actual width. Longer lists can still grow to 75% of the screen.
+- The Displays tab now has one Session preview showing how the picture fits your selected screens.
+
 ## 1.6.6 — Bookmark editor
 
 ### Client
