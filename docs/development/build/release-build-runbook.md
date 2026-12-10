@@ -327,6 +327,10 @@ Linux Host/Client packages own the administrator-editable
 `/etc/sysctl.d/10-plank-receive-buffer.conf`, which sets only `net.core.rmem_max`
 to 4194304. They preserve an already higher running ceiling during installation
 and otherwise apply only that sysctl prefix, honoring later sysctl.d overrides.
+The disposable Ubuntu transport-test runner applies this same packaged floor and
+checks the socket's actual grant before testing. Its log records the initial
+ceiling. This reproduces the installed Linux configuration for the 1.6 MB
+keyframe test and keeps all loss and latency assertions in force.
 `rmem_default`, send buffers and network-device queues are unchanged. Keep a
 higher administrator ceiling in this file or a later sysctl.d file; normal boot
 ordering applies. Removal does not shrink live socket buffers or reset running

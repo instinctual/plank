@@ -27,6 +27,28 @@ jobs:
         with:
           persist-credentials: false
       - run: git submodule update --init third_party/kyber-kymux
+      - name: Apply the installed Linux receive-buffer policy on this disposable runner
+        run: |
+          policy=packaging/common/linux/10-plank-receive-buffer.conf
+          required=$(awk '$1 == "net.core.rmem_max" && $2 == "=" {print $3}' "$policy")
+          test "$required" -gt 0
+          current=$(sysctl -n net.core.rmem_max)
+          echo "Initial UDP receive ceiling: $current bytes. Packaged ceiling: $required bytes."
+          if (( current < required )); then
+            sudo sysctl --load "$policy"
+          fi
+          python3 - "$required" <<'PY'
+          import socket
+          import sys
+
+          requested = int(sys.argv[1])
+          with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+              probe.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, requested)
+              granted = probe.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
+          print(f"Loopback SO_RCVBUF requested={requested} reported={granted}")
+          if granted < 2 * requested:
+              sys.exit("Linux did not grant the packaged receive-buffer allowance")
+          PY
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         id: rust-cache
         with:
