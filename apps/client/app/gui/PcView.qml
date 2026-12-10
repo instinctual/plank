@@ -542,7 +542,6 @@ GridView {
         headingIcon: "qrc:/res/interface/bookmark.svg"
         showCloseButton: true
         acceptText: qsTr("Save bookmark")
-        footerNote: qsTr("Applies to this bookmark")
         subtitle: originalNickname + " · " + originalAddress
         width: Math.min(720, parent.width - 32)
         dim: false
@@ -788,7 +787,6 @@ GridView {
                 }
             ]
             videoFields: [
-                Label { text: qsTr("Capture and encoding"); font.weight: Font.DemiBold },
                 GridLayout {
                     Layout.fillWidth: true; columns: width >= 490 ? 2 : 1; columnSpacing: 12
                     ColumnLayout {
@@ -844,7 +842,7 @@ GridView {
                 },
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Saved independently for each encoding profile. Toolbar adjustments apply only to the active session.")
+                    text: qsTr("Toolbar adjustments apply only to the active session.")
                     wrapMode: Text.Wrap
                     opacity: 0.72
                 }

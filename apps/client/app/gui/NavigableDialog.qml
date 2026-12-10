@@ -11,7 +11,6 @@ PlankSizedDialog {
     readonly property bool hasWorkstation: !!workstationName || !!workstationAddress
     property url headingIcon
     property bool showCloseButton: false
-    property string footerNote: ""
     property string acceptText: ""
 
     padding: 20
@@ -80,7 +79,7 @@ PlankSizedDialog {
             }
         }
     }
-    footer: PlankDialogActions { visible: count > 0; note: control.footerNote }
+    footer: PlankDialogActions { visible: count > 0 }
     onAboutToShow: {
         const ok = standardButton(Dialog.Ok)
         if (ok && acceptText) ok.text = acceptText

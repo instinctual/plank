@@ -36,7 +36,7 @@ ColumnLayout {
         valueRole: "value"
         Accessible.description: qsTr("Fullscreen and Match Client use the selected screens.")
         ToolTip.text: Accessible.description
-        ToolTip.visible: hovered || visualFocus
+        ToolTip.visible: (hovered || visualFocus) && !down
         ToolTip.delay: 600
         onActivated: root.selection = currentValue
         delegate: ItemDelegate {

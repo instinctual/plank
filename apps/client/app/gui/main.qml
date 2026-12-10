@@ -365,7 +365,6 @@ PlankLauncherWindow {
         headingIcon: "qrc:/res/interface/bookmark.svg"
         showCloseButton: true
         acceptText: qsTr("Save bookmark")
-        footerNote: qsTr("Applies to this bookmark")
         modal: true
         closePolicy: Popup.CloseOnEscape
         property var virtualModeChoices: ComputerManager.plankVirtualModeChoices()
@@ -637,7 +636,6 @@ PlankLauncherWindow {
                 }
             ]
             videoFields: [
-                Label { text: qsTr("Capture and encoding"); font.weight: Font.DemiBold },
                 GridLayout {
                     Layout.fillWidth: true; columns: width >= 490 ? 2 : 1; columnSpacing: 12
                     ColumnLayout {
@@ -693,7 +691,7 @@ PlankLauncherWindow {
                 },
                 Label {
                     Layout.fillWidth: true
-                    text: qsTr("Saved independently for each encoding profile. Toolbar adjustments apply only to the active session.")
+                    text: qsTr("Toolbar adjustments apply only to the active session.")
                     wrapMode: Text.Wrap
                     opacity: 0.72
                 }
