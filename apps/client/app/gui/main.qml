@@ -623,11 +623,10 @@ PlankLauncherWindow {
                             text: qsTr("Scaling")
                             font.bold: true
                         }
-                        PlankComboBox {
+                        PlankScalingBox {
                             id: addScalingChoice
                             Layout.fillWidth: true
-                            currentIndex: 0
-                            model: [qsTr("Native (1:1 pixels)"), qsTr("Scaled-Span")]
+                            macHost: addCaptureSource.captureSource === 2
                         }
                     }
                     PlankWindowModeBox {
@@ -636,14 +635,6 @@ PlankLauncherWindow {
                         Layout.alignment: Qt.AlignTop
                         Layout.preferredWidth: 1
                     }
-                },
-                Label {
-                    Layout.fillWidth: true
-                    text: addCaptureSource.captureSource === 2 ?
-                        qsTr("Mac Hosts stream the prepared desktop resolution. The Client fits the picture to its window.") :
-                        qsTr("Native streams the Host’s original pixels. Scaled-Span sizes the stream for the selected Client displays. Both fit the picture to the window.")
-                    wrapMode: Text.Wrap
-                    opacity: 0.72
                 }
             ]
             videoFields: [
@@ -661,10 +652,7 @@ PlankLauncherWindow {
                             Layout.fillWidth: true
                             hostAddress: addressText.text
                             probingEnabled: addPcDialog.visible
-                            onCaptureSourceChanged: {
-                                addHostLayout.selectLayout(0)
-                                Qt.callLater(addPcDialog.applyProfileBitrate)
-                            }
+                            onCaptureSourceChanged: Qt.callLater(addPcDialog.applyProfileBitrate)
                         }
                     }
                     ColumnLayout {

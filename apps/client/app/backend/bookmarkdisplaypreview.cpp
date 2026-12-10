@@ -80,7 +80,24 @@ QVariantMap BookmarkDisplayPreview::describe(const QVariantMap& request, const Q
     const bool keepHostPixels = request.value("native").toBool() || request.value("macHost").toBool();
     const QSize stream = (host.isEmpty() || keepHostPixels) ? host : PlankDisplayMode::resolve(streamTarget, host);
     const QRect content = PlankPresentation::videoRect(host, stream);
+    if (!content.isEmpty()) {
+        // Round endpoints rather than widths so adjacent outputs meet at fractional scales.
+        const auto encodedPoint = [&](int x, int y) {
+            return content.topLeft() + QPoint(qRound(qreal(x) * content.width() / host.width()),
+                                              qRound(qreal(y) * content.height() / host.height()));
+        };
+        QVariantList encodedRects;
+        for (const auto& value : hostRects) {
+            const QRect r = value.toRect();
+            const auto start = encodedPoint(r.x(), r.y());
+            const auto end = encodedPoint(r.x() + r.width(), r.y() + r.height());
+            encodedRects.append(QRect(start, QSize(end.x() - start.x(), end.y() - start.y())));
+        }
+        result.insert("streamRects", encodedRects);
+        result.insert("hostToStreamScale", qreal(content.width()) / host.width());
+    }
     const bool windowed = request.value("windowed").toBool();
+    QSize view = windowed ? QSize() : combined;
     QVariantList screens;
     QSize panels(0, 0);
     int x = 0;
@@ -98,23 +115,26 @@ QVariantMap BookmarkDisplayPreview::describe(const QVariantMap& request, const Q
             const auto slice = PlankPresentation::sliceForDrawable(stream, windowed ? viewport.size() : combined,
                                                                   output, viewport.size());
             screen.insert("viewport", viewport);
-            if (windowed) result.insert("viewSize", viewport.size());
+            if (windowed) view = viewport.size();
             if (slice.visible) {
-                // Place the whole source in the viewport's coordinate space. Its
-                // clip reveals exactly the same portion as the session renderer.
+                // Place the encoded stream in viewport coordinates. Each screen
+                // clips that stream to the same slice as the live renderer.
                 const auto& src = slice.sourceRect;
                 const auto& dst = slice.destinationRect;
                 const qreal sx = dst.width() / src.width(), sy = dst.height() / src.height();
-                screen.insert("picture", QRectF(dst.x() + (content.x() - src.x()) * sx,
-                                                dst.y() + (content.y() - src.y()) * sy,
-                                                content.width() * sx, content.height() * sy));
+                screen.insert("picture", QRectF(dst.x() - src.x() * sx, dst.y() - src.y() * sy,
+                                                stream.width() * sx, stream.height() * sy));
             }
         }
         screens.append(screen);
         x += size.width();
     }
     result.insert("streamSize", stream);
-    if (!windowed) result.insert("viewSize", combined);
+    result.insert("viewSize", view);
+    if (!stream.isEmpty() && !view.isEmpty()) {
+        const QRect displayed = PlankPresentation::videoRect(stream, view);
+        result.insert("streamToViewScale", qreal(displayed.width()) / stream.width());
+    }
     result.insert("clientSize", panels);
     result.insert("screens", screens);
     return result;

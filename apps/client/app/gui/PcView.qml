@@ -774,10 +774,10 @@ GridView {
                             text: qsTr("Scaling")
                             font.bold: true
                         }
-                        PlankComboBox {
+                        PlankScalingBox {
                             id: editScalingChoice
                             Layout.fillWidth: true
-                            model: [qsTr("Native (1:1 pixels)"), qsTr("Scaled-Span")]
+                            macHost: editCaptureSource.captureSource === 2
                         }
                     }
                     PlankWindowModeBox {
@@ -786,14 +786,6 @@ GridView {
                         Layout.alignment: Qt.AlignTop
                         Layout.preferredWidth: 1
                     }
-                },
-                Label {
-                    Layout.fillWidth: true
-                    text: editCaptureSource.captureSource === 2 ?
-                        qsTr("Mac Hosts stream the prepared desktop resolution. The Client fits the picture to its window.") :
-                        qsTr("Native streams the Host’s original pixels. Scaled-Span sizes the stream for the selected Client displays. Both fit the picture to the window.")
-                    wrapMode: Text.Wrap
-                    opacity: 0.72
                 }
             ]
             videoFields: [
@@ -811,10 +803,7 @@ GridView {
                             Layout.fillWidth: true
                             hostAddress: editAddressText.text
                             probingEnabled: editBookmarkDialog.visible
-                            onCaptureSourceChanged: {
-                                editHostLayout.selectLayout(0)
-                                Qt.callLater(editBookmarkDialog.applyProfileBitrate)
-                            }
+                            onCaptureSourceChanged: Qt.callLater(editBookmarkDialog.applyProfileBitrate)
                         }
                     }
                     ColumnLayout {

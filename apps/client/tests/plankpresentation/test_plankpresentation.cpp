@@ -10,6 +10,7 @@ class TestPlankPresentation : public QObject
 
 private slots:
     void bookmarkPreviewShowsUnequalDisplaysAndStreamResolution();
+    void bookmarkPreviewMapsUnequalOutputsThroughBothScalingStages();
     void bookmarkPreviewUsesTheSelectedWindowAndMonitorSeams();
     void bookmarkPreviewUsesKnownPhysicalAndMacLayouts();
     void exactDualOutputSlices();
@@ -365,6 +366,31 @@ void TestPlankPresentation::bookmarkPreviewShowsUnequalDisplaysAndStreamResoluti
     request["leftModeIndex"] = choices.indexOf("5120x2160");
     request["rightModeIndex"] = choices.indexOf("5120x2160");
     QVERIFY(BookmarkDisplayPreview::describe(request, screens).value("hostSize").toSize().isEmpty());
+}
+
+void TestPlankPresentation::bookmarkPreviewMapsUnequalOutputsThroughBothScalingStages()
+{
+    const QVector<BookmarkDisplayPreview::Monitor> screens{monitor({0, 0, 5120, 2160}, true)};
+    const auto modes = NvOutputTopology::qualifiedVirtualModes();
+    QVariantMap request{{"layout", 3}, {"leftModeIndex", modes.indexOf("5120x2160")},
+                        {"rightModeIndex", modes.indexOf("2560x1440")}, {"native", true}};
+    const QVariantList native{QRect(0, 0, 5120, 2160), QRect(5120, 0, 2560, 1440)};
+    const QVariantList scaled{QRect(0, 0, 3413, 1440), QRect(3413, 0, 1707, 960)};
+    const QRectF displayed(0, 360, 5120, 1440);
+    auto preview = BookmarkDisplayPreview::describe(request, screens);
+    QCOMPARE(preview.value("streamSize").toSize(), QSize(7680, 2160));
+    QCOMPARE(preview.value("streamRects").toList(), native);
+    QCOMPARE(preview.value("hostToStreamScale").toDouble(), 1.);
+    QCOMPARE(preview.value("streamToViewScale").toDouble(), 2. / 3.);
+    QCOMPARE(preview.value("screens").toList().first().toMap().value("picture").toRectF(), displayed);
+
+    request["native"] = false;
+    preview = BookmarkDisplayPreview::describe(request, screens);
+    QCOMPARE(preview.value("streamSize").toSize(), QSize(5120, 1440));
+    QCOMPARE(preview.value("streamRects").toList(), scaled);
+    QCOMPARE(preview.value("hostToStreamScale").toDouble(), 2. / 3.);
+    QCOMPARE(preview.value("streamToViewScale").toDouble(), 1.);
+    QCOMPARE(preview.value("screens").toList().first().toMap().value("picture").toRectF(), displayed);
 }
 
 void TestPlankPresentation::bookmarkPreviewUsesTheSelectedWindowAndMonitorSeams()

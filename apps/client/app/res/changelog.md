@@ -1,3 +1,10 @@
+## 1.6.10 — Bookmark display settings
+
+### Client
+
+- Switching between NvFBC and Native X11 keeps the selected Host display layout and both virtual display resolutions.
+- The larger Session preview draws each monitor with its stream resolution. It shows the window or fullscreen size, the stream size and how much scaling happens at the Host and Client.
+
 ## 1.6.9 — Launcher and bookmark displays
 
 ### Client

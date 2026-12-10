@@ -34,6 +34,10 @@ ColumnLayout {
         Layout.fillWidth: true
         textRole: "text"
         valueRole: "value"
+        Accessible.description: qsTr("Fullscreen and Match Client use the selected screens.")
+        ToolTip.text: Accessible.description
+        ToolTip.visible: hovered || visualFocus
+        ToolTip.delay: 600
         onActivated: root.selection = currentValue
         delegate: ItemDelegate {
             required property var modelData
@@ -43,11 +47,5 @@ ColumnLayout {
             enabled: modelData.enabled
             highlighted: choice.highlightedIndex === index
         }
-    }
-    Label {
-        Layout.fillWidth: true
-        text: qsTr("Choose where this session appears fullscreen. Match Client uses only these displays.")
-        wrapMode: Text.Wrap
-        opacity: 0.72
     }
 }

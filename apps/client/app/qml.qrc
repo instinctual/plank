@@ -28,6 +28,7 @@
         <file>gui/PlankHostLayoutBox.qml</file>
         <file>gui/PlankBookmarkDisplayPreview.qml</file>
         <file>gui/PlankClientDisplayBox.qml</file>
+        <file>gui/PlankScalingBox.qml</file>
         <file>gui/PlankWindowModeBox.qml</file>
         <file>gui/PlankButton.qml</file>
         <file>gui/PlankBitrateControl.qml</file>

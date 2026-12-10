@@ -146,6 +146,20 @@ private slots:
             QVERIFY(!button(expected.size()));
         }
 
+        root->setProperty("captureSource", 0);
+        QCOMPARE(choice->property("layoutChoice").toInt(), 0); // Mac fixed is not Linux physical.
+        root->setProperty("policy", 1);
+        for (int layout : {0, 1, 2, 3}) {
+            QVERIFY(select(layout));
+            for (int source : {1, 0}) {
+                root->setProperty("captureSource", source);
+                QCOMPARE(choice->property("layoutChoice").toInt(), layout);
+                QTRY_VERIFY(button(layout) && button(layout)->property("checked").toBool());
+            }
+        }
+        root->setProperty("captureSource", 2);
+        QCOMPARE(choice->property("layoutChoice").toInt(), 0);
+
         for (int captureSource : {0, 1}) {
             root->setProperty("captureSource", captureSource);
             root->setProperty("policy", 1);

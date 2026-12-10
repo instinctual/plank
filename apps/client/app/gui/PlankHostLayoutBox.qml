@@ -22,7 +22,8 @@ Control {
         layoutChoice = value >= 0 && value < labels.length && !(value === 1 && matchHostUnavailable) ? value : 0
     }
     onMatchHostUnavailableChanged: if (matchHostUnavailable && layoutChoice === 1) selectLayout(0)
-    onCaptureSourceChanged: selectLayout(0)
+    // Linux capture sources share layout IDs. A different Host platform has its own choices.
+    onMacHostChanged: selectLayout(0)
 
     PlankTheme { id: theme }
     padding: 0

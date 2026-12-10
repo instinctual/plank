@@ -38,16 +38,26 @@ ColumnLayout {
     function dimensions(size) {
         return size && size.width > 0 ? qsTr("%1 × %2").arg(size.width).arg(size.height) : ""
     }
+    function percent(ratio) {
+        const value = Math.round(ratio * 1000) / 10
+        return qsTr("%1%").arg(value.toLocaleString(Qt.locale(), "f", Number.isInteger(value) ? 0 : 1))
+    }
+    function monitorDescription(index) {
+        const host = geometry.hostRects?.[index]
+        const stream = geometry.streamRects?.[index]
+        if (!host || !stream) return ""
+        return qsTr("Display %1. Host %2. Stream %3.").arg(index + 1)
+            .arg(dimensions(host)).arg(dimensions(stream))
+    }
     PlankTheme { id: theme }
 
     // Clip the sample desktop at each Client viewport, including across screen seams.
-    component DesktopPicture: Rectangle {
+    component DesktopPicture: Item {
         id: picture
-        color: theme.canvas
-        readonly property real scaleX: root.geometry.hostSize?.width > 0 ? width / root.geometry.hostSize.width : 0
-        readonly property real scaleY: root.geometry.hostSize?.height > 0 ? height / root.geometry.hostSize.height : 0
+        readonly property real scaleX: root.geometry.streamSize?.width > 0 ? width / root.geometry.streamSize.width : 0
+        readonly property real scaleY: root.geometry.streamSize?.height > 0 ? height / root.geometry.streamSize.height : 0
         Repeater {
-            model: root.geometry.hostRects || []
+            model: root.geometry.streamRects || []
             delegate: Rectangle {
                 id: monitor
                 required property rect modelData
@@ -59,21 +69,28 @@ ColumnLayout {
                 clip: true
                 color: index % 2 ? theme.surfaceRaised : theme.accentSoft
                 border.color: index % 2 ? theme.textSecondary : theme.accent
-                Rectangle {
-                    x: parent.width * 0.12; y: parent.height * 0.18
-                    width: parent.width * 0.76; height: parent.height * 0.64
-                    color: theme.field
-                    Rectangle {
-                        width: parent.width; height: parent.height * 0.14
-                        color: monitor.border.color; opacity: 0.6
+                Column {
+                    anchors.centerIn: parent
+                    spacing: 2
+                    Label {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: monitor.index + 1; color: theme.textPrimary
+                        font.pixelSize: 18; font.weight: Font.DemiBold
+                        visible: monitor.width >= implicitWidth + 4 && monitor.height >= implicitHeight + 2
+                        Accessible.ignored: true
                     }
                     Label {
-                        anchors.centerIn: parent
-                        text: monitor.index + 1; color: theme.textPrimary; font.pixelSize: 12
-                        visible: parent.width >= 16 && parent.height >= 21
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: root.dimensions(monitor.modelData)
+                        font.pixelSize: 12; color: theme.textPrimary
+                        visible: monitor.width >= implicitWidth + 8 && monitor.height >= 44
                         Accessible.ignored: true
                     }
                 }
+                HoverHandler { id: monitorHover }
+                ToolTip.visible: monitorHover.hovered
+                ToolTip.delay: 500
+                ToolTip.text: root.monitorDescription(index)
             }
         }
     }
@@ -84,7 +101,7 @@ ColumnLayout {
         columnSpacing: 16; rowSpacing: 4
         ColumnLayout {
             Layout.fillWidth: true
-            Layout.preferredWidth: 1
+            Layout.preferredWidth: 200
             spacing: 4
             Label {
                 id: heading
@@ -95,9 +112,19 @@ ColumnLayout {
                 id: caption
                 Layout.fillWidth: true
                 text: root.streamResolution
-                    ? (root.windowed ? qsTr("Window ≈ %1 · Stream %2") : qsTr("Fullscreen %1 · Stream %2"))
-                        .arg(root.dimensions(root.geometry.viewSize)).arg(root.streamResolution)
+                    ? (root.windowed ? qsTr("Window ≈ %1") : qsTr("Fullscreen %1")).arg(root.dimensions(root.geometry.viewSize)) +
+                      "\n" + qsTr("Stream %1").arg(root.streamResolution)
                     : root.dimensions(frame.canvas)
+                font.pixelSize: 12; color: theme.textSecondary; wrapMode: Text.WordWrap
+            }
+            Label {
+                id: scaleSummary
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: root.geometry.hostToStreamScale > 0 && root.geometry.streamToViewScale > 0
+                    ? qsTr("Host → stream  %1\nStream → screen  %2")
+                        .arg(root.percent(root.geometry.hostToStreamScale)).arg(root.percent(root.geometry.streamToViewScale))
+                    : ""
                 font.pixelSize: 12; color: theme.textSecondary; wrapMode: Text.WordWrap
             }
         }
@@ -105,12 +132,12 @@ ColumnLayout {
             id: frame
             Accessible.role: Accessible.Graphic
             Accessible.name: heading.text
-            Accessible.description: [caption.text, (root.geometry.hostRects || []).map((r, i) =>
-                qsTr("Display %1, %2 × %3").arg(i + 1).arg(r.width).arg(r.height)).join(". "), notice.text]
+            Accessible.description: [caption.text, scaleSummary.text, (root.geometry.streamRects || []).map((r, i) =>
+                root.monitorDescription(i)).join(" "), notice.text]
                 .filter(Boolean).join(". ")
             Layout.fillWidth: true
-            Layout.preferredWidth: 1
-            Layout.preferredHeight: 76
+            Layout.preferredWidth: 400
+            Layout.preferredHeight: 144
             readonly property var canvas: root.geometry.clientSize
             readonly property real factor: frame.canvas && frame.canvas.width > 0 && frame.canvas.height > 0
                 ? Math.min(width / frame.canvas.width, height / frame.canvas.height) : 0
@@ -120,20 +147,19 @@ ColumnLayout {
                 height: frame.factor ? frame.canvas.height * frame.factor : 0
                 Repeater {
                     model: root.geometry.screens || []
-                    delegate: Rectangle {
+                    delegate: Item {
                         id: localScreen
                         required property var modelData
                         x: modelData.bounds.x * frame.factor; y: modelData.bounds.y * frame.factor
                         width: modelData.bounds.width * frame.factor; height: modelData.bounds.height * frame.factor
-                        color: theme.surfaceHover
                         clip: true
-                        Rectangle {
+                        Item {
                             visible: !!localScreen.modelData.viewport
                             x: visible ? localScreen.modelData.viewport.x * frame.factor : 0
                             y: visible ? localScreen.modelData.viewport.y * frame.factor : 0
                             width: visible ? localScreen.modelData.viewport.width * frame.factor : 0
                             height: visible ? localScreen.modelData.viewport.height * frame.factor : 0
-                            color: "black"; clip: true
+                            clip: true
                             DesktopPicture {
                                 visible: !!localScreen.modelData.picture
                                 x: visible ? localScreen.modelData.picture.x * frame.factor : 0
@@ -142,12 +168,11 @@ ColumnLayout {
                                 height: visible ? localScreen.modelData.picture.height * frame.factor : 0
                             }
                         }
-                        Rectangle { anchors.fill: parent; color: "transparent"; border.color: theme.border }
                     }
                 }
             }
             Label {
-                anchors.centerIn: parent; visible: !frame.factor
+                anchors.centerIn: parent; visible: !frame.factor || !root.geometry.hostRects?.length
                 text: "—"; color: theme.textSecondary
             }
         }
