@@ -69,6 +69,7 @@ jobs:
         run: |
           python3 scripts/build/verify-quinn-udp.py
           cargo test --locked --release --manifest-path third_party/quinn-udp-0.5.16/Cargo.toml --lib --tests
+          cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml -p kyproto --lib router::dispatch_tests
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         if: success() && steps.rust-cache.outputs.cache-hit != 'true'
         with:
@@ -131,6 +132,7 @@ jobs:
           python3 scripts/build/verify-quinn-udp.py
           cargo test --locked --release --manifest-path third_party/quinn-udp-0.5.16/Cargo.toml --lib --tests
           cargo test --locked --release --manifest-path third_party/quinn-udp-0.5.16/Cargo.toml --lib --tests --features fast-apple-datapath
+          cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml -p kyproto --lib router::dispatch_tests
           cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features sender-timing --test quinn-udp-receive
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         if: success() && steps.rust-cache.outputs.cache-hit != 'true'
