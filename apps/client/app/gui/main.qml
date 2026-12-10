@@ -604,7 +604,6 @@ PlankLauncherWindow {
                     }
                 },
                 Rectangle { Layout.fillWidth: true; Layout.topMargin: 8; Layout.bottomMargin: 6; height: 1; color: theme.borderSubtle },
-                Label { text: qsTr("Client window"); font.bold: true },
                 GridLayout {
                     Layout.fillWidth: true
                     columns: width >= 560 ? 3 : 1
