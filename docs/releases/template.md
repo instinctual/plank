@@ -12,26 +12,29 @@
 
 ## Install or upgrade the Rocky Linux 9 Host
 
-Every Rocky 9 Host installation requires `kmod-usbip`, the driver PLANK uses
-to forward Tangent panels. If the standard ELRepo repository is already enabled,
-skip to the Host install command. Otherwise, enable ELRepo once before installing
-or upgrading PLANK.
+Download the Rocky Host RPM and run this command from the directory where you
+saved it. The exclusion keeps DNF on the workstation's existing kernel.
+
+```bash
+sudo dnf --exclude='kernel*' install ./plank-host-@VERSION@-1.el9.x86_64.rpm
+```
+
+Reboot the workstation after installing or upgrading PLANK Host.
+
+### Optional Tangent Element panels
+
+Only Hosts forwarding panels need ELRepo's `kmod-usbip`. Provision ELRepo once
+and choose a driver for the kernel you intend to boot. If the enabled repository
+has that build, install it as follows. On a pinned kernel, substitute the exact
+signed RPM for `kmod-usbip` in the last command.
+[Pinned-kernel installation](https://github.com/instinctual/plank/blob/main/packaging/README.md#tangent-element-panels) · [ELRepo setup and signing keys](https://www.elrepo.org/wiki/doku.php?id=start#get_started)
 
 ```bash
 sudo rpm --import https://www.elrepo.org/RPM-GPG-KEY-elrepo.org
 sudo rpm --import https://www.elrepo.org/RPM-GPG-KEY-v2-elrepo.org
 sudo dnf install -y https://www.elrepo.org/elrepo-release-9.el9.elrepo.noarch.rpm
+sudo dnf --exclude='kernel*' install kmod-usbip
 ```
 
-Download the Rocky Host RPM from this release and install it from the directory
-where you saved it.
-
-```bash
-sudo dnf install ./plank-host-@VERSION@-1.el9.x86_64.rpm
-```
-
-Reboot the workstation after installing or upgrading PLANK Host.
-
-DNF installs the driver as a dependency. For workstations pinned to an older
-Rocky kernel, make the compatible ELRepo driver available to DNF before the
-upgrade. [ELRepo setup and signing keys](https://www.elrepo.org/wiki/doku.php?id=start#get_started)
+Install the driver before the planned reboot, or restart `plank-host.service`
+between sessions if you add it later.

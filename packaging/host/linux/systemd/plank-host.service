@@ -5,6 +5,9 @@ X-PLANK-ApplicationId=la.instinctual.Plank.Host
 Requires=plank-pam-broker.service
 Wants=network-online.target
 After=plank-pam-broker.service display-manager.service network-online.target systemd-user-sessions.service
+# Try the optional Tangent controller before the Host's sysfs mount namespace is created.
+Wants=modprobe@vhci_hcd.service
+After=modprobe@vhci_hcd.service
 
 [Service]
 Type=simple

@@ -19,8 +19,9 @@ another remains in use, then check ownership at disconnect and takeover.
 
 ## Rocky Host kernel updates
 
-From 1.5.03 the Rocky Host RPM requires ELRepo's `kmod-usbip` package.
-Workstation provisioning enables the repository. Rocky reuses a compatible
+Beginning with 1.6.7 the Rocky Host installs independently of the driver.
+Provision ELRepo's `kmod-usbip` only on workstations that forward panels.
+Versions 1.5.03 through 1.6.6 required it in the RPM. Rocky reuses a compatible
 vendor module after a kernel update. A kernel ABI change can require an
 updated ELRepo build. [Installation and upgrades](../../../packaging/README.md#tangent-element-panels)
 
@@ -130,8 +131,9 @@ unchanged. [Selection and identity](../../../protocol/tangent-panels.md)
   removes its virtual device, avoiding detach-by-port reuse races. The existing
   media process has write access only to the controller's attach attribute;
   no extra capability, privileged network service or public USB/IP listener.
-- ELRepo owns the Host kernel driver. PLANK's RPM requests VHCI at install
-  and boot and keeps driver load diagnostics in the product log.
+- ELRepo owns the optional Host kernel driver. The installer loads an available
+  VHCI module and logs load failures in the product log. The Host unit orders an
+  optional systemd module load before its restricted sysfs namespace is created.
   Ubuntu's application-only libusb development headers are installed after
   media dependency bootstrap/sealing, so they do not invalidate FFmpeg inputs.
 
@@ -183,9 +185,9 @@ Other Tangent families are outside the product scope.
 
 The operator selected **ownership until session disconnect**, including when
 another session window gains focus. Do not repeatedly reinitialize panels on
-window-focus changes. The ordinary Rocky Host installation pulls in the signed
-ELRepo driver using DNF. Keep kernel and NVIDIA updates under workstation
-administrator policy.
+window-focus changes. Workstation provisioning installs the signed ELRepo
+driver explicitly for panel Hosts. Kernel and NVIDIA updates are managed by
+the workstation administrator.
 
 ## Architecture and first gate
 

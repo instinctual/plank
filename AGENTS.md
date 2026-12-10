@@ -74,9 +74,11 @@ window focus. The allowed devices are the Element Mf (including KnobX1), Tk, Kb 
 their four measured USB IDs and shared HID descriptor. Track installed controls
 and panel feedback separately from descriptor verification. Do not enable generic USB
 forwarding, firmware-programming commands or a public USB/IP listener. The
-Rocky Host RPM requires ELRepo's `kmod-usbip` at runtime. Workstation
-provisioning configures the repository before DNF installs PLANK. ELRepo
-supplies the module files and handles kernel compatibility and updates.
+Rocky Host RPM installs independently of ELRepo and `kmod-usbip`. Keep the
+driver out of RPM dependencies that DNF installs automatically. Provision a
+compatible ELRepo driver explicitly on workstations that forward panels, and
+keep kernel changes under workstation policy. The Host tries to load the
+optional controller before startup and advertises it when available.
 Include the [Rocky Host installation steps](docs/releases/template.md#install-or-upgrade-the-rocky-linux-9-host)
 in every GitHub release from 1.5.03 onward.
 

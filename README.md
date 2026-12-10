@@ -81,31 +81,35 @@ Download packages from [PLANK releases](https://github.com/instinctual/plank/rel
 Follow that release's upgrade notes; some transport changes require upgrading
 Host and Client together. Candidate builds are not releases.
 
-On Rocky 9, **Host 1.5.03 and newer** require ELRepo's `kmod-usbip` for
-Tangent panel forwarding. Enable the standard ELRepo repository once, before
-installing or upgrading the Host. Workstations provisioned with this
-repository can go straight to the Host install command. [ELRepo setup and signing keys](https://www.elrepo.org/wiki/doku.php?id=start#get_started)
-
-```bash
-sudo rpm --import https://www.elrepo.org/RPM-GPG-KEY-elrepo.org
-sudo rpm --import https://www.elrepo.org/RPM-GPG-KEY-v2-elrepo.org
-sudo dnf install -y https://www.elrepo.org/elrepo-release-9.el9.elrepo.noarch.rpm
-```
-
-Install the downloaded package using its actual filename. DNF resolves the
-Host's driver dependency in the same transaction. For a workstation pinned
-to an older kernel, provide the matching ELRepo build through your approved
-repository or as a local RPM. [Driver upgrades](packaging/README.md#tangent-element-panels)
+Install the downloaded package using its actual filename. Starting with Rocky
+Host 1.6.7, ELRepo is optional. The kernel exclusion keeps the Host install on
+the workstation's existing kernel.
 
 ```bash
 # Rocky Linux Host
-sudo dnf install ./plank-host-VERSION-RELEASE.el9.x86_64.rpm
+sudo dnf --exclude='kernel*' install ./plank-host-VERSION-RELEASE.el9.x86_64.rpm
 
 # Ubuntu Client
 sudo apt install ./plank-client_VERSION_amd64.deb
 ```
 
+**Optional Tangent Element panels on Rocky.** Provision ELRepo once on Hosts
+that forward panels. Select a `kmod-usbip` build compatible with the kernel
+you intend to boot. If the enabled repository carries that build, run the
+commands below. For a pinned kernel, use the matching signed RPM from your
+approved repository or the ELRepo archive in the last command. The 1.5.03
+through 1.6.6 Host RPMs require the driver as an installation dependency.
+[Pinned-kernel example](packaging/README.md#tangent-element-panels) · [ELRepo setup and signing keys](https://www.elrepo.org/wiki/doku.php?id=start#get_started)
+
+```bash
+sudo rpm --import https://www.elrepo.org/RPM-GPG-KEY-elrepo.org
+sudo rpm --import https://www.elrepo.org/RPM-GPG-KEY-v2-elrepo.org
+sudo dnf install -y https://www.elrepo.org/elrepo-release-9.el9.elrepo.noarch.rpm
+sudo dnf --exclude='kernel*' install kmod-usbip
+```
+
 Reboot the Rocky workstation after installing or upgrading PLANK Host.
+If you add the panel driver later, restart `plank-host.service` between sessions.
 
 On macOS, open the appropriate Host or Client PKG and complete the setup window.
 macOS controls privacy approvals; installation does not silently grant them.
