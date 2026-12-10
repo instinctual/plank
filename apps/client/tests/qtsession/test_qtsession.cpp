@@ -332,7 +332,10 @@ private slots:
         QtSessionWindow window;
         prepare(window);
         window.setPinned(true);
-        window.setTelemetry({{"bookmarkCapture", "Native X11"}});
+        window.setBitrateKbps(75000);
+        QVariantMap telemetry{{"bookmarkCapture", "Native X11"}, {"fps", 60.0}, {"videoMbps", 68.4},
+                              {"rtt", 12}, {"loss", 0.0}};
+        window.setTelemetry(telemetry);
         QVERIFY(!window.grabWindow().isNull());
         const auto button = controlCenter(window, "videoDetailsButton");
         auto click = [&](QPointF at) {
@@ -347,11 +350,16 @@ private slots:
         QTRY_VERIFY(window.toolbarPopupOpen() && popup->property("opened").toBool());
         auto* missing = window.rootObject()->findChild<QQuickItem*>("videoDetailsUnavailable");
         QVERIFY(missing && missing->isVisible());
-        const QVariantMap details{{"source", "Mutter GPU · 10-bit"}, {"stage", "Desktop"}, {"encoder", "NVIDIA NVENC"}};
-        window.setTelemetry({{"bookmarkCapture", "Native X11"}, {"videoDetails", details}});
+        const QVariantMap details{{"source", "Mutter GPU · 10-bit"}, {"stage", "Desktop"},
+            {"stream", "5120 × 2160 · 60 fps"}, {"format", "HEVC 10-bit 4:4:4 · Full range · RGB identity"},
+            {"encoder", "NVIDIA NVENC"}, {"target", "75 Mbps"}, {"preset", "P1"},
+            {"passes", "Single-pass"}, {"vbv", "3.5 frames"}, {"lookahead", "Off"}, {"bFrames", "0"}};
+        telemetry.insert("videoDetails", details);
+        window.setTelemetry(telemetry);
         QTRY_VERIFY(!missing->isVisible());
         QSignalSpy detailsChanged(&window, &QtSessionWindow::videoDetailsChanged);
-        window.setTelemetry({{"bookmarkCapture", "Native X11"}, {"videoDetails", details}, {"videoMbps", 75.2}});
+        telemetry.insert("fps", 59.99);
+        window.setTelemetry(telemetry);
         QVERIFY(detailsChanged.isEmpty());
         QVERIFY(saveUiSnapshot(window, QStringLiteral("video-details")));
         click({8, window.height() - 8.0});
@@ -930,6 +938,7 @@ private slots:
     {
         QtSessionWindow window;
         prepare(window);
+        window.resize(1280, 900);
         window.setPinned(true);
         window.setDisplayMode(true, false);
         window.setBitrateKbps(75000);
