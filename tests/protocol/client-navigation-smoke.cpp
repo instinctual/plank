@@ -120,14 +120,45 @@ void checkSessionPreview(QObject* preview)
 {
     const auto graphics = preview->findChildren<QQuickItem*>();
     int count = 0;
+    int captions = 0;
     for (auto* item : graphics) {
+        const auto text = item->property("text").toString();
+        if (text.startsWith("Fullscreen ") || text.startsWith("Window ≈ ")) {
+            const auto lines = text.split('\n');
+            require(lines.size() == 2 && lines[1].startsWith("Stream "), "view and stream sizes have distinct lines");
+            ++captions;
+        }
         auto* accessible = QAccessible::queryAccessibleInterface(item);
         if (accessible && accessible->role() == QAccessible::Graphic) {
             require(accessible->text(QAccessible::Name) == QStringLiteral("Session preview"), "preview has a descriptive name");
+            require(item->height() >= 144, "monitor drawing has room for legible labels");
             ++count;
         }
     }
     require(count == 1, "one session preview in the display editor");
+    require(captions == 1, "one caption for the session preview");
+}
+
+void chooseResolution(QObject* box, const QString& text)
+{
+    int index = -1;
+    require(QMetaObject::invokeMethod(box, "find", Q_RETURN_ARG(int, index), Q_ARG(QString, text),
+                                     Q_ARG(Qt::MatchFlags, Qt::MatchFlags(Qt::MatchExactly))) &&
+            index >= 0 && box->setProperty("currentIndex", index), "select supported virtual display resolution");
+}
+
+void changeLinuxCapture(QObject* pages, QObject* source, QObject* layout, QObject* preview, int nextSource)
+{
+    const auto hostRects = [&] { return preview->property("geometry").toMap().value("hostRects").toList(); };
+    const QVariantList split{QRect(0, 0, 4096, 2160), QRect(4096, 0, 1024, 2160)};
+    await([&] { return hostRects() == split; }, "configured two-display split");
+    require(source->property("captureSource").toInt() != nextSource, "capture source changes during the test");
+    pages->setProperty("currentPage", 2);
+    require(source->setProperty("currentIndex", nextSource), "select Linux capture source in Video");
+    await([&] { return source->property("captureSource").toInt() == nextSource; }, "capture source selected");
+    pages->setProperty("currentPage", 1);
+    await([&] { return layout->property("layoutChoice").toInt() == 3 && hostRects() == split; },
+          "returning to Displays preserves the two-display layout and both resolutions");
 }
 
 void checkTwoBookmarks(QQuickWindow* window, QObject* grid)
@@ -145,6 +176,8 @@ void checkTwoBookmarks(QQuickWindow* window, QObject* grid)
     auto* pages = named(pc, "editPages");
     await([&] { return editor->property("opened").toBool(); }, "edit saved bookmark");
     evaluate(pc, grid, "editHostLayout.selectLayout(3)");
+    chooseResolution(named(pc, "editVirtualMode1"), QStringLiteral("5120×2160"));
+    chooseResolution(named(pc, "editVirtualMode2"), QStringLiteral("2560×1440"));
     qreal tallestBookmark = 0;
     const qreal editorHeight = editor->property("height").toReal();
     const QStringList fields{"editAddressText", "editWindowMode", "editBitrateSlider", "editUsb"};
@@ -158,7 +191,20 @@ void checkTwoBookmarks(QQuickWindow* window, QObject* grid)
         tallestBookmark = std::max(tallestBookmark, needed);
         require(editor->property("height").toReal() == editorHeight, "bookmark tabs keep one editor height");
         require(window->height() == initial, "opening bookmark tabs preserves launch height");
-        if (i == 1) capture(window, "bookmark-displays-two-bookmarks");
+        if (i == 1) {
+            auto* diagram = named(pc, "editDisplayPreview");
+            const auto geometry = [&] { return diagram->property("geometry").toMap(); };
+            await([&] { return geometry().value("streamSize").toSize() == QSize(7680, 2160); }, "native ultrawide stream");
+            checkSessionPreview(diagram);
+            capture(window, "bookmark-displays-two-bookmarks");
+            auto* scaling = named(pc, "editScalingChoice");
+            scaling->setProperty("currentIndex", 1);
+            await([&] { return geometry().value("hostToStreamScale").toDouble() > 0 &&
+                               geometry().value("hostToStreamScale").toDouble() < 1; }, "scaled unequal monitor stream");
+            checkSessionPreview(diagram);
+            capture(window, "bookmark-displays-scaled-unequal");
+            scaling->setProperty("currentIndex", 0);
+        }
     }
     invoke(editor, "reject");
     await([&] { return !editor->property("visible").toBool(); }, "dismiss saved bookmark");
@@ -245,11 +291,12 @@ void navigate()
         named(context, "addWindowMode")->setProperty("startWindowed", windowed);
         if (!windowed) {
             evaluate(context, window, "addHostLayout.selectLayout(3)");
+            chooseResolution(named(context, "addVirtualMode1"), QStringLiteral("4096×2160"));
+            chooseResolution(named(context, "addVirtualMode2"), QStringLiteral("1024×2160"));
             auto* diagram = named(context, "addDisplayPreview");
             auto preview = [&] { return diagram->property("geometry").toMap(); };
+            changeLinuxCapture(pages, named(context, "addCaptureSource"), named(context, "addHostLayout"), diagram, 1);
             await([&] { return preview().value("streamSize").toSize() == QSize(5120, 2160); }, "two-display preview");
-            const QVariantList expectedRects{QRect(0, 0, 3840, 2160), QRect(3840, 0, 1280, 2160)};
-            require(preview().value("hostRects").toList() == expectedRects, "asymmetric Host displays");
             checkSessionPreview(diagram);
             checkDisplayFit(window, add, named(context, "addWindowMode"));
             require(window->height() == listHeight, "two virtual displays keep the initial launcher height");
@@ -266,6 +313,7 @@ void navigate()
             named(context, "addWindowMode")->setProperty("startWindowed", true);
             await([&] { return preview().value("viewSize").toSize().width() < fullscreen.width(); },
                   "windowed preview fits into the selected monitor");
+            checkSessionPreview(diagram);
             capture(window, "bookmark-displays-windowed");
             named(context, "addScalingChoice")->setProperty("currentIndex", 0);
             named(context, "addWindowMode")->setProperty("startWindowed", false);
@@ -310,6 +358,9 @@ void navigate()
     await([&] { return edit->property("opened").toBool(); }, "edit from row menu");
     require(named(pc, "editPages")->property("currentPage").toInt() == 1, "edit display tab");
     auto* editPreview = named(pc, "editDisplayPreview");
+    require(named(pc, "editCaptureSource")->property("captureSource").toInt() == 1, "saved Native X11 source");
+    changeLinuxCapture(named(pc, "editPages"), named(pc, "editCaptureSource"), named(pc, "editHostLayout"), editPreview, 0);
+    chooseResolution(named(pc, "editVirtualMode1"), QStringLiteral("3840×2160"));
     named(pc, "editVirtualMode2")->setProperty("currentIndex", 2);
     await([&] {
         const auto rectangles = editPreview->property("geometry").toMap().value("hostRects").toList();
