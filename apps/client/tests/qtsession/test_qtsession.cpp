@@ -376,8 +376,7 @@ private slots:
     void performanceStatisticsShowReportedDetails()
     {
         QtSessionWindow window;
-        prepare(window);
-        window.resize(1280, 900);
+        prepare(window, {1280, 900});
         window.setPinned(true);
         const auto click = [&](const char* control) {
             const auto at = controlCenter(window, control);
