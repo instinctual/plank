@@ -97,7 +97,10 @@ private slots:
             shell.prepareForSession({3840,2160},false);
             QVERIFY2(errors.isEmpty(), "Cocoa Metal preparation failed");
             shell.showSession(false);
-            QVERIFY(until([&] { return swaps.load()>0 || !errors.isEmpty(); }));
+            QVERIFY2(until([&] { return swaps.load()>0 || !errors.isEmpty(); }),
+                     qPrintable(QStringLiteral("No first Metal frame (cycle %1, visible %2, exposed %3, shell %4×%5, scene %6×%7)")
+                         .arg(cycle).arg(shell.isVisible()).arg(shell.isExposed()).arg(shell.width()).arg(shell.height())
+                         .arg(scene.width()).arg(scene.height())));
             QVERIFY(errors.isEmpty());
             auto* view = (NSView*)shell.winId();
             auto* layer = findMetalLayer(view.layer);

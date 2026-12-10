@@ -448,7 +448,7 @@ private slots:
         QVERIFY(!window.grabWindow().isNull());
         auto* moreButton = panel->findChild<QQuickItem*>("expandPerformanceStatistics");
         QVERIFY(moreButton);
-        QTRY_VERIFY(grip->isVisible() && grip->width() > 0 && moreButton->mapToItem(panel, {}).y() > 300);
+        QTRY_VERIFY(grip->isVisible() && grip->width() > 0 && moreButton->mapToItem(panel, QPointF()).y() > 300);
         QSignalSpy buttons(&window, &QtSessionWindow::remoteButton);
         QSignalSpy motion(&window, &QtSessionWindow::remoteMotion);
         const QPointF to(window.width() - panel->width() - 16, window.height() - panel->height() - 12);

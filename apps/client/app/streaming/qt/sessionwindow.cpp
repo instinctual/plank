@@ -225,6 +225,7 @@ void QtSessionWindow::setToolbarDock(Qt::Edge edge)
 {
     if (edge != Qt::TopEdge && edge != Qt::LeftEdge && edge != Qt::RightEdge) return;
     if (m_ToolbarDock == edge && !m_TopReveal) return;
+    if (edge == Qt::TopEdge && edge != m_ToolbarDock) m_ToolbarPosition = 0.5;
     m_ToolbarDock = edge;
     m_TopReveal = false;
     m_RevealTimer.stop();
