@@ -248,6 +248,15 @@ and macOS 27 as described in the Qt session plan.
   as Host downtime. Screenshot capture is a separate permission and may still
   fail after network access is authorized.
 
+For a hardware check against the cached Client FFmpeg, dispatch
+`bash scripts/ci/dispatch.sh macos-client-videotoolbox-probe false` after the
+branch's Mac Client has prepared its dependencies. Extract the probe artifact
+on the authorized Apple Silicon test Mac, verify `SHA256SUMS`, and run
+`DYLD_LIBRARY_PATH="$PWD" ./plank-vt-decode hardware /absolute/path/to/fixture.hevc`.
+The command prints the decoded format, depth, chroma, range and Core Video
+surface type. The probe uses the existing media cache without rebuilding Qt or
+opening a window.
+
 Current probes are `tests/video/macos-videotoolbox-decode.mm`,
 `macos-hevc444-fixture.m`, and `macos-metal-color.mm`. The last loads the actual
 Client Metal shader and shared color uniforms, not a duplicate implementation.

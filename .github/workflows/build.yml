@@ -10,7 +10,7 @@ on:
         description: Product to rebuild (affected products on push/PR)
         type: choice
         default: all
-        options: [all, linux-host, linux-native10-tests, linux-client, client-ui-preview, linux-client-vaapi-probe, macos-host, macos-client, macos-fullscreen-probe, dependency-tests]
+        options: [all, linux-host, linux-native10-tests, linux-client, client-ui-preview, linux-client-vaapi-probe, macos-host, macos-client, macos-client-videotoolbox-probe, macos-fullscreen-probe, dependency-tests]
       dependency_scope:
         description: Dependency tests to run (product=dependency-tests only)
         type: choice
@@ -384,6 +384,38 @@ jobs:
           name: qt-session-tests-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PLANK_WORK_ROOT }}/qt-session-reports/
           if-no-files-found: warn
+          retention-days: 7
+
+  macos-client-videotoolbox-probe:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.product == 'macos-client-videotoolbox-probe' }}
+    needs: policy
+    runs-on: xcode-27
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/ci/context.py
+      - id: deps
+        run: python3 scripts/ci/cache-dependencies.py prepare --product macos-client
+      - id: native
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
+        with:
+          key: ${{ steps.deps.outputs.native-key }}
+          path: ${{ steps.deps.outputs.native-paths }}
+          fail-on-cache-miss: true
+      - name: Verify the exact Client media libraries and build the hardware probe
+        env:
+          CACHE_MATCHED_NATIVE: ${{ steps.native.outputs.cache-matched-key }}
+        run: |
+          test -n "$CACHE_MATCHED_NATIVE"
+          python3 scripts/ci/cache-dependencies.py verify --product macos-client
+          bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-videotoolbox-probe.sh"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-client-videotoolbox-probe-${{ github.run_id }}
+          path: ${{ env.PLANK_WORK_ROOT }}/videotoolbox-probe/
+          if-no-files-found: error
           retention-days: 7
 
   macos:
