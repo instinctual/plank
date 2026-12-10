@@ -941,6 +941,13 @@ private slots:
         QVERIFY(toolbar && preview && slider);
         QSignalSpy saved(&window, &QtSessionWindow::toolbarDockRequested);
         QSignalSpy remote(&window, &QtSessionWindow::remoteButton);
+        const auto saveDock = [&](const QString& name) {
+            if (!saveUiSnapshot(window, name)) return false;
+            const auto directory = qEnvironmentVariable("PLANK_QT_UI_REPORT_DIR");
+            return directory.isEmpty() || renderedControl(window, toolbar).save(directory + "/" + name + "-detail-" +
+                       QString::number(window.devicePixelRatio(), 'f', 2) + ".png");
+        };
+        QVERIFY(saveDock(QStringLiteral("toolbar-top")));
         for (const auto edge : {Qt::LeftEdge, Qt::RightEdge, Qt::TopEdge}) {
             const auto previous = window.toolbarDock();
             const auto from = controlCenter(window, "toolbarHandle");
@@ -985,12 +992,7 @@ private slots:
                 QVERIFY(value->width() <= readout->width() && value->y() >= label->height());
             }
             const auto name = edge == Qt::LeftEdge ? QStringLiteral("toolbar-left") : QStringLiteral("toolbar-right");
-            QVERIFY(saveUiSnapshot(window, name));
-            const auto directory = qEnvironmentVariable("PLANK_QT_UI_REPORT_DIR");
-            if (!directory.isEmpty()) {
-                QVERIFY(renderedControl(window, toolbar).save(directory + "/" + name + "-detail-" +
-                       QString::number(window.devicePixelRatio(), 'f', 2) + ".png"));
-            }
+            QVERIFY(saveDock(name));
             const auto control = controlCenter(window, edge == Qt::LeftEdge ? "fpsStatisticsButton" : "videoDetailsButton");
             mouse(window, QEvent::MouseButtonPress, control, Qt::LeftButton, Qt::LeftButton);
             mouse(window, QEvent::MouseButtonRelease, control, Qt::LeftButton);
