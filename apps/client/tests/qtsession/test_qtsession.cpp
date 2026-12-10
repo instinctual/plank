@@ -976,7 +976,7 @@ private slots:
             QCOMPARE(toolbar->x(), edge == Qt::LeftEdge ? 0.0 : window.width() - toolbar->width());
             QVERIFY(slider->height() > 100 && slider->height() > slider->width());
             QCOMPARE(slider->property("orientation").toInt(), int(Qt::Vertical));
-            const auto axis = [](QQuickItem* item) { return item->mapToScene({1, 0}) - item->mapToScene(QPointF()); };
+            const auto axis = [](const QQuickItem* item) { return item->mapToScene({1, 0}) - item->mapToScene(QPointF()); };
             auto* minimize = toolbar->findChild<QQuickItem*>("minimizeIcon");
             QVERIFY(minimize);
             QVERIFY(QLineF(axis(minimize), QPointF(1, 0)).length() < 0.01);

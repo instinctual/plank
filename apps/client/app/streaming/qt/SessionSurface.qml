@@ -167,6 +167,7 @@ Item {
                 x: reading.leading(implicitWidth)
                 y: reading.headingHeight
                 text: stat.value + (stat.unit && !stat.separateUnit ? " " + stat.unit : "")
+                textFormat: Text.PlainText
                 color: stat.valueColor
                 font.pixelSize: 13
             }
@@ -191,7 +192,8 @@ Item {
     component ReadoutButton: T.Button {
         required property bool panelVisible
         anchors.fill: parent
-        anchors.topMargin: -3; anchors.bottomMargin: -3
+        anchors.topMargin: toolbar.vertical ? 0 : -3
+        anchors.bottomMargin: anchors.topMargin
         focusPolicy: Qt.NoFocus
         hoverEnabled: true
         background: Rectangle { radius: 3; color: parent.hovered ? "#18ffffff" : "transparent" }
