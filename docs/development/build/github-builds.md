@@ -137,6 +137,12 @@ part of scratch cleanup.
 
 ## Ubuntu Qt Client qualification
 
+For a visual review of the session controls, run `bash scripts/ci/dispatch.sh client-ui-preview false`.
+The Ubuntu runner renders the production Qt scene using sample telemetry and the session test fixture.
+Its `client-ui-preview-<run>-<attempt>` artifact contains full-window images, actual-size toolbar
+crops for each dock, Video Details, and both sizes of Performance statistics. Installer builds and
+hardware acceptance use the normal product jobs.
+
 Qt is the ordinary Ubuntu Client from 1.2.00. The `linux-client` job runs on
 push/PR and through `bash scripts/ci/dispatch.sh linux-client false` from a
 clean, pushed main or feature branch. It uses the verified Client dependency
