@@ -1,12 +1,17 @@
 import QtQuick 2.15
+import QtQuick.Controls 2.15
 import StreamingPreferences 1.0
 
 PlankComboBox {
     property int captureSource: StreamingPreferences.PLANK_CAPTURE_NVFBC_8BIT
     textRole: "text"
     valueRole: "val"
-    enabled: count > 1
-    indicator.visible: count > 1
+    fixedValue: count <= 1
+    Accessible.name: qsTr("Encoding profile")
+    Accessible.description: currentText
+    ToolTip.text: currentText
+    ToolTip.visible: contentItem?.truncated === true && (hovered || visualFocus) && !down
+    ToolTip.delay: 600
     model: captureSource === StreamingPreferences.PLANK_CAPTURE_X11_NATIVE10 ? nativeProfiles :
            captureSource === StreamingPreferences.PLANK_CAPTURE_SCREENCAPTUREKIT ? appleProfiles : nvfbcProfiles
 

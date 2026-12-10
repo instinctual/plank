@@ -661,21 +661,10 @@ PlankLauncherWindow {
                         PlankEncodingProfileBox {
                             id: addEncodingProfile
                             Layout.fillWidth: true
-                            visible: count !== 1
                             captureSource: addCaptureSource.captureSource
                             onActivated: {
                                 addPcDialog.applyProfileBitrate()
                                 addPcDialog.ensureVirtualModesCompatible()
-                            }
-                        }
-                        Rectangle {
-                            visible: addEncodingProfile.count === 1
-                            Layout.fillWidth: true; implicitHeight: 42
-                            color: theme.field; radius: 5; border.color: theme.border
-                            Label {
-                                anchors.fill: parent; anchors.margins: 7
-                                text: addEncodingProfile.currentText; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                                verticalAlignment: Text.AlignVCenter; color: theme.textPrimary; font.pixelSize: 12
                             }
                         }
                     }

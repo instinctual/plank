@@ -812,21 +812,10 @@ GridView {
                         PlankEncodingProfileBox {
                             id: editEncodingProfile
                             Layout.fillWidth: true
-                            visible: count !== 1
                             captureSource: editCaptureSource.captureSource
                             onActivated: {
                                 editBookmarkDialog.applyProfileBitrate()
                                 editBookmarkDialog.ensureVirtualModesCompatible()
-                            }
-                        }
-                        Rectangle {
-                            visible: editEncodingProfile.count === 1
-                            Layout.fillWidth: true; implicitHeight: 42
-                            color: theme.field; radius: 5; border.color: theme.border
-                            Label {
-                                anchors.fill: parent; anchors.margins: 7
-                                text: editEncodingProfile.currentText; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                                verticalAlignment: Text.AlignVCenter; color: theme.textPrimary; font.pixelSize: 12
                             }
                         }
                     }
