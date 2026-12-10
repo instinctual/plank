@@ -19,6 +19,8 @@ The available choices follow the Host and Client capabilities. Set shared defaul
 
 In the **Displays** tab, **Session preview** draws each remote monitor where its picture will appear on the selected Client screens. Unused space around the picture stays empty. Two virtual monitors are arranged left to right with their top edges aligned. Each monitor shows its number and, when space permits, its encoded resolution. Hover over a monitor to compare its Host and stream dimensions.
 
+Hover over **Client Displays** or **Scaling**, or focus either control with Tab, to see what it changes.
+
 The fullscreen or initial window dimensions appear above the stream resolution. **Host → stream** is the percentage of the original image width sent over the network. **Stream → screen** is the percentage used to draw that stream in the Client view. A Linux Host using **Native** sends its original pixels. **Scaled-Span** can reduce the stream before transmission. Both can produce the same picture size on screen. Switching between NvFBC and Native X11 preserves the display layout and virtual resolutions. Mac Hosts stream their prepared desktop resolution.
 
 **Match Host** shows the last known physical layout for that bookmark when available. A new bookmark can show the layout after its first authenticated connection. When a Linux Host is configured for virtual displays, **Match Host** stays in its usual position with a gray slashed monitor icon. Hover over it for an explanation. A previously saved Match Host selection opens on **Match Client** in this case. Choose **Save bookmark** to keep the change.

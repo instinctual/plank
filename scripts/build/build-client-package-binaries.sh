@@ -939,7 +939,7 @@ for required_bookmark_bitrate_ui_token in \
   addBitrateSlider \
   editBitrateSlider \
   'PlankBitrateControl {' \
-  'Saved independently for each encoding profile. Toolbar adjustments apply only to the active session.' \
+  'applyProfileBitrate()' \
   'rememberProfileBitrate' \
   'computerModel.plankProfileBitratesKbps(index)'; do
   rg -Fq "$required_bookmark_bitrate_ui_token" \
