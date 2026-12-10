@@ -91,19 +91,30 @@ rpm -qpl "$PLANK_HOST_RPM"
 
 ### Tangent Element panels
 
-The Rocky Host requires `kmod-usbip`. Configure the standard ELRepo repository
-once during workstation provisioning, then install the Host with DNF.
-ELRepo owns the kernel modules and manages compatibility links and driver
-updates. A workstation with a pinned kernel needs a compatible vendor package.
-For an offline installation, supply the signed vendor RPM and the Host RPM in
-one DNF transaction. [Rocky installation](https://github.com/instinctual/plank#install-and-connect) · [ELRepo driver](https://github.com/elrepo/packages/tree/master/usbip-kmod/el9)
+Starting with Host 1.6.7, install ELRepo's `kmod-usbip` separately on Rocky
+workstations that forward Tangent panels. DNF can install the base Host
+without ELRepo. ELRepo owns the modules and their kernel compatibility links.
+[Rocky installation and signing keys](https://github.com/instinctual/plank#install-and-connect)
+
+Choose the driver for the kernel you intend to boot. For example, the tested
+driver for `5.14.0-611.55.1.el9_7.x86_64` is `0.0-12.el9_7.elrepo`.
+After importing the ELRepo keys, DNF can fetch and verify that exact package:
+
+```bash
+sudo dnf --exclude='kernel*' --setopt=localpkg_gpgcheck=1 install https://mirrors.liquidweb.com/ELRepo/archive/elrepo/el9/x86_64/RPMS/kmod-usbip-0.0-12.el9_7.elrepo.x86_64.rpm
+```
+
+At Host startup systemd tries to load `vhci_hcd` before PLANK opens the
+controller. A workstation without the module starts ordinary sessions.
+If you add the driver later, restart `plank-host.service` between sessions
+or reboot into the intended kernel. To check an installation on that kernel,
+run `modinfo -k "$(uname -r)" -n vhci-hcd` and `sudo modprobe vhci-hcd`.
 
 Upgrading from a PLANK-bundled driver removes its RPM-owned files under
-`extra/plank/`. ELRepo's files live under `extra/usbip/`. An installed vendor
-package can satisfy the dependency. A loaded controller stays in use until a
-controlled reload or reboot. An unmanaged driver at a competing path requires
-administrator review. The installer requests `vhci-hcd` for the running
-kernel and records load failures in `/var/log/plank/host-install.log`.
+`extra/plank/`. ELRepo's files live under `extra/usbip/`. A loaded controller
+stays in use until a controlled reload or reboot. An unmanaged driver at a
+competing path requires administrator review. If a module is present during PLANK installation and
+loading fails, the installer records it in `/var/log/plank/host-install.log`.
 
 Panel traffic uses the authenticated PLANK session. The Ubuntu Client uses
 system libusb and the active-seat udev rule for the four Element models.

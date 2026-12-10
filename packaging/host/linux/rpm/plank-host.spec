@@ -20,9 +20,8 @@ Requires:       libXext
 Requires:       logrotate
 Requires:       xorg-x11-server-Xorg
 Requires:       xorg-x11-server-utils
-Requires:       kmod-usbip
 Requires:       python3-gobject-base
-Requires(post): systemd systemd-udev kmod kmod-usbip
+Requires(post): systemd systemd-udev kmod
 Requires(post): openssl
 Requires(post): hostname
 Requires(preun): systemd
@@ -64,12 +63,9 @@ if [ -r /proc/sys/net/core/rmem_max ] && \
 fi
 /usr/bin/udevadm control --reload-rules >/dev/null 2>&1 || :
 /usr/sbin/modprobe uhid >/dev/null 2>&1 || :
-# kmod-usbip registers its drivers before this script runs. Load VHCI before
-# the Host starts so its service namespace can access the controller.
-if [ ! -d /sys/module/vhci_hcd ]; then
-  if ! /usr/sbin/modinfo -n vhci-hcd >/dev/null 2>&1; then
-    echo "PLANK Tangent forwarding is unavailable. Check that ELRepo's kmod-usbip provides vhci-hcd for the running kernel $(uname -r)." | /usr/bin/tee -a /var/log/plank/host-install.log >&2
-  elif ! /usr/sbin/modprobe vhci-hcd >>/var/log/plank/host-install.log 2>&1; then
+# Configure a provisioned Tangent driver only when it exists for this kernel.
+if [ ! -d /sys/module/vhci_hcd ] && /usr/sbin/modinfo -n vhci-hcd >/dev/null 2>&1; then
+  if ! /usr/sbin/modprobe vhci-hcd >>/var/log/plank/host-install.log 2>&1; then
     echo "PLANK Tangent forwarding is unavailable. The vhci-hcd module for $(uname -r) could not load. See /var/log/plank/host-install.log." | /usr/bin/tee -a /var/log/plank/host-install.log >&2
   fi
 fi
@@ -127,6 +123,9 @@ echo 'You must reboot this workstation to complete the PLANK Host installation.'
 /usr/libexec/plank/plank-native10-enable
 
 %changelog
+* Wed Dec 09 2026 PLANK Engineering <engineering@instinctual.la> - 1.6.7
+- Make the Tangent panel kernel driver optional for Host installations and upgrades.
+
 * Sat Aug 29 2026 PLANK Engineering <engineering@instinctual.la> - 0.1.0-0.187.datasmash
 - Carry encrypted audio and audio-FEC packets over the experimental media plane
 

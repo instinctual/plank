@@ -1104,9 +1104,9 @@ host_rpm_sha_file="$host_rpm.sha256"
 ```
 
 Do not install the RPM on `linux-host-builder`. Transfer the exact RPM and its SHA-256 to
-`hardware-test-host`. Provision ELRepo on the Rocky test Host using the
-[installation instructions](../../../README.md#install-and-connect). Make the
-`kmod-usbip` build for its approved kernel available to DNF. Installing
+`hardware-test-host`. For Tangent hardware tests, separately provision ELRepo's
+`kmod-usbip` build for the approved kernel using the
+[installation instructions](../../../README.md#install-and-connect). Installing
 the vendor driver can regenerate each installed kernel's initramfs in turn.
 Check that `/boot` has room for a temporary image alongside the largest current
 one. After installing the Host RPM there, reload systemd and restart the actual
@@ -1122,7 +1122,7 @@ test -f "$host_rpm" && test -f "$host_rpm_sha_file"
   cd "$(dirname "$host_rpm")"
   sha256sum --check "$(basename "$host_rpm_sha_file")"
 )
-sudo dnf install -y "$host_rpm"
+sudo dnf --exclude='kernel*' install -y "$host_rpm"
 sudo systemctl daemon-reload
 sudo systemctl restart plank-pam-broker.service plank-host.service
 systemctl is-active plank-pam-broker.service plank-host.service
@@ -1458,9 +1458,10 @@ retained qualification reports during candidate cleanup.
 ## Release recording
 
 For every GitHub release from 1.5.03 onward, start the versioned release notes
-from the [release template](../../releases/template.md). It includes the two
-ELRepo signing keys, the repository setup, and the Rocky Host install command
-with the release's exact RPM filename. From the repository root, run
+from the [release template](../../releases/template.md). It includes the Rocky
+Host install command with the release's exact RPM filename. Starting with 1.6.7
+the ELRepo signing keys, repository setup and driver install belong in the
+optional Tangent section. From the repository root, run
 
 ```bash
 version=$(cat packaging/VERSION)

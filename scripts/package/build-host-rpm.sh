@@ -186,9 +186,13 @@ rpm -qp --qf '[%{FILENAMES} %{FILEMODES:perms} %{FILEUSERNAME} %{FILEGROUPNAME}\
 }
 echo "host_rpm_log_directory_gate=pass"
 rpm -qpR "$rpm_file" | rg -qx 'logrotate'
-# Require the driver at runtime even when every scriptlet has finished.
-rpm -qp --qf '[%{REQUIRENAME}|%{REQUIREFLAGS:deptype}|%{REQUIREVERSION}\n]' \
-  "$rpm_file" | rg -Fxq 'kmod-usbip|manual|'
+# DNF also installs Recommends by default. Only panel provisioning may pull in
+# the vendor driver and its kernel dependencies.
+rpm_dependencies=$(rpm -qp --qf '[%{REQUIRENAME}\n][%{RECOMMENDNAME}\n]' "$rpm_file")
+if rg -qw 'kmod-usbip' <<<"$rpm_dependencies"; then
+  echo 'Host RPM must not pull in the optional Tangent kernel driver' >&2
+  exit 1
+fi
 if rpm -qpl "$rpm_file" | rg -q '^/(usr/)?lib/modules/|^/etc/(depmod\.d|yum\.repos\.d)/|\.src\.rpm$|\.ko(\.(gz|xz|zst))?$'; then
   echo 'Host RPM must leave kernel drivers and repository configuration to their owning packages' >&2
   exit 1
@@ -270,7 +274,15 @@ cmp "$ext/metadata.json" "$repo_dir/packaging/host/linux/native10/metadata.json"
 echo "host_rpm_native10_extension_gate=pass"
 test -x "$work_dir/final-payload/usr/libexec/plank/plank-native10-enable"
 cmp "$repo_dir/packaging/host/linux/native10/plank-native10.desktop" "$work_dir/final-payload/etc/xdg/autostart/plank-native10.desktop"
-rg -Fxq 'vhci-hcd' "$work_dir/final-payload/usr/lib/modules-load.d/plank.conf"
+modules_load="$work_dir/final-payload/usr/lib/modules-load.d/plank.conf"
+rg -Fxq 'uhid' "$modules_load"
+if rg -q '^[[:space:]]*vhci[-_]hcd([[:space:]]|$)' "$modules_load"; then
+  echo 'Host RPM must not make systemd-modules-load require the optional Tangent driver at boot' >&2
+  exit 1
+fi
+host_unit="$work_dir/final-payload/usr/lib/systemd/system/plank-host.service"
+rg -Fxq 'Wants=modprobe@vhci_hcd.service' "$host_unit"
+rg -Fxq 'After=modprobe@vhci_hcd.service' "$host_unit"
 cmp "$repo_dir/packaging/common/linux/10-plank-receive-buffer.conf" \
   "$work_dir/final-payload/etc/sysctl.d/10-plank-receive-buffer.conf"
 plank_collect_package "$repo_dir" host linux x86_64 rocky-9.7 "$rpm_file"

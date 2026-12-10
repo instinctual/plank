@@ -30,7 +30,7 @@ LOG_DIRECTORY = '/var/log/plank drwx------ root root'
 
 class HostRpmManifestTests(unittest.TestCase):
     def check_manifest(self, files=FILES, log_directory=LOG_DIRECTORY,
-                       driver_requires='kmod-usbip|manual|'):
+                       requires='kmod', recommends=''):
         script = (ROOT / 'scripts/package/build-host-rpm.sh').read_text()
         gate = script[script.index('rpm -qpl "$rpm_file" >/dev/null'):
                       script.index('# RPM\'s normal debug stripping')]
@@ -44,10 +44,9 @@ rpm() {
   case "$1" in
     -qpl) printf '%s' "$TEST_RPM_FILES" ;;
     -qpR) printf '%s\\n' 'libX11.so.6()(64bit)' 'logrotate' ;;
-    -qp) case "$3" in
-           *REQUIRENAME*) printf '%s\\n' "$TEST_DRIVER_REQUIRES" ;;
-           *) printf '%s\\n' "$TEST_RPM_LOG_DIRECTORY" ;;
-         esac ;;
+    -qp) if [[ $3 == *FILENAMES* ]]; then printf '%s\\n' "$TEST_RPM_LOG_DIRECTORY"; fi
+         if [[ $3 == *REQUIRENAME* ]]; then printf '%s\\n' "$TEST_REQUIRES"; fi
+         if [[ $3 == *RECOMMENDNAME* ]]; then printf '%s\\n' "$TEST_RECOMMENDS"; fi ;;
     *) return 2 ;;
   esac
 }
@@ -56,7 +55,7 @@ readelf() { printf '%s\\n' 'Shared library: libX11.so.6'; }
         return subprocess.run(['bash', '-c', setup + gate],
                               env={**os.environ, 'TEST_RPM_FILES': files,
                                    'TEST_RPM_LOG_DIRECTORY': log_directory,
-                                   'TEST_DRIVER_REQUIRES': driver_requires},
+                                   'TEST_REQUIRES': requires, 'TEST_RECOMMENDS': recommends},
                               text=True, capture_output=True)
 
     def test_current_payload_without_retired_assets_passes(self):
@@ -83,10 +82,13 @@ readelf() { printf '%s\\n' 'Shared library: libX11.so.6'; }
         self.assertNotEqual(self.check_manifest(
             log_directory='/var/log/plank drwxr-xr-x root root').returncode, 0)
 
-    def test_vendor_driver_is_an_unversioned_runtime_dependency(self):
-        for requirement in ('', 'kmod-usbip|post|', 'kmod-usbip|manual|0.0-12'):
-            with self.subTest(requirement=requirement):
-                self.assertNotEqual(self.check_manifest(driver_requires=requirement).returncode, 0)
+    def test_vendor_driver_is_never_installed_as_a_dependency(self):
+        for dependencies in ({'requires': 'kmod-usbip'}, {'recommends': 'kmod-usbip'},
+                             {'requires': '(kmod-usbip if kernel-core)'}):
+            with self.subTest(dependencies=dependencies):
+                result = self.check_manifest(**dependencies)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn('optional Tangent kernel driver', result.stderr)
 
     def test_host_leaves_driver_and_repo_files_to_elrepo(self):
         for path in ('/usr/lib/modules/kernel/extra/plank/vhci-hcd.ko.xz',
