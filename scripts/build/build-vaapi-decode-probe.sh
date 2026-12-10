@@ -12,7 +12,7 @@ python3 "$PLANK_SOURCE_ROOT/scripts/test/check-client-ffmpeg-identity.py" \
 source "$PLANK_SOURCE_ROOT/scripts/build/build-paths.sh"
 plank_build_path_flags "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT"
 export PKG_CONFIG_PATH="$prefix/lib/pkgconfig"
-[[ $(pkg-config --modversion libavcodec) = 63.1.102 ]]
+[[ $(pkg-config --modversion libavcodec) = 63.1.103 ]]
 # These values are compiler switches produced by pkg-config/the path helper.
 read -r -a file_flags <<< "$PLANK_C_FILE_FLAGS"
 read -r -a dependency_flags <<< "$(pkg-config --cflags --libs libavcodec libavutil libva libdrm egl glesv2)"
