@@ -7,46 +7,36 @@ the focused plans and the artifact catalog.
 
 ## Desktop Client interface candidate
 
-**1.6.6-client-ui-refresh** is staged for Ubuntu and macOS. The launcher starts at
-the height of the tallest complete Preferences or bookmark panel. More bookmarks
-can grow it to 75% of the current screen's usable height. Opening, saving or
-canceling a bookmark and switching Preferences tabs keep the initial height.
-A manual resize takes precedence. [Desktop Client controls](docs/user/client-interface.md)
+**1.6.9-client-ui-refresh** is staged for Ubuntu. The desktop launcher opens at
+775 × 730 logical pixels when space allows. Additional bookmark rows can grow
+the height up to 75% of the monitor’s usable area. The centered Add and Edit
+dialogs keep their own height as the launcher grows. Smaller windows scroll the
+forms above the buttons. Preferences loads on first use. Both bookmark editors
+have one **Session preview** with proportional display sizes, the selected
+Client screens, scaling and window mode. [Desktop Client controls](docs/user/client-interface.md)
 
-Linux bookmarks keep all four layout choices in place. A known virtual-only
-Host shows a disabled, slashed Match Host tile before the editor opens. Hovering
-explains the restriction. A fresh policy updates the tile in place. An old
-physical choice opens on Match Client, and Save commits the change. A bookmark
-with no known policy can still be configured offline. Mac Hosts retain their
-two display choices.
-
-Both installers use parent `8dd323511303b514091d125e4dd20a26bb3aa199`,
-Client `681b3d82be7eb826e2721f08734bf6e9f2bb1dca`, common-C
+The Ubuntu DEB was built from parent `b178dfa5103af4bb1f87bbb115a7222e396b2282`
+and Client `aefe195b5791db8c844673f24f1a301d5dec9310`. The Client pins common-C
 `c7d1b83143be1511735526ae8ce75a6d5c25f63c` and qmdnsengine
-`920c097ffa742e2968290f15d4dde6693aec02e5`.
+`920c097ffa742e2968290f15d4dde6693aec02e5`. The downloaded DEB’s SHA-256 is
+`fb88299f0d30d00b9c37c7e792f5c6f893f730d3743e4d30baa8cb09b7469326`.
+The installer is in `artifacts/packages/candidates/1.6.9-client-ui-refresh/linux/`
+and the screenshots are in `artifacts/qualification/client-ui-refresh-1.6.9/`.
 
-| Installer | SHA-256 | Hosted build |
-| --- | --- | --- |
-| `plank-client_1.6.6-client-ui-refresh_amd64.deb` | `a772304a1a3a2c8515424c7dd3d81b1ee17981a0466226ab8c053d94109c670b` | [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/48404775785) |
-| `plank-client_1.6.6-client-ui-refresh_arm64.pkg` | `6744479ee6c0046918e6eb10c3eebbc75e6a6d371548720063f77314034f220a` | [Signed macOS Client](https://github.com/instinctual/plank/actions/runs/48404780981) |
+Two saved bookmarks opened at 775 × 730 on a 5120 × 2160 test display and on
+a 1920 × 1080 GNOME Wayland desktop. All bookmark tabs fit. With 16 bookmarks
+on a 1920 × 1440 test display, the launcher reached 1076 logical pixels at
+100% and 860 at 125%. The bookmark editor stayed 654 pixels tall at both
+scales. The compact desktop and manual-resize tests also passed. The
+navigation driver runs against a temporary profile on the build runner.
+[Ubuntu qualification and DEB](https://github.com/instinctual/plank/actions/runs/48485361519)
 
-The real Ubuntu launcher stayed at 1040×826 logical pixels with a short list
-on a 1920×1440 desktop at both 100% and 125%. The respective automatic height
-limits were 1076 and 860. Sixteen bookmarks reached the limit and scrolled.
-On the compact test screen, the editor body scrolled while Save and Cancel
-stayed visible. Add and Edit exercised unequal virtual displays. A separate
-saved headless bookmark exercised first-open selection, Cancel and Save.
-Both platforms passed the live policy-change, disabled-input and tooltip tests.
-Apple notarized the macOS 26.7+ PKG, its stapled ticket validated and Gatekeeper
-accepted it. The downloaded hashes matched both manifests. The temporary signing
-permission was removed.
-
-Packages are under `artifacts/packages/candidates/1.6.6-client-ui-refresh/`.
-Launcher screenshots and sizing measurements are under
-`artifacts/qualification/client-ui-refresh-1.6.6/`. Installed workstation
-acceptance remains open on Ubuntu and macOS 26.7 and 27. Include native
-fullscreen toolbar reveal and a two-monitor Mac-to-Mac bookmark.
-[Previous UI checkpoint](https://github.com/instinctual/plank/blob/adaec799e6aa87113a8ca0862f893bae051c28c7/HANDOFF.md#desktop-client-interface-candidate)
+The unsigned Apple Silicon Client build and launcher sizing tests passed on
+SDK 27 with deployment target 26.7. Installed acceptance remains open for this
+candidate. Mac qualification still includes native fullscreen toolbar reveal,
+a two-monitor Mac-to-Mac bookmark and sessions on both supported OS versions.
+[macOS checks](https://github.com/instinctual/plank/actions/runs/48485361399)
+[Previous signed desktop Client checkpoint](https://github.com/instinctual/plank/blob/d66fab5814b4cabf9ab774cb112a19ef4010164f/HANDOFF.md#desktop-client-interface-candidate)
 
 ## Published 1.5.10 release
 
