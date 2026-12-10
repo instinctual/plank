@@ -33,6 +33,7 @@ test "$(rustc +1.99.1 --version | awk '{print $2}')" = 1.99.1
 test -f protocol/plank-transport/Cargo.lock
 test -f third_party/kyber-kymux/kyproto/Cargo.toml
 test -f third_party/quinn-proto-0.11.19/PLANK-PATCH.md
+python3 scripts/build/verify-quinn-udp.py
 git rev-parse HEAD
 expected_kymux=$(git rev-parse HEAD:third_party/kyber-kymux)
 test "$(git -C third_party/kyber-kymux rev-parse HEAD)" = "$expected_kymux"

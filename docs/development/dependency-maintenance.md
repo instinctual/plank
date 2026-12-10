@@ -77,6 +77,11 @@ callers, both lockfiles and documented repairs together. Never remove that path
 override merely to make a bot PR compile. The vendored crate's own Cargo.lock
 is not the production dependency lockfile.
 
+The transport also uses a verified `quinn-udp 0.5.16` backport for source
+address initialization on Unix. Evaluate a compatible upstream release against
+the UDP tests on Linux and macOS and the 150 Mbps loss matrices before retiring
+it. [Backport provenance](../../third_party/quinn-udp-0.5.16/PLANK-PATCH.md)
+
 The pinned Vulkan Loader/Headers pair is 1.4.367 (Loader `aa6dee8385afe4b2cc0152d086af2184743e16fd`).
 The allocation-failure fix is now upstream. Require unmodified pinned production
 sources, retain the 24-case fault-injection test patch and reproduce its negative

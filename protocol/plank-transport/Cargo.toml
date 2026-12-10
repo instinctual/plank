@@ -40,3 +40,5 @@ socket2 = "0.6"
 # Keep the same Quinn release with PLANK telemetry shared by production and the
 # standalone probes. See third_party/quinn-proto-0.11.19/PLANK-PATCH.md.
 quinn-proto = { path = "../../third_party/quinn-proto-0.11.19" }
+# Upstream #3043 backported to Quinn 0.11's compatible UDP release.
+quinn-udp = { path = "../../third_party/quinn-udp-0.5.16" }

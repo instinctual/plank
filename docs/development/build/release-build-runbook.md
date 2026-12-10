@@ -256,6 +256,12 @@ alongside the production transport fetch. Hosted bootstrap does this
 automatically. These use the vendor's separate lockfile and test archive, never
 the production link inputs.
 
+The native transport bootstrap and package preflights verify the resolved
+`quinn-udp` crate and its patched Unix receive source. The transport
+qualification workflow runs the vendored UDP tests on Linux and on macOS with
+both single and batched receive. A separate two-sender loopback test uses the
+production lockfile to check the decoded source addresses and ports.
+
 The native loss matrix requires three consecutive release-mode passes for the
 selected shipping rate policy, with no retry after failure. The loopback runner defaults to release;
 an explicitly requested debug run is diagnostic, not performance qualification.
