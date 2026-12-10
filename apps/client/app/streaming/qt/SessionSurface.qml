@@ -452,6 +452,13 @@ Item {
         property: "toolbarPopupOpen"
         value: displayMenu.visible || videoDetailsPopup.visible
     }
+    Connections {
+        target: sessionWindow
+        function onDismissToolbarPopup() {
+            if (videoDetailsPopup.visible) videoDetailsPopup.close()
+            if (displayMenu.visible) displayMenu.close()
+        }
+    }
 
     Popup {
         id: videoDetailsPopup

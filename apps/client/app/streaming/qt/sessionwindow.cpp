@@ -413,6 +413,15 @@ void QtSessionWindow::updateCursor()
 
 bool QtSessionWindow::event(QEvent* event)
 {
+    // The session owns keys even during the compositor's popup focus handoff.
+    if (m_ToolbarPopupOpen && (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress)) {
+        auto* key = static_cast<QKeyEvent*>(event);
+        if (key->key() == Qt::Key_Escape) {
+            if (event->type() == QEvent::KeyPress && !key->isAutoRepeat()) emit dismissToolbarPopup();
+            event->accept();
+            return true;
+        }
+    }
     if (event->type() == QEvent::Leave) {
         m_PointerPresent = false;
         updateToolbarReveal();

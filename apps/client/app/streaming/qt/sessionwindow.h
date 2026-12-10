@@ -126,6 +126,7 @@ signals:
     void fullscreenChanged();
     void displayModeChanged();
     void toolbarPopupChanged();
+    void dismissToolbarPopup();
     void fullscreenDisplaysRequested(bool span);
     void minimizeRequested();
     void microphoneRequested();

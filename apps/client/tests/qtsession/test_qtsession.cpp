@@ -978,7 +978,8 @@ private slots:
                 QVERIFY(popup);
                 QTRY_VERIFY(popup->property("opened").toBool());
                 QVERIFY(popup->property("x").toReal() + popup->property("width").toReal() <= toolbar->x());
-                QTest::keyClick(&window, Qt::Key_Escape);
+                QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+                QCoreApplication::sendEvent(&window, &escape);
                 QTRY_VERIFY(!window.toolbarPopupOpen());
             }
         }
