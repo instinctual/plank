@@ -22,6 +22,8 @@ use crate::task::Task;
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use bytes::{BufMut, Bytes, BytesMut};
 use kymux_util::*;
@@ -34,6 +36,11 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::sync::mpsc;
 
 type ClientMap = HashMap<u16, RouterClient>;
+
+const DATAGRAM_QUEUE_SLOTS: usize = 256;
+// A 1.6 MB keyframe plus 30% repair spans well over a thousand ordinary datagrams.
+const VIDEO_QUEUE_SLOTS: usize = 4096;
+const VIDEO_QUEUE_BYTES: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 #[error("router error: {0}")]
@@ -49,7 +56,39 @@ pub(crate) struct RouterClient {
     tx_unistreams: mpsc::Sender<RecvStream>,
     tx_bistreams: mpsc::Sender<(SendStream, RecvStream)>,
     tx_datagrams: mpsc::Sender<Bytes>,
+    queued_video_bytes: Option<Arc<AtomicUsize>>,
     datagram_drops: u64,
+}
+
+struct DatagramInbox {
+    rx: mpsc::Receiver<Bytes>,
+    queued_video_bytes: Option<Arc<AtomicUsize>>,
+}
+
+impl DatagramInbox {
+    async fn recv(&mut self) -> Result<Bytes, RouterError> {
+        let data = KyChannelRecv::recv_(&mut self.rx).await?;
+        if let Some(bytes) = &self.queued_video_bytes {
+            bytes.fetch_sub(data.len(), Ordering::Relaxed);
+        }
+        Ok(data)
+    }
+}
+
+impl RouterClient {
+    fn try_send_datagram(&self, datagram: Bytes) -> Result<(), mpsc::error::TrySendError<()>> {
+        let slot = self.tx_datagrams.try_reserve()?;
+        if let Some(bytes) = &self.queued_video_bytes {
+            // The router map lock serializes producers. The sole receiver can only free space.
+            let size = datagram.len();
+            if size > VIDEO_QUEUE_BYTES.saturating_sub(bytes.load(Ordering::Relaxed)) {
+                return Err(mpsc::error::TrySendError::Full(()));
+            }
+            bytes.fetch_add(size, Ordering::Relaxed);
+        }
+        slot.send(datagram);
+        Ok(())
+    }
 }
 
 pub(crate) struct Router {
@@ -107,10 +146,29 @@ impl Router {
     }
 
     pub fn register(&self, endpoint_id: u16) -> Result<KyChannel, EndpointAlreadyRegistered> {
+        self.register_datagrams(endpoint_id, DATAGRAM_QUEUE_SLOTS, None)
+    }
+
+    pub fn register_fec_video_receiver(
+        &self,
+        endpoint_id: u16,
+    ) -> Result<KyChannel, EndpointAlreadyRegistered> {
+        self.register_datagrams(
+            endpoint_id,
+            VIDEO_QUEUE_SLOTS,
+            Some(Arc::new(AtomicUsize::new(0))),
+        )
+    }
+
+    fn register_datagrams(
+        &self,
+        endpoint_id: u16,
+        slots: usize,
+        queued_video_bytes: Option<Arc<AtomicUsize>>,
+    ) -> Result<KyChannel, EndpointAlreadyRegistered> {
         let (tx_unistreams, rx_unistreams) = mpsc::channel(8);
         let (tx_bistreams, rx_bistreams) = mpsc::channel(8);
-        // Admit a bounded QUIC receive burst without blocking other lanes.
-        let (tx_datagrams, rx_datagrams) = mpsc::channel(256);
+        let (tx_datagrams, rx) = mpsc::channel(slots);
 
         let mut clients = self.clients.lock();
         match clients.entry(endpoint_id) {
@@ -119,6 +177,7 @@ impl Router {
                 tx_unistreams,
                 tx_bistreams,
                 tx_datagrams,
+                queued_video_bytes: queued_video_bytes.clone(),
                 datagram_drops: 0,
             }),
         };
@@ -129,7 +188,10 @@ impl Router {
             self.clients.clone(),
             rx_unistreams,
             rx_bistreams,
-            rx_datagrams,
+            DatagramInbox {
+                rx,
+                queued_video_bytes,
+            },
         ))
     }
 
@@ -231,7 +293,7 @@ impl Router {
         let Some(client) = clients.get_mut(&id) else {
             return;
         };
-        match client.tx_datagrams.try_send(datagram) {
+        match client.try_send_datagram(datagram) {
             Ok(()) | Err(mpsc::error::TrySendError::Closed(_)) => {}
             Err(mpsc::error::TrySendError::Full(_)) => {
                 client.datagram_drops = client.datagram_drops.saturating_add(1);
@@ -272,6 +334,78 @@ impl Drop for Router {
 mod dispatch_tests {
     use super::*;
 
+    fn video_channel() -> (RouterClient, DatagramInbox) {
+        let (tx_datagrams, rx) = mpsc::channel(VIDEO_QUEUE_SLOTS);
+        let bytes = Arc::new(AtomicUsize::new(0));
+        (
+            RouterClient {
+                tx_unistreams: mpsc::channel(1).0,
+                tx_bistreams: mpsc::channel(1).0,
+                tx_datagrams,
+                queued_video_bytes: Some(bytes.clone()),
+                datagram_drops: 0,
+            },
+            DatagramInbox {
+                rx,
+                queued_video_bytes: Some(bytes),
+            },
+        )
+    }
+
+    #[tokio::test]
+    async fn video_admits_a_keyframe_and_repairs_before_the_receiver_runs() {
+        let (sender, mut inbox) = video_channel();
+        let packet = Bytes::from(vec![7; 1280]);
+        let source_packets = 1_600_013_usize.div_ceil(packet.len());
+        let packets = source_packets + (source_packets * 3).div_ceil(10);
+        for _ in 0..packets {
+            sender.try_send_datagram(packet.clone()).unwrap();
+        }
+        for _ in 0..packets {
+            assert_eq!(inbox.recv().await.unwrap(), packet);
+        }
+        assert_eq!(
+            sender
+                .queued_video_bytes
+                .as_ref()
+                .unwrap()
+                .load(Ordering::Relaxed),
+            0
+        );
+    }
+
+    #[tokio::test]
+    async fn video_obeys_both_limits_and_reuses_space_as_packets_are_read() {
+        let (sender, mut inbox) = video_channel();
+        let large = Bytes::from(vec![0; 8192]);
+        for _ in 0..VIDEO_QUEUE_BYTES / large.len() {
+            sender.try_send_datagram(large.clone()).unwrap();
+        }
+        let tiny = Bytes::from_static(&[0, 2]);
+        assert!(matches!(
+            sender.try_send_datagram(tiny.clone()),
+            Err(mpsc::error::TrySendError::Full(()))
+        ));
+        assert_eq!(inbox.recv().await.unwrap().len(), large.len());
+        sender.try_send_datagram(large).unwrap();
+        drop(inbox);
+        assert!(matches!(
+            sender.try_send_datagram(tiny.clone()),
+            Err(mpsc::error::TrySendError::Closed(()))
+        ));
+
+        let (sender, mut inbox) = video_channel();
+        for _ in 0..VIDEO_QUEUE_SLOTS {
+            sender.try_send_datagram(tiny.clone()).unwrap();
+        }
+        assert!(matches!(
+            sender.try_send_datagram(tiny.clone()),
+            Err(mpsc::error::TrySendError::Full(()))
+        ));
+        inbox.recv().await.unwrap();
+        sender.try_send_datagram(tiny).unwrap();
+    }
+
     #[tokio::test]
     async fn saturated_or_retired_video_lane_does_not_block_audio() {
         let clients = KyArc::new(KyMutex::new(HashMap::new()));
@@ -284,6 +418,7 @@ mod dispatch_tests {
                     tx_unistreams: mpsc::channel(1).0,
                     tx_bistreams: mpsc::channel(1).0,
                     tx_datagrams: tx,
+                    queued_video_bytes: None,
                     datagram_drops: 0,
                 },
             );
@@ -309,7 +444,7 @@ pub(crate) struct KyChannel {
     rx_unistreams: mpsc::Receiver<RecvStream>,
     // Unused for now; kept for symmetry with accept_bi.
     rx_bistreams: mpsc::Receiver<(SendStream, RecvStream)>,
-    rx_datagrams: mpsc::Receiver<Bytes>,
+    rx_datagrams: DatagramInbox,
     dropper: KyChannelDropper,
 }
 
@@ -326,7 +461,7 @@ pub(crate) struct KyChannelRecv {
     conn: Connection,
     rx_unistreams: mpsc::Receiver<RecvStream>,
     rx_bistreams: mpsc::Receiver<(SendStream, RecvStream)>,
-    rx_datagrams: mpsc::Receiver<Bytes>,
+    rx_datagrams: DatagramInbox,
     /// See [`KyChannelDropper`].
     #[expect(dead_code)]
     dropper: KyArc<KyChannelDropper>,
@@ -441,7 +576,7 @@ impl KyChannelRecv {
 
     #[expect(dead_code)]
     pub async fn recv_datagram(&mut self) -> Result<Bytes, RouterError> {
-        Self::recv_(&mut self.rx_datagrams).await
+        self.rx_datagrams.recv().await
     }
 
     #[expect(dead_code)]
@@ -451,13 +586,13 @@ impl KyChannelRecv {
 }
 
 impl KyChannel {
-    pub(crate) fn new(
+    fn new(
         endpoint_id: u16,
         conn: Connection,
         clients: KyArc<KyMutex<ClientMap>>,
         rx_unistreams: mpsc::Receiver<RecvStream>,
         rx_bistreams: mpsc::Receiver<(SendStream, RecvStream)>,
-        rx_datagrams: mpsc::Receiver<Bytes>,
+        rx_datagrams: DatagramInbox,
     ) -> Self {
         Self {
             endpoint_id,
@@ -500,7 +635,7 @@ impl KyChannel {
     }
 
     pub async fn recv_datagram(&mut self) -> Result<Bytes, RouterError> {
-        KyChannelRecv::recv_(&mut self.rx_datagrams).await
+        self.rx_datagrams.recv().await
     }
 
     pub fn max_datagram_size(&self) -> Option<usize> {

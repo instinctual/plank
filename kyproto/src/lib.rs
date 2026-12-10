@@ -447,7 +447,12 @@ impl Connection {
             .control
             .register_ready_notifier(id)
             .map_err(ProtocolError::new)?;
-        let ky_channel = self.router.register(id).map_err(ProtocolError::new)?;
+        let ky_channel = if video_protocol == VideoProtocol::UnreliableFec {
+            self.router.register_fec_video_receiver(id)
+        } else {
+            self.router.register(id)
+        }
+        .map_err(ProtocolError::new)?;
         let protocol_stats = self.protocol_stats.clone();
         let driver = VideoClientEndpointDriver {
             ready_notifier,
