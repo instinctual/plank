@@ -1,4 +1,5 @@
 #include <QLineF>
+#include <QFont>
 #include <QQuickView>
 #include <QtTest>
 #include <QGuiApplication>
@@ -444,7 +445,10 @@ private slots:
         auto* panel = window.rootObject()->findChild<QQuickItem*>("performanceStatistics");
         auto* grip = window.rootObject()->findChild<QQuickItem*>("statisticsDragHandle");
         QVERIFY(panel && grip);
-        QTRY_VERIFY(grip->isVisible() && grip->width() > 0);
+        QVERIFY(!window.grabWindow().isNull());
+        auto* moreButton = panel->findChild<QQuickItem*>("expandPerformanceStatistics");
+        QVERIFY(moreButton);
+        QTRY_VERIFY(grip->isVisible() && grip->width() > 0 && moreButton->mapToItem(panel, {}).y() > 300);
         QSignalSpy buttons(&window, &QtSessionWindow::remoteButton);
         QSignalSpy motion(&window, &QtSessionWindow::remoteMotion);
         const QPointF to(window.width() - panel->width() - 16, window.height() - panel->height() - 12);
@@ -911,6 +915,107 @@ private slots:
         QCOMPARE(motion.count(), 1);
     }
 
+    void toolbarDocksOnReleaseAndKeepsTextUpright()
+    {
+        QtSessionWindow window;
+        prepare(window);
+        window.setPinned(true);
+        window.setDisplayMode(true, false);
+        window.setBitrateKbps(75000);
+        window.setTelemetry({{"fps", 60}, {"videoMbps", 68.4}, {"rtt", 12}, {"loss", 0.0},
+                             {"microphoneSupported", true}, {"cameraSupported", true}});
+        auto* toolbar = window.rootObject()->findChild<QQuickItem*>("sessionToolbar");
+        auto* preview = window.rootObject()->findChild<QQuickItem*>("toolbarDockPreview");
+        auto* slider = window.rootObject()->findChild<QQuickItem*>("bitrateSlider");
+        QVERIFY(toolbar && preview && slider);
+        QSignalSpy saved(&window, &QtSessionWindow::toolbarDockRequested);
+        QSignalSpy remote(&window, &QtSessionWindow::remoteButton);
+        for (const auto edge : {Qt::LeftEdge, Qt::RightEdge, Qt::TopEdge}) {
+            const auto previous = window.toolbarDock();
+            const auto from = controlCenter(window, "toolbarHandle");
+            const QPointF drop = edge == Qt::TopEdge ? QPointF(window.width() / 2, 2) :
+                                 QPointF(edge == Qt::LeftEdge ? 2 : window.width() - 2, window.height() / 2);
+            mouse(window, QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+            mouse(window, QEvent::MouseMove, drop, Qt::NoButton, Qt::LeftButton);
+            QCOMPARE(window.toolbarDock(), previous);
+            QTRY_VERIFY(preview->isVisible());
+            QCOMPARE(preview->property("edge").toInt(), int(edge));
+            mouse(window, QEvent::MouseButtonRelease, drop, Qt::LeftButton);
+            QTRY_COMPARE(window.shownToolbarEdge(), edge);
+            QTRY_VERIFY(!preview->isVisible());
+            if (edge == Qt::TopEdge) continue;
+            QTRY_VERIFY(toolbar->height() > toolbar->width());
+            QCOMPARE(toolbar->x(), edge == Qt::LeftEdge ? 0.0 : window.width() - toolbar->width());
+            QVERIFY(slider->width() > 100 && slider->width() > slider->height());
+            QCOMPARE(slider->property("orientation").toInt(), int(Qt::Horizontal));
+            for (const auto* name : {"fpsStat", "videoStat", "lossStat", "rttStat"}) {
+                auto* readout = toolbar->findChild<QQuickItem*>(name);
+                QVERIFY(readout);
+                const auto* label = readout->findChild<QQuickItem*>("statLabel");
+                const auto* value = readout->findChild<QQuickItem*>("statValue");
+                QVERIFY(label && value);
+                QCOMPARE(label->property("font").value<QFont>().pixelSize(), 12);
+                QCOMPARE(value->property("font").value<QFont>().pixelSize(), 14);
+                QCOMPARE(readout->rotation(), 0.0);
+                QVERIFY(value->width() <= readout->width() && value->y() >= label->height());
+            }
+            const auto name = edge == Qt::LeftEdge ? QStringLiteral("toolbar-left") : QStringLiteral("toolbar-right");
+            QVERIFY(saveUiSnapshot(window, name));
+            const auto directory = qEnvironmentVariable("PLANK_QT_UI_REPORT_DIR");
+            if (!directory.isEmpty()) {
+                QVERIFY(renderedControl(window, toolbar).save(directory + "/" + name + "-detail-" +
+                       QString::number(window.devicePixelRatio(), 'f', 2) + ".png"));
+            }
+            const auto control = controlCenter(window, edge == Qt::LeftEdge ? "fpsStatisticsButton" : "videoDetailsButton");
+            mouse(window, QEvent::MouseButtonPress, control, Qt::LeftButton, Qt::LeftButton);
+            mouse(window, QEvent::MouseButtonRelease, control, Qt::LeftButton);
+            if (edge == Qt::LeftEdge) {
+                auto* panel = window.rootObject()->findChild<QQuickItem*>("performanceStatistics");
+                QVERIFY(panel && window.statisticsVisible() && panel->x() >= toolbar->width());
+                window.setStatisticsVisible(false);
+            } else {
+                auto* popup = window.rootObject()->findChild<QObject*>("videoDetailsPopup");
+                QVERIFY(popup);
+                QTRY_VERIFY(popup->property("opened").toBool());
+                QVERIFY(popup->property("x").toReal() + popup->property("width").toReal() <= toolbar->x());
+                QTest::keyClick(&window, Qt::Key_Escape);
+                QTRY_VERIFY(!window.toolbarPopupOpen());
+            }
+        }
+        QCOMPARE(saved.size(), 3);
+        QVERIFY(remote.isEmpty());
+        QTRY_COMPARE(toolbar->height(), 39.0);
+    }
+
+    void sideDockHasATemporaryTopCenterReveal()
+    {
+        QtSessionWindow window;
+        prepare(window);
+        window.setToolbarDock(Qt::RightEdge);
+        auto* toolbar = window.rootObject()->findChild<QQuickItem*>("sessionToolbar");
+        auto* viewport = window.rootObject()->findChild<QQuickItem*>("toolbarViewport");
+        QVERIFY(toolbar && viewport);
+        QSignalSpy saved(&window, &QtSessionWindow::toolbarDockRequested);
+        mouse(window, QEvent::MouseMove, {window.width() - 1.0, window.height() / 2.0});
+        QTRY_VERIFY_WITH_TIMEOUT(window.toolbarVisible() && window.shownToolbarEdge() == Qt::RightEdge, 2000);
+        mouse(window, QEvent::MouseMove, {window.width() / 2.0, 1});
+        QTRY_COMPARE_WITH_TIMEOUT(window.shownToolbarEdge(), Qt::TopEdge, 2000);
+        QCOMPARE(window.toolbarDock(), Qt::RightEdge);
+        QTRY_VERIFY(qAbs(toolbar->x() + toolbar->width() / 2 - window.width() / 2) <= 1);
+        mouse(window, QEvent::MouseMove, {window.width() / 2.0, window.height() - 8.0});
+        QTRY_VERIFY_WITH_TIMEOUT(!window.toolbarVisible(), 6500);
+        mouse(window, QEvent::MouseMove, {window.width() - 1.0, window.height() / 2.0});
+        QTRY_VERIFY_WITH_TIMEOUT(window.toolbarVisible() && window.shownToolbarEdge() == Qt::RightEdge, 2000);
+        QVERIFY(saved.isEmpty());
+        window.resize(520, 225);
+        QTRY_VERIFY(viewport->property("interactive").toBool() && toolbar->height() <= window.height());
+        viewport->setProperty("contentY", viewport->property("contentHeight").toReal() - viewport->height());
+        auto* last = toolbar->findChild<QQuickItem*>("disconnectButton");
+        QVERIFY(last);
+        QTRY_VERIFY(viewport->contains(last->mapToItem(viewport, last->boundingRect().center())));
+        QVERIFY(saveUiSnapshot(window, QStringLiteral("toolbar-short-session")));
+    }
+
     void localButtonsRemainInteractive()
     {
         QtSessionWindow window;
@@ -1087,6 +1192,31 @@ private slots:
         window.setHostCursorPosition({1500, 900});
         QCOMPARE(cursorPixel(), QColor(Qt::red));
         // Window destruction exercises final texture retirement too.
+    }
+
+    void stationaryMouseKeepsToolbarCursorThroughHostUpdates()
+    {
+        QtSessionWindow window;
+        prepare(window);
+        window.setPinned(true);
+        connect(&window, &QtSessionWindow::physicalMouseActivity, &window, [&] { window.setTabletActive(false); });
+        window.setTabletActive(true);
+        QImage pen(24, 24, QImage::Format_ARGB32_Premultiplied);
+        pen.fill(Qt::red);
+        window.setCursorShape(pen, {}, true);
+        window.setHostCursorPosition({1400, 870});
+        const auto control = controlCenter(window, "fpsStatisticsButton");
+        mouse(window, QEvent::MouseMove, control);
+        QSignalSpy remote(&window, &QtSessionWindow::remoteButton);
+        for (int update = 0; update < 3; ++update) {
+            window.setHostCursorPosition({1400.0 + update, 870.0});
+            window.setCursorShape(pen, {}, true);
+            window.setTelemetry({{"fps", 59.8 + update / 10.0}});
+            QCOMPARE(window.cursor().shape(), Qt::ArrowCursor);
+        }
+        mouse(window, QEvent::MouseButtonPress, control, Qt::LeftButton, Qt::LeftButton);
+        mouse(window, QEvent::MouseButtonRelease, control, Qt::LeftButton);
+        QVERIFY(window.statisticsVisible() && remote.isEmpty());
     }
 
     void revealUsesWindowEdgeAndDwell()

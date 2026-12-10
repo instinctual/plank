@@ -52,8 +52,9 @@ Item {
         z: detached ? toolbar.z + 1 : 1
         readonly property int margin: 8
         property point draggedPosition: Qt.point(-1, -1)
-        readonly property real defaultX: toolbar.x + row.x + fpsStat.x + (fpsStat.width - width) / 2
-        readonly property real topLimit: detached ? sessionWindow.toolbarTop : toolbar.y + toolbar.height
+        readonly property real defaultX: toolbar.vertical ? toolbar.nextTo(width) :
+            toolbar.contentLeft + fpsStat.x + (fpsStat.width - width) / 2
+        readonly property real topLimit: detached || toolbar.vertical ? sessionWindow.toolbarTop : toolbar.y + toolbar.height
         function fit(value, extent, panelExtent, reserved) {
             const gap = Math.min(margin, Math.max(0, (extent - panelExtent) / 2))
             return Math.round(Math.min(extent - panelExtent - gap, Math.max(gap + reserved, value)))
@@ -61,7 +62,8 @@ Item {
         width: Math.min(implicitWidth, Math.max(1, surface.width - 2 * margin))
         height: Math.min(implicitHeight, Math.max(1, surface.height - topLimit - 2 * margin))
         x: fit(detached ? draggedPosition.x : defaultX, surface.width, width, 0)
-        y: fit(detached ? draggedPosition.y : topLimit + margin, surface.height, height, topLimit)
+        y: fit(detached ? draggedPosition.y : toolbar.vertical ? toolbar.contentTop + fpsStat.y : topLimit + margin,
+               surface.height, height, topLimit)
         onMoveRequested: (left, top) => {
             draggedPosition = Qt.point(fit(left, surface.width, width, 0), fit(top, surface.height, height, sessionWindow.toolbarTop))
         }
@@ -112,6 +114,7 @@ Item {
     }
 
     component Divider: Rectangle {
+        visible: !toolbar.vertical
         x: -5; anchors.verticalCenter: parent.verticalCenter
         width: 1; height: 20; color: theme.borderSubtle
     }
@@ -129,7 +132,7 @@ Item {
             objectName: "statLabel"
             text: stat.label
             color: theme.textSecondary
-            font.pixelSize: 11
+            font.pixelSize: toolbar.vertical ? 12 : 11
         }
         Text {
             id: valueText
@@ -137,7 +140,7 @@ Item {
             y: labelText.height
             text: stat.value
             color: stat.valueColor
-            font.pixelSize: 13
+            font.pixelSize: toolbar.vertical ? 14 : 13
         }
         ToolbarIcon {
             visible: stat.information
@@ -166,205 +169,279 @@ Item {
     }
 
     Rectangle {
+        objectName: "toolbarDockPreview"
+        readonly property int edge: handleArea.targetEdge
+        visible: handleArea.dragging && edge !== 0 && edge !== sessionWindow.toolbarDock
+        readonly property bool side: edge !== Qt.TopEdge
+        z: 1
+        width: Math.min(surface.width, side ? toolbar.sideWidth : 580)
+        height: Math.min(surface.height - sessionWindow.toolbarTop, side ? 366 : 39)
+        x: side ? (edge === Qt.LeftEdge ? 0 : surface.width - width) : (surface.width - width) / 2
+        y: side ? (surface.height - height + sessionWindow.toolbarTop) / 2 : sessionWindow.toolbarTop
+        radius: 6; color: "#4439322c"; border.width: 2; border.color: theme.accent
+    }
+
+    Rectangle {
         id: toolbar
         z: 2
         objectName: "sessionToolbar"
         visible: sessionWindow.toolbarVisible && !sessionWindow.waiting
-        x: Math.round(Math.max(0, surface.width - width) * sessionWindow.toolbarPosition)
-        y: sessionWindow.toolbarTop
-        width: row.implicitWidth + 16
-        height: 39
+        readonly property bool vertical: sessionWindow.shownToolbarEdge !== Qt.TopEdge
+        readonly property int sideWidth: 168
+        readonly property real contentLeft: x + toolScroll.x - toolScroll.contentX
+        readonly property real contentTop: y + toolScroll.y + row.y - toolScroll.contentY
+        function nextTo(popupWidth) {
+            return sessionWindow.shownToolbarEdge === Qt.LeftEdge ? x + width + 8 : x - popupWidth - 8
+        }
+        x: vertical ? (sessionWindow.shownToolbarEdge === Qt.LeftEdge ? 0 : surface.width - width) :
+            Math.round(Math.max(0, surface.width - width) * (sessionWindow.toolbarDock === Qt.TopEdge ? sessionWindow.toolbarPosition : 0.5))
+        y: vertical ? Math.round((surface.height - height + sessionWindow.toolbarTop) / 2) : sessionWindow.toolbarTop
+        width: Math.max(1, Math.min(surface.width, vertical ? sideWidth : row.implicitWidth + 16))
+        height: vertical ? Math.max(1, Math.min(surface.height - sessionWindow.toolbarTop, row.implicitHeight + 16)) : 39
         color: theme.surface
         border.color: theme.border
         radius: 6
 
-        RowLayout {
-            id: row
-            anchors.centerIn: parent
-            spacing: 8
-            Item {
-                objectName: "toolbarHandle"
-                width: 18
-                height: 32
-                Grid {
-                    anchors.centerIn: parent; columns: 2; spacing: 2
-                    Repeater { model: 8; Rectangle { width: 2; height: 2; radius: 1; color: theme.textSecondary } }
-                }
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                    property real grabOffset: 0
-                    onPressed: mouse => {
-                        grabOffset = mapToItem(surface, mouse.x, mouse.y).x - toolbar.x
+        Flickable {
+            id: toolScroll
+            objectName: "toolbarViewport"
+            anchors.fill: parent; anchors.leftMargin: 8; anchors.rightMargin: 8
+            anchors.topMargin: toolbar.vertical ? 8 : 0; anchors.bottomMargin: anchors.topMargin
+            contentWidth: toolbar.vertical ? width : row.implicitWidth
+            contentHeight: toolbar.vertical ? row.implicitHeight : height
+            interactive: contentHeight > height + 1 || contentWidth > width + 1
+            clip: interactive
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar { policy: toolbar.vertical && toolScroll.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            ScrollBar.horizontal: ScrollBar { policy: !toolbar.vertical && toolScroll.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            GridLayout {
+                id: row
+                width: toolbar.vertical ? toolScroll.width : implicitWidth
+                y: toolbar.vertical ? 0 : (toolScroll.height - height) / 2
+                columns: toolbar.vertical ? 1 : 8
+                columnSpacing: 8; rowSpacing: 8
+                RowLayout {
+                    Layout.fillWidth: toolbar.vertical
+                    spacing: 8
+                    Item {
+                        objectName: "toolbarHandle"
+                        implicitWidth: 18; implicitHeight: 32
+                        Layout.fillWidth: toolbar.vertical
+                        Grid {
+                            anchors.centerIn: parent; columns: 2; spacing: 2
+                            Repeater { model: 8; Rectangle { width: 2; height: 2; radius: 1; color: theme.textSecondary } }
+                        }
+                        MouseArea {
+                            id: handleArea
+                            anchors.fill: parent
+                            preventStealing: true
+                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            property point start
+                            property real grabOffset: 0
+                            property bool dragging: false
+                            property int targetEdge: 0
+                            function edgeAt(p) {
+                                if (p.x <= 28) return Qt.LeftEdge
+                                if (p.x >= surface.width - 28) return Qt.RightEdge
+                                if (p.y <= sessionWindow.toolbarTop + 38) return Qt.TopEdge
+                                return 0
+                            }
+                            onPressed: mouse => {
+                                start = mapToItem(surface, mouse.x, mouse.y)
+                                grabOffset = start.x - toolbar.x
+                                dragging = false
+                                targetEdge = 0
+                            }
+                            onPositionChanged: mouse => {
+                                if (!pressed) return
+                                const p = mapToItem(surface, mouse.x, mouse.y)
+                                if (!dragging && Math.hypot(p.x - start.x, p.y - start.y) < Qt.styleHints.startDragDistance) return
+                                dragging = true
+                                targetEdge = edgeAt(p)
+                                if (!toolbar.vertical && sessionWindow.toolbarDock === Qt.TopEdge && targetEdge !== Qt.LeftEdge && targetEdge !== Qt.RightEdge)
+                                    sessionWindow.moveToolbar(p.x - grabOffset)
+                            }
+                            onReleased: mouse => {
+                                const edge = edgeAt(mapToItem(surface, mouse.x, mouse.y))
+                                if (dragging && edge) sessionWindow.dockToolbar(edge)
+                                dragging = false
+                                targetEdge = 0
+                            }
+                            onCanceled: { dragging = false; targetEdge = 0 }
+                        }
                     }
-                    onPositionChanged: mouse => {
-                        if (pressed)
-                            sessionWindow.moveToolbar(mapToItem(surface, mouse.x, mouse.y).x - grabOffset)
+                    ToolButton {
+                        objectName: "pinButton"
+                        iconName: "pinIcon"
+                        iconSource: sessionWindow.pinned ? "icons/pin.svg" : "icons/pin-off.svg"
+                        ToolTip.text: sessionWindow.pinned ? "Unpin toolbar" : "Pin toolbar"
+                        onClicked: sessionWindow.pinned = !sessionWindow.pinned
                     }
                 }
-            }
-            ToolButton {
-                objectName: "pinButton"
-                iconName: "pinIcon"
-                iconSource: sessionWindow.pinned ? "icons/pin.svg" : "icons/pin-off.svg"
-                ToolTip.text: sessionWindow.pinned ? "Unpin toolbar" : "Pin toolbar"
-                onClicked: sessionWindow.pinned = !sessionWindow.pinned
-            }
-            StatReadout {
-                id: fpsStat
-                objectName: "fpsStat"
-                Divider {}
-                label: "FPS"
-                information: true
-                value: (sessionWindow.telemetry.fps || 0).toFixed(1)
-                widthSample: "999.9"
-                ReadoutButton {
-                    objectName: "fpsStatisticsButton"
-                    text: qsTr("Performance statistics")
-                    panelVisible: sessionWindow.statisticsVisible
-                    onClicked: sessionWindow.toggleStatistics()
+                StatReadout {
+                    id: fpsStat
+                    objectName: "fpsStat"
+                    Divider {}
+                    label: "FPS"
+                    information: true
+                    value: (sessionWindow.telemetry.fps || 0).toFixed(1)
+                    widthSample: "999.9"
+                    ReadoutButton {
+                        objectName: "fpsStatisticsButton"
+                        text: qsTr("Performance statistics")
+                        panelVisible: sessionWindow.statisticsVisible
+                        onClicked: sessionWindow.toggleStatistics()
+                    }
                 }
-            }
-            StatReadout {
-                id: videoStat
-                objectName: "videoStat"
-                label: qsTr("Video")
-                information: true
-                value: (sessionWindow.telemetry.videoMbps || 0).toFixed(1) + " Mbps"
-                widthSample: "999.9 Mbps"
-                ReadoutButton {
-                    objectName: "videoDetailsButton"
-                    text: qsTr("Video details")
-                    panelVisible: videoDetailsPopup.visible
-                    onClicked: videoDetailsPopup.open()
+                StatReadout {
+                    id: videoStat
+                    objectName: "videoStat"
+                    label: qsTr("Video")
+                    information: true
+                    value: (sessionWindow.telemetry.videoMbps || 0).toFixed(1) + " Mbps"
+                    widthSample: "999.9 Mbps"
+                    ReadoutButton {
+                        objectName: "videoDetailsButton"
+                        text: qsTr("Video details")
+                        panelVisible: videoDetailsPopup.visible
+                        onClicked: videoDetailsPopup.open()
+                    }
                 }
-            }
-            StatReadout {
-                objectName: "lossStat"
-                property real loss: sessionWindow.telemetry.loss === undefined ? -1 : sessionWindow.telemetry.loss
-                label: "Loss"
-                value: (loss < 0 ? "—" : loss.toFixed(3)) + "%"
-                widthSample: "100.000%"
-                valueColor: {
-                    if (loss < 0) return "#8aa6c9"
-                    const blue = [52, 132, 228], green = [52, 199, 110], red = [239, 88, 88]
-                    const a = loss <= 5 ? blue : green, b = loss <= 5 ? green : red
-                    const t = Math.min(1, Math.max(0, loss <= 5 ? loss / 5 : (loss - 5) / 5))
-                    return Qt.rgba((a[0] + (b[0] - a[0]) * t) / 255, (a[1] + (b[1] - a[1]) * t) / 255,
-                                   (a[2] + (b[2] - a[2]) * t) / 255, 1)
+                StatReadout {
+                    objectName: "lossStat"
+                    property real loss: sessionWindow.telemetry.loss === undefined ? -1 : sessionWindow.telemetry.loss
+                    label: "Loss"
+                    value: (loss < 0 ? "—" : loss.toFixed(3)) + "%"
+                    widthSample: "100.000%"
+                    valueColor: {
+                        if (loss < 0) return "#8aa6c9"
+                        const blue = [52, 132, 228], green = [52, 199, 110], red = [239, 88, 88]
+                        const a = loss <= 5 ? blue : green, b = loss <= 5 ? green : red
+                        const t = Math.min(1, Math.max(0, loss <= 5 ? loss / 5 : (loss - 5) / 5))
+                        return Qt.rgba((a[0] + (b[0] - a[0]) * t) / 255, (a[1] + (b[1] - a[1]) * t) / 255,
+                                       (a[2] + (b[2] - a[2]) * t) / 255, 1)
+                    }
                 }
-            }
-            StatReadout {
-                objectName: "rttStat"
-                readonly property real milliseconds: Number(sessionWindow.telemetry.rtt || 0)
-                label: "RTT"
-                value: (milliseconds > 0 && isFinite(milliseconds) ?
-                            (milliseconds > 999 ? ">999" : Math.round(milliseconds).toString()) : "—") + " ms"
-                widthSample: ">999 ms"
-            }
-            ColumnLayout {
-                spacing: 0
-                TextMetrics {
-                    id: targetWidthMetrics
-                    font: targetText.font
-                    text: "Encoder Target " + (sessionWindow.maximumBitrateKbps / 1000).toFixed(1) + " Mbps"
+                StatReadout {
+                    objectName: "rttStat"
+                    readonly property real milliseconds: Number(sessionWindow.telemetry.rtt || 0)
+                    label: "RTT"
+                    value: (milliseconds > 0 && isFinite(milliseconds) ?
+                                (milliseconds > 999 ? ">999" : Math.round(milliseconds).toString()) : "—") + " ms"
+                    widthSample: ">999 ms"
                 }
-                Text {
-                    id: targetText
-                    Divider { anchors.verticalCenterOffset: 6 }
-                    Layout.preferredWidth: Math.max(implicitWidth, Math.ceil(targetWidthMetrics.advanceWidth))
-                    text: "Encoder Target " + (sessionWindow.bitrateKbps / 1000).toFixed(1) + " Mbps"
-                    color: sessionWindow.liveSession && !sessionWindow.telemetry.bitrateConfirmed ? "#edc76b" : "#eff1f4"
-                    font.pixelSize: 13
+                ColumnLayout {
+                    Layout.fillWidth: toolbar.vertical
+                    spacing: 0
+                    TextMetrics {
+                        id: targetWidthMetrics
+                        font: targetText.font
+                        text: "Encoder Target " + (sessionWindow.maximumBitrateKbps / 1000).toFixed(1) + " Mbps"
+                    }
+                    Text {
+                        id: targetText
+                        Divider { anchors.verticalCenterOffset: 6 }
+                        Layout.preferredWidth: toolbar.vertical ? implicitWidth : Math.max(implicitWidth, Math.ceil(targetWidthMetrics.advanceWidth))
+                        text: toolbar.vertical ? qsTr("Encoder Target") : "Encoder Target " + (sessionWindow.bitrateKbps / 1000).toFixed(1) + " Mbps"
+                        color: sessionWindow.liveSession && !sessionWindow.telemetry.bitrateConfirmed ? "#edc76b" : "#eff1f4"
+                        font.pixelSize: toolbar.vertical ? 12 : 13
+                    }
+                    Text {
+                        visible: toolbar.vertical
+                        text: (sessionWindow.bitrateKbps / 1000).toFixed(1) + " Mbps"
+                        color: targetText.color; font.pixelSize: 14
+                    }
+                    Slider {
+                        objectName: "bitrateSlider"
+                        Layout.fillWidth: true
+                        Layout.preferredWidth: toolbar.vertical ? 0 : Math.ceil(targetWidthMetrics.advanceWidth)
+                        Layout.preferredHeight: 16
+                        from: sessionWindow.minimumBitrateKbps
+                        to: sessionWindow.maximumBitrateKbps
+                        stepSize: sessionWindow.bitrateStepKbps
+                        value: sessionWindow.bitrateKbps
+                        focusPolicy: Qt.NoFocus
+                        enabled: !sessionWindow.liveSession || !!sessionWindow.telemetry.bitrateEnabled
+                        onMoved: sessionWindow.bitrateKbps = Math.round(value)
+                    }
                 }
-                Slider {
-                    objectName: "bitrateSlider"
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: Math.ceil(targetWidthMetrics.advanceWidth)
-                    Layout.preferredHeight: 16
-                    from: sessionWindow.minimumBitrateKbps
-                    to: sessionWindow.maximumBitrateKbps
-                    stepSize: sessionWindow.bitrateStepKbps
-                    value: sessionWindow.bitrateKbps
-                    focusPolicy: Qt.NoFocus
-                    enabled: !sessionWindow.liveSession || !!sessionWindow.telemetry.bitrateEnabled
-                    onMoved: sessionWindow.bitrateKbps = Math.round(value)
-                }
-            }
-            RowLayout {
-                objectName: "toolbarControls"
-                spacing: 4
-                ToolButton {
-                    objectName: "microphoneButton"
-                    iconName: "microphoneIcon"
-                    visible: !!sessionWindow.telemetry.microphoneSupported
-                    // Green only after the Host acknowledges capture.
-                    iconSource: sessionWindow.telemetry.microphoneState === 2 ? "icons/microphone-active.svg" : "icons/microphone.svg"
-                    ToolTip.text: ["Microphone off", "Starting microphone", "Microphone on", "Microphone unavailable"][sessionWindow.telemetry.microphoneState || 0]
-                    onClicked: sessionWindow.toggleMicrophone()
-                }
-                ToolButton {
-                    objectName: "cameraButton"
-                    iconName: "cameraIcon"
-                    visible: !!sessionWindow.telemetry.cameraSupported
-                    iconSource: sessionWindow.telemetry.cameraState === 2 ? "icons/camera-active.svg" : "icons/camera.svg"
-                    ToolTip.text: ["Camera off", "Starting camera", "Camera on", "Camera unavailable"][sessionWindow.telemetry.cameraState || 0]
-                    onClicked: sessionWindow.toggleCamera()
-                }
-                ToolButton {
-                    objectName: "fullscreenButton"
-                    iconName: "fullscreenIcon"
-                    iconSource: sessionWindow.fullscreen ? "icons/fullscreen-exit.svg" : "icons/fullscreen-enter.svg"
-                    ToolTip.text: sessionWindow.fullscreen ? "Restore window" : "Enter fullscreen"
-                    onClicked: sessionWindow.toggleFullscreen()
-                }
-                ToolButton {
-                    id: displayMenuButton
-                    objectName: "displayMenuButton"
-                    iconName: "displayMenuIcon"
-                    iconSource: "icons/display-menu.svg"
-                    implicitWidth: 20
-                    visible: sessionWindow.canSpanDisplays
-                    ToolTip.text: "Fullscreen displays"
-                    onClicked: displayMenu.open()
-                    Menu {
-                        id: displayMenu
-                        objectName: "displayMenu"
-                        y: displayMenuButton.height
-                        width: Math.max(singleDisplayItem.implicitWidth, spanDisplayItem.implicitWidth) + leftPadding + rightPadding
-                        popupType: Popup.Item
+                GridLayout {
+                    objectName: "toolbarControls"
+                    columns: toolbar.vertical ? 3 : 6
+                    rowSpacing: 4; columnSpacing: 4
+                    ToolButton {
+                        objectName: "microphoneButton"
+                        iconName: "microphoneIcon"
+                        visible: !!sessionWindow.telemetry.microphoneSupported
+                        // Green only after the Host acknowledges capture.
+                        iconSource: sessionWindow.telemetry.microphoneState === 2 ? "icons/microphone-active.svg" : "icons/microphone.svg"
+                        ToolTip.text: ["Microphone off", "Starting microphone", "Microphone on", "Microphone unavailable"][sessionWindow.telemetry.microphoneState || 0]
+                        onClicked: sessionWindow.toggleMicrophone()
+                    }
+                    ToolButton {
+                        objectName: "cameraButton"
+                        iconName: "cameraIcon"
+                        visible: !!sessionWindow.telemetry.cameraSupported
+                        iconSource: sessionWindow.telemetry.cameraState === 2 ? "icons/camera-active.svg" : "icons/camera.svg"
+                        ToolTip.text: ["Camera off", "Starting camera", "Camera on", "Camera unavailable"][sessionWindow.telemetry.cameraState || 0]
+                        onClicked: sessionWindow.toggleCamera()
+                    }
+                    ToolButton {
+                        objectName: "fullscreenButton"
+                        iconName: "fullscreenIcon"
+                        iconSource: sessionWindow.fullscreen ? "icons/fullscreen-exit.svg" : "icons/fullscreen-enter.svg"
+                        ToolTip.text: sessionWindow.fullscreen ? "Restore window" : "Enter fullscreen"
+                        onClicked: sessionWindow.toggleFullscreen()
+                    }
+                    ToolButton {
+                        id: displayMenuButton
+                        objectName: "displayMenuButton"
+                        iconName: "displayMenuIcon"
+                        iconSource: "icons/display-menu.svg"
+                        implicitWidth: toolbar.vertical ? 32 : 20
+                        visible: sessionWindow.canSpanDisplays
+                        ToolTip.text: "Fullscreen displays"
+                        onClicked: displayMenu.open()
+                        Menu {
+                            id: displayMenu
+                            objectName: "displayMenu"
+                            x: toolbar.vertical ? (sessionWindow.shownToolbarEdge === Qt.LeftEdge ? displayMenuButton.width : -width) : 0
+                            y: toolbar.vertical ? 0 : displayMenuButton.height
+                            width: Math.max(singleDisplayItem.implicitWidth, spanDisplayItem.implicitWidth) + leftPadding + rightPadding
+                            popupType: Popup.Item
 
-                        MenuItem {
-                            id: singleDisplayItem
-                            objectName: "fullscreenThisMonitor"
-                            text: qsTr("Fullscreen on this monitor")
-                            checkable: true
-                            checked: sessionWindow.fullscreen && !sessionWindow.spanningDisplays
-                            onTriggered: Qt.callLater(function() { sessionWindow.fullscreenDisplays(false) })
-                        }
-                        MenuItem {
-                            id: spanDisplayItem
-                            objectName: "fullscreenBothMonitors"
-                            text: qsTr("Span both monitors")
-                            checkable: true
-                            checked: sessionWindow.fullscreen && sessionWindow.spanningDisplays
-                            onTriggered: Qt.callLater(function() { sessionWindow.fullscreenDisplays(true) })
+                            MenuItem {
+                                id: singleDisplayItem
+                                objectName: "fullscreenThisMonitor"
+                                text: qsTr("Fullscreen on this monitor")
+                                checkable: true
+                                checked: sessionWindow.fullscreen && !sessionWindow.spanningDisplays
+                                onTriggered: Qt.callLater(function() { sessionWindow.fullscreenDisplays(false) })
+                            }
+                            MenuItem {
+                                id: spanDisplayItem
+                                objectName: "fullscreenBothMonitors"
+                                text: qsTr("Span both monitors")
+                                checkable: true
+                                checked: sessionWindow.fullscreen && sessionWindow.spanningDisplays
+                                onTriggered: Qt.callLater(function() { sessionWindow.fullscreenDisplays(true) })
+                            }
                         }
                     }
-                }
-                ToolButton {
-                    objectName: "minimizeButton"
-                    iconName: "minimizeIcon"
-                    iconSource: "icons/minimize.svg"
-                    ToolTip.text: "Minimize"
-                    onClicked: sessionWindow.minimize()
-                }
-                ToolButton {
-                    objectName: "disconnectButton"
-                    iconName: "disconnectIcon"
-                    iconSource: "icons/close.svg"
-                    ToolTip.text: "Disconnect"
-                    onClicked: sessionWindow.disconnectSession()
+                    ToolButton {
+                        objectName: "minimizeButton"
+                        iconName: "minimizeIcon"
+                        iconSource: "icons/minimize.svg"
+                        ToolTip.text: "Minimize"
+                        onClicked: sessionWindow.minimize()
+                    }
+                    ToolButton {
+                        objectName: "disconnectButton"
+                        iconName: "disconnectIcon"
+                        iconSource: "icons/close.svg"
+                        ToolTip.text: "Disconnect"
+                        onClicked: sessionWindow.disconnectSession()
+                    }
                 }
             }
         }
@@ -380,10 +457,10 @@ Item {
         id: videoDetailsPopup
         objectName: "videoDetailsPopup"
         parent: surface
-        x: Math.max(0, Math.min(toolbar.x + row.x + videoStat.x, surface.width - width))
-        y: toolbar.y + toolbar.height + 3
+        x: Math.max(0, Math.min(toolbar.vertical ? toolbar.nextTo(width) : toolbar.contentLeft + videoStat.x, surface.width - width))
+        y: toolbar.vertical ? Math.max(sessionWindow.toolbarTop, Math.min(toolbar.contentTop + videoStat.y, surface.height - height)) : toolbar.y + toolbar.height + 3
         width: Math.min(382, surface.width)
-        height: Math.min(detailsColumn.implicitHeight + 2 * padding, Math.max(1, surface.height - y))
+        height: Math.min(detailsColumn.implicitHeight + 2 * padding, Math.max(1, surface.height - (toolbar.vertical ? sessionWindow.toolbarTop : toolbar.y + toolbar.height + 3)))
         padding: 14
         popupType: Popup.Item
         focus: true

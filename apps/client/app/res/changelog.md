@@ -5,6 +5,8 @@
 - Switching between NvFBC and Native X11 keeps the selected Host display layout and both virtual display resolutions.
 - The larger Session preview draws each monitor with its stream resolution. It shows the window or fullscreen size, the stream size and how much scaling happens at the Host and Client.
 - Click **FPS** to open live Performance statistics. Drag the heading to move the panel within the session. **More statistics** expands it to fit the extra rows.
+- Drag the toolbar handle to either side for a vertical layout with a horizontal bitrate slider. Hover at top center to reveal it there temporarily, or drop the handle at the top to dock it there.
+- An idle Wacom tablet on Ubuntu leaves the mouse cursor alone. Using the pen selects the tablet cursor.
 
 ## 1.6.9 — Launcher and bookmark displays
 

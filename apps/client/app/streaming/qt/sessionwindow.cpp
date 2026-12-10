@@ -74,15 +74,23 @@ QtSessionWindow::QtSessionWindow(QWindow* parent, QQuickRenderControl* renderCon
     m_HideTimer.setSingleShot(true);
     m_HideTimer.setInterval(HideDelayMs);
     connect(&m_RevealTimer, &QTimer::timeout, this, [this] {
-        if (wantsToolbarReveal()) {
+        const auto edge = toolbarRevealEdge();
+        if (edge != Qt::Edge{} && edge == m_PendingRevealEdge) {
+            const bool wasVisible = m_ToolbarVisible;
+            m_TopReveal = edge == Qt::TopEdge && m_ToolbarDock != Qt::TopEdge;
             setToolbarVisible(true);
+            if (wasVisible) emit toolbarChanged();
             scheduleHide();
         }
     });
     connect(&m_HideTimer, &QTimer::timeout, this, [this] {
-        if (!m_Pinned && !m_ToolbarPopupOpen && !m_LocalButtons && !m_SystemEdgeHovered &&
+        if ((!m_Pinned || m_TopReveal) && !m_ToolbarPopupOpen && !m_LocalButtons && !m_SystemEdgeHovered &&
                 (!m_PointerPresent || !overToolbar(m_Pointer))) {
-            setToolbarVisible(false);
+            if (m_Pinned) {
+                m_TopReveal = false;
+                emit toolbarChanged();
+                updateCursor();
+            } else setToolbarVisible(false);
         }
     });
 }
@@ -213,6 +221,25 @@ void QtSessionWindow::moveToolbar(qreal logicalLeft)
     emit toolbarChanged();
 }
 
+void QtSessionWindow::setToolbarDock(Qt::Edge edge)
+{
+    if (edge != Qt::TopEdge && edge != Qt::LeftEdge && edge != Qt::RightEdge) return;
+    if (m_ToolbarDock == edge && !m_TopReveal) return;
+    m_ToolbarDock = edge;
+    m_TopReveal = false;
+    m_RevealTimer.stop();
+    emit toolbarChanged();
+    scheduleHide();
+    updateCursor();
+}
+
+void QtSessionWindow::dockToolbar(Qt::Edge edge)
+{
+    const auto previous = m_ToolbarDock;
+    setToolbarDock(edge);
+    if (previous != m_ToolbarDock) emit toolbarDockRequested(m_ToolbarDock);
+}
+
 void QtSessionWindow::toggleFullscreen()
 {
     cancelInput();
@@ -299,13 +326,14 @@ void QtSessionWindow::setToolbarVisible(bool visible)
 {
     if (m_ToolbarVisible == visible) return;
     m_ToolbarVisible = visible;
+    if (!visible) m_TopReveal = false;
     emit toolbarChanged();
     updateCursor();
 }
 
 void QtSessionWindow::scheduleHide()
 {
-    if (m_Pinned || m_ToolbarPopupOpen || m_LocalButtons || m_SystemEdgeHovered || (m_PointerPresent && overToolbar(m_Pointer))) {
+    if ((m_Pinned && !m_TopReveal) || m_ToolbarPopupOpen || m_LocalButtons || m_SystemEdgeHovered || (m_PointerPresent && overToolbar(m_Pointer))) {
         m_HideTimer.stop();
     } else if (m_ToolbarVisible && !m_HideTimer.isActive()) {
         m_HideTimer.start();
@@ -322,26 +350,34 @@ void QtSessionWindow::observePointer(const QPointF& position)
     updateCursor();
 }
 
-bool QtSessionWindow::wantsToolbarReveal() const
+Qt::Edge QtSessionWindow::toolbarRevealEdge() const
 {
-    if (m_Waiting || m_RemoteButtons || m_LocalButtons) return false;
+    if (m_Waiting || m_ToolbarPopupOpen || m_RemoteButtons || m_LocalButtons) return {};
 #ifdef Q_OS_MACOS
-    if (m_RemotePenDown) return false;
+    if (m_RemotePenDown) return {};
 #endif
-    if (m_SystemEdgeHovered) return true;
-    if (!m_PointerPresent || m_Pointer.x() < 0 || m_Pointer.x() >= width() || m_Pointer.y() < 0) return false;
+    if (m_SystemEdgeHovered) return Qt::TopEdge;
+    if (!m_PointerPresent || m_Pointer.x() < 0 || m_Pointer.x() >= width() || m_Pointer.y() < 0 || m_Pointer.y() >= height()) return {};
     // All distances are Client logical coordinates, including any letterbox.
-    const int revealHeight = m_Fullscreen ? FullscreenRevealHeight : WindowedRevealHeight;
-    if (m_Pointer.y() < revealHeight) return true;
-    return toolbarTop() > 0 && m_Toolbar &&
-        m_Pointer.x() >= m_Toolbar->x() && m_Pointer.x() < m_Toolbar->x() + m_Toolbar->width() &&
-        m_Pointer.y() < toolbarTop() + m_Toolbar->height();
+    const int edgeWidth = m_Fullscreen ? FullscreenRevealHeight : WindowedRevealHeight;
+    if (m_ToolbarDock == Qt::LeftEdge && m_Pointer.x() < edgeWidth) return Qt::LeftEdge;
+    if (m_ToolbarDock == Qt::RightEdge && m_Pointer.x() >= width() - edgeWidth) return Qt::RightEdge;
+    const bool center = qAbs(m_Pointer.x() - width() / 2.0) <= qMin(96.0, width() / 4.0);
+    if (m_Pointer.y() < edgeWidth && (m_ToolbarDock == Qt::TopEdge || center)) return Qt::TopEdge;
+    // In a native Mac Space the menu and title bar can cover the physical top edge.
+    if (toolbarTop() > 0 && m_Toolbar && m_Pointer.y() < toolbarTop() + 39 &&
+        (m_ToolbarDock != Qt::TopEdge ? center :
+         (m_Pointer.x() >= m_Toolbar->x() && m_Pointer.x() < m_Toolbar->x() + m_Toolbar->width())))
+        return Qt::TopEdge;
+    return {};
 }
 
 void QtSessionWindow::updateToolbarReveal()
 {
-    if (m_ToolbarVisible || !wantsToolbarReveal()) m_RevealTimer.stop();
-    else if (!m_RevealTimer.isActive()) m_RevealTimer.start();
+    const auto edge = toolbarRevealEdge();
+    if (edge == Qt::Edge{} || (m_ToolbarVisible && edge == shownToolbarEdge())) m_RevealTimer.stop();
+    else if (!m_RevealTimer.isActive() || edge != m_PendingRevealEdge) m_RevealTimer.start();
+    m_PendingRevealEdge = edge;
 }
 
 #ifdef Q_OS_MACOS

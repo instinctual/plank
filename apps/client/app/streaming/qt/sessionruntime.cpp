@@ -184,6 +184,7 @@ void QtSessionRuntime::start(QWindow* launcher)
     auto presentationScreens = screens;
     auto* target = screens[int(m_Session->m_TargetDisplayId) - 1];
     const bool canSpan = ClientDisplays::canSpan(ClientDisplays::snapshot());
+    const auto toolbarDock = StreamingPreferences::toolbarDock();
     if (!canSpan) presentationScreens = {target};
     QSize desktop;
     {
@@ -213,6 +214,11 @@ void QtSessionRuntime::start(QWindow* launcher)
         surface.setLiveSession(true);
         surface.setStatusText(tr("Connecting to workstation…"));
         surface.setBitrateKbps(m_Session->m_PlankBitrateKbps);
+        surface.setToolbarDock(toolbarDock);
+        connect(&surface, &QtSessionWindow::toolbarDockRequested, this, [this](Qt::Edge dock) {
+            StreamingPreferences::saveToolbarDock(dock);
+            for (auto& output : m_Windows) output->surface().setToolbarDock(dock);
+        });
         surface.setPinned(m_Session->m_Preferences->plankToolbarPinned);
         surface.setStatisticsVisible(primary && m_Session->m_Preferences->showPerformanceOverlay);
         connect(&surface, &QtSessionWindow::statisticsVisibilityChanged, this, [this, &surface](bool visible) {

@@ -124,6 +124,14 @@ private slots:
         click(fps);
         QVERIFY(!scene.statisticsVisible());
         QCOMPARE(buttons.count(), 2);
+        scene.setToolbarDock(Qt::RightEdge);
+        control.polishItems(); control.sync(); control.render();
+        auto* toolbar = scene.rootObject()->findChild<QQuickItem*>("sessionToolbar");
+        QVERIFY(toolbar && toolbar->height() > toolbar->width());
+        QCOMPARE(toolbar->x() + toolbar->width(), qreal(scene.width()));
+        if (!captures.isEmpty()) QVERIFY(image.save(captures + QStringLiteral("/macos-qt-toolbar-right.png")));
+        scene.setToolbarDock(Qt::TopEdge);
+        control.polishItems();
 
         const QPointingDevice pen(QStringLiteral("test pen"), 1, QInputDevice::DeviceType::Stylus,
             QPointingDevice::PointerType::Pen, QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 3);

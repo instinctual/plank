@@ -14,6 +14,8 @@ class StreamingPreferences : public QObject
 
 public:
     static StreamingPreferences* get(QQmlEngine *qmlEngine = nullptr);
+    static Qt::Edge toolbarDock();
+    static void saveToolbarDock(Qt::Edge edge);
 
     Q_INVOKABLE void save();
 

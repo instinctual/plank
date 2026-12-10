@@ -26,6 +26,8 @@ class QtSessionWindow : public QQuickWindow
     Q_PROPERTY(bool toolbarPopupOpen READ toolbarPopupOpen WRITE setToolbarPopupOpen NOTIFY toolbarPopupChanged)
     Q_PROPERTY(bool pinned READ pinned WRITE setPinned NOTIFY toolbarChanged)
     Q_PROPERTY(qreal toolbarPosition READ toolbarPosition NOTIFY toolbarChanged)
+    Q_PROPERTY(Qt::Edge toolbarDock READ toolbarDock NOTIFY toolbarChanged)
+    Q_PROPERTY(Qt::Edge shownToolbarEdge READ shownToolbarEdge NOTIFY toolbarChanged)
     Q_PROPERTY(int toolbarTop READ toolbarTop NOTIFY toolbarChanged)
     Q_PROPERTY(bool waiting READ waiting WRITE setWaiting NOTIFY waitingChanged)
     Q_PROPERTY(int bitrateKbps READ bitrateKbps WRITE setBitrateKbps NOTIFY bitrateChanged)
@@ -61,6 +63,10 @@ public:
     void setToolbarPopupOpen(bool open);
     bool pinned() const { return m_Pinned; }
     qreal toolbarPosition() const { return m_ToolbarPosition; }
+    Qt::Edge toolbarDock() const { return m_ToolbarDock; }
+    Qt::Edge shownToolbarEdge() const { return m_TopReveal ? Qt::TopEdge : m_ToolbarDock; }
+    void setToolbarDock(Qt::Edge edge);
+    Q_INVOKABLE void dockToolbar(Qt::Edge edge);
     bool waiting() const { return m_Waiting; }
     int bitrateKbps() const { return m_BitrateKbps; }
     int minimumBitrateKbps() const;
@@ -125,6 +131,7 @@ signals:
     void microphoneRequested();
     void cameraRequested();
     void toolbarChanged();
+    void toolbarDockRequested(Qt::Edge edge);
     void waitingChanged();
     void bitrateChanged();
     void presentationChanged();
@@ -156,7 +163,7 @@ private:
     bool overToolbar(const QPointF& position) const;
     bool localPointer(const QPointF& position) const;
     void observePointer(const QPointF& position);
-    bool wantsToolbarReveal() const;
+    Qt::Edge toolbarRevealEdge() const;
     void updateToolbarReveal();
     void setToolbarVisible(bool visible);
     void updateCursor();
@@ -201,6 +208,9 @@ private:
     bool m_Pinned = false;
     bool m_Waiting = false;
     qreal m_ToolbarPosition = 0.5;
+    Qt::Edge m_ToolbarDock = Qt::TopEdge;
+    Qt::Edge m_PendingRevealEdge{};
+    bool m_TopReveal = false;
     int m_BitrateKbps;
     bool m_LiveSession = false;
     QString m_StatusText;

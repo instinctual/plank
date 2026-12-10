@@ -400,7 +400,9 @@ void QtMetalSessionShell::updateFullscreenToolbarHover(QPoint globalPointer)
     // AppKit owns mouse events while its bars are visible. The session's
     // existing UI tick can still observe a dwell without consuming OS input.
     const QRect bounds = screen() ? screen()->geometry() : QRect();
-    const bool edge = bounds.contains(globalPointer) && globalPointer.y() - bounds.top() < 3;
+    const bool topEnabled = m_Surface->toolbarDock() == Qt::TopEdge ||
+        qAbs(globalPointer.x() - bounds.center().x()) <= qMin(96, bounds.width() / 4);
+    const bool edge = topEnabled && bounds.contains(globalPointer) && globalPointer.y() - bounds.top() < 3;
     bool hovered = false;
     if (edge && m_Surface->fullscreen() && !m_Surface->waiting() && isVisible() && handle() &&
             NSApp.isActive && !NSEvent.pressedMouseButtons) {
