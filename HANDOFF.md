@@ -5,15 +5,13 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Linux Host startup recovery candidate
+## Linux Host startup recovery
 
-The 1.6.13 Linux Host candidate retries capture and NVENC qualification when
-the GPU or X display starts late. Discovery and OS sign-in remain available.
-An authenticated Client can retry Connect once video becomes ready.
-The change uses the current NVENC-only profiles and CUDA driver lifetime.
-See [Linux Host startup and session ownership](docs/architecture/host-session-supervisor.md).
-Installed qualification requires delayed startup followed by successful NvFBC
-and Native X11 connections on the same media worker.
+The 1.6.13 Linux Host retries capture and NVENC initialization when the GPU or X display starts late. Discovery and sign-in stay available. While video is unavailable, an authenticated video request receives a temporary 503 explaining that the Host is initializing. The Host advertises each capture source and encoder profile after it passes its probe. [Linux Host startup and session ownership](docs/architecture/host-session-supervisor.md)
+
+During an installed cold-boot test, the service started with GPU access withheld. The same worker advertised video 3.24 seconds after access returned. The operator then confirmed live video through both NvFBC and Native X11. The desktop worker logged NvFBC capture for the first session and a Mutter RGB10 frame for the second. The test override was removed. All 33 workstation CTest checks and the hardware qualification passed on NVIDIA 595.104.02, including 2160p60 HEVC 10-bit 4:4:4 encoding.
+
+The tested RPM was built from parent `43a49a7de0708b3b60c64cd2e9f99962afa84e81` and Linux Host `a08d0a5540d18cf50b154b228eb157fbc404172e`. Its SHA-256 is `adfd97d300fc9eced180b47708933a1b0b3be3c58db8b65220748921291806fc`. The installer and manifest are in `artifacts/packages/candidates/1.6.13-linux-video-startup/`. [Rocky package and regression tests](https://github.com/instinctual/plank/actions/runs/48600773544/job/149346803979)
 
 ## Version-matched desktop candidates
 
