@@ -5,34 +5,26 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Rocky Host candidate with optional Tangent forwarding
+## Version-matched desktop candidates
 
-**1.6.7-optional-tangent-driver** is staged under
-`artifacts/packages/candidates/1.6.7-optional-tangent-driver/linux/`.
-The Host installs without ELRepo. Provision the kernel-matched driver on
-workstations using Tangent panels. The Host unit makes a best-effort module
-load before opening its restricted sysfs namespace.
-[Installation](packaging/README.md#tangent-element-panels)
+**1.6.12-client-ui-refresh** is staged in `artifacts/packages/candidates/1.6.12-client-ui-refresh/`.
+All four packages were built from parent `46ff9642c06adc4326f40fff9c53d56e1c22ed6b`, Client
+`2222d3f0a97460e1b4bec803eb57bbdd6e89c758`, Linux Host `262565f42d31c4f184d321cf74666c3f4f0053a7`
+and Kymux `4ee4654d6f15ae30e39056f97b51761fe15322fe`. Host build dependencies remain
+`2c41dbaff9745a52b4e3f4533db97124310074a7`. Client common-C and qmdnsengine retain the pins in the 1.6.11 section below.
 
-GitHub built `plank-host-1.6.7-0.optional_tangent_driver.1.el9.x86_64.rpm`
-(5,495,031 bytes, SHA-256
-`c4633ce9a9a449f6ffb3a65631f0c4cb8d63939dfdefc41130eb979c12d838e3`)
-from parent `28a4e73021d6325315c0a4319aadef0a56e12456`, Host
-`262565f42d31c4f184d321cf74666c3f4f0053a7`, build dependencies
-`2c41dbaff9745a52b4e3f4533db97124310074a7` and Kymux
-`4ee4654d6f15ae30e39056f97b51761fe15322fe`. Rocky 9.7, GCC 14.2.1
-and NVCC 13.2.86 passed the hosted build and package gates.
-[Build and recursive source pins](https://github.com/instinctual/plank/actions/runs/48445565322)
+The Mac top toolbar sits against the upper edge of the fullscreen picture. It uses the AppKit view's safe area and the visible title bar on the session display. Hover either at the top of the display or just inside the picture to reveal it. The native Cocoa window test changes and restores the view's safe area during fullscreen. The Qt tests cover top and side placement with the system bars both hidden and covering the picture. The remaining visual check is to use the controls as the bars slide away in an installed Mac session. Chris owns the 26.7 hardware check. [Session toolbar](docs/user/client-interface.md)
 
-On `5.14.0-611.55.1.el9_7.x86_64`, DNF reproduced the 1.5.10 transaction
-that selected two newer kernel RPMs and the EL9.9 driver. With the candidate,
-DNF selected only PLANK on both a fresh workstation model and an upgrade with
-the EL9.7 driver already installed. These were dependency-resolution tests
-with weak dependencies enabled and no kernel exclusions. The packaged
-scriptlet passed missing, available, loaded and failing module cases.
-Systemd unit verification and a module-load dry run passed. Live panel
-acceptance on the exact RPM remains open. Evidence is under
-`artifacts/qualification/optional-tangent-driver-1.6.7/`.
+The branch includes `optional-tangent-driver` through merge `13a4ca6b`. The Rocky RPM's external requirements and weak dependencies match the tested 1.6.7 RPM. Tangent forwarding uses a separately provisioned driver matched to the installed kernel. The earlier DNF tests covered a fresh install and an upgrade on the pinned EL9.7 kernel. Live panel qualification on these candidate RPMs remains open. [Optional driver and DNF results](https://github.com/instinctual/plank/blob/a8911afb/HANDOFF.md#rocky-host-candidate-with-optional-tangent-forwarding)
+
+| Installer | SHA-256 | Hosted checks |
+| --- | --- | --- |
+| Rocky Host | `a41b261aa8761303fe0f17b1a5dd3cec67ea774708c01c796ae6bf54d87c128d` | [Build](https://github.com/instinctual/plank/actions/runs/48573961281) |
+| Ubuntu Client | `d207c021e8885ab089535bc722b4b40870d034259bf775440160a068b38ba867` | [Build](https://github.com/instinctual/plank/actions/runs/48573538515) |
+| Apple Silicon Host | `c152e09d7ed2ca280646d902161fc955a9d32dc3665434a4f6ec1c31f033bfd2` | [Build](https://github.com/instinctual/plank/actions/runs/48575025950) |
+| Apple Silicon Client | `d585293458eec73b4880ff87ab5c7c8575fa782877843e1999b4975c45c5d4bd` | [Build](https://github.com/instinctual/plank/actions/runs/48575018811) |
+
+Both Apple Silicon installers have a 26.7 deployment target. Apple accepted notarization and the runners verified the stapled tickets and Gatekeeper assessments. The temporary signing permission was removed. Local checks confirmed all four downloaded installers' identities, sizes and checksums against their runner manifests.
 
 ## Desktop Client interface candidate
 
@@ -45,6 +37,8 @@ Hosted GNOME Wayland tests passed at 100% and 125% scaling for both sides in ful
 The signed Apple Silicon PKG targets macOS 26.7 and newer. Its build used parent `ca728c0c77f28b0e3c2a363846a65206979bba5d` and the same Client commit as Ubuntu. The parent commits differ only in `HANDOFF.md`. Apple accepted notarization, the stapled ticket validated and Gatekeeper accepted the installer. The downloaded PKG’s SHA-256 matches the runner’s `22a37cdbc4b42cdd313e6f18a41bfc40291e9218cc103ef760899abed7c1eb8b`. The installer is in `artifacts/packages/candidates/1.6.11-client-ui-refresh/macos/`. The temporary signing permission for this branch was removed after the build. [Signed Mac package](https://github.com/instinctual/plank/actions/runs/48566668387)
 
 The unsigned Apple Silicon Client passed its SDK 27 build and Qt/Metal checks with deployment target 26.7, including top-edge hover when AppKit owns the pointer. Installed Mac session acceptance on both supported OS versions and a hands-on Ubuntu pointer and pen check in Flame remain open. The previous checkpoint records the bookmark layout, scaling preview, statistics panel, two-decimal side loss display and idle Wacom cursor fix included in this candidate. [macOS checks](https://github.com/instinctual/plank/actions/runs/48562243335) · [1.6.10 checkpoint](https://github.com/instinctual/plank/blob/bfe2dbb3ba43eddfab13f5c8f8068aea96fd39cd/HANDOFF.md#desktop-client-interface-candidate)
+
+The matching 1.6.11 Rocky RPM was built from `13a4ca6b53d83a11061ee77751f9ac3f7675040e` with optional Tangent forwarding. The signed Mac Host PKG was built from `a7580509f4a8bb3de4a4006879529a1bbd48e6a1`. Both are alongside the 1.6.11 Clients. The Mac Host deployment-target fixture now builds the executable declared by its app bundle and checks independent executable and metadata mismatches. [Rocky RPM](https://github.com/instinctual/plank/actions/runs/48572314959) · [Signed Mac Host PKG](https://github.com/instinctual/plank/actions/runs/48572615187)
 
 ## Published 1.5.10 release
 
