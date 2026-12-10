@@ -36,13 +36,16 @@ public:
 signals:
     void windowChanged();
     void heightLimitChanged();
+    void windowExposed();
 
 private:
     bool eventFilter(QObject* object, QEvent* event) override
     {
         // The window manager can supply frame margins after visibilityChanged.
-        if (object == m_Window && (event->type() == QEvent::Expose || event->type() == QEvent::Resize))
+        if (object == m_Window && (event->type() == QEvent::Expose || event->type() == QEvent::Resize)) {
             updateLimit();
+            if (event->type() == QEvent::Expose && m_Window->isExposed()) emit windowExposed();
+        }
         return false;
     }
 

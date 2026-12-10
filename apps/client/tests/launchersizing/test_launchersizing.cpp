@@ -27,7 +27,7 @@ private slots:
             import QtQuick.Layouts
             import "qrc:/gui"
             PlankLauncherWindow {
-                width: 660; visible: true
+                width: 660
                 property int listHeight: 90
                 pageContentHeight: Math.max(listHeight, pages.implicitHeight + editor.header.implicitHeight +
                     editor.footer.implicitHeight + editor.topPadding + editor.bottomPadding +
@@ -50,7 +50,11 @@ private slots:
         QScopedPointer<QObject> root(component.create());
         QVERIFY2(root, qPrintable(component.errorString()));
         auto* window = qobject_cast<QQuickWindow*>(root.data());
+        // An initial system configure must not be mistaken for a hand resize.
+        window->resize(window->width(), 500);
+        window->show();
         QVERIFY(QTest::qWaitForWindowExposed(window));
+        QTRY_VERIFY(window->property("initialSizeConfirmed").toBool());
         auto* editor = root->findChild<QObject*>("editor");
         auto* pages = root->findChild<QObject*>("pages");
         auto* confirmation = root->findChild<QObject*>("confirmation");
