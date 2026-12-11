@@ -63,8 +63,8 @@ jobs:
       - name: Install Qt Quick for the desktop Client
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libfontconfig1-dev \
+          sudo apt-get update -c scripts/ci/ubuntu-apt.conf -qq
+          sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends build-essential pkg-config libfontconfig1-dev \
             qt6-base-dev qt6-declarative-dev qt6-svg-plugins qml6-module-qtqml-workerscript \
             qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
             qml6-module-qtquick-templates qml6-module-qtquick-window
@@ -116,7 +116,10 @@ jobs:
         id: affected
         run: python3 scripts/ci/affected-products.py
       - name: Install source-gate test dependency
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ripgrep
+        run: |
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update -c scripts/ci/ubuntu-apt.conf
+          sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends ripgrep
       - run: python3 -m unittest discover -s tests/ci -v
       - name: Verify package identities and catalog coexistence
         run: python3 tests/packaging/test-package-collection.py -v
@@ -282,7 +285,7 @@ jobs:
           [[ "$REQUIRED_FFMPEG_CACHE" =~ ^plank-linux-client-ffmpeg-v3-[0-9a-f]{64}$ ]]
       - run: bash scripts/ci/install-linux-deps.sh client
       - name: Match the Client dependency fingerprint
-        run: sudo apt-get install -y --no-install-recommends libvulkan-dev
+        run: sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends libvulkan-dev
       - name: Select existing dependency cache
         id: dependencies
         run: python3 scripts/ci/cache-dependencies.py prepare --product linux-client
@@ -328,7 +331,8 @@ jobs:
         run: |
           # Only package installation is offline to systemd. The tests start
           # their own buses and compositor without reloading the runner's bus.
-          sudo env SYSTEMD_OFFLINE=1 apt-get install -y --no-install-recommends gnome-shell dbus-x11 pipewire wireplumber \
+          sudo env SYSTEMD_OFFLINE=1 apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends \
+            gnome-shell dbus-x11 pipewire wireplumber \
             mesa-vulkan-drivers libvulkan-dev libgl1-mesa-dri \
             qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls \
             qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtqml-workerscript

@@ -30,8 +30,8 @@ case "$role:$ID:$VERSION_ID" in
     rpm -qa | sort
     ;;
   client:ubuntu:26.04)
-    sudo apt-get update
-    sudo apt-get install -y --no-install-recommends \
+    sudo apt-get update -c scripts/ci/ubuntu-apt.conf
+    sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends \
       build-essential cmake curl git make nasm ninja-build openssl patch \
       pkg-config python3 python3-venv ripgrep xz-utils dpkg-dev sccache iputils-ping \
       qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-svg-dev qt6-svg-plugins qt6-wayland qt6-wayland-dev \

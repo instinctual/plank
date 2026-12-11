@@ -63,6 +63,7 @@ echo fixture > "$PLANK_UI_REPORT/$file"
         self.assertIn('PLANK_QT_UI_REPORT_DIR="$reports/wayland-125"', session)
         self.assertIn('wait "$lease_pid" || status=$?',
                       (ROOT / 'scripts/test/build-macos-preview.sh').read_text())
+
     def test_launcher_smoke_requires_the_bookmark_page(self):
         spec = importlib.util.spec_from_file_location('launcher_smoke', ROOT / 'scripts/test/smoke-qt-client.py')
         smoke = importlib.util.module_from_spec(spec)

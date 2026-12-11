@@ -13,6 +13,18 @@ spec.loader.exec_module(context)
 
 
 class ContextTests(unittest.TestCase):
+    def test_hosted_ubuntu_uses_only_its_own_package_indexes(self):
+        apt = (ROOT / 'scripts/ci/ubuntu-apt.conf').read_text()
+        self.assertIn('Dir::Etc::sourcelist "/etc/apt/sources.list.d/ubuntu.sources";', apt)
+        self.assertIn('Dir::Etc::sourceparts "-";', apt)
+        self.assertIn('APT::Update::Error-Mode "any";', apt)
+        for source in ('.github/workflows/build.yml', '.github/workflows/dependency-qualification.yml',
+                       'scripts/ci/install-linux-deps.sh', 'scripts/ci/build.sh'):
+            calls = [line for line in (ROOT / source).read_text().splitlines() if 'apt-get ' in line]
+            self.assertTrue(calls, source)
+            for call in calls:
+                self.assertIn('-c scripts/ci/ubuntu-apt.conf', call)
+
     def test_auto_builds_cancel_only_the_same_product(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
         self.assertNotRegex(workflow, r'(?m)^concurrency:')
@@ -42,6 +54,7 @@ class ContextTests(unittest.TestCase):
         self.assertNotIn('always()', save)
         self.assertNotIn('macos-object-cache', signed)
         self.assertNotIn('steps.mac-compiler', signed)
+
     def test_main_stays_unqualified(self):
         self.assertEqual(context.branch_name('main'), 'main')
 

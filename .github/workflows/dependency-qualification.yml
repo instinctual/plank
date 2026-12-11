@@ -160,8 +160,9 @@ jobs:
           persist-credentials: false
       - name: Prepare pinned sources and compiler prerequisites
         run: |
-          sudo apt-get update
-          sudo apt-get install -y cmake ninja-build g++ pkg-config libx11-dev libxrandr-dev libxcb1-dev libwayland-dev libxkbcommon-dev
+          sudo apt-get update -c scripts/ci/ubuntu-apt.conf
+          sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y cmake ninja-build g++ pkg-config \
+            libx11-dev libxrandr-dev libxcb1-dev libwayland-dev libxkbcommon-dev
           git submodule update --init -- apps/host/linux/third-party/googletest \
             apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Loader \
             apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
