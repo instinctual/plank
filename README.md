@@ -1,10 +1,10 @@
 # PLANK
 
-PLANK (Playa Connekt) is an open-source, low-latency remote-workstation system
-for Linux and macOS. It is built for color-sensitive creative work and everyday
+PLANK (Playa Connekt) provides open-source, low-latency remote access to Linux
+and macOS workstations. It is built for color-sensitive creative work and everyday
 desktop access, including physical workstations used both locally and remotely.
 
-Install a **Host** on the workstation and a **Client** on the computer you use
+Install a **Host** on the workstation and a **Client** on the device you use
 to access it. This repository brings together both products, their shared
 transport, packaging, documentation and qualification tests.
 
@@ -42,8 +42,8 @@ arrangement or OS update has passed qualification. See the
 ## Apple Vision Pro development
 
 [PLANK Vision](apps/apple-client/visionos-native/) is the native Vision Pro client.
-Its two-display mode presents the remote displays side by side in one spatial
-window. Develop and submit PRs here. The [native Apple client directory](apps/apple-client/)
+With a Linux Host, it can present two virtual displays of different sizes side by
+side in one spatial window. Develop and submit PRs here. The [native Apple client directory](apps/apple-client/)
 includes the shared code and Mac and iPad pilots. The [Apple build guide](docs/development/build/apple-native-builds.md)
 covers GitHub-hosted device and simulator builds and internal Vision TestFlight delivery.
 
@@ -68,14 +68,14 @@ covers GitHub-hosted device and simulator builds and internal Vision TestFlight 
 macOS Clients to a compatible macOS Host, not to Linux Hosts. Optional media
 features require their supported Client/Host combination and OS permissions.
 
-Linux bookmarks offer **NvFBC — 8-bit source** and **Native X11 — 10-bit source**.
-On a depth-30 GNOME/Xorg desktop, the Host's per-user GNOME Shell extension
-lets HEVC NVENC use 10-bit compositor frames directly on the GPU. Host 1.5.04
-enables it at desktop login unless an extension setting overrides it. Click
-**Video** in the session toolbar to see the active capture and encoder. Native X11
-uses XShm for software H.264 and when compositor capture is unavailable. The
-Client checks hardware decoding against the exact stream format. H.264 also
-supports exact-format software decoding. HEVC requires hardware decoding.
+Rocky Hosts encode video with NVIDIA NVENC. Linux bookmarks offer **NvFBC — 8-bit source**
+and **Native X11 — 10-bit source**. With a current Client, Native X11 can use
+8-bit NvFBC at the sign-in screen. On a depth-30 GNOME/Xorg desktop, the
+Host switches to Mutter capture after verifying a 10-bit frame for HEVC NVENC.
+XShm provides a fallback when compositor capture is unavailable. Click **Video**
+in the session toolbar to see the active capture method and encoder.
+The desktop Client checks hardware decoding against the selected stream format.
+H.264 also supports exact-format software decoding. HEVC requires hardware decoding.
 [Linux capture setup and measurements](docs/hardware/nvidia-595-desktop-capture.md)
 
 PLANK is not a drop-in GameStream, Sunshine or Moonlight replacement on the wire.
@@ -170,8 +170,9 @@ Ordinary macOS uninstall retains configuration and user data; it is not a purge.
 | [Tests](tests/), [probes](probes/) and [documentation](docs/README.md) | Automated checks, hardware qualification and product contracts |
 
 Start with [Building from source](docs/development/build/from-source.md), then
-the appropriate platform runbook. One PLANK commit identifies both Hosts, the desktop Client and their shared protocol.
-External sources use the revisions and patches recorded in this repository. Hosted CI and documented local builders
+the appropriate platform runbook. A single PLANK commit identifies the Hosts,
+desktop Client, PLANK Vision and their build inputs. External sources use the
+revisions and patches recorded here. Hosted CI and documented local builders
 use the same platform contracts. Root CMake builds qualification tools and tests,
 not all product packages.
 

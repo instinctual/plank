@@ -19,12 +19,12 @@ macOS distribution signing. No maintainer signing key is needed to compile.
   and `scripts/maintenance`. Product-local scripts stay with their product.
 - Tests: `tests/<subsystem>/`; hardware probes: `probes/`.
 
-Submit desktop Client, Rocky Host and native macOS Host changes to this repository.
+Submit PLANK Vision, desktop Client and Host changes to this repository.
 A single pull request can update a product, the shared protocol and their tests.
 Preserve upstream history, copyright, license notices and each subtree’s existing style.
 Develop PLANK Vision in [apps/apple-client/visionos-native](apps/apple-client/visionos-native/)
-and open PRs in this repository. The [dependency guide](docs/development/dependency-maintenance.md) records the
-source imports and the separate Apple-native contributor branches.
+or use the [native build guide](docs/development/build/apple-native-builds.md) for device and
+simulator checks. The [dependency guide](docs/development/dependency-maintenance.md) records source provenance.
 
 ## Platform changes
 

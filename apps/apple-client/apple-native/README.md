@@ -165,7 +165,7 @@ No acceptance is inferred from a compiled build or from two local windows.
 
 ## Build
 
-Initialize the existing common-C submodule. Supply compatible dependency inputs:
+Start from a clean PLANK checkout. The shared wire header is included. Supply these native build inputs:
 
 - `PLANK_TRANSPORT_DIR`: accepted `plank-transport` Cargo source;
 - `PLANK_FFMPEG_DIR`: Apple silicon macOS 26.7 FFmpeg prefix;

@@ -16,11 +16,27 @@ checkpoints. The two-display single-window layout and its regression fixtures
 are included. The native Mac and iPad targets share Vision source and build
 alongside it in the [native workflow](docs/development/build/apple-native-builds.md).
 
+At `063e86a6f81b2394be32209dd06a9ed58d5f4f5c`, all five [native builds and component tests](https://github.com/instinctual/plank/actions/runs/48747271254)
+passed. Each artifact's checksum and source receipt matched. The Vision device
+archive contains the expected app, visionOS 26.0 minimum and debug symbols.
+The import preserves 291 commits from the native Client paths. Of the 321
+Vision files, only two C include paths changed, both to the identical wire header
+now tracked in this repository. A fresh clone passed the native policy and C
+wire checks without initializing a desktop Client submodule.
+
+Desktop Client commit `35b4546d5` removes the unused qmake EGL probe.
+Ubuntu continues to require EGL for VA-API presentation. The macOS desktop
+Client uses its Metal backend. All 174 portable CI tests passed with the cleanup.
+
 The managed relay URL now points to `instinctual/plank-avp-relay` at the original
 `73a3743e10c8031b7f5f34105d22f207e8783397` revision. The pilot retains its
 tested raw drawing relay and Rust transport pins. The macOS pilot now uses the
 26.7 deployment target. Headset session and tablet acceptance for this import
-remain separate from the hosted compile and component tests.
+remain separate from the hosted compile and component tests. The previous Vision
+TestFlight delivery was 0.1.0 (13.1). On a headset, verify both virtual displays
+in one window, pointer and pen crossing the seam, reconnect, and returning to a
+single display. A future move to the shipping transport ABI must reconcile
+`config.session_mode` and the old `SETUP_READY` state.
 
 ## Unified product repository
 
@@ -668,13 +684,8 @@ pacer or unbounded queue. Reliable-data pressure pauses/resumes reads; explicit
 takeover and security failures remain terminal. Local C ABI is 14 and ALPN is
 `plank-native/2`; rebuild static consumers against matching headers.
 
-Native Apple/AVP work remains on parent `avp-dual-display` at `f96a1b81` and
-Client `7580c06f`, in `build/worktrees/native-builds`. Earlier
-`apple-native-integration` and `native-builds` checkpoints are contained there.
-Vision TestFlight 0.1.0 (13.1) was delivered; headset acceptance remains pending.
-Read that branch's HANDOFF and retain its protocol pin when resuming. Rebasing to
-C ABI 14 requires removing the obsolete `config.session_mode` assignment and
-`SETUP_READY` allowance. Do not merge or delete this work as desktop cleanup.
+The former separate Apple-native checkout at parent `f96a1b81` and Client
+`7580c06f` is the historical baseline for the unified PLANK Vision source above.
 
 Retain `codex/macos26-host-test` and `macos-host-test`: both serve approved
 contributor testing/signing workflows even though their source changes are in

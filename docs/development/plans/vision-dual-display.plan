@@ -1,7 +1,8 @@
 # Vision dual displays in one window
 
-Scope approved October 31, 2026. Root and Client branches: avp-dual-display,
-based on native-builds. The shipping main checkouts stay separate.
+The initial implementation used the avp-dual-display branches in the orchestration
+and Client repositories. PLANK Vision now lives in apps/apple-client/visionos-native
+in the main PLANK repository. Continue development on its avp-dual-display branch.
 
 Each bookmark selects one or two virtual Host displays. Both resolutions are
 independent. Display 1 is left, Display 2 is right, with top edges aligned.
@@ -43,7 +44,7 @@ The older reference-image loopback blocker was isolated to slow sender progress,
 with the receiver keeping up. A strict one-shot timer for the existing byte
 budget restores bounded delivery: the 2 MiB transfer passed in 1475 ms. No
 assembly deadline, frame/byte limit, queue bound or desktop transport changed.
-Actual headset acceptance remains required before merging this feature.
+Actual headset acceptance remains required for release qualification of the dual-display feature.
 
 Vision 0.1.0 (13.1) was signed, uploaded and assigned to the existing internal
 TestFlight group by that same successful workflow. Apple's delivery state is

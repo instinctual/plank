@@ -15,6 +15,9 @@ by PLANK. macOS Qt is downloaded from its pinned official release archives.
 | Linux Client | Ubuntu 26.04, x86-64; Qt 6.10.2 | [Linux bootstrap](builder-vm-bootstrap.md) |
 | macOS Host / Client | Apple Silicon builder, macOS 27, Xcode/SDK 27; Host and Client deployment minimum 26.7 | [Host](macos-build-runbook.md), [Client dependencies](macos-client-build-runbook.md) |
 
+For the Apple Vision Pro Client, use [the native build guide](apple-native-builds.md).
+It covers the Vision device and simulator targets from a plain PLANK clone.
+
 The named internal builders in the operational runbooks identify where project
 releases are qualified. They are not required computer names for a contributor.
 Choose your own absolute paths for the documented `PLANK_*` variables. Do not

@@ -6,6 +6,15 @@ feature branch from `main` or continue Vision work on `avp-dual-display`.
 Submit PRs to `instinctual/plank`. The [input manifest](../../../apps/apple-client/scripts/apple-native/inputs.json)
 pins the external transport, relay sources and media libraries.
 
+To compile the current Vision development revision without a TestFlight upload:
+
+```bash
+git switch avp-dual-display
+git pull --ff-only
+gh workflow run apple-native.yml --ref avp-dual-display \
+  -f source_sha="$(git rev-parse HEAD)" -f testflight=false
+```
+
 ## Ordinary builds
 
 Changes to native sources, their workflow or shared input headers compile Release builds for

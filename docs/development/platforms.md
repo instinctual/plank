@@ -7,6 +7,11 @@
 | Client | Ubuntu Linux | `apps/client` | `packaging/client/linux` |
 | Client | macOS 26.7+, Apple Silicon; built with SDK27+ | `apps/client` | One Client PKG for macOS 26.7 and macOS 27 |
 
+PLANK Vision is developed in [apps/apple-client/visionos-native](../../apps/apple-client/visionos-native/).
+It targets visionOS 26 and builds with SDK 27 or newer. The [native workflow](build/apple-native-builds.md)
+also builds the iPad and Mac pilots. Vision headset acceptance and its protected
+TestFlight delivery are tracked separately from desktop installer releases.
+
 Chris (cnoellert) owns 26.7 Host session qualification. The identical signed Host
 package must also pass installed macOS27 acceptance; hosted tests run on 27.
 macOS qualification is tracked separately from Linux; beta OS results require
