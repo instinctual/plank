@@ -176,6 +176,9 @@ def build(target):
             "PLANK Native Pilot.app" if target == "macos" else
             "PLANK iPad Pilot.app" if target.startswith("ios-") else "PLANK.app")
         if target == "macos":
+            library = (work / "app-build/transport" / inputs["toolchain"]["macos_deployment"] /
+                       TARGETS[target][1] / "release/libplank_transport.a")
+            run([sys.executable, CLIENT / "shared/Tests/run-transport-roundtrip.py", library])
             staged = work / "staged/PLANK Native Pilot.app"
             run([sys.executable, CLIENT / "scripts/stage-macos-native.py", "--app", app, "--output", staged,
                  "--ffmpeg-prefix", work / "install", "--ffmpeg-source", work / "source" / inputs["archives"]["ffmpeg"]["directory"],

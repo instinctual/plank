@@ -1,5 +1,5 @@
 // Exercise the production type-7 bridge and its canonical payload encoder.
-#include "../Bridge/PlankTransportBridge.c"
+#include "../../shared/Bridge/PlankTransportBridge.c"
 #include <assert.h>
 static unsigned sends;
 static uint8_t sent[32];

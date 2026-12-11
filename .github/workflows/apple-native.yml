@@ -5,6 +5,9 @@ on:
     branches: ['**']
     paths: &native-inputs
       - 'apps/apple-client/**'
+      - '!apps/apple-client/**/README.md'
+      - '!apps/apple-client/docs/**'
+      - '!apps/apple-client/*/TestFlight/**'
       - 'apps/client/app/streaming/input/linuxrawwacom.h'
       - 'apps/client/app/streaming/input/linuxwacomreportworker.h'
       - 'apps/client/app/streaming/input/macrawwacomasync.h'

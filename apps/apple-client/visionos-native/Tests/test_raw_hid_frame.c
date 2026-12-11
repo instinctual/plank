@@ -1,4 +1,4 @@
-#include "../Bridge/PlankRawHidFrame.h"
+#include "../../shared/Bridge/PlankRawHidFrame.h"
 
 #include <assert.h>
 #include <stdint.h>

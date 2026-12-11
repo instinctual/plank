@@ -27,7 +27,8 @@ Apple Silicon/macOS 26.7+ with SDK27+; Vision uses the recipe's visionOS deploym
 target; iPadOS uses the recipe's 26.0 minimum with SDK27 or newer. Compile/test
 success is not streaming, audio, color or Wacom acceptance.
 
-The Mac job also runs the imported tablet-sharing, Pencil crypto/wire/loopback,
+The Mac job links the actual Apple bridge with the same Rust library as the app, negotiates a launch with a loopback Host and verifies a video payload.
+It also runs the imported tablet-sharing, Pencil crypto/wire/loopback,
 reference-image sanitizer/codec, input/contact/zoom, diagnostic and Settings
 lifetime checks. Socket fixtures bind only to loopback and use injected approval
 stores; no physical input device, Host or system Keychain is used. Extracted-body

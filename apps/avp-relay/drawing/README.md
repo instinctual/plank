@@ -148,10 +148,8 @@ link. On the development NUC, libsodium 1.0.22 was built into a temporary
 project-local prefix from its immutable source archive after verifying its
 Minisign signature with the [publisher's documented key](https://doc.libsodium.org/installation).
 
-The current client integration lives on the
-[`codex/visionos-client` branch](https://github.com/cnoellert/plank-client/tree/codex/visionos-client).
-The wire format is implemented and exercised by the Relay and Client tests;
-a canonical shared contract revision and test vectors remain to be pinned.
+The [native Apple clients](../../apple-client/) build this drawing library
+alongside the Linux service. Both sides verify the same [handoff vectors](../tests/fixtures/plank-drawing-handoff-v1/).
 
 The identity store requires an existing owner-only `0700` directory. It
 creates `identity.key`, `paired-clients.json`, and `store.lock` as `0600` files.

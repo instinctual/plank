@@ -10,6 +10,10 @@ packages/
   candidates/<version>-<branch>-macos27.0/macos/<comparison-host-package-filename>
 ```
 
+AVP relay packages use the version in `apps/avp-relay/VERSION`. Ubuntu amd64
+and Debian arm64 retain their original Debian filenames. The catalog records
+candidate branches in the directory name and manifest.
+
 Each version directory has `manifest.json` and `SHA256SUMS`. Each package also
 has a neighboring `.sha256` sidecar. Run `sha256sum -c SHA256SUMS` from the
 version directory (on macOS, `shasum -a 256 -c SHA256SUMS`). Filenames retain

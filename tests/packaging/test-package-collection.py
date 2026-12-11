@@ -22,11 +22,27 @@ class CollectionTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / 'packaging').mkdir()
         (self.root / 'packaging/VERSION').write_text('1.2.3\n')
+        (self.root / 'apps/avp-relay').mkdir(parents=True)
+        (self.root / 'apps/avp-relay/VERSION').write_text('0.6.9\n')
         def git(*args):
             return subprocess.check_output(['git', '-C', str(self.root), *args], stderr=subprocess.DEVNULL)
         git('init', '-b', 'main')
-        git('add', 'packaging/VERSION')
+        git('add', 'packaging/VERSION', 'apps/avp-relay/VERSION')
         git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'fixture')
+
+    def test_relay_uses_its_version_and_original_debian_filename(self):
+        for arch, os_name in (('amd64', 'ubuntu-26.04'), ('arm64', 'debian-13')):
+            args = self.arguments(branch='relay-test')
+            args.product, args.platform = 'avp-relay', 'linux'
+            args.architecture, args.target_os = arch, os_name
+            args.package = self.root / f'plank-avp-relay_0.6.9_{arch}.deb'
+            args.package.write_bytes(b'relay fixture')
+            MODULE.collect(args)
+            output = self.root / 'artifacts/packages/candidates/0.6.9-relay-test/linux' / args.package.name
+            self.assertEqual(output.read_bytes(), args.package.read_bytes())
+            args.target_os = 'unknown'
+            with self.assertRaisesRegex(ValueError, 'unsupported AVP relay'):
+                MODULE.collect(args)
 
     def arguments(self, branch='main', content=b'fixture'):
         suffix = '' if branch == 'main' else '-' + branch

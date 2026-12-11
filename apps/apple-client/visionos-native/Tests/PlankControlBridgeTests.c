@@ -1,7 +1,7 @@
 // Exercises the real data-event bridge with a deterministic native receiver.
 // Build on macOS with the transport include path, -DPLANK_NATIVE_TRANSPORT=1,
 // -Wl,-dead_strip,-undefined,dynamic_lookup and Bridge/PlankRawHidFrame.c.
-#include "../Bridge/PlankTransportBridge.c"
+#include "../../shared/Bridge/PlankTransportBridge.c"
 
 static unsigned next_packet;
 int32_t plank_transport_native_data_receive(

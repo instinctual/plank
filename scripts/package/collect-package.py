@@ -39,7 +39,10 @@ def atomic_text(path, contents):
 def collect(args):
     root = args.source_root.resolve()
     commit = git(root, 'rev-parse', '--verify', args.source_commit + '^{commit}')
-    version = git(root, 'show', commit + ':packaging/VERSION')
+    if args.product not in ('host', 'client', 'avp-relay'):
+        raise ValueError('unsupported product')
+    version_path = 'apps/avp-relay/VERSION' if args.product == 'avp-relay' else 'packaging/VERSION'
+    version = git(root, 'show', commit + ':' + version_path)
     if not re.fullmatch(r'\d+\.\d+\.\d+', version):
         raise ValueError('source commit does not have a valid package version')
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', args.branch):
@@ -59,12 +62,17 @@ def collect(args):
     if not source.is_file():
         raise ValueError('package must be a regular file')
     extension = source.suffix
-    if args.product not in ('host', 'client'):
-        raise ValueError('unsupported product; Linux Qt uses the client identity')
     allowed = {'linux': ('.deb', '.rpm'), 'macos': ('.pkg', '.dmg')}
     if extension not in allowed[args.platform]:
         raise ValueError('package extension does not match platform')
-    if extension == '.rpm':
+    if args.product == 'avp-relay':
+        targets = {'amd64': 'ubuntu-26.04', 'arm64': 'debian-13'}
+        if args.platform != 'linux' or extension != '.deb' or targets.get(args.architecture) != args.target_os:
+            raise ValueError('unsupported AVP relay package target')
+        # The relay's Debian version is independent from desktop package versions.
+        # Keep its installer name and record candidate ancestry in the catalog.
+        pattern = re.escape(f'plank-avp-relay_{version}_{args.architecture}.deb')
+    elif extension == '.rpm':
         release = '1' if args.branch == 'main' else '0.' + args.branch.replace('-', '_') + '.1'
         expected = 'plank-' + args.product + '-' + version + '-' + release
         pattern = re.escape(expected) + r'\.el\d+\.' + re.escape(args.architecture) + r'\.rpm'
@@ -138,7 +146,7 @@ def main():
     parser.add_argument('--source-root', required=True, type=Path)
     parser.add_argument('--source-commit', default='HEAD')
     parser.add_argument('--package', required=True, type=Path)
-    parser.add_argument('--product', required=True, choices=['host', 'client'])
+    parser.add_argument('--product', required=True, choices=['host', 'client', 'avp-relay'])
     parser.add_argument('--platform', required=True, choices=['linux', 'macos'])
     parser.add_argument('--architecture', required=True, choices=['x86_64', 'amd64', 'arm64', 'all'])
     parser.add_argument('--target-os', required=True, help='qualified OS baseline, e.g. ubuntu-26.04')

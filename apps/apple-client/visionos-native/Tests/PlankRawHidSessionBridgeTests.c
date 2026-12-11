@@ -1,6 +1,6 @@
 // Tests the production bridge with a deterministic native input sender.
 // Build like PlankControlBridgeTests.c, with Bridge/PlankRawHidFrame.c.
-#include "../Bridge/PlankTransportBridge.c"
+#include "../../shared/Bridge/PlankTransportBridge.c"
 
 static unsigned checks;
 #define CHECK(value) do { ++checks; if (!(value)) { fprintf(stderr, "raw HID session check failed at line %d: %s\n", __LINE__, #value); abort(); } } while (0)

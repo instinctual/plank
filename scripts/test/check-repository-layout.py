@@ -19,7 +19,8 @@ def main():
     for name in required:
         if not (ROOT / name).exists():
             errors.append('missing layout entry: ' + name)
-    for product in ('apps/host/linux', 'apps/host/macos', 'apps/client'):
+    for product in ('apps/host/linux', 'apps/host/macos', 'apps/client', 'apps/apple-client',
+                    'apps/avp-relay', 'apps/avp-relay/drawing', 'apps/avp-relay/setup'):
         if subprocess.check_output(['git', '-C', str(ROOT), 'cat-file', '-t',
                                     'HEAD:' + product], text=True).strip() != 'tree':
             errors.append('expected tracked product source: ' + product)

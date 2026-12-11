@@ -4,7 +4,19 @@ on:
   workflow_dispatch:
   push:
     paths: &relay-inputs
-      - 'apps/avp-relay/**'
+      - 'apps/avp-relay/CMakeLists.txt'
+      - 'apps/avp-relay/VERSION'
+      - 'apps/avp-relay/LICENSE'
+      - 'apps/avp-relay/README.md'
+      - 'apps/avp-relay/src/**'
+      - 'apps/avp-relay/tools/**'
+      - 'apps/avp-relay/vendor/**'
+      - 'apps/avp-relay/tests/**'
+      - 'apps/avp-relay/drawing/**'
+      - 'apps/avp-relay/debian/**'
+      - 'apps/avp-relay/packaging/**'
+      - 'apps/avp-relay/docs/**'
+      - 'apps/avp-relay/scripts/build-relay-deb.sh'
       - '.github/workflows/avp-relay.yml'
       - 'scripts/ci/block-external-plank-fetches.sh'
   pull_request:

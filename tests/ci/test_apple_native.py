@@ -77,6 +77,11 @@ class NativePolicyTests(unittest.TestCase):
             self.assertIn("plank_link_native_transport(", source)
             self.assertIn("plank_link_drawing_client(", source)
             self.assertIn("include(../shared/Sources.cmake)", source)
+        for path in native.CLIENT.rglob("*"):
+            if path.suffix not in (".c", ".cpp", ".h", ".mm") or not path.is_file():
+                continue
+            for include in re.findall(r'^\s*#\s*(?:include|import)\s*"(\.\.?/[^"]+)"', path.read_text(), re.M):
+                self.assertTrue((path.parent / include).is_file(), f"{path.name}: {include}")
         fixture = "plank-drawing-handoff-v1/MANIFEST.json"
         canonical = ROOT / "apps/avp-relay/tests/fixtures" / fixture
         self.assertEqual(hashlib.sha256(canonical.read_bytes()).hexdigest(),
