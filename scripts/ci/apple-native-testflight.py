@@ -22,6 +22,12 @@ class DeliveryError(Exception):
     pass
 
 
+class StoreHTTPError(DeliveryError):
+    def __init__(self, status):
+        super().__init__(f"App Store Connect request failed (HTTP {status}); no credentials logged")
+        self.status = status
+
+
 def require(ok, message):
     if not ok:
         raise DeliveryError(message)
@@ -142,7 +148,7 @@ class Store:
                 data = response.read(4 * 1024 * 1024)
                 return json.loads(data) if data else {}
         except urllib.error.HTTPError as error:
-            raise DeliveryError(f"App Store Connect request failed (HTTP {error.code}); no credentials logged") from None
+            raise StoreHTTPError(error.code) from None
         except urllib.error.URLError:
             raise DeliveryError("App Store Connect could not be reached; no credentials logged") from None
 
@@ -224,6 +230,49 @@ def poll_internal_testing(store, build_id, deadline):
                 "Apple has not enabled internal testing; inspect export compliance and beta status in TestFlight")
         time.sleep(10)
     raise DeliveryError("The build is assigned, but Apple has not enabled internal testing yet; do not upload a duplicate")
+
+
+def group_contains_build(store, group_id, build_id):
+    endpoint = f"/betaGroups/{group_id}/relationships/builds"
+    path = endpoint + "?limit=200"
+    visited = set()
+    while path not in visited:
+        visited.add(path)
+        page = store.request(path)
+        if any(link["type"] == "builds" and link["id"] == build_id for link in page["data"]):
+            return True
+        following = page.get("links", {}).get("next")
+        if not following:
+            return False
+        target = urllib.parse.urlsplit(following)
+        require(target.scheme == "https" and target.netloc == "api.appstoreconnect.apple.com"
+                and target.path == "/v1" + endpoint and target.query and not target.fragment,
+                "Unexpected Apple internal-group pagination link")
+        path = endpoint + "?" + target.query
+    raise DeliveryError("Apple repeated an internal-group pagination link")
+
+
+def ensure_internal_testing(store, group_id, build_id, deadline):
+    requested = False
+    while time.monotonic() < deadline:
+        try:
+            if group_contains_build(store, group_id, build_id):
+                return poll_internal_testing(store, build_id, deadline)
+            if not requested:
+                try:
+                    store.request(f"/betaGroups/{group_id}/relationships/builds",
+                                  {"data": [{"type": "builds", "id": build_id}]})
+                except StoreHTTPError as error:
+                    # Automatic distribution may assign the build at the same time.
+                    if error.status != 409:
+                        raise
+                requested = True
+        except StoreHTTPError as error:
+            # Newly processed builds and their beta details can appear separately.
+            if error.status != 404:
+                raise
+        time.sleep(10)
+    raise DeliveryError("Apple has not confirmed the build in its internal group; check the existing upload in TestFlight")
 
 
 def stage_signing_entitlements(archive, directory, bundle, team, prefix, app_name="PLANK"):
@@ -323,9 +372,7 @@ def main():
         print(f"{app_name} archive uploaded; waiting for Apple processing", flush=True)
         item = poll_build(store, app_id, build, version, time.monotonic() + 25 * 60)
         item = ensure_export_compliance(store, item, export_policy)
-        store.request(f"/betaGroups/{group_id}/relationships/builds",
-                      {"data": [{"type": "builds", "id": item["id"]}]})
-        internal_state = poll_internal_testing(store, item["id"], time.monotonic() + 5 * 60)
+        internal_state = ensure_internal_testing(store, group_id, item["id"], time.monotonic() + 5 * 60)
         delivery = scratch / "plank-apple-delivery"
         delivery.mkdir()
         receipt.update(testflight_build_id=item["id"], processing_state="VALID", internal_group_assigned=True,

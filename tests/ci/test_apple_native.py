@@ -329,6 +329,57 @@ class NativePolicyTests(unittest.TestCase):
         with self.assertRaises(delivery.DeliveryError):
             delivery.poll_internal_testing(store, 'fixture', 0)
 
+    def test_group_assignment_reuses_auto_distribution_and_reads_all_pages(self):
+        group = "/betaGroups/group/relationships/builds"
+        next_page = "https://api.appstoreconnect.apple.com/v1" + group + "?cursor=next"
+        store = Mock()
+        store.request.side_effect = [
+            {"data": [{"type": "builds", "id": "older"}], "links": {"next": next_page}},
+            {"data": [{"type": "builds", "id": "new"}]},
+            {"data": {"attributes": {"internalBuildState": "IN_BETA_TESTING"}}},
+        ]
+        self.assertEqual(delivery.ensure_internal_testing(store, "group", "new", float("inf")), "IN_BETA_TESTING")
+        self.assertEqual([c.args for c in store.request.call_args_list],
+                         [(group + "?limit=200",), (group + "?cursor=next",), ("/builds/new/buildBetaDetail",)])
+
+    def test_group_assignment_waits_for_apple_to_publish_membership_and_details(self):
+        entry = {"type": "builds", "id": "new"}
+        member = {"data": [entry]}
+        empty = {"data": []}
+        active = {"data": {"attributes": {"internalBuildState": "IN_BETA_TESTING"}}}
+        for added in ({}, delivery.StoreHTTPError(404), delivery.StoreHTTPError(409)):
+            with self.subTest(added=added), patch.object(delivery.time, "sleep"):
+                store = Mock()
+                store.request.side_effect = [empty, added, member, delivery.StoreHTTPError(404), member, active]
+                self.assertEqual(delivery.ensure_internal_testing(store, "group", "new", float("inf")), "IN_BETA_TESTING")
+                writes = [c.args for c in store.request.call_args_list if len(c.args) > 1]
+                self.assertEqual(writes, [("/betaGroups/group/relationships/builds", {"data": [entry]})])
+
+    def test_group_assignment_rejects_wrong_access_pagination_and_timeout(self):
+        store = Mock()
+        store.request.side_effect = delivery.StoreHTTPError(403)
+        with self.assertRaises(delivery.StoreHTTPError):
+            delivery.ensure_internal_testing(store, "group", "new", float("inf"))
+        for target in ("https://example.com/v1/betaGroups/group/relationships/builds?cursor=1",
+                       "https://api.appstoreconnect.apple.com/v1/betaGroups/other/relationships/builds?cursor=1",
+                       "https://api.appstoreconnect.apple.com/v1/betaGroups/group/relationships/builds?limit=200"):
+            with self.subTest(target=target):
+                store = Mock()
+                store.request.return_value = {"data": [], "links": {"next": target}}
+                with self.assertRaises(delivery.DeliveryError):
+                    delivery.ensure_internal_testing(store, "group", "new", float("inf"))
+                self.assertEqual(store.request.call_count, 1)
+        with self.assertRaises(delivery.DeliveryError):
+            delivery.ensure_internal_testing(store, "group", "new", 0)
+
+    def test_a_successful_assignment_requires_membership_readback(self):
+        store = Mock()
+        store.request.side_effect = [{"data": []}, {}, {"data": []}]
+        with patch.object(delivery.time, "monotonic", side_effect=[0, 1, 2]), \
+                patch.object(delivery.time, "sleep"), self.assertRaises(delivery.DeliveryError):
+            delivery.ensure_internal_testing(store, "group", "new", 2)
+        self.assertEqual(len([c for c in store.request.call_args_list if len(c.args) > 1]), 1)
+
     def test_signing_binds_drawing_receipts_to_distributing_account(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

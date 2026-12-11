@@ -120,9 +120,11 @@ branch `main`. Do not reuse
 Developer ID/notarization credentials: TestFlight is a different distribution
 channel. Forks must configure their own team, app identity and environment.
 
-The job waits up to 25 minutes for Apple processing, then assigns a valid build
-to the configured **internal** group. It also requires Apple's internal state to
-reach `IN_BETA_TESTING` before reporting success. It never submits an App Store release,
+The job waits up to 25 minutes for Apple processing, then checks the configured
+**internal** group's build list. If Apple has already distributed the build
+automatically, it skips the assignment request. Success requires both the exact
+build in that group's list and Apple's `IN_BETA_TESTING` state. The job allows
+five minutes for those records to appear after upload. It never submits an App Store release,
 creates public testing links or invites arbitrary testers. Add the operator to
 that group once in App Store Connect. Internal testers install/update with
 TestFlight on their Apple Vision Pro.
