@@ -1759,7 +1759,8 @@ cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
   "$build_dir/streaming-core/libstreaming-core.a" \
   -Wl,--wrap=LbqPollQueueElementIf -lpthread -lm -o "$build_dir/tests/native-input-replacement"
 timeout 30 "$build_dir/tests/native-input-replacement"
-bash "$repo_dir/scripts/test/test-linux-wacom.sh" "$source_dir" "$build_dir/tests/wacom-recovery"
+bash "$repo_dir/scripts/test/test-linux-wacom.sh" "$source_dir" "$build_dir/tests/wacom-recovery" \
+    2>&1 | tee "$build_dir/tests/wacom.log"
 bash "$repo_dir/scripts/test/test-audio-timestamps.sh" "$source_dir" \
   "$build_dir/tests/audio-timestamps" "$build_dir/streaming-core/libstreaming-core.a"
 # Require the actual Qt surface validator, EGL importer and shared packed

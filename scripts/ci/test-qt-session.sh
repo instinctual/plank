@@ -24,10 +24,8 @@ cd "$PLANK_SOURCE_ROOT"
     qmake6 -query QT_VERSION
     echo 'software_gpu_only=true hardware_acceptance=not-performed live_session=not-qualified'
 } > "$reports/source.txt"
-# Run production-adapter USB recovery before the longer compositor/full-build
-# gates. Fake udev/I/O exercises the actual worker without physical devices.
-bash scripts/test/test-linux-wacom.sh "$PLANK_SOURCE_ROOT/apps/client" \
-    "$PLANK_WORK_ROOT/wacom-tests" 2>&1 | tee "$reports/wacom.log"
+# The package builder runs the ordinary Wacom fixture, including on standalone
+# builds. Exercise the separately instrumented worker here.
 PLANK_WACOM_SANITIZERS=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
     UBSAN_OPTIONS=halt_on_error=1 \
     bash scripts/test/test-linux-wacom.sh "$PLANK_SOURCE_ROOT/apps/client" \
@@ -39,11 +37,18 @@ PLANK_QT_UI_REPORT_DIR="$reports/offscreen" \
 # Retain the standalone, non-product diagnostic for authorized hardware checks.
 # It contains no credentials and does not connect to a Host.
 cp "$PLANK_QT_SESSION_TEST_BUILD/probe/plank-qt-session-probe" "$reports/"
-PLANK_QT_COMPOSITOR_REPORT="$reports/gnome.log" PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports" \
-    bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/compositor.log"
-QT_SCALE_FACTOR=1.25 PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports" \
+# Each scale has its own bus, Wayland socket, settings and captures.
+mkdir -p "$reports/wayland-125"
+QT_SCALE_FACTOR=1.25 PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports/wayland-125" \
     PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-125.log" \
-    bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/compositor-125.log"
+    bash scripts/test/run-qt-session-compositor.sh > "$reports/compositor-125.log" 2>&1 &
+scale_pid=$!
+status=0
+PLANK_QT_COMPOSITOR_REPORT="$reports/gnome.log" PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports" \
+    bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/compositor.log" || status=$?
+wait "$scale_pid" || status=$?
+cat "$reports/compositor-125.log"
+[[ $status == 0 ]] || exit "$status"
 PLANK_QT_CHECK_SCREEN_SELECTION=1 PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-two-screens.log" \
     bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/screen-selection.log"
 PLANK_QT_SESSION_TEST_BUILD="$PLANK_WORK_ROOT/qt-session-tests-asan" \
@@ -57,6 +62,7 @@ export PATH="$CARGO_HOME/bin:$PATH" CARGO_NET_OFFLINE=true
 bash scripts/build/build-client-package-binaries.sh "$PLANK_SOURCE_ROOT/apps/client" \
     "$PLANK_CLIENT_FFMPEG_WORK" "$PLANK_WORK_ROOT/client-build" \
     2>&1 | tee "$reports/client-build.log"
+cp "$PLANK_WORK_ROOT/client-build/tests/wacom.log" "$reports/"
 (
     cd "$PLANK_WORK_ROOT/client-build"
     # Qt playback must not quietly fall back to the legacy SDL renderer.

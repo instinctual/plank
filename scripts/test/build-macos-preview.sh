@@ -43,8 +43,14 @@ xcrun clang "${common[@]}" -DPLANK_MAC_PREVIEW_TEST -DPLANK_SYNTHETIC_AUTH_TEST 
 xcrun clang "${common[@]}" probes/macos/preview-receive.m "$archive" -lpthread -lm \
     -o "$preview_build/preview-receive"
 if [[ ${4:-} = --synthetic-only ]]; then
-    python3 tests/auth/macos-display-retirement.py --server "$preview_build/preview-synthetic" --receiver "$preview_build/preview-receive"
-    python3 tests/auth/macos-display-lease.py --server "$preview_build/preview-synthetic" --receiver "$preview_build/preview-receive"
+    # Each fixture owns a temporary identity and ephemeral loopback endpoints.
+    # Overlap the real expiry periods and collect both exits before continuing.
+    python3 tests/auth/macos-display-lease.py --server "$preview_build/preview-synthetic" --receiver "$preview_build/preview-receive" &
+    lease_pid=$!
+    status=0
+    python3 tests/auth/macos-display-retirement.py --server "$preview_build/preview-synthetic" --receiver "$preview_build/preview-receive" || status=$?
+    wait "$lease_pid" || status=$?
+    [[ $status == 0 ]] || exit "$status"
     python3 tests/auth/macos-display-cancellation.py --server "$preview_build/preview-synthetic"
     # Root is confined to synthetic loopback children and ephemeral identities;
     # no installation, real authentication, display or input is exercised.

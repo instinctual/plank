@@ -53,7 +53,7 @@ SHARED_INPUTS = {
     'scripts/ci/install-linux-deps.sh': LINUX_PRODUCTS,
     'scripts/ci/compiler-cache.py': LINUX_PRODUCTS,
     'scripts/ci/sign-macos.py': MAC_PRODUCTS,
-    'scripts/ci/macos-object-cache.py': MAC_PRODUCTS,
+    'scripts/ci/macos-object-cache.sh': MAC_PRODUCTS,
     'apps/host/macos/session/host-configuration.h': MAC_PRODUCTS,
     'apps/host/macos/session/host-configuration.m': MAC_PRODUCTS,
     'scripts/package/macos-configure.m': MAC_PRODUCTS,

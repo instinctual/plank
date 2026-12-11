@@ -8,6 +8,18 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class QtSessionWorkflowTests(unittest.TestCase):
+    def test_runner_package_install_and_parallel_coverage(self):
+        workflow = (ROOT / '.github/workflows/build.yml').read_text()
+        self.assertEqual(workflow.count('SYSTEMD_OFFLINE=1'), 1)
+        self.assertIn('sudo env SYSTEMD_OFFLINE=1 apt-get install', workflow)
+        session = (ROOT / 'scripts/ci/test-qt-session.sh').read_text()
+        package = (ROOT / 'scripts/build/build-client-package-binaries.sh').read_text()
+        self.assertEqual(session.count('scripts/test/test-linux-wacom.sh'), 1)
+        self.assertEqual(package.count('scripts/test/test-linux-wacom.sh'), 1)
+        self.assertIn('wait "$scale_pid" || status=$?', session)
+        self.assertIn('PLANK_QT_UI_REPORT_DIR="$reports/wayland-125"', session)
+        self.assertIn('wait "$lease_pid" || status=$?',
+                      (ROOT / 'scripts/test/build-macos-preview.sh').read_text())
     def test_launcher_smoke_requires_the_bookmark_page(self):
         spec = importlib.util.spec_from_file_location('launcher_smoke', ROOT / 'scripts/test/smoke-qt-client.py')
         smoke = importlib.util.module_from_spec(spec)

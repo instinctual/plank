@@ -23,6 +23,7 @@ ALL_COMPONENTS = ('rust', 'cargo', 'ffmpeg', 'boost', 'native', 'qt')
 HOST_DEPS = 'apps/host/linux/third-party/build-deps'
 CLIENT_PATCHES = 'apps/client/app/deploy/linux/ffmpeg-patches'
 IDENTITY_PATCH = CLIENT_PATCHES + '/0001-hevc-enable-hwaccel-for-identity-gbr.patch'
+VIDEOTOOLBOX_PATCH = CLIENT_PATCHES + '/0002-videotoolbox-require-hevc-hardware.patch'
 RECIPES = 'scripts/ci/dependencies/'
 FFMPEG_LOCK = 'scripts/build/desktop-ffmpeg.lock'
 
@@ -70,7 +71,8 @@ def dependency_inputs(root, product, component):
                       'scripts/build/build-client-ffmpeg.sh',
                       'scripts/build/build-paths.sh',
                       'scripts/build/sanitize-ffmpeg-build-info.py', IDENTITY_PATCH))
-        paths.update(str(p.relative_to(root)) for p in (root / CLIENT_PATCHES).glob('*.patch'))
+        paths.update(str(p.relative_to(root)) for p in (root / CLIENT_PATCHES).glob('*.patch')
+                     if str(p.relative_to(root)) != VIDEOTOOLBOX_PATCH)
     else:
         paths.update((RECIPES + 'host-ffmpeg.sh',
                       'scripts/build/verify-host-dependency-patches.sh'))
@@ -80,7 +82,7 @@ def dependency_inputs(root, product, component):
             mode, revision, stage = metadata.split()
             if stage != '0':
                 raise ValueError('Unmerged dependency input')
-            if name.startswith(('.github/', 'docs/')) or name.endswith(('.md', '.rst')):
+            if name.startswith(('.github/', 'docs/', 'tests/vulkan-loader/')) or name.endswith(('.md', '.rst')):
                 continue
             if mode == '160000':
                 pins[name] = revision
@@ -101,7 +103,10 @@ def fingerprint(root, deps, product, component, toolchain):
         tools['compiled'] = toolchain['compiled']
     if component == 'cargo':
         tools['rust'] = fingerprint(root, deps, product, 'rust', toolchain)
-    data = {'schema': 3, 'product': product, 'component': component,
+    # Scope the schema change to the affected compiled inputs. Keep the v3
+    # namespace for the independent downloads and diagnostic receipt format.
+    schema = 4 if component == 'ffmpeg' else 3
+    data = {'schema': schema, 'product': product, 'component': component,
             'inputs': hashes, 'pins': pins, 'toolchain': tools}
     if component in ('ffmpeg', 'native', 'qt'):
         data.update(source_root=str(root), dependency_root=str(deps))

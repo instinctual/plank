@@ -114,6 +114,16 @@ class ProductDependencyCacheTests(unittest.TestCase):
         after = self.keys()
         self.assertEqual({key for key in before if before[key] != after[key]}, {('linux-host', 'ffmpeg')})
 
+    def test_vulkan_fixture_does_not_invalidate_host_media(self):
+        before = self.keys()
+        path = 'tests/vulkan-loader/id-filter-allocation-tests.patch'
+        self.write(self.host_deps / path, 'test only')
+        subprocess.run(['git', '-C', str(self.host_deps), 'add', path], check=True)
+        self.assertEqual(before, self.keys())
+
+    def test_videotoolbox_patch_only_changes_mac_libraries(self):
+        self.assert_changes_only(cache.VIDEOTOOLBOX_PATCH, {('macos-client', 'native')})
+
     def test_rocky_ignores_utilities_but_keeps_headers_and_runtime_libraries(self):
         packages = ['gcc-toolset-14-gcc=14', 'openssl-libs=3', 'libX11-devel=1',
                     'cuda-toolkit=13', 'pulseaudio-libs=16', 'git=2', 'vim-minimal=9']

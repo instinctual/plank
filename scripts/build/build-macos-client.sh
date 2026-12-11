@@ -28,6 +28,14 @@ version=$PLANK_PACKAGE_VERSION
 client="$source_root/apps/client"
 python3 "$source_root/scripts/test/check-client-no-sdl.py" "$client"
 test "$(qmake -query QT_VERSION)" = 6.10.2
+# Unsigned CI only. Keep Qt's linker, SDK and deployment flags unchanged.
+plank_client_qmake() {
+    if [[ -n ${PLANK_QMAKE_COMPILER_CACHE:-} ]]; then
+        [[ ${GITHUB_ACTIONS:-} == true && ${PLANK_CI_SIGNED:-false} != true ]] || exit 2
+        set -- "$@" "QMAKE_CC=$PLANK_QMAKE_COMPILER_CACHE/clang" "QMAKE_CXX=$PLANK_QMAKE_COMPILER_CACHE/clang++"
+    fi
+    qmake "$@"
+}
 source "$source_root/scripts/build/rust-toolchain.sh"
 plank_require_rust "$source_root"
 python3 "$source_root/tests/packaging/test-macos-client-target.py"
@@ -41,7 +49,7 @@ run_shared_client_test() {
     mkdir -p "$build/tests/$suite"
     (
         cd "$build/tests/$suite"
-        qmake "$client/tests/$suite/$suite.pro" CONFIG+=release CONFIG-=app_bundle \
+        plank_client_qmake "$client/tests/$suite/$suite.pro" CONFIG+=release CONFIG-=app_bundle \
             QMAKE_MACOSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" QMAKE_APPLE_DEVICE_ARCHS=arm64 \
             "QMAKE_CXXFLAGS+=-include arm_acle.h"
         make -j"${PLANK_BUILD_JOBS:-8}"
@@ -129,7 +137,7 @@ cd "$build"
 rm -f "$build/app/plank-client.app/Contents/Info.plist"
 # Recursive generation is mandatory when retaining a build: otherwise existing
 # subproject Makefiles may silently retain the previous source/version/flags.
-qmake -r "$client/moonlight-qt.pro" CONFIG+=release \
+plank_client_qmake -r "$client/moonlight-qt.pro" CONFIG+=release \
     CONFIG+=plank-transport \
     CONFIG+=disable-x11 CONFIG+=disable-libva CONFIG+=disable-libdrm \
     PLANK_MAC_CLIENT_MIN_MACOS="$PLANK_MAC_CLIENT_MIN_MACOS" \
@@ -146,7 +154,7 @@ for timed in 0 1; do
 mkdir -p "$build/tests/client-microphone-$timed"
 (
     cd "$build/tests/client-microphone-$timed"
-    qmake "$source_root/tests/audio/client-microphone.pro" "PLANK_CLIENT_SOURCE=$client" \
+    plank_client_qmake "$source_root/tests/audio/client-microphone.pro" "PLANK_CLIENT_SOURCE=$client" \
         "PLANK_TIMED_CAPTURE_TEST=$timed" \
         "QMAKE_CXXFLAGS+=-include arm_acle.h" \
         CONFIG+=release QMAKE_MACOSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" QMAKE_APPLE_DEVICE_ARCHS=arm64

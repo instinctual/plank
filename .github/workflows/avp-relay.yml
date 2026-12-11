@@ -3,6 +3,7 @@ name: AVP relay
 on:
   workflow_dispatch:
   push:
+    branches-ignore: ['dependabot/**']
     paths: &relay-inputs
       - 'apps/avp-relay/CMakeLists.txt'
       - 'apps/avp-relay/VERSION'

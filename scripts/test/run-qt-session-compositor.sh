@@ -15,6 +15,7 @@ if [[ -n ${PLANK_QT_COMPOSITOR_REPORT:-} ]]; then
     trap 'if [[ -f "$runtime/compositor.log" ]]; then cp "$runtime/compositor.log" "$PLANK_QT_COMPOSITOR_REPORT"; fi' EXIT
 fi
 export XDG_RUNTIME_DIR="$runtime"
+export XDG_CONFIG_HOME="$runtime/config" XDG_STATE_HOME="$runtime/state" XDG_CACHE_HOME="$runtime/cache"
 export GSETTINGS_BACKEND=memory
 unset DISPLAY WAYLAND_DISPLAY
 
