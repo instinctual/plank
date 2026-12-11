@@ -12,7 +12,7 @@
 // lib includes
 extern "C" {
   // clang-format off
-#include <moonlight-common-c/src/plank.h>
+#include <plank.h>
   // clang-format on
 }
 

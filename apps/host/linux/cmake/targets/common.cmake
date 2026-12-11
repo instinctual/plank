@@ -24,16 +24,6 @@ if(PLANK_ENABLE_TRANSPORT)
     if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
         message(FATAL_ERROR "The PLANK transport is Linux-only")
     endif()
-    if(NOT PLANK_TRANSPORT_DIR)
-        cmake_path(ABSOLUTE_PATH CMAKE_SOURCE_DIR
-                BASE_DIRECTORY "${CMAKE_SOURCE_DIR}"
-                NORMALIZE
-                OUTPUT_VARIABLE PLANK_HOST_SOURCE_DIR)
-        cmake_path(GET PLANK_HOST_SOURCE_DIR PARENT_PATH PLANK_HOST_PARENT_DIR)
-        cmake_path(GET PLANK_HOST_PARENT_DIR PARENT_PATH PLANK_ROOT_DIR)
-        set(PLANK_TRANSPORT_DIR
-                "${PLANK_ROOT_DIR}/protocol/plank-transport")
-    endif()
     if(NOT EXISTS "${PLANK_TRANSPORT_DIR}/Cargo.toml" OR
        NOT EXISTS "${PLANK_TRANSPORT_DIR}/include/plank_transport.h" OR
        NOT EXISTS "${PLANK_TRANSPORT_DIR}/include/plank_transport_control.h" OR

@@ -26,7 +26,7 @@
 #include "src/video_colorspace.h"
 
 extern "C" {
-#include <moonlight-common-c/src/Limelight.h>
+#include <plank_protocol_constants.h>
 }
 
 using namespace std::literals;
@@ -161,7 +161,6 @@ namespace platf {
     int logical_height;  ///< Logical height after display scaling.
   };
 
-  // These values must match Limelight-internal.h's SS_FF_* constants!
   namespace platform_caps {
     /**
      * @brief Bitset containing platform capability flags.
@@ -171,19 +170,19 @@ namespace platf {
     /**
      * @brief Capability bit indicating native pen and touch support.
      */
-    constexpr caps_t pen_touch = 0x01;  // Pen and touch events
+    constexpr caps_t pen_touch = LI_FF_PEN_TOUCH_EVENTS;  // Pen and touch events
     // Capability bit 0x02 is reserved (retired controller touch).
     /**
      * @brief Capability bit indicating encrypted raw HID tablet redirection.
      */
-    constexpr caps_t raw_hid_tablet = 0x04;  // Session-scoped raw HID tablet transport
+    constexpr caps_t raw_hid_tablet = LI_FF_RAW_HID_TABLET;  // Session-scoped raw HID tablet transport
     /**
      * @brief Capability bit indicating active-session video bitrate updates.
      */
-    constexpr caps_t dynamic_video_bitrate = 0x08;  // Live encoder bitrate control
-    constexpr caps_t encoder_target_ack = 0x10;  // Exact startup target and applied-target acknowledgement
-    constexpr caps_t raw_hid_focus_suspend = 0x20;  // Preserve raw HID endpoints across client focus changes
-    constexpr caps_t local_cursor = 0x40;  // Exact host cursor shapes rendered by the client compositor
+    constexpr caps_t dynamic_video_bitrate = LI_FF_DYNAMIC_VIDEO_BITRATE;  // Live encoder bitrate control
+    constexpr caps_t encoder_target_ack = LI_FF_ENCODER_TARGET_ACK;  // Exact startup target and applied-target acknowledgement
+    constexpr caps_t raw_hid_focus_suspend = LI_FF_RAW_HID_FOCUS_SUSPEND;  // Preserve raw HID endpoints across client focus changes
+    constexpr caps_t local_cursor = LI_FF_LOCAL_CURSOR;  // Exact host cursor shapes rendered by the client compositor
   };  // namespace platform_caps
 
   /**

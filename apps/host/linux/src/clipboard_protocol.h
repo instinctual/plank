@@ -13,7 +13,7 @@
 #include <vector>
 
 extern "C" {
-#include <moonlight-common-c/src/plank.h>
+#include <plank.h>
 }
 
 #include "utility.h"

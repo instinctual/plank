@@ -4,7 +4,7 @@
  */
 
 extern "C" {
-#include <moonlight-common-c/src/Limelight.h>
+#include <plank_protocol_constants.h>
 #include <plank_transport.h>
 #include <plank_transport_setup.h>
 #include <plank_metrics.h>

@@ -5,7 +5,7 @@
 #include <gtest/gtest.h>
 
 extern "C" {
-#include <moonlight-common-c/src/plank.h>
+#include <plank.h>
 }
 
 #include "src/raw_hid_tablet.h"

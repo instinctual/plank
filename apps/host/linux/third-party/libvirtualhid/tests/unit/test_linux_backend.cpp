@@ -25,13 +25,13 @@
 #include <libvirtualhid/libvirtualhid.hpp>
 
 // local includes
-#include "fixtures/fixtures.hpp"
+#include <gtest/gtest.h>
 #include "fixtures/linux_backend_test_hooks.hpp"
 
 /**
  * @brief Test fixture for Linux backend internals.
  */
-class LinuxBackendTest: public LinuxTest {};
+class LinuxBackendTest: public ::testing::Test {};
 
 namespace {
   std::vector<std::uint16_t> pressed_key_codes(

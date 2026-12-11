@@ -11,8 +11,11 @@ option(BUILD_TESTS "Build tests" ON)
 option(BUILD_WERROR "Enable -Werror flag." OFF)
 option(PLANK_ENABLE_TRANSPORT
         "Link the PLANK native transport boundary." OFF)
-set(PLANK_TRANSPORT_DIR "" CACHE PATH
-        "Path to the PLANK transport Rust transport crate.")
+get_filename_component(PLANK_PROTOCOL_DEFAULT "${CMAKE_CURRENT_LIST_DIR}/../../../../../protocol/plank-transport" ABSOLUTE)
+set(PLANK_TRANSPORT_DIR "${PLANK_PROTOCOL_DEFAULT}" CACHE PATH "Path to PLANK's protocol sources")
+if(NOT EXISTS "${PLANK_TRANSPORT_DIR}/include/plank_protocol_constants.h")
+    message(FATAL_ERROR "Set PLANK_TRANSPORT_DIR to the protocol/plank-transport directory of the matching PLANK checkout")
+endif()
 
 
 option(BOOST_USE_STATIC "Use static boost libraries." ON)

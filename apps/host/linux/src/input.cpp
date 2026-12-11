@@ -4,7 +4,7 @@
  */
 #include <cstdint>
 extern "C" {
-#include <moonlight-common-c/src/Limelight.h>
+#include <plank_protocol_constants.h>
 }
 
 // standard includes

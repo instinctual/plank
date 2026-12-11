@@ -39,6 +39,8 @@ endif()
 # platform specific compile definitions
 include(${CMAKE_MODULE_PATH}/compile_definitions/linux.cmake)
 
+include_directories("${PLANK_TRANSPORT_DIR}/include")
+
 # libvirtualhid
 add_subdirectory("${CMAKE_SOURCE_DIR}/third-party/libvirtualhid")
 list(APPEND SUNSHINE_EXTERNAL_LIBRARIES libvirtualhid::libvirtualhid)
@@ -92,8 +94,8 @@ set(SUNSHINE_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/auth/web_auth.h"
         "${CMAKE_SOURCE_DIR}/src/session/session_context.cpp"
         "${CMAKE_SOURCE_DIR}/src/session/session_context.h"
-        "${CMAKE_SOURCE_DIR}/third-party/moonlight-common-c/src/Limelight.h"
-        "${CMAKE_SOURCE_DIR}/third-party/moonlight-common-c/src/plank.h"
+        "${PLANK_TRANSPORT_DIR}/include/plank_protocol_constants.h"
+        "${PLANK_TRANSPORT_DIR}/include/plank.h"
         "${CMAKE_SOURCE_DIR}/src/cbs.cpp"
         "${CMAKE_SOURCE_DIR}/src/utility.h"
         "${CMAKE_SOURCE_DIR}/src/uuid.h"
