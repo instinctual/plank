@@ -40,6 +40,15 @@ class AffectedProducts(unittest.TestCase):
         self.assertEqual(module.affected(['apps/host/macos/media/native-video.m',
                                          'packaging/client/linux/control']), ['linux-client', 'macos-host'])
 
+    def test_compiled_mac_configuration_and_embedded_client_changelog(self):
+        config = 'apps/host/macos/session/host-configuration.'
+        changelog = 'apps/client/app/res/changelog.md'
+        for suffix in ('m', 'h'):
+            self.assertEqual(module.affected([config + suffix]), ['macos-client', 'macos-host'])
+        self.assertEqual(module.affected([changelog]), ['linux-client', 'macos-client'])
+        self.assertEqual(module.affected([changelog, config + 'm', 'docs/README.md']),
+                         ['linux-client', 'macos-client', 'macos-host'])
+
     def test_manual_and_missing_history_build_everything(self):
         self.assertEqual(module.select({}, 'workflow_dispatch', 'head'), list(module.PRODUCTS))
         self.assertEqual(module.select({'before': '0' * 40}, 'push', 'head'), list(module.PRODUCTS))

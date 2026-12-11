@@ -1,3 +1,21 @@
+## 1.6.16 — Mac display recovery
+
+### Host
+
+- Headless Macs keep their virtual display available for reconnects. Macs with a local display restore its saved layout after the last session ends. A stalled restoration now has a time limit.
+
+## 1.6.15 — Video delivery
+
+### Client
+
+- Large video refreshes are less likely to break up. The Client can now receive a burst of video packets while it reconstructs the frame.
+
+## 1.6.13 — Linux Host startup
+
+### Host
+
+- If the GPU or desktop starts late after a reboot, the Host retries automatically. The Client can sign in while video is starting.
+
 ## 1.6.12 — Mac fullscreen toolbar
 
 ### Client

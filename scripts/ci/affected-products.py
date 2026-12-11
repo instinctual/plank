@@ -28,10 +28,24 @@ BUILD_INPUTS = {
     },
 }
 
+MAC_PRODUCTS = ('macos-host', 'macos-client')
+SHARED_INPUTS = {
+    'apps/client/app/res/changelog.md': ('linux-client', 'macos-client'),
+    'apps/host/macos/session/host-configuration.h': MAC_PRODUCTS,
+    'apps/host/macos/session/host-configuration.m': MAC_PRODUCTS,
+    'scripts/package/macos-configure.m': MAC_PRODUCTS,
+    'scripts/test/build-macos-configuration.sh': MAC_PRODUCTS,
+    'tests/packaging/macos-host-configuration.m': MAC_PRODUCTS,
+    'scripts/build/desktop-ffmpeg.lock': ('linux-host', 'linux-client', 'macos-client'),
+}
+
 
 def affected(paths):
     result = set()
     for path in paths:
+        if path in SHARED_INPUTS:
+            result.update(SHARED_INPUTS[path])
+            continue
         if path.startswith('docs/') or path.endswith(('.md', '.plan')):
             continue
         if (path.startswith(('apps/apple-client/', 'apps/avp-relay/', '.github/actions/apple-internal-testflight/')) or
@@ -41,9 +55,7 @@ def affected(paths):
                          'scripts/ci/block-external-plank-fetches.sh', 'scripts/ci/apple-native.py',
                          'scripts/ci/apple-native-testflight.py', 'tests/ci/test_apple_native.py')):
             continue
-        if path == 'scripts/build/desktop-ffmpeg.lock':
-            result.update(('linux-host', 'linux-client', 'macos-client'))
-        elif owners := {product for product, files in BUILD_INPUTS.items() if path in files}:
+        if owners := {product for product, files in BUILD_INPUTS.items() if path in files}:
             result.update(owners)
         elif path.startswith('apps/client'):
             result.update(('linux-client', 'macos-client'))
