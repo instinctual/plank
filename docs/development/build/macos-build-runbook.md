@@ -588,12 +588,12 @@ export PLANK_CARGO_ROOT="$PLANK_DEP_ROOT/cargo"
 export PLANK_RUSTUP_ROOT="$PLANK_DEP_ROOT/rustup-1.99.1"
 ```
 
-Bootstrap Rust once using the official `rustup-init` Apple Silicon binary and
-its SHA-256 file, verifying the digest before execution. Use rustup 1.29.2,
-`--profile minimal --default-toolchain 1.99.1 --no-modify-path -y` with the above
-Cargo/Rustup directories. Do not edit shell startup files or install as root.
-Official source/verification procedure:
-[Rustup manual installation](https://rust-lang.github.io/rustup/installation/other.html).
+Use the same checksum-verified rustup bootstrap and repository channel as the hosted Mac build.
+
+```bash
+PLANK_SOURCE_ROOT="$PLANK_CANONICAL_ROOT" bash "$PLANK_CANONICAL_ROOT/scripts/ci/dependencies/rust.sh" aarch64-apple-darwin
+```
+
 Retain downloads, caches and exact build provenance; do not redownload them for
 each build. Do not compile while collecting capture/encoder performance data.
 

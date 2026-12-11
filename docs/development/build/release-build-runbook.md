@@ -508,7 +508,7 @@ preflight verifies the patch and fails before qmake if it is missing. Do not
 recreate the prepared FFmpeg tree from the upstream archive without running
 `scripts/build/build-client-ffmpeg.sh` to apply that product patch.
 
-The PLANK native transport additionally requires exact Rust 1.99.1 and the
+The PLANK native transport additionally requires the Rust channel in `rust-toolchain.toml` and the
 retained Cargo source cache. That cache includes the exact `kywasmtime` Git
 database/checkout and every registry crate resolved by the pinned KyProto
 lockfile. Export these paths before qmake or either package script; do not let
@@ -518,8 +518,8 @@ a clean worktree download a toolchain or crate:
 export RUSTUP_HOME="$PLANK_RUSTUP_ROOT"
 export CARGO_HOME="$PLANK_CARGO_ROOT"
 export PATH="$CARGO_HOME/bin:$PATH"
-test "$(rustc --version)" = "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
-test "$(cargo --version)" = "cargo 1.99.1 (5f94df478 2026-08-27)"
+source "$PLANK_SOURCE_ROOT/scripts/build/rust-toolchain.sh"
+plank_require_rust "$PLANK_SOURCE_ROOT"
 ```
 
 Before the first qmake invocation in a clean candidate, prove the retained
@@ -848,16 +848,15 @@ build-deps patch against the generated source at `$PLANK_HOST_FFMPEG_BUILD`.
 Missing, partly applied, or source-incompatible patches are package-stopping
 errors; installed static libraries alone are not sufficient provenance.
 
-The PLANK native transport also uses the builder-retained Rust 1.99.1
-toolchain and Cargo cache. Export them before configuration so CMake records a
+The PLANK native transport also uses the pinned Rust toolchain and the builder’s Cargo cache. Export them before configuration so CMake records a
 stable Cargo path rather than a disposable `/tmp` shim:
 
 ```bash
 export RUSTUP_HOME="$PLANK_RUSTUP_ROOT"
 export CARGO_HOME="$PLANK_CARGO_ROOT"
 export PATH="$CARGO_HOME/bin:$PATH"
-test "$(rustc --version)" = "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
-test "$(cargo --version)" = "cargo 1.99.1 (5f94df478 2026-08-27)"
+source "$PLANK_SOURCE_ROOT/scripts/build/rust-toolchain.sh"
+plank_require_rust "$PLANK_SOURCE_ROOT"
 ```
 
 The host package script pins both `CMAKE_CXX_COMPILER` and

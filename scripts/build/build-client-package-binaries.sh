@@ -88,14 +88,8 @@ echo "client_ffmpeg_identity_gbr_patch_gate=pass"
 python3 "$repo_dir/scripts/test/check-client-ffmpeg-identity.py" "$ffmpeg_identity_source"
 python3 "$repo_dir/tests/packaging/test-client-ffmpeg-identity.py"
 
-[[ $(rustc --version) == "rustc 1.99.1 "* ]] || {
-  echo "PLANK transport requires rustc 1.99.1" >&2
-  exit 1
-}
-[[ $(cargo --version) == "cargo 1.99.1 "* ]] || {
-  echo "PLANK transport requires cargo 1.99.1" >&2
-  exit 1
-}
+source "$repo_dir/scripts/build/rust-toolchain.sh"
+plank_require_rust "$repo_dir"
 plank_transport_dir="${repo_dir}/protocol/plank-transport"
 for plank_transport_input in \
   Cargo.toml \

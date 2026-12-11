@@ -48,7 +48,7 @@ class ProductDependencyCacheTests(unittest.TestCase):
         self.tools = {'platform': {'architecture': 'fixture', 'os': 'fixture'},
                       'compiled': {'sdk': 'fixture', 'packages': ['lib=1']}}
         inputs = (
-            'scripts/ci/cache-dependencies.py', 'rust-toolchain.toml',
+            'scripts/ci/cache-dependencies.py', 'rust-toolchain.toml', 'scripts/build/rust-toolchain.sh',
             'protocol/plank-transport/Cargo.toml', 'protocol/plank-transport/Cargo.lock',
             'third_party/quinn-proto-0.11.19/Cargo.toml',
             'third_party/quinn-proto-0.11.19/Cargo.lock',
@@ -143,8 +143,21 @@ class ProductDependencyCacheTests(unittest.TestCase):
     def test_rust_toolchain_invalidates_rust_and_cargo_not_libraries(self):
         expected = {(product, component) for product in cache.PRODUCTS
                     for component in ('rust', 'cargo')}
-        for name in ('rust-toolchain.toml', cache.RECIPES + 'rust.sh'):
+        for name in ('rust-toolchain.toml', 'scripts/build/rust-toolchain.sh', cache.RECIPES + 'rust.sh'):
             self.assert_changes_only(name, expected)
+
+    def test_packagers_require_one_numeric_rust_release(self):
+        check = ['bash', '-c', 'source "$1"; plank_rust_channel "$2"', 'check',
+                 str(ROOT / 'scripts/build/rust-toolchain.sh'), str(self.root)]
+        for channels, expected in ((['1.2.3'], '1.2.3'), (['stable'], None),
+                                   (['1.2.3', '2.3.4'], None), ([], None)):
+            with self.subTest(channels=channels):
+                (self.root / 'rust-toolchain.toml').write_text('[toolchain]\n' + ''.join(
+                    f'channel = "{version}"\n' for version in channels))
+                result = subprocess.run(check, capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, expected is not None)
+                if expected:
+                    self.assertEqual(result.stdout.strip(), expected)
 
     def test_library_recipes_invalidate_only_their_dependency(self):
         for recipe, pair in (

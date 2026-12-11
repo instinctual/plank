@@ -58,8 +58,8 @@ class DependencyPolicyTests(unittest.TestCase):
                             for p in paths))
         proposed = set(re.findall(r'^      - dependency-name: (apps/\S+)$',
                                   self.policy, re.MULTILINE))
-        unused = {'apps/host/linux/third-party/doxyconfig',
-                  'apps/host/linux/third-party/build-deps/third-party/FFmpeg/SVT-AV1'}
+        unused = {'apps/host/linux/third-party/doxyconfig'}
+        self.assertFalse(any('SVT-AV1' in path for path in paths))
         self.assertEqual(proposed, paths - unused)
         self.assertIn('apps/client/qmdnsengine/qmdnsengine', proposed)
         pair = set(re.findall(r'^          - (apps/\S+)$', self.policy, re.MULTILINE))

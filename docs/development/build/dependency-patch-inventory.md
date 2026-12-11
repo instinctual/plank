@@ -58,7 +58,7 @@ retains the actual results for the prior Loader, not this upgrade.
 
 The active selection is controlled by the pinned build-deps CMake options and
 therefore may include patches for FFmpeg CBS, Vulkan,
-NV codec headers, libva, or SVT-AV1. The PLANK Host
+NV codec headers or libva. The PLANK Host
 bootstrap configuration is the authority for which members are selected; no
 selected member may be silently skipped.
 
@@ -67,9 +67,6 @@ selected member may be silently skipped.
 - `apps/client/app/deploy/linux/appimage/` contains an AppImage
   libplacebo patch. PLANK does not build or publish AppImages; the Ubuntu DEB
   uses its qualified system libplacebo.
-- Patch files embedded inside third-party source repositories, such as
-  SVT-AV1's own CI/plugin examples, are upstream project content and are not
-  PLANK build inputs unless the pinned build-deps configuration selects them.
 
 If any currently inactive packaging path becomes supported, move its patches
 into the active inventory and add both an application check and an independent

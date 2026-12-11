@@ -129,29 +129,18 @@ repository configuration. GitHub authentication and Git commit identity are
 separate settings; configure and verify both before a builder needs to commit
 in the root, Host, Client, or another nested repository.
 
-## Rust 1.89 and locked Cargo cache
+## Pinned Rust toolchain and Cargo cache
 
-Both builders use exactly Rust/Cargo 1.99.1. Install and populate the cache
-once, then prove an offline build:
+Both builders use the channel in the root `rust-toolchain.toml`. Bootstrap it with the hosted build recipe, then verify an offline build.
 
 ```bash
 mkdir -p "$PLANK_RUSTUP_ROOT" "$PLANK_CARGO_ROOT" "$PLANK_WORK_ROOT"
 export RUSTUP_HOME="$PLANK_RUSTUP_ROOT"
 export CARGO_HOME="$PLANK_CARGO_ROOT"
 export PATH="$CARGO_HOME/bin:$PATH"
-rustup_bootstrap="$PLANK_WORK_ROOT/rustup-bootstrap"
-mkdir -p "$rustup_bootstrap"
-curl --fail --location --output "$rustup_bootstrap/rustup-init" \
-  https://static.rust-lang.org/rustup/archive/1.29.2/x86_64-unknown-linux-gnu/rustup-init
-curl --fail --location --output "$rustup_bootstrap/rustup-init.sha256" \
-  https://static.rust-lang.org/rustup/archive/1.29.2/x86_64-unknown-linux-gnu/rustup-init.sha256
-(cd "$rustup_bootstrap" && sha256sum -c rustup-init.sha256)
-chmod 0755 "$rustup_bootstrap/rustup-init"
-RUSTUP_INIT_SKIP_PATH_CHECK=yes "$rustup_bootstrap/rustup-init" \
-  -y --no-modify-path --profile minimal --default-toolchain 1.99.1
-rustup default 1.99.1
-test "$(rustc --version)" = "rustc 1.99.1 (58cf8f9c3 2026-10-13)"
-test "$(cargo --version)" = "cargo 1.99.1 (5f94df478 2026-08-27)"
+bash "$PLANK_CANONICAL_ROOT/scripts/ci/dependencies/rust.sh" x86_64-unknown-linux-gnu
+source "$PLANK_CANONICAL_ROOT/scripts/build/rust-toolchain.sh"
+plank_require_rust "$PLANK_CANONICAL_ROOT"
 cargo fetch --locked --target x86_64-unknown-linux-gnu \
   --manifest-path \
   "$PLANK_CANONICAL_ROOT/protocol/plank-transport/Cargo.toml"
@@ -292,7 +281,7 @@ host_build_deps="$host_source/third-party/build-deps"
 git -C "$PLANK_CANONICAL_ROOT" submodule update --init --recursive -- apps/host/linux/third-party/build-deps/third-party/FFmpeg
 cmake -S "$host_build_deps" -B "$PLANK_HOST_FFMPEG_BUILD" \
   -DBUILD_ALL=OFF -DBUILD_FFMPEG=ON \
-  -DBUILD_FFMPEG_SVT_AV1=OFF -DBUILD_FFMPEG_LIBVA=OFF -DBUILD_FFMPEG_VULKAN=OFF \
+  -DBUILD_FFMPEG_LIBVA=OFF -DBUILD_FFMPEG_VULKAN=OFF \
   -DCMAKE_C_COMPILER=/opt/rh/gcc-toolset-14/root/usr/bin/gcc \
   -DCMAKE_CXX_COMPILER=/opt/rh/gcc-toolset-14/root/usr/bin/g++ \
   -DCMAKE_INSTALL_LIBDIR=lib \
@@ -307,10 +296,9 @@ test ! -e "$PLANK_HOST_FFMPEG_ROOT/lib/libx264.a"
 rg -Fxq '#define CONFIG_LIBX264_ENCODER 0' "$PLANK_HOST_FFMPEG_BUILD/FFmpeg/FFmpeg/config_components.h"
 ```
 
-PLANK uses direct NVENC on the Linux Host. Disable the SVT-AV1, VA-API and
-Vulkan encoders when configuring the build recipe. NV Codec Headers supply
+PLANK uses direct NVENC on the Linux Host. Disable VA-API and Vulkan when configuring the Host build recipe. NV Codec Headers supply
 the CUDA interoperability headers. Dependency preflight checks these selections,
-confirms that FFmpeg itself was built with AMF disabled, and verifies the
+checks that the compiled FFmpeg configuration excludes AMF and SVT-AV1, and verifies the
 selected CBS patches against their exact sources.
 
 The build directory is intentionally nested at `third-party/build-deps/build`.

@@ -23,7 +23,7 @@ Install Xcode/SDK27 and accept its license before bootstrap. Required tools are
 Apple clang/make/git, Python3 with `venv`/pip, curl, tar, patch and CMake. The
 bootstrap finds the official CMake app in `/Applications/CMake.app/Contents/bin`
 or `cmake` on PATH; install CMake separately, as Xcode does not supply it.
-Rust1.99.1 bootstrap is covered by the Host runbook. Signing certificates are
+The Host runbook covers the shared Rust bootstrap. Signing certificates are
 not needed for these dependency/application compilation steps; see
 [building a fork](from-source.md) for the separate distribution requirements.
 

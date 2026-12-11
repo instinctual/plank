@@ -22,7 +22,7 @@ class HostDependencyPatches(unittest.TestCase):
         self.source.mkdir(parents=True)
         self.cache = self.build / 'CMakeCache.txt'
         self.cache.write_text(''.join(f'BUILD_FFMPEG_{name}:BOOL=OFF\n'
-                                     for name in ('SVT_AV1', 'LIBVA', 'VULKAN')))
+                                     for name in ('LIBVA', 'VULKAN')))
         subprocess.run(['git', 'init', '--quiet', str(self.source)], check=True)
         (self.source / 'value.c').write_text('before\n')
         (self.source / 'other.c').write_text('original\n')
@@ -30,7 +30,7 @@ class HostDependencyPatches(unittest.TestCase):
         self.git('-c', 'user.name=PLANK Tests', '-c', 'user.email=tests@example.invalid',
                  '-c', 'commit.gpgsign=false', 'commit', '--quiet', '-m', 'Fixture baseline')
         self.ffmpeg_config = self.source / 'config.h'
-        self.ffmpeg_config.write_text('#define CONFIG_AMF 0\n')
+        self.ffmpeg_config.write_text('#define CONFIG_AMF 0\n#define CONFIG_LIBSVTAV1 0\n')
         self.patches = self.root / 'apps/host/linux/third-party/build-deps/patches/FFmpeg/FFmpeg/cbs'
         self.patches.mkdir(parents=True)
         (self.patches / '01-required.patch').write_text(
@@ -67,20 +67,23 @@ class HostDependencyPatches(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_stale_backend_selection_is_rejected(self):
-        for name in ('SVT_AV1', 'LIBVA', 'VULKAN'):
+        for name in ('LIBVA', 'VULKAN'):
             with self.subTest(name=name):
                 original = self.cache.read_text()
                 self.cache.write_text(original.replace(f'{name}:BOOL=OFF', f'{name}:BOOL=ON'))
                 self.assertNotEqual(self.verify().returncode, 0)
                 self.cache.write_text(original)
 
-    def test_prepared_ffmpeg_must_report_amf_disabled(self):
-        for contents in ('#define CONFIG_AMF 1\n', ''):
-            with self.subTest(contents=contents):
-                self.ffmpeg_config.write_text(contents)
-                result = self.verify()
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn('AMF disabled', result.stdout)
+    def test_prepared_ffmpeg_must_report_unused_backends_disabled(self):
+        original = self.ffmpeg_config.read_text()
+        for name in ('AMF', 'LIBSVTAV1'):
+            line = f'#define CONFIG_{name} 0\n'
+            for replacement in ('', line.replace(' 0', ' 1')):
+                with self.subTest(name=name, replacement=replacement):
+                    self.ffmpeg_config.write_text(original.replace(line, replacement))
+                    result = self.verify()
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f'{name} disabled', result.stdout)
 
     def test_missing_backend_selection_is_rejected(self):
         self.cache.unlink()

@@ -28,7 +28,8 @@ version=$PLANK_PACKAGE_VERSION
 client="$source_root/apps/client"
 python3 "$source_root/scripts/test/check-client-no-sdl.py" "$client"
 test "$(qmake -query QT_VERSION)" = 6.10.2
-test "$(rustc --version | awk '{print $2}')" = 1.99.1
+source "$source_root/scripts/build/rust-toolchain.sh"
+plank_require_rust "$source_root"
 python3 "$source_root/tests/packaging/test-macos-client-target.py"
 python3 "$source_root/tests/packaging/test-macos-app-icons.py"
 bash "$source_root/tests/packaging/macos-client-uninstall.sh"

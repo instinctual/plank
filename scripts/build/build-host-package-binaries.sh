@@ -65,14 +65,8 @@ for required_patch_helper_token in \
 done
 echo "host_dependency_patch_fail_closed_gate=pass"
 "${repo_dir}/scripts/build/verify-host-dependency-patches.sh"
-[[ $(rustc --version) == "rustc 1.99.1 "* ]] || {
-  echo "PLANK transport requires rustc 1.99.1" >&2
-  exit 1
-}
-[[ $(cargo --version) == "cargo 1.99.1 "* ]] || {
-  echo "PLANK transport requires cargo 1.99.1" >&2
-  exit 1
-}
+source "$repo_dir/scripts/build/rust-toolchain.sh"
+plank_require_rust "$repo_dir"
 plank_transport_dir="${repo_dir}/protocol/plank-transport"
 for plank_transport_input in \
   Cargo.toml \

@@ -46,7 +46,7 @@ def dependency_inputs(root, product, component):
     paths = set()
     pins = {}
     if component == 'rust':
-        paths.update((RECIPES + 'rust.sh', 'rust-toolchain.toml'))
+        paths.update((RECIPES + 'rust.sh', 'scripts/build/rust-toolchain.sh', 'rust-toolchain.toml'))
     elif component == 'cargo':
         paths.update((RECIPES + 'cargo.sh', 'protocol/plank-transport/Cargo.lock',
                       'protocol/plank-transport/Cargo.toml'))

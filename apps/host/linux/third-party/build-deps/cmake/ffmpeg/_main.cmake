@@ -39,10 +39,6 @@ if(BUILD_FFMPEG_NV_CODEC_HEADERS)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/ffmpeg/nv_codec_headers.cmake)
 endif()
 
-if(BUILD_FFMPEG_SVT_AV1)
-    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/ffmpeg/svt_av1.cmake)
-endif()
-
 if(BUILD_FFMPEG_LIBVA)
     include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/ffmpeg/libva.cmake)
 endif()

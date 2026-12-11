@@ -29,7 +29,8 @@ export SDKROOT
 SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
 export CARGO_TARGET_DIR="$transport_build"
 cd "$source_root"
-test "$(rustc +1.99.1 --version | awk '{print $2}')" = 1.99.1
+source "$source_root/scripts/build/rust-toolchain.sh"
+plank_require_rust "$source_root"
 test -f protocol/plank-transport/Cargo.lock
 test -f third_party/kyber-kymux/kyproto/Cargo.toml
 test -f third_party/quinn-proto-0.11.19/PLANK-PATCH.md
@@ -46,8 +47,8 @@ elif [[ ${PLANK_MACOS_SENDER_TIMING:-0} != 0 ]]; then
     echo 'PLANK_MACOS_SENDER_TIMING must be 0 or 1' >&2; exit 2
 fi
 # macOS ships Bash3.2, where an empty array is unbound under nounset.
-cargo +1.99.1 build --locked --release ${features[@]+"${features[@]}"} --manifest-path protocol/plank-transport/Cargo.toml
-cargo +1.99.1 test --locked --release ${features[@]+"${features[@]}"} --manifest-path protocol/plank-transport/Cargo.toml
+cargo build --locked --release ${features[@]+"${features[@]}"} --manifest-path protocol/plank-transport/Cargo.toml
+cargo test --locked --release ${features[@]+"${features[@]}"} --manifest-path protocol/plank-transport/Cargo.toml
 # Keep deterministic parser/state, source/repair and reliable-lane checks on
 # the hosted builder. The unchanged strict loss/performance matrix is separately
 # qualified on the authorized development Mac; hosted scheduling also fails it
