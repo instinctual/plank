@@ -28,11 +28,26 @@ esac
 mkdir -p "$build_root"
 python3 "$source_root/scripts/test/check-client-ffmpeg-identity.py" \
     "$ffmpeg_source/libavcodec/hevc/hevcdec.c"
-c++ -std=c++17 -Wall -Wextra -Werror "${cxx_flags[@]}" \
-    -I"$source_root/apps/client/app/streaming" \
-    "$source_root/tests/video/client-hardware-formats.cpp" $(pkg-config --cflags --libs libavcodec libavutil) \
-    -o "$build_root/client-hardware-formats"
-"$build_root/client-hardware-formats"
+# The ordinary package builder runs these exact three fixtures. Retain
+# all three in standalone and sanitizer invocations.
+if [[ ${1:-} != --with-package || ${PLANK_QT_SESSION_SANITIZERS:-0} == 1 ]]; then
+    c++ -std=c++17 -Wall -Wextra -Werror "${cxx_flags[@]}" \
+        -I"$source_root/apps/client/app/streaming" \
+        "$source_root/tests/video/client-hardware-formats.cpp" $(pkg-config --cflags --libs libavcodec libavutil) \
+        -o "$build_root/client-hardware-formats"
+    "$build_root/client-hardware-formats"
+    for variant in production qt; do
+        mkdir -p "$build_root/identity-$variant"
+        (
+            cd "$build_root/identity-$variant"
+            identity_config=()
+            if [[ $variant == qt ]]; then identity_config+=(CONFIG+=plank-qt-session); fi
+            "$qmake" "$source_root/apps/client/tests/clientidentity/clientidentity.pro" "${identity_config[@]}" "${qmake_flags[@]}"
+            make -j"${PLANK_BUILD_JOBS:-4}"
+            ./clientidentity
+        )
+    done
+fi
 bash "$source_root/scripts/test/test-code-simplification.sh" "$build_root/simplification"
 c++ -std=c++17 -Wall -Wextra -Werror -DPLANK_TEST_REAL_FFMPEG "${cxx_flags[@]}" \
     -I"$source_root/apps/client/app/streaming" \
@@ -53,17 +68,6 @@ mkdir -p "$build_root/polling-tests"
     ./pollingthread
 )
 
-for variant in production qt; do
-    mkdir -p "$build_root/identity-$variant"
-    (
-        cd "$build_root/identity-$variant"
-        identity_config=()
-        if [[ $variant == qt ]]; then identity_config+=(CONFIG+=plank-qt-session); fi
-        "$qmake" "$source_root/apps/client/tests/clientidentity/clientidentity.pro" "${identity_config[@]}" "${qmake_flags[@]}"
-        make -j"${PLANK_BUILD_JOBS:-4}"
-        ./clientidentity
-    )
-done
 mkdir -p "$build_root/audio-tests"
 (
     cd "$build_root/audio-tests"

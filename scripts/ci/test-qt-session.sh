@@ -33,7 +33,7 @@ PLANK_WACOM_SANITIZERS=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
 python3 tests/packaging/test-client-qt-package.py 2>&1 | tee "$reports/package-upgrade.log"
 mkdir -p "$reports/offscreen"
 PLANK_QT_UI_REPORT_DIR="$reports/offscreen" \
-    bash scripts/test/run-qt-session-tests.sh 2>&1 | tee "$reports/components.log"
+    bash scripts/test/run-qt-session-tests.sh --with-package 2>&1 | tee "$reports/components.log"
 # Retain the standalone, non-product diagnostic for authorized hardware checks.
 # It contains no credentials and does not connect to a Host.
 cp "$PLANK_QT_SESSION_TEST_BUILD/probe/plank-qt-session-probe" "$reports/"
@@ -86,8 +86,8 @@ desktop="$PLANK_WORK_ROOT/launcher-screen.json"
 echo '{"screens":[{"name":"Desktop","width":1920,"height":1440}]}' > "$desktop"
 ultrawide="$PLANK_WORK_ROOT/launcher-ultrawide.json"
 echo '{"screens":[{"name":"Ultrawide","width":5120,"height":2160}]}' > "$ultrawide"
-navigation_failed=0
-for layout in headless 1 1.25 compact ultrawide; do
+plank_launcher_layout() (
+    layout=$1
     scale=$layout
     platform="offscreen:configfile=$desktop"
     extra_env=()
@@ -104,6 +104,7 @@ for layout in headless 1 1.25 compact ultrawide; do
         expected_capture=bookmark-headless.png
     fi
     profile=$(mktemp -d)
+    trap 'rm -rf -- "$profile"' EXIT
     destination="$reports/navigation-$layout"
     mkdir -p "$destination" "$profile/runtime"
     chmod 700 "$profile/runtime"
@@ -116,12 +117,25 @@ for layout in headless 1 1.25 compact ultrawide; do
         if [[ -d "$profile/state" ]]; then
             find "$profile/state" -type f -name '*.log' -exec tail -n 50 {} \;
         fi
-        navigation_failed=1
+        exit 1
     elif [[ ! -s $destination/$expected_capture ]]; then
         echo "Missing launcher screenshot: $expected_capture" >&2
-        navigation_failed=1
+        exit 1
     fi
-    rm -rf -- "$profile"
+)
+# Two isolated launchers at a time. Collect every result and keep the final
+# compositor smoke test independent of these offscreen profiles.
+navigation_failed=0
+layouts=(headless 1 1.25 compact ultrawide)
+for ((i=0; i<${#layouts[@]}; i+=2)); do
+    pids=()
+    for layout in "${layouts[@]:i:2}"; do
+        plank_launcher_layout "$layout" &
+        pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do
+        wait "$pid" || navigation_failed=1
+    done
 done
 test "$navigation_failed" = 0
 PLANK_QT_CLIENT_BINARY="$PLANK_WORK_ROOT/client-build/app/plank-client" \

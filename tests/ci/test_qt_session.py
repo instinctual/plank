@@ -1,5 +1,7 @@
 from pathlib import Path
 import importlib.util
+import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -8,6 +10,47 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 class QtSessionWorkflowTests(unittest.TestCase):
+    def test_ordinary_package_owns_duplicated_component_checks(self):
+        session = (ROOT / 'scripts/ci/test-qt-session.sh').read_text()
+        components = (ROOT / 'scripts/test/run-qt-session-tests.sh').read_text()
+        package = (ROOT / 'scripts/build/build-client-package-binaries.sh').read_text()
+        self.assertEqual(session.count('run-qt-session-tests.sh --with-package'), 1)
+        self.assertIn('PLANK_QT_SESSION_SANITIZERS:-0} == 1', components)
+        for fixture in ('clientidentity.pro', 'client-hardware-formats.cpp', 'for variant in production qt'):
+            self.assertIn(fixture, components)
+            self.assertIn(fixture, package)
+        self.assertNotIn('mktemp -d --tmpdir plank-client-bookmark', package)
+        self.assertIn('package build directory is not empty', package)
+
+    @unittest.skipUnless(shutil.which('timeout') and shutil.which('bash'), 'GNU timeout and Bash required')
+    def test_all_launcher_profiles_run_and_a_failed_child_fails_the_batch(self):
+        session = (ROOT / 'scripts/ci/test-qt-session.sh').read_text()
+        batch = session[session.index('plank_launcher_layout()'):session.index('PLANK_QT_CLIENT_BINARY=')]
+        for fail in ('', '1.25', 'headless', 'ultrawide'):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as work:
+                launcher = Path(work) / 'client-build/app/plank-client'
+                launcher.parent.mkdir(parents=True)
+                launcher.write_text('''#!/bin/bash
+set -eu
+layout=${PLANK_UI_REPORT##*/navigation-}
+echo "$XDG_RUNTIME_DIR" > "$PLANK_UI_REPORT/runtime"
+[[ $layout != "$FAIL" ]] || exit 7
+case "$layout" in
+  headless) file=bookmark-headless.png ;;
+  ultrawide) file=workstations-two-bookmarks.png ;;
+  *) file=preferences-4.png ;;
+esac
+echo fixture > "$PLANK_UI_REPORT/$file"
+''')
+                launcher.chmod(0o700)
+                env = dict(os.environ, PLANK_WORK_ROOT=work, PLANK_SOURCE_ROOT=work, FAIL=fail,
+                           desktop='desktop', ultrawide='wide', reports=work, navigation='')
+                result = subprocess.run(['bash', '-euc', batch], env=env, capture_output=True, text=True)
+                self.assertEqual(result.returncode == 0, not fail, result.stderr)
+                profiles = {file.read_text().strip() for file in Path(work).glob('navigation-*/runtime')}
+                self.assertEqual(len(profiles), 5)
+                self.assertTrue(all(not Path(path).exists() for path in profiles))
+
     def test_runner_package_install_and_parallel_coverage(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
         self.assertEqual(workflow.count('SYSTEMD_OFFLINE=1'), 1)
