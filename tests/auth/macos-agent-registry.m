@@ -431,6 +431,9 @@ int main(int argc, const char **argv) {
             if (scenario >= 6) {
                 CHECK(until(f, ^BOOL { return f.revoked == 1 && f.lost == 1 && !f.lease.active; }));
                 CHECK(!f.lease.plannedDisplayRetirement);
+                // A valid contender must still wait for independent cleanup,
+                // even when the old request failed after a temporary scope loss.
+                dispatch_sync(f.queue, ^{ f.allowed = YES; });
                 contender = [f client]; CHECK(status(request(contender, message(1, 0, 0)), 1));
                 xpc_connection_cancel(contender);
             } else CHECK(until(f, ^BOOL { return f.attached == 0; }));
