@@ -4,6 +4,7 @@ on:
   push:
     paths: &inputs
       - 'apps/avp-relay/VERSION'
+      - 'apps/avp-relay/LICENSE'
       - 'apps/avp-relay/apple/**'
       - 'apps/avp-relay/setup/**'
       - 'apps/avp-relay/src/**'

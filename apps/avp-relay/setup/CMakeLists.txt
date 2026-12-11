@@ -25,9 +25,11 @@ if(NOT SODIUM_VERSION_LINE MATCHES "\"1.0.22\"")
     message(FATAL_ERROR "Expected libsodium 1.0.22")
 endif()
 
+# These production files also build the deterministic vector fixtures below.
+set(pairing_vector_sources "${RELAY_ROOT}/src/noise.c" "${RELAY_ROOT}/shared/pairing/cpace.c")
 add_library(CRelayProtocol STATIC
     "${RELAY_ROOT}/src/protocol.c" "${RELAY_ROOT}/src/session.c"
-    "${RELAY_ROOT}/src/noise.c" "${RELAY_ROOT}/shared/pairing/cpace.c"
+    ${pairing_vector_sources}
     "${RELAY_ROOT}/shared/pairing/confirm.c" "${RELAY_ROOT}/src/link.c"
     "${RELAY_ROOT}/src/client_pair.c" "${RELAY_ROOT}/src/client_link.c")
 target_compile_features(CRelayProtocol PRIVATE c_std_11)
@@ -234,17 +236,20 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     target_include_directories(relay-wifi-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
     target_link_libraries(relay-wifi-tests PRIVATE RelaySetupKit)
     add_test(NAME relay-wifi-tests COMMAND relay-wifi-tests)
-    foreach(test protocol session client_link pair_e2e noise_vector cpace_vector confirm)
-        if(test STREQUAL "noise_vector" OR test STREQUAL "cpace_vector")
-            # Vector fixtures require a different test-only context layout.
-            string(REPLACE "_vector" "" base "${test}")
-            add_executable(${test}_test "${RELAY_ROOT}/tests/${test}_test.c"
-                "${RELAY_ROOT}/src/${base}.c")
-            string(TOUPPER "${base}" upper)
-            target_compile_definitions(${test}_test PRIVATE "PLTR_${upper}_TESTING=1")
-            target_include_directories(${test}_test PRIVATE "${RELAY_ROOT}/src" "${PLANK_SODIUM_PREFIX}/include")
-            target_link_libraries(${test}_test PRIVATE "${PLANK_SODIUM_PREFIX}/lib/libsodium.a")
-        elseif(test STREQUAL "pair_e2e")
+    # Vector fixtures compile the production source with a test-only context layout.
+    foreach(source IN LISTS pairing_vector_sources)
+        get_filename_component(base "${source}" NAME_WE)
+        get_filename_component(headers "${source}" DIRECTORY)
+        set(test "${base}_vector_test")
+        add_executable(${test} "${RELAY_ROOT}/tests/${test}.c" "${source}")
+        string(TOUPPER "${base}" upper)
+        target_compile_definitions(${test} PRIVATE "PLTR_${upper}_TESTING=1")
+        target_include_directories(${test} PRIVATE "${headers}" "${PLANK_SODIUM_PREFIX}/include")
+        target_link_libraries(${test} PRIVATE "${PLANK_SODIUM_PREFIX}/lib/libsodium.a")
+        add_test(NAME ${test} COMMAND ${test})
+    endforeach()
+    foreach(test protocol session client_link pair_e2e confirm)
+        if(test STREQUAL "pair_e2e")
             add_executable(${test}_test "${RELAY_ROOT}/tests/${test}_test.c"
                 "${RELAY_ROOT}/src/pairing.c" "${RELAY_ROOT}/src/pair_wire.c"
                 "${RELAY_ROOT}/src/identity.c")
