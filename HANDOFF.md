@@ -5,6 +5,9 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+After the signed 1.6.16 macOS test build, the shared Host and Client
+[package version](packaging/VERSION) advanced to 1.7.0 for the consolidated repository.
+
 ## Consolidated macOS packages for 1.6.16
 
 The Apple Silicon desktop Client and Host were built from the same
