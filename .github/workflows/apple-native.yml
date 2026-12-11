@@ -2,7 +2,7 @@ name: Native Apple clients
 
 on:
   push:
-    branches: ['**']
+    branches: ['**', '!dependabot/**']
     paths: &native-inputs
       - 'apps/apple-client/**'
       - '!apps/apple-client/**/README.md'
@@ -100,6 +100,7 @@ jobs:
           key: native-apple-rust-v1-${{ matrix.platform }}-${{ steps.context.outputs.rust }}
           path: ${{ env.RUSTUP_HOME }}
       - name: Bootstrap exact sources and toolchain
+        id: prepared
         run: python3 scripts/ci/apple-native.py prepare
       - name: Save verified source downloads
         if: ${{ github.event_name != 'pull_request' && steps.downloads.outputs.cache-hit != 'true' }}
@@ -121,7 +122,18 @@ jobs:
           path: |
             ${{ env.PLANK_NATIVE_WORK }}/cargo/registry
             ${{ env.PLANK_NATIVE_WORK }}/cargo/git
-      - name: Compile dependencies and run native policy tests
+      - name: Restore exact SDK and platform libraries
+        if: ${{ !inputs.testflight }}
+        id: libraries
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: ${{ steps.prepared.outputs.libraries }}
+          path: |
+            ${{ env.PLANK_NATIVE_WORK }}/install
+            ${{ env.PLANK_NATIVE_WORK }}/dependencies.json
+      - name: Prepare libraries and run native policy tests
+        env:
+          PLANK_NATIVE_LIBRARY_HIT: ${{ steps.libraries.outputs.cache-hit }}
         run: python3 scripts/ci/apple-native.py dependencies
       - name: Save locked Cargo downloads
         if: ${{ github.event_name != 'pull_request' && steps.cargo.outputs.cache-hit != 'true' }}
@@ -133,6 +145,14 @@ jobs:
             ${{ env.PLANK_NATIVE_WORK }}/cargo/git
       - name: Build and verify unsigned Release application
         run: python3 scripts/ci/apple-native.py build
+      - name: Save verified native libraries
+        if: ${{ !inputs.testflight && github.event_name != 'pull_request' && steps.libraries.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          key: ${{ steps.prepared.outputs.libraries }}
+          path: |
+            ${{ env.PLANK_NATIVE_WORK }}/install
+            ${{ env.PLANK_NATIVE_WORK }}/dependencies.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: native-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}

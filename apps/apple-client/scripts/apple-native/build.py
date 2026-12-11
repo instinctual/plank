@@ -90,7 +90,7 @@ def patch_for(inputs, target):
 
 
 def prepare(inputs, args):
-    require(not args.work.exists(), "Use a fresh work directory; only archive caches are reusable")
+    require(not args.work.exists(), "Use a fresh work directory")
     # Verify the recipe patch before any download or mutation.
     patch = patch_for(inputs, args.platform)
     require(digest(REPOSITORY / patch["path"]) == patch["sha256"], "Patch checksum mismatch")
@@ -159,9 +159,32 @@ def toolchain(inputs, target):
               "ios-simulator": f"arm64-apple-ios{minimum}-simulator"}[target]
     flags = f"-target {triple} -isysroot {output(['xcrun', '--sdk', sdk, '--show-sdk-path'])}"
     return sdk, minimum, rust_target, flags, {"xcode": xcode, "sdk": sdk_version,
+        "sdk_build": output(["xcrun", "--sdk", sdk, "--show-sdk-build-version"]),
+        "host_sdk": output(["xcrun", "--sdk", "macosx", "--show-sdk-build-version"]),
+        "compiler": output(["xcrun", "--sdk", sdk, "clang", "--version"]),
+        "target_flags": flags,
         "rust": output(["rustup", "run", rust, "rustc", "--version"]),
         "cmake": output(["cmake", "--version"]).splitlines()[0],
         "ninja": output(["ninja", "--version"])}
+
+
+def library_key(target, work, versions):
+    # The manifest pins archives, deployments and the patch and post-image hashes.
+    # Installed pkg-config files also contain the absolute prefix.
+    identity = [target, str(work.resolve()), digest(MANIFEST), digest(Path(__file__)),
+                digest(Path(__file__).with_name("source_inputs.py")), versions]
+    return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+
+
+def verify_libraries(args, versions):
+    receipt = json.loads((args.work / "dependencies.json").read_text())
+    require(receipt["key"] == library_key(args.platform, args.work, versions),
+            "Native dependency inputs changed")
+    prefix = args.work / "install"
+    require(prefix.is_dir() and not prefix.is_symlink(), "Missing native dependencies")
+    inventory = json.loads(json.dumps(tree_inventory(prefix)))
+    require(inventory and inventory == receipt["prefix_inventory"],
+            "Installed dependency contents changed")
 
 
 def dependencies(inputs, args):
@@ -169,9 +192,7 @@ def dependencies(inputs, args):
     sdk, minimum, rust_target, flags, versions = toolchain(inputs, args.platform)
     build = args.work / "dependencies-build"
     require(not build.exists(), "Use a fresh work directory after a failed dependency build")
-    build.mkdir()
     prefix = args.work / "install"
-    prefix.mkdir()
     prefix_flags = f"-ffile-prefix-map={args.work}=/build/apple-native -ffile-prefix-map={Path.home()}=/build/user"
     env = dict(os.environ, RUSTUP_TOOLCHAIN=inputs["toolchain"]["rust"])
     for name in ("SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "XROS_DEPLOYMENT_TARGET", "IPHONEOS_DEPLOYMENT_TARGET",
@@ -185,6 +206,12 @@ def dependencies(inputs, args):
     # Network acquisition is explicit; the application build below runs Cargo offline.
     run(["cargo", "fetch", "--locked", "--target", rust_target,
          "--manifest-path", transport / "Cargo.toml"], transport, env)
+    if os.environ.get("PLANK_NATIVE_LIBRARY_HIT") == "true":
+        verify_libraries(args, versions)
+        print("Verified installed native libraries for", args.platform, flush=True)
+        return
+    build.mkdir()
+    prefix.mkdir()
     opus = args.work / "source" / inputs["archives"]["opus"]["directory"]
     opus_build = build / "opus"
     cmake_args = ["cmake", "-S", opus, "-B", opus_build, "-G", "Ninja",
@@ -243,6 +270,7 @@ def dependencies(inputs, args):
     run(["make", "install"], ffmpeg_build, env)
     check_prepared(inputs, args)
     (args.work / "dependencies.json").write_text(json.dumps({
+        "key": library_key(args.platform, args.work, versions),
         "manifest_sha256": digest(MANIFEST), "platform": args.platform,
         "recipe_sha256": digest(Path(__file__)),
         "toolchain": versions, "prefix_inventory": tree_inventory(prefix)}, indent=2) + "\n")
@@ -251,13 +279,7 @@ def dependencies(inputs, args):
 def application(inputs, args):
     check_prepared(inputs, args)
     sdk, minimum, _, _, versions = toolchain(inputs, args.platform)
-    receipt = json.loads((args.work / "dependencies.json").read_text())
-    require(receipt["manifest_sha256"] == digest(MANIFEST) and receipt["platform"] == args.platform,
-            "Dependency receipt mismatch")
-    require(receipt["recipe_sha256"] == digest(Path(__file__)), "Dependency build recipe changed")
-    inventory = json.loads(json.dumps(tree_inventory(args.work / "install")))
-    require(inventory == receipt["prefix_inventory"], "Installed dependency contents changed")
-    require(receipt["toolchain"] == versions, "Dependency/application toolchain changed")
+    verify_libraries(args, versions)
     client = REPOSITORY
     commit = output(["git", "rev-parse", "HEAD"], client)
     verify_git(client, commit)

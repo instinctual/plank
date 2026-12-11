@@ -2,7 +2,9 @@
 import hashlib
 import importlib.util
 import io
+import json
 from pathlib import Path
+from types import SimpleNamespace
 import tarfile
 import tempfile
 import unittest
@@ -14,6 +16,26 @@ spec.loader.exec_module(build)
 
 
 class TargetIntegrationTests(unittest.TestCase):
+    def test_native_library_cache_checks_target_tools_and_every_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            args = SimpleNamespace(platform="simulator", work=work)
+            prefix = work / "install"
+            prefix.mkdir()
+            lib = prefix / "fixture.a"
+            lib.write_bytes(b"approved")
+            versions = {"sdk_build": "fixture"}
+            receipt = {"key": build.library_key(args.platform, work, versions),
+                       "prefix_inventory": build.tree_inventory(prefix)}
+            (work / "dependencies.json").write_text(json.dumps(receipt))
+            build.verify_libraries(args, versions)
+            for target, tools in (("device", versions), ("simulator", {"sdk_build": "changed"})):
+                with self.assertRaises(RuntimeError):
+                    build.verify_libraries(SimpleNamespace(platform=target, work=work), tools)
+            lib.write_bytes(b"changed")
+            with self.assertRaises(RuntimeError):
+                build.verify_libraries(args, versions)
+
     def test_ipad_build_keeps_separate_metadata_and_release_configuration(self):
         source = Path(build.__file__).read_text()
         self.assertIn('f"-DPLANK_IPAD_BUILD_NUMBER={args.build_number}"', source)
