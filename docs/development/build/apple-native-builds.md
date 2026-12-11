@@ -113,8 +113,8 @@ Environment variables:
 The workflow's bundle ID is `la.instinctual.PLANK.Client.Vision`. The Client
 recipe makes bundle/team configuration explicit; it no longer hardcodes a
 contributor's team. An app record must be created once on Apple's website before
-uploading. Set the environment's deployment branch policy to exact approved
-integration branches only, never every branch/tag or a public PR. Do not reuse
+uploading. Set the environment's deployment branch policy to the single
+branch `main`. Do not reuse
 Developer ID/notarization credentials: TestFlight is a different distribution
 channel. Forks must configure their own team, app identity and environment.
 

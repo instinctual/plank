@@ -15,13 +15,25 @@ services and headset Setup app retain their own identities and releases.
 Native builds prohibit first-party Git fetches after checkout. The private
 network relay and Wake Agent remain separate products.
 
+At `237e3cce6f6e1075cd3bd81276057d51eedf6909` a fresh shallow checkout
+passed 178 repository tests with external PLANK Git fetches blocked. The
+[five native Apple builds](https://github.com/instinctual/plank/actions/runs/48833209600)
+passed. The native Mac bridge negotiated a launch with a loopback Host and
+received video using the same transport library as the app. The
+[Setup harness, device archive and simulator build](https://github.com/instinctual/plank/actions/runs/48830663792)
+also passed. Both desktop Hosts and both desktop Clients passed their
+[hosted build and package checks](https://github.com/instinctual/plank/actions/runs/48833209473).
+
 Use the [native build and internal delivery guide](docs/development/build/apple-native-builds.md).
 Both App Store records use their own internal group and a manual main-only
 delivery. The [relay installation guide](apps/avp-relay/docs/complete-relay-installation.md)
 covers the Ubuntu amd64 and Debian arm64 packages. The standalone relay 0.6.8
-and Setup build 41 are the upgrade baselines. Test that an existing approval
-survives an upgrade, drawing over Bluetooth and the network, reconnect, and
-crossing the seam between Vision displays when a paired headset is available.
+and Setup build 41 are the upgrade baselines. A clean Ubuntu install of the
+released 0.6.8 package upgraded to 0.6.9 with its two service identities,
+client approvals and custom tablet binding intact. Both Linux architectures
+passed the [package and upgrade tests](https://github.com/instinctual/plank/actions/runs/48833209069).
+When paired hardware is available, check drawing over Bluetooth and the network,
+reconnect, and crossing the seam between Vision displays.
 
 ## Unified product repository
 
@@ -86,8 +98,7 @@ Ubuntu DEB and passed both unsigned macOS product builds on SDK 27. CI passed
 the virtual HID backend and Host input fixtures, Client input queues and Qt
 session tests, Native10 components, Vulkan, and Linux/macOS transport checks.
 No package from this branch has installed hardware or live-session acceptance.
-The independent Apple-native and Vision manifests continue to resolve their
-original sources. [Four product builds](https://github.com/instinctual/plank/actions/runs/48725602475)
+[Four product builds](https://github.com/instinctual/plank/actions/runs/48725602475)
 · [Vulkan and transport](https://github.com/instinctual/plank/actions/runs/48725630275)
 · [Native10](https://github.com/instinctual/plank/actions/runs/48725634725)
 

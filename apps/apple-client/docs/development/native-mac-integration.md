@@ -288,12 +288,10 @@ discovery, ordered raw reports, bidirectional control and malformed public
 metadata refusal. Hardware workers are faked in these component suites; there
 is no physical tablet or OS Space-animation acceptance claim.
 
-Run focused suites from the corresponding Client checkout:
+Run these suites from `apps/apple-client/` in the PLANK checkout.
 
 ```sh
 bash scripts/test-macos-native.sh "$PLANK_NATIVE_TEST_OUT"
-PLANK_RELAY_SOURCE_DIR="$PLANK_NATIVE_WORK/git/raw" \
-PLANK_MANAGED_RELAY_SOURCE_DIR="$PLANK_NATIVE_WORK/git/managed" \
 PLANK_RELAY_SODIUM_PREFIX="$PLANK_NATIVE_WORK/install" \
   bash scripts/test-macos-relay.sh "$PLANK_RELAY_TEST_OUT"
 ```

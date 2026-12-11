@@ -377,171 +377,24 @@ After physical testing and operator approval, distribute that approved source
 through TestFlight using the separate workflow below. Direct development builds
 still need valid Apple signing/provisioning; they bypass TestFlight processing.
 
-## TestFlight delivery
+## Internal TestFlight delivery
 
-Publish a GitHub release of the Linux installers only when also delivering the
-matching TestFlight release. Routine CI or development builds do not authorize
-a GitHub release. Linux packages exclude separate dbgsym downloads.
-Every approved TestFlight delivery includes the app's existing external testing
-groups, beta review submission when required, and automatic notification after
-approval. Internal testing alone does not complete a release. This is the
-operator's standing instruction; no separate external-distribution approval is
-needed for subsequent approved releases.
+The [AVP Relay Setup workflow](https://github.com/instinctual/plank/actions/workflows/avp-relay-setup.yml)
+builds the device archive and verifies its bundle and debug symbols. Dispatch
+the workflow on PLANK `main` with the exact source commit and
+`testflight=true` to deliver it to the Setup app's existing internal group.
+The [delivery guide](../../../docs/development/build/apple-native-builds.md)
+covers the independent PLANK Vision workflow and protected distribution settings.
 
-TestFlight is used for operator-approved versions. Ordinary build commands
-above produce unsigned SDK bundles; the separate archive/export commands below
-produce signed distribution packages. Neither is automatically available in
-TestFlight. The app requires visionOS27; verify the tester's headset OS.
-The archive command generates and includes application debug symbols. Both
-archive and export/upload commands reject missing symbols or executable/dSYM
-UUID mismatches before delivery.
+Setup retains the `la.instinctual.PLANK.AVPrelay` app record and its private
+pairing namespace. Both signed headset apps use the
+`la.instinctual.PLANK.DrawingRegistration` Keychain group for public registration
+receipts. Existing testers install Setup and PLANK Vision separately in TestFlight.
 
-The current app bundle ID is `la.instinctual.PLANK.AVPrelay`. The earlier
-`la.instinctual.PLANK.TabletSetup` TestFlight record remains associated with its
-existing builds. Apple locks a record's bundle ID after a build is uploaded, so
-the new identity requires its own App Store Connect record and matching signing
-profiles. Register the bundle ID in the developer account, then create the
-visionOS app record on the App Store Connect website; Apple's public API can
-register bundle IDs but cannot create app records. Point the private metadata
-configuration's `bundle_id` at the new identifier before the next delivery.
-
-The new identity installs as a separate app with its own preferences and
-`la.instinctual.PLANK.AVPrelay.pairing.v1` Keychain service. It does not migrate
-the earlier app's saved headset key. When switching the live headset to the new
-app, use the documented [SSH ownership reset](../docs/bluetooth-tablet-pairing.md)
-and authorize it again; tablet Bluetooth bonds can remain in place.
-
-Only `la.instinctual.PLANK.AVPrelay` is supported by current builds and validators.
-Updates retain its existing pairing namespace. The separate
-`la.instinctual.PLANK.DrawingRegistration` Keychain group contains public
-registration receipts used by Setup and the matching PLANK Vision Client;
-private identity keys remain in each app's original group. Both apps must be
-signed with provisioning that permits that shared group.
-
-Complete these gates before promising an invitation:
-
-1. Configure usable Xcode developer-account access, or provision an App Store
-   Connect API key privately. Installed signing certificates alone do not grant
-   access to provisioning or uploads. Never put keys or profiles in this repo.
-2. Validate the visionOS icon and distribution metadata, then archive the app
-   target in Release. The app is included in archives; static libraries are not
-   separate installable products. Use Apple distribution provisioning, not
-   macOS Developer ID/notarization.
-3. Create the visionOS app record for `la.instinctual.PLANK.AVPrelay` and
-   complete the account owner's encryption questionnaire accurately. Live mode
-   includes CPace/Noise/libsodium; do not claim the binary only uses OS-provided
-   encryption or disable encryption to avoid the questionnaire.
-4. Validate and upload through Xcode/App Store Connect. Wait for processing;
-   external testers may require beta review. Increment the build number for
-   every subsequent upload and retain the exact source revision.
-5. Enter build-specific **What to Test** notes and complete export compliance
-   as part of each delivery. The operator has authorized these metadata updates
-   for future uploads. Reuse the confirmed questionnaire baseline in private
-   deployment notes while encryption and distribution remain unchanged; do not
-   infer an exemption from an answer about standard encryption. Verify the
-   exact app, version and build before updating it, and report any incomplete
-   metadata separately from successful binary upload.
-6. Assign the exact build to every existing external group for this app. Ensure
-   the beta app description, feedback email and Apple review contact are saved,
-   submit for beta review when required, and enable automatic notification.
-   Report a pending Apple review as pending; verify external availability
-   before claiming that external testers can install it.
-
-Prepare tester notes alongside each build's source revision. Keep them focused
-on changed behavior, testing steps and known limits. The notes for
-[0.1.0 (6)](TestFlight/0.1.0-6.txt) cover the simplified relay workflow. App Store Connect supports
-build-specific notes through beta-build localizations and compliance through
-build/encryption-declaration metadata. Automated API updates require separately
-configured, supported App Store Connect access; an Xcode GUI account that can
-upload does not establish API access. Keep API credentials outside Git and
-never extract cached account tokens. Do not claim notes or compliance were
-completed until the resulting metadata has been read back and verified.
-
-Use `scripts/update-avp-relay-testflight.py` for the post-upload step on the
-operator's automation machine (Python3 with `cryptography` installed). Its
-default configuration is the private file
-`~/.local/share/plank/private-notes/avp-relay-asc.json`; use `--config` to
-select another. Required fields are `key_id`, `issuer_id`, `private_key_path`,
-`bundle_id` and `platform` (`VISION_OS`). Both config and key must be owned by
-the current user with private permissions. Credentials stay on that machine;
-they need not be copied to the Apple signing builder.
-
-```sh
-# Read only: verify access and inspect the exact build's existing classification.
-python3 scripts/update-avp-relay-testflight.py --version 0.1.0 --build 6 --inspect
-# After establishing the confirmed private compliance baseline:
-python3 scripts/update-avp-relay-testflight.py --version 0.1.0 --build 6 \
-  --notes setup/TestFlight/0.1.0-6.txt
-```
-
-The private `compliance` object contains the confirmed boolean
-`uses_non_exempt_encryption`. Non-exempt encryption also requires a
-`declaration_id`; the helper verifies that it belongs to this app and is
-approved. Optional `answers` are matched against that declaration. Establish
-this baseline from the operator's answers and Apple's resulting metadata,
-never by guessing from the cryptography library name. Reassess it if encryption
-or distribution changes. The helper refuses to overwrite a conflicting
-classification already entered on a build.
-
-For each future upload, prepare the new notes file and run the helper with that
-exact version/build once Xcode finishes uploading. It waits up to ten minutes
-for processing, updates notes idempotently, and reads back notes and compliance
-before assigning the build to all existing external groups. It verifies review
-metadata, submits for beta review when required, and enables automatic tester
-notification. Repeated runs preserve group members/public links and reuse an
-existing review submission. A missing group or review contact is an incomplete
-delivery, not an internal-only success. Keep review contacts and any required
-demo credentials in App Store Connect or private files. `--inspect` remains
-read-only. This workflow does not submit an App Store public release. Retry
-later if Apple is still processing; pending beta review is reported separately
-from external availability. Offline verification is
-`python3 tests/testflight_metadata_test.py`.
-
-```sh
-# Team is provided privately; choose a new number for each uploaded build.
-export PLANK_AVP_RELAY_BUILD_NUMBER=7
-bash scripts/archive-avp-relay.sh
-bash scripts/export-avp-relay.sh \
-  build/avp-relay/archives/PLANK-AVP-Relay-7.xcarchive \
-  build/avp-relay/exports/build-7
-# Explicit upload, after creating the App Store Connect visionOS app record:
-bash scripts/export-avp-relay.sh \
-  build/avp-relay/archives/PLANK-AVP-Relay-7.xcarchive \
-  build/avp-relay/uploads/build-7
-```
-
-The archive script requires `PLANK_DEVELOPMENT_TEAM` from the private build
-environment. Export uses the archive's team. Existing output directories are
-not overwritten; use a fresh output directory when retrying a failed upload.
-Xcode must have access to its account and the signing key in the build session.
-An SSH security session can report a locked keychain even after a GUI unlock;
-run signing in the authorized logged-in GUI session rather than resetting the
-keychain, extracting a password or weakening key access controls. Any temporary
-GUI build job must be one-shot and unloaded after it exits, not an installed
-autostart service.
-
-The visionOS icon uses the approved PLANK relay artwork in
-`Artwork/plank-avp-relay-icon.png`, with its generation prompt beside it.
-The native AppKit build helper exports a 1024×1024 foreground layer preserving
-transparency and a matching opaque background from `Artwork/back.svg`. Generated
-PNGs stay in the ignored build directory; the original approved artwork stays
-in Git. CMake tracks both artwork inputs so an icon change regenerates the
-compiled asset catalog. Static libraries are never separately signed/installed
-in the archive.
-Bundle checks verify the actual compiled icon, scene manifest, version, privacy
-declaration and licenses before export. Upload completion still does not prove
-TestFlight processing, compliance approval or headset qualification.
-
-For internal testing, assign the uploaded build to the same TestFlight group
-as the tester. **No Builds Available** on a tester entry can mean this
-assignment is missing; creating the tester alone is insufficient. Accept the
-invitation on the headset using **View in TestFlight → Accept → Install**.
-If an invitation has not arrived, check both group membership and build
-assignment before resending it. Start with relay discovery; an installation
-or successful invitation is not live tablet/relay qualification.
-
-Apple references: [uploading builds](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds)
-and [export compliance](https://developer.apple.com/help/app-store-connect/manage-app-information/overview-of-export-compliance).
+The [previous Setup delivery](https://github.com/instinctual/plank-avp-relay/commit/b31584c)
+records standalone build 41. The [release notes](TestFlight/) retain its
+historical metadata. A successful build or TestFlight delivery still requires
+headset acceptance for physical tablet input, pairing and reconnect.
 
 ## Acceptance checklist
 

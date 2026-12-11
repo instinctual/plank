@@ -5,9 +5,9 @@
 | | |
 | --- | --- |
 | Contract revision | `plank-drawing-handoff-v1+r3` (supersedes `+r2` and `+r1` — **implement r3 only**) |
-| Canonical contract | `docs/relay-drawing-handoff-contract.md` in `cnoellert/plank-tablet-relay` |
+| Canonical contract | [Drawing handoff contract](../../../drawing/docs/relay-drawing-handoff-contract.md) |
 | Contract SHA-256 | `1dce3dd079e26bc9d348d3fbea96e035c743e8ace390171862226c9a043545fc` |
-| Canonical fixtures | `tests/fixtures/plank-drawing-handoff-v1` in `cnoellert/plank-tablet-relay` |
+| Canonical fixtures | This directory, shared by the Linux services, Setup and native clients. |
 | `MANIFEST.json` SHA-256 | `dd1125d8257f11431671fe116335c4e3c798c157207bdd576f3c44e724e95954` |
 | Reachability harness | `tests/local-status-reachability-proof.sh`, SHA-256 `b5b3c643b54b65bd223468ed26a191be7a2b7b335c49424e7f11153eeea64fdb` |
 

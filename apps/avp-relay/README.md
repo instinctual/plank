@@ -31,12 +31,11 @@ Installers are named `plank-avp-relay_<version>_<architecture>.deb` and live in
 `SHA256SUMS` and build provenance. Package builds produce one installer per
 architecture; separate debug-symbol packages are disabled.
 Package versions use the shared release number without a branch suffix.
-Download the installers from
-[Releases](https://github.com/instinctual/plank-avp-relay/releases/latest).
-Publish a GitHub release only when delivering the matching TestFlight release.
-Routine package builds remain CI artifacts until that joint release.
-Native build and clean-install logs remain in the
-[Linux relay packages workflow](https://github.com/instinctual/plank-avp-relay/actions/workflows/relay-deb.yml).
+Get current package artifacts and native install results from the
+[PLANK AVP relay workflow](https://github.com/instinctual/plank/actions/workflows/avp-relay.yml).
+The [archived 0.6.8 release](https://github.com/instinctual/plank-avp-relay/releases/tag/v0.6.8)
+remains available. The Linux packages and internal headset deliveries can be
+built separately from PLANK main.
 Generated installers, symbols and build logs are release/CI artifacts rather than Git files.
 See [installation and network behavior](docs/linux-ble-package.md) and
 [the current app workflow](setup/README.md).
