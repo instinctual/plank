@@ -1,8 +1,8 @@
 # PLANK Release Build Runbook
 
 For disposable GitHub-hosted workers, see [GitHub-hosted builds](github-builds.md).
-Hosted jobs reuse exact-input dependencies; Linux Host and Ubuntu Client also
-use separately validated compiler-output caches. Never reuse build trees, packages or signing
+Hosted jobs reuse exact-input dependencies. Linux and unsigned desktop Mac
+builds also use separately validated compiler-output caches. Never reuse build trees, packages or signing
 state. Use the dispatch helper's `--clean-bootstrap` third argument to bypass
 all cache restore and save when qualifying a fresh bootstrap.
 Those workflows establish the same OS, dependency, clean-source and package
@@ -17,7 +17,7 @@ prepared libraries and Qt. The other three products also retain the pinned
 Rust toolchain and downloaded Cargo inputs; macOS Host uses native Apple media
 frameworks, so has no separate FFmpeg/Qt dependency build to cache. The two Linux
 products may reuse compiler results, but tests, linking and packaging always
-run afresh. The Mac products still compile their application/transport objects fresh. See
+run afresh. Signed Mac jobs compile their application and transport objects fresh. See
 `github-builds.md` for cache boundaries and cold/warm qualification status.
 
 For Native10 optimization experiments, first dispatch
@@ -27,13 +27,14 @@ hardware probes without preparing full Host dependencies or making an RPM.
 Use `linux-host` when the change is ready for complete candidate qualification.
 The component job does not replace full package, transport or installed-session gates.
 
-Cache schema3 uses actual dependency recipes, patches, source content and
+Dependency fingerprints use the actual recipes, patches, source content and
 compiler/SDK/library identities. Documentation commits, unrelated installed
 utilities and runner-image rollout dates are excluded. Download-only Rust/Cargo/
 Boost inputs are relocatable; compiled libraries retain exact build paths and
 OS/deployment contracts. Changes to cache eligibility require an explicit schema
 revision; ordinary orchestration fixes must not invalidate all dependencies.
-The schema transition requires one initial population of the new keys.
+The Linux FFmpeg groups use fingerprint schema 4. Other desktop groups
+remain on schema 3. Only changed keys need initial population.
 
 Before opening a new build branch, check cache visibility as well as dependency
 inputs. A manually dispatched Actions run can restore from its own branch or

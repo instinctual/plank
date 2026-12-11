@@ -15,6 +15,14 @@ spec.loader.exec_module(cache)
 
 
 class ProductDependencyCacheTests(unittest.TestCase):
+    def test_report_lists_only_this_products_verified_components(self):
+        result = io.StringIO()
+        cache.report_restores('linux-client', {'ffmpeg': 'internal-key'}, result)
+        self.assertIn('ffmpeg — restored and verified', result.getvalue())
+        self.assertIn('cargo — not restored', result.getvalue())
+        self.assertNotIn('internal-key', result.getvalue())
+        self.assertNotIn('boost', result.getvalue())
+
     def test_host_source_preparation_keeps_exact_pins_without_full_history(self):
         root = Path('/source-fixture')
         with patch.object(cache.subprocess, 'run') as run:

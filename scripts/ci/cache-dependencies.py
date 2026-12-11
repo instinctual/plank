@@ -282,6 +282,14 @@ def emit_plan(root, deps, product, keys, hits, result):
                      f'{component}-hit={str(hits.get(component) == key).lower()}\n')
 
 
+def report_restores(product, hits, summary):
+    summary.write(f'### {product} dependency reuse\n\n')
+    for component in COMPONENTS[product]:
+        status = 'restored and verified' if component in hits else 'not restored'
+        summary.write(f'- {component} — {status}\n')
+    summary.write('\n')
+
+
 def verify_restored(root, deps, product, keys, matches):
     hits = {}
     for component, matched in matches.items():
@@ -325,6 +333,9 @@ def main():
         matches = {component: os.environ.get('CACHE_MATCHED_' + component.upper(), '')
                    for component in ALL_COMPONENTS}
         hits = verify_restored(root, deps, args.product, keys, matches)
+        if os.environ.get('GITHUB_STEP_SUMMARY'):
+            with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as summary:
+                report_restores(args.product, hits, summary)
         state.parent.mkdir(parents=True, exist_ok=True)
         state.write_text(json.dumps(hits, sort_keys=True) + '\n')
     elif args.operation == 'seal':

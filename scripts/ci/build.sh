@@ -66,3 +66,6 @@ case $role in
 esac
 test -z "$(git -C "$PLANK_SOURCE_ROOT" status --porcelain)"
 echo 'hosted_build_gate=pass hardware_acceptance=not-performed'
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+  echo "Build and qualification took ${SECONDS}s for $role." >> "$GITHUB_STEP_SUMMARY"
+fi

@@ -1,11 +1,27 @@
 # GitHub-hosted builds
 
 `Hosted builds` compiles the four desktop products from clean Git worktrees.
-It runs on pushes, pull requests and manual dispatch. Push/PR jobs select the
-affected products: Host/Client source paths and platform packaging select their
-consumers; shared or unrecognized changes select all four. Documentation-only
-changes run policy checks without building packages. Missing comparison history
-also selects all products. Manual `product=all` always forces full qualification.
+It runs on pushes, pull requests and manual dispatch. Dependabot changes
+run through pull requests, avoiding a second product build on the bot branch.
+Privacy checks still cover pushes. For new branches the selector looks for a
+merge base with the remote default branch. Renames count as removal and
+addition. Shared protocol, version, unknown inputs and missing history
+select all four products. The [selector](../../../scripts/ci/affected-products.py)
+maps shared Client controls to both desktop Clients, platform backends to
+their own Client and compiled configuration to its consumers.
+
+Each automatic product can supersede a previous build of that same product
+on that ref. Documentation and policy-only pushes leave pending builds
+running. Each manual dispatch is independent. Use `product=all` for all four
+products with unsigned Mac builds. For signing, select one Mac product.
+
+When a small edit takes longer than expected, check the policy log's comparison
+range and product selection first. The job summary lists verified dependency
+restores and time spent in bootstrap and qualification. The Ubuntu summary
+also breaks out Qt tests, compilation and launcher checks. Job start times
+show delays waiting for an available runner. Use the
+[December timing baseline](../reviews/build-time-review.md) for comparison.
+
 No self-hosted machine,
 deployment credential, private repository or signing secret is available to
 these jobs. Actions are pinned to commit IDs and receive read-only permissions.
@@ -103,8 +119,7 @@ version metadata affects only the two source files that consume it.
 The Host cache is bounded at 2 GiB. Only successful trusted jobs save snapshots;
 PRs can read their permitted branch/default-branch cache scope but cannot publish
 a trusted snapshot. No build tree, installed payload or signing material is
-cached. `--clean-bootstrap` disables compiler and dependency reuse. Bootstrap
-dependency keys and Ubuntu's existing compiler cache are unchanged.
+cached. `--clean-bootstrap` disables compiler and dependency reuse.
 
 The fast job passed in 50 seconds on its worker (13 seconds of component work),
 with probe binaries identical to the hardware-tested pair. Host source checkout
@@ -139,6 +154,14 @@ The Ubuntu runner renders the production Qt scene using sample telemetry and the
 Its `client-ui-preview-<run>-<attempt>` artifact contains full-window images, actual-size toolbar
 crops for each dock, Video Details, and both sizes of Performance statistics. Installer builds and
 hardware acceptance use the normal product jobs.
+
+The disposable Ubuntu job sets `SYSTEMD_OFFLINE=1` only while installing the
+compositor test packages. This avoids reloading the runner's system bus.
+The GNOME tests at 100% and 125% run together with separate buses, runtime
+directories, settings and reports. Both must pass. Look under `wayland-125/`
+for the scaled captures. The two-screen and launcher checks run separately.
+The DEB builder owns the ordinary Wacom, identity and hardware-format
+fixtures. Instrumented tests still run independently.
 
 Qt is the ordinary Ubuntu Client from 1.2.00. The `linux-client` job runs on
 push/PR and through `bash scripts/ci/dispatch.sh linux-client false` from a
@@ -296,7 +319,7 @@ standard runner is insufficient; record the resource limitation first.
 ### Exact-input dependency caches
 
 All four products support dependency caching (including unsigned and signed
-Mac jobs). Version 2 uses independent exact keys, receipts, restore and save
+Mac jobs). The workflow uses independent exact keys, receipts, restore and save
 operations for each dependency group. A Cargo lockfile change must not rebuild
 FFmpeg or Boost, and a Mac FFmpeg patch must not redownload Qt.
 
@@ -316,8 +339,11 @@ overlapping directories from independent keys. Qt is outside that prefix.
 fingerprint hashes only its own preparation commands, versions, flags and
 required patches. Keep such inputs in the relevant recipe, not in the shared
 `bootstrap.sh` orchestration wrapper. The Host FFmpeg group additionally hashes
-build-relevant tracked files and source gitlinks; documentation-only dependency commits do not invalidate libraries. Both Client library
-groups retain all FFmpeg patch inputs and build-path/sanitization helpers.
+build-relevant tracked files and source gitlinks. The standalone Vulkan
+Loader qualification files have no effect on Rocky media keys. Both Client
+library groups include the shared identity patch. The VideoToolbox hardware
+patch affects only the Mac library group. These two Linux FFmpeg input
+changes use fingerprint schema 4 inside the existing v3 cache namespace.
 
 Rust toolchain changes invalidate Rust and Cargo downloads; transport and
 vendor-test manifests/locks invalidate only their Cargo group. Linux Host
@@ -386,9 +412,9 @@ Only the bounded job-local `compiler-cache` directory is archived. The wrapper,
 server socket, reports, Cargo configuration/credentials and signing material are
 not included. Caches restore within GitHub's existing branch/default-branch
 boundaries; public pull requests cannot save them. Save occurs only after a
-successful build and tests. A unique run key permits updating immutable cache
-snapshots. Prefix restores are permitted **only for this compiler cache**:
-sccache independently checks each compiler/source/header/flag input. Prepared
+successful build and tests. Linux jobs skip the snapshot upload when they
+restored the same revision. Compiler snapshots can use a toolchain prefix
+because sccache checks each compiler, source, header and flag. Prepared
 dependency caches still require an exact receipt and source/patch verification.
 
 `clean_bootstrap=true` bypasses both kinds of cache. Compiler hit/miss statistics
@@ -398,6 +424,33 @@ actual C/C++ and Rust hits and unchanged qualification gates; a successful cache
 upload alone does not qualify reuse. A first build after this policy change is
 expected to populate new keys once. Do not bypass branch isolation to import
 feature-branch artifacts into main.
+
+### Unsigned macOS compiler reuse
+
+Unsigned desktop jobs verify the pinned Apple Silicon sccache archive and
+check repeated compilation and changed-header invalidation. Both products
+cache eligible Rust compilations. Qt builds additionally wrap Clang for C
+and C++. Each product gets a 512 MiB local store. The key includes the SDK
+build, Xcode, compiler, deployment floor, Rust pin, tool recipe and paths.
+Linking, test binaries and application assembly run from clean directories.
+The Mac Host runs independent synthetic display lease and retirement checks
+in parallel using private identities and ephemeral ports.
+
+Signed package jobs and clean bootstraps skip this object store. Use
+`Report Mac compiler reuse` in the job summary to inspect actual hits.
+
+### Compiler snapshot retention
+
+Run `python3 scripts/maintenance/prune-compiler-caches.py` for a read-only
+inventory. The [maintenance workflow](../../../.github/workflows/compiler-cache-maintenance.yml)
+runs every six hours on upstream `main`. Only this job has Actions write
+permission for cache deletion. Manual runs default to a dry run.
+
+For each product, toolchain and cache version it keeps two recent snapshots
+on main and one on each active feature branch. The final snapshot on a
+deleted branch can be removed when a matching default-branch copy exists.
+It deletes by cache ID and ignores dependency keys, PR refs and unfamiliar
+formats. GitHub can still evict caches under storage pressure.
 
 #### Historical v1 four-product qualification
 
@@ -512,8 +565,8 @@ comparison only, a reviewed candidate branch may request
 `--macos-host-min-os=27.0`. That alternative is rejected for main, tags,
 other products and ordinary push/PR runs; it does not create a second release
 package. Both targets still require SDK27. Workflow concurrency separates the
-targets, and Host cache entries contain toolchains/downloaded sources rather
-than compiled Host objects. Every run rebuilds the transport for its target.
+targets through independent manual runs. Unsigned compiler snapshots are
+specific to the deployment floor. Signing always builds fresh objects.
 
 Mainline retains the ordinary filename, such as `plank-host_1.2.05_arm64.pkg`,
 with `target_os=macos-26.7` in the manifest. Standard candidates include the

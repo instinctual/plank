@@ -41,11 +41,14 @@ fixtures exercise production policies with modeled UIKit boundaries, not actual
 OS gesture delivery. Every failing check stops that job; no automatic retries
 or weakened assertions substitute for a pass.
 
-CI caches checksum-verified archives, the pinned Rust toolchain and locked Cargo
-downloads. Prepared dependency libraries and all application/transport objects
-are currently rebuilt. No signing files, Keychains, archives or app objects are
-cached. PRs cannot save these caches. The first hosted run qualifies the recipe;
-do not present an untested cache as a completed clean bootstrap.
+CI caches verified source archives, the pinned Rust toolchain and locked Cargo
+downloads. Unsigned checks also reuse installed FFmpeg, Opus and libsodium
+dependencies by exact platform, deployment target, SDK, toolchain, recipe,
+manifest and prefix. The recipe checks the source and patches, fetches
+locked Cargo inputs and verifies the installed file inventory on a hit.
+Policy tests and the application build still run. Only a successful trusted
+build saves the libraries. TestFlight builds skip the prepared library cache.
+No app or transport objects, signing material or Xcode archives are cached.
 
 SDK27 native Mac builds retain the shipping `strip=none` workaround. Set the
 Cargo **release profile** override too: target-only Rust flags do not cover host
