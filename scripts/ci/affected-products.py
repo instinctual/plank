@@ -27,6 +27,8 @@ BUILD_INPUTS = {
         'scripts/ci/test-qt-session.sh', 'scripts/test/run-qt-session-compositor.sh',
         'scripts/test/run-qt-pipewire-test.sh', 'scripts/test/test-linux-wacom.sh',
         'tests/packaging/test-client-policy-upgrade.py', 'tests/protocol/client-navigation-smoke.cpp',
+        'scripts/test/smoke-qt-client.py', 'scripts/test/test-native-camera-capture.sh',
+        'scripts/test/test-client-camera-session.sh', 'scripts/ci/cached-compiler.sh',
     },
     'macos-host': {
         'scripts/package/build-macos-host-pkg.sh', 'scripts/build/build-macos-host.sh',
@@ -39,6 +41,8 @@ BUILD_INPUTS = {
         'scripts/package/build-macos-client-pkg.sh', 'scripts/package/stage-macos-client-dev.sh',
         'scripts/ci/dependencies/macos-libraries.sh', 'scripts/ci/dependencies/qt.sh',
         'scripts/build/macos-client-target.sh',
+        'scripts/test/test-macos-qt-metal.sh', 'scripts/test/test-macos-metal-scaling.sh',
+        'scripts/test/build-macos-client-permissions.sh',
         'apps/client/app/deploy/linux/ffmpeg-patches/0002-videotoolbox-require-hevc-hardware.patch',
     },
 }
@@ -46,7 +50,27 @@ BUILD_INPUTS = {
 MAC_PRODUCTS = ('macos-host', 'macos-client')
 LINUX_PRODUCTS = ('linux-host', 'linux-client')
 CLIENTS = ('linux-client', 'macos-client')
+# Mirrors the platform scopes in app.pro and the Qt video/session .pri files.
+# The remaining sources, especially controls and session state, stay shared.
+LINUX_CLIENT_FILES = {
+    'audio/renderers/pipewire.cpp', 'audio/renderers/pipewire.h', 'audio/renderers/pipewirebuffer.h',
+    'camera/linuxnativecamera.cpp', 'camera/linuxnativecamera.h',
+    'input/linuxwacom.cpp', 'input/linuxwacom.h', 'input/linuxrawwacom.cpp',
+    'input/linuxrawwacom.h', 'input/linuxpenmetrics.h', 'input/linuxwacomreportworker.h',
+    'qt/egltextureimport.cpp', 'qt/egltextureimport.h', 'qt/eglvideonode.cpp', 'qt/eglvideonode.h',
+    'qt/vaapivideoframe.cpp', 'qt/vaapivideoframe.h', 'qt/sessionshell.cpp',
+    'qt/waylandsessionguard.cpp', 'qt/waylandsessionguard.h', 'qt/qtwaylandguard.pri',
+}
+MAC_CLIENT_FILES = {
+    'audio/coreaudiodevice.h', 'audio/coreaudioplaybackstate.h', 'audio/macmicrophone.h',
+    'audio/renderers/coreaudio.h', 'input/macrawwacom.cpp', 'input/macrawwacom.h',
+    'input/macrawwacomlogic.h', 'input/macrawwacomasync.h', 'qt/metalsessionshell.h',
+    'qt/metalvideo.qrc', 'qt/metalvideonode.h',
+}
+STREAMING = 'apps/client/app/streaming/'
 SHARED_INPUTS = {
+    **{STREAMING + path: ('linux-client',) for path in LINUX_CLIENT_FILES},
+    **{STREAMING + path: ('macos-client',) for path in MAC_CLIENT_FILES},
     'apps/client/app/res/changelog.md': CLIENTS,
     'packaging/client/config/plank-client.conf': CLIENTS,
     'packaging/common/linux/10-plank-receive-buffer.conf': LINUX_PRODUCTS,
@@ -71,7 +95,8 @@ def affected(paths):
             continue
         if path.startswith('docs/') or path.endswith(('.md', '.plan')):
             continue
-        if path == 'scripts/ci/affected-products.py' or (
+        if path in ('scripts/ci/affected-products.py', '.github/workflows/compiler-cache-maintenance.yml',
+                    'scripts/maintenance/prune-compiler-caches.py') or (
                 path.startswith('tests/ci/test_') and path.endswith('.py')):
             continue
         if (path.startswith(('apps/apple-client/', 'apps/avp-relay/', '.github/actions/apple-internal-testflight/')) or
@@ -83,6 +108,8 @@ def affected(paths):
             continue
         if owners := {product for product, files in BUILD_INPUTS.items() if path in files}:
             result.update(owners)
+        elif path.startswith('apps/client/app/') and path.endswith(('.mm', '.metal')):
+            result.add('macos-client')
         elif path.startswith('apps/client'):
             result.update(CLIENTS)
         elif path.startswith(('apps/host/linux', 'packaging/host/linux/')):

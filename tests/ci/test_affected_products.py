@@ -72,12 +72,25 @@ class AffectedProducts(unittest.TestCase):
             self.assertEqual(module.affected([path]), list(module.PRODUCTS))
 
     def test_product_build_recipes_and_shared_ffmpeg(self):
+        for path, products in module.SHARED_INPUTS.items():
+            self.assertTrue((ROOT / path).is_file(), path)
+            self.assertEqual(module.affected([path]), sorted(products))
         for product, files in module.BUILD_INPUTS.items():
             for file in files:
                 self.assertTrue((ROOT / file).is_file(), file)
                 self.assertEqual(module.affected([file]), [product], file)
         self.assertEqual(module.affected(["scripts/build/desktop-ffmpeg.lock"]),
                          ["linux-client", "linux-host", "macos-client"])
+
+    def test_desktop_backend_ownership(self):
+        base = 'apps/client/app/streaming/'
+        mac = base + 'qt/metalsessionshell.mm'
+        linux = base + 'audio/renderers/pipewire.cpp'
+        self.assertEqual(module.affected([mac]), ['macos-client'])
+        self.assertEqual(module.affected([linux]), ['linux-client'])
+        self.assertEqual(module.affected([linux, mac]), list(module.CLIENTS))
+        for common in ('qt/sessionwindow.cpp', 'qt/SessionSurface.qml', 'qt/sessionshell.h'):
+            self.assertEqual(module.affected([base + common]), list(module.CLIENTS))
 
     def test_platform_paths_union(self):
         self.assertEqual(module.affected(['apps/host/macos/media/native-video.m',

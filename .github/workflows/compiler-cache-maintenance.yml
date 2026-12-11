@@ -1,0 +1,38 @@
+name: Compiler cache maintenance
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Remove superseded compiler snapshots
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  prune:
+    if: github.repository == 'instinctual/plank' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    concurrency: plank-compiler-maintenance
+    # GitHub requires Actions write for cache deletion. Keep this grant out
+    # of the builds, pull requests, signing jobs and all contributor branches.
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/maintenance
+      - name: Retain current compiler snapshots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+        run: |
+          args=()
+          if [[ "$APPLY" == true ]]; then args+=(--apply); fi
+          python3 scripts/maintenance/prune-compiler-caches.py "${args[@]}"
