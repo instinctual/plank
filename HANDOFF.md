@@ -5,9 +5,30 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Dependency consolidation branch
+## Product repository consolidation
 
-On `consolidate-plank-dependencies`, PLANK contains Kymux and the shared wire
+The `consolidate-product-repos` candidate builds the Rocky Host and both desktop
+Clients from tracked source at their existing paths. The macOS Host was already
+in PLANK. Independent clean clones initialized just qmdnsengine for the Client,
+or all ten direct Rocky dependencies and their recursive pins for the Host.
+The package version, codecs, platform targets and signing policies carry forward.
+
+The import merge `1cd58b349` carries 4,218 Host commits and 5,183 Client commits.
+The import check compared every parent, author, committer and timestamp. Shipping
+sources and licenses match the original public tips. Only repository metadata,
+test checkout commands and documentation differ between the product directories
+and those tips. The publication check covered the imported history. [Source
+provenance and upstream updates](docs/development/dependency-maintenance.md)
+
+The existing native Apple/Vision branches still build from their original pins.
+All five unsigned targets passed their independent [native build](https://github.com/instinctual/plank/actions/runs/48734123572).
+The two original product repositories remain available for these branches and for
+old release checkouts. The approved contributor Host build registry and signing
+environment continue to use their existing branches.
+
+## Dependency consolidation on main
+
+At parent `9e03f246d6364987777dbaff2d652182c68cd42a`, PLANK contains Kymux and the shared wire
 headers. The [Linux Host](https://github.com/instinctual/plank-host-linux/commit/eb051fbb1231f4149d55f4d2d338e7ebd005f50d)
 contains its build recipes and Linux virtual input backend. The
 [desktop Client](https://github.com/instinctual/plank-client/commit/a8393533089b295f222997637cd5d5cd06642eda)
