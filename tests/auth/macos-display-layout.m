@@ -7,7 +7,7 @@
 
 static NSMutableDictionary *screens, *pending;
 static unsigned commits, cancels, calls, failAt, checks;
-static BOOL failComplete, failInventory, replacePrimaryOnCommit;
+static BOOL failComplete, failInventory, replacePrimaryOnCommit, localScreensAsleep;
 static CGDirectDisplayID mainID;
 #define CHECK(x) do { checks++; assert(x); } while(0)
 static NSMutableDictionary *screen(unsigned mode, int x, int y, unsigned mirror, unsigned identity) {
@@ -16,7 +16,7 @@ static NSMutableDictionary *screen(unsigned mode, int x, int y, unsigned mirror,
 static void reset(void) {
     screens = [@{@1:screen(11,0,0,0,1), @2:screen(22,2560,0,0,2), @7:screen(77,4000,0,0,7)} mutableCopy];
     pending = nil; mainID = 1; commits = cancels = calls = failAt = 0;
-    failComplete = failInventory = replacePrimaryOnCommit = NO;
+    failComplete = failInventory = replacePrimaryOnCommit = localScreensAsleep = NO;
 }
 CGError CGGetOnlineDisplayList(uint32_t capacity, CGDirectDisplayID *list, uint32_t *count) {
     if (failInventory) return kCGErrorFailure;
@@ -32,7 +32,9 @@ CGDirectDisplayID CGMainDisplayID(void) { return mainID; }
 CGDirectDisplayID CGDisplayMirrorsDisplay(CGDirectDisplayID d) { return [screens[@(d)][@"mirror"] unsignedIntValue]; }
 boolean_t CGDisplayIsAlwaysInMirrorSet(CGDirectDisplayID d) { (void)d; return false; }
 boolean_t CGDisplayIsOnline(CGDirectDisplayID d) { return screens[@(d)] != nil; }
-boolean_t CGDisplayIsActive(CGDirectDisplayID d) { return screens[@(d)] && !CGDisplayMirrorsDisplay(d); }
+boolean_t CGDisplayIsActive(CGDirectDisplayID d) {
+    return screens[@(d)] && !CGDisplayMirrorsDisplay(d) && !(localScreensAsleep && d != 7);
+}
 CGRect CGDisplayBounds(CGDirectDisplayID d) { return CGRectMake([screens[@(d)][@"x"] intValue],[screens[@(d)][@"y"] intValue],1920,1200); }
 CGDisplayModeRef CGDisplayCopyDisplayMode(CGDirectDisplayID d) { return (CGDisplayModeRef)CFRetain((__bridge CFTypeRef)screens[@(d)][@"mode"]); }
 int32_t CGDisplayModeGetIODisplayModeID(CGDisplayModeRef mode) { return [(__bridge NSNumber *)mode intValue]; }
@@ -122,5 +124,8 @@ int main(void) { @autoreleasepool {
     reset(); layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
     replacePrimaryOnCommit = YES;
     CHECK([layout restore] && !layout.restoredLocalDisplay); // Do not adopt a replacement identity on restore.
+    reset(); layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
+    CHECK([layout activateDisplay:7]); localScreensAsleep = YES;
+    CHECK([layout restore] && !CGDisplayIsActive(1) && layout.restoredLocalDisplay);
     printf("display_layout=PASS checks=%u synthetic_quartz=1 physical_acceptance=0\n", checks);
 } }

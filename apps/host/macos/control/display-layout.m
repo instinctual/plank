@@ -26,7 +26,9 @@ static NSString *displayIdentity(CGDirectDisplayID display) {
 }
 - (BOOL)pending { return _saved != nil; }
 - (BOOL)restoredLocalDisplay {
-    return !_saved && _restoredPrimary && CGDisplayIsActive(_restoredPrimary) &&
+    // Sleep does not remove a local output from desktop space. Requiring an
+    // awake/drawable screen here would retain precisely the idle wake hazard.
+    return !_saved && _restoredPrimary && CGDisplayIsOnline(_restoredPrimary) &&
         [_restoredIdentity isEqual:displayIdentity(_restoredPrimary)] &&
         CGDisplayMirrorsDisplay(_restoredPrimary) != _target;
 }
