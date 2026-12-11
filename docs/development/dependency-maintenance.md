@@ -30,6 +30,14 @@ Three imported commit messages use public examples in place of deployment detail
 The linked original commits identify the source even where those message edits
 or Linux-only history filtering produced different Git hashes.
 
+To trace a file before its move, start at the import merge’s second parent and
+use the file’s original path. For example, the parent repository carries
+Kymux router history in `git log bee9c7b5^2 -- kyproto/src/router.rs`. The
+corresponding import merges are `2d9b9e8c` for Host build recipes, `421829b0`
+for Linux virtual input, and `5d1f4a49` for the desktop streaming core.
+The pending [NVIDIA headers update](https://github.com/instinctual/plank-build-deps/pull/8)
+still requires a change to the qualified driver baseline.
+
 Version checks run weekly on Monday, with at most three open version PRs per
 update entry. Vulkan Headers and Loader are grouped for coordinated review.
 GitHub Actions updates are grouped; retain full commit-SHA pins. Other runtime

@@ -16,13 +16,15 @@ A compiled comparison checked all 71 migrated desktop constants, the 30 used
 by the Rocky Host, and nine live Client structure sizes against the previous
 revisions. The wire values and sizes matched. [Import provenance and maintenance](docs/development/dependency-maintenance.md#integrated-source-origins)
 
-The branch passed the [Vulkan and transport qualification](https://github.com/instinctual/plank/actions/runs/48723958006)
-and [Native10 component checks](https://github.com/instinctual/plank/actions/runs/48724012362).
-A clean Rocky build exposed a missing shared report header, now restored from
-the qualified input backend. The product build workflow checks the final Host
-and Client pins. The independent Apple-native and Vision manifests continue
-to resolve their original sources. Existing package and installed hardware
-acceptance records below apply to the revisions named in each record.
+Parent `cd3e6d48425a22c9ce3856e902c2997ada0f4d29` built the Rocky RPM and
+Ubuntu DEB and passed both unsigned macOS product builds on SDK 27. CI passed
+the virtual HID backend and Host input fixtures, Client input queues and Qt
+session tests, Native10 components, Vulkan, and Linux/macOS transport checks.
+No package from this branch has installed hardware or live-session acceptance.
+The independent Apple-native and Vision manifests continue to resolve their
+original sources. [Four product builds](https://github.com/instinctual/plank/actions/runs/48725602475)
+· [Vulkan and transport](https://github.com/instinctual/plank/actions/runs/48725630275)
+· [Native10](https://github.com/instinctual/plank/actions/runs/48725634725)
 
 ## Mainline installers for 1.6.15
 
