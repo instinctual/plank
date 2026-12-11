@@ -67,12 +67,13 @@ app_build="$build_root/$platform"
     -DPLANK_AVP_RELAY_BUILD_NUMBER="${PLANK_AVP_RELAY_BUILD_NUMBER:-1}" \
     -DPLANK_ENABLE_TRANSPORT_TESTING="${PLANK_ENABLE_TRANSPORT_TESTING:-ON}" \
     -DPLANK_SODIUM_PREFIX="$prefix"
-"$cmake_bin" --build "$app_build" --config Debug --parallel "$jobs" -- -quiet CODE_SIGNING_ALLOWED=NO
+configuration=${PLANK_AVP_RELAY_CONFIGURATION:-Debug}
+case "$configuration" in Debug|Release) ;; *) echo 'Expected Debug or Release' >&2; exit 2 ;; esac
+"$cmake_bin" --build "$app_build" --config "$configuration" --parallel "$jobs" -- -quiet CODE_SIGNING_ALLOWED=NO
 if [[ $platform == macos ]]; then
-    "${CTEST_COMMAND:-ctest}" --test-dir "$app_build" -C Debug --output-on-failure
+    "${CTEST_COMMAND:-ctest}" --test-dir "$app_build" -C "$configuration" --output-on-failure
 fi
-configuration=Debug
-[[ $platform == macos ]] || configuration="Debug-$sdk"
+[[ $platform == macos ]] || configuration="$configuration-$sdk"
 python3 "$relay_root/scripts/check-avp-relay-bundle.py" \
     "$app_build/$configuration/PLANK AVP Relay.app" --platform "$platform"
 printf '\nBuilt: %s/%s/PLANK AVP Relay.app\n' "$app_build" "$configuration"

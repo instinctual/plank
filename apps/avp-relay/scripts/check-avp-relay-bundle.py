@@ -21,7 +21,7 @@ assert info.get("NSBluetoothAlwaysUsageDescription")
 assert info.get("NSLocalNetworkUsageDescription")
 assert info["NSBonjourServices"] == ["_plank-avp-relay._tcp"]
 assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", info["CFBundleShortVersionString"])
-assert re.fullmatch(r"[1-9][0-9]*", info["CFBundleVersion"])
+assert re.fullmatch(r"[1-9][0-9]*(?:\.[0-9]{1,2})?", info["CFBundleVersion"])
 assert info["PLANKRelayVersion"] == f'{info["CFBundleShortVersionString"]}-main'
 with (resources / "PrivacyInfo.xcprivacy").open("rb") as source:
     privacy = plistlib.load(source)

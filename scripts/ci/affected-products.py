@@ -15,6 +15,8 @@ def affected(paths):
             continue
         if (path.startswith(('apps/apple-client/', 'apps/avp-relay/')) or
                 path in ('.github/workflows/apple-native.yml', '.github/workflows/avp-relay.yml',
+                         '.github/workflows/avp-relay-setup.yml', '.github/workflows/apple-internal-testflight.yml',
+                         'scripts/ci/avp-relay-setup.py',
                          'scripts/ci/block-external-plank-fetches.sh', 'scripts/ci/apple-native.py',
                          'scripts/ci/apple-native-testflight.py', 'tests/ci/test_apple_native.py')):
             continue

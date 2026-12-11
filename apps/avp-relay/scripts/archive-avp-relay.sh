@@ -6,7 +6,7 @@ set -euo pipefail
 relay_root=$(cd "$(dirname "$0")/.." && pwd)
 : "${PLANK_DEVELOPMENT_TEAM:?Set your Apple development team outside Git}"
 : "${PLANK_AVP_RELAY_BUILD_NUMBER:?Set the next TestFlight build number}"
-[[ $PLANK_AVP_RELAY_BUILD_NUMBER =~ ^[1-9][0-9]*$ ]] || exit 2
+[[ $PLANK_AVP_RELAY_BUILD_NUMBER =~ ^[1-9][0-9]*([.][0-9]{1,2})?$ ]] || exit 2
 build_root=${PLANK_AVP_RELAY_BUILD_ROOT:-"$relay_root/build/avp-relay"}
 archive_path="$build_root/archives/PLANK-AVP-Relay-$PLANK_AVP_RELAY_BUILD_NUMBER.xcarchive"
 [[ ! -e "$archive_path" ]] || { echo "Archive already exists; choose a new build number." >&2; exit 1; }

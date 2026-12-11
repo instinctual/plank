@@ -30,15 +30,22 @@ class NativePolicyTests(unittest.TestCase):
         self.assertNotIn("self-hosted", workflow)
         self.assertNotIn("pull_request_target", workflow)
         self.assertIn("platform: [macos, device, simulator, ios-device, ios-simulator]", workflow)
-        self.assertIn("environment: vision-testflight", workflow)
-        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.testflight", workflow)
-        self.assertIn("needs: build", workflow)
-        public, signing = workflow.split("  testflight:\n", 1)
-        self.assertNotIn("secrets.", public)
+        signing = (ROOT / ".github/workflows/apple-internal-testflight.yml").read_text()
+        setup = (ROOT / ".github/workflows/avp-relay-setup.yml").read_text()
+        for public in (workflow, setup):
+            self.assertIn("github.event_name == 'workflow_dispatch' && inputs.testflight", public)
+            self.assertIn("needs: build", public)
+            self.assertIn("uses: ./.github/workflows/apple-internal-testflight.yml", public)
+            self.assertNotIn("secrets.", public)
+        self.assertIn("environment: vision-testflight", signing)
+        self.assertIn("inputs.source_sha == github.sha", signing)
+        self.assertIn("github.ref == 'refs/heads/main'", signing)
         self.assertIn("if: always()", signing)
-        self.assertNotIn("gh release", workflow)
-        for action in re.findall(r"uses: ([^\s]+)", workflow):
-            self.assertRegex(action, r"^actions/[^@]+@[0-9a-f]{40}$")
+        for yml in (workflow, setup, signing):
+            self.assertNotIn("pull_request_target", yml)
+            self.assertNotIn("gh release", yml)
+            for action in re.findall(r"uses: (actions/[^\s]+)", yml):
+                self.assertRegex(action, r"^actions/[^@]+@[0-9a-f]{40}$")
 
     def test_native_sources_and_relay_manifest_belong_to_this_checkout(self):
         self.assertEqual(native.CLIENT, ROOT / "apps/apple-client")
@@ -115,13 +122,13 @@ class NativePolicyTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             env = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
                    "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REPOSITORY": "instinctual/plank",
-                   "GITHUB_REF": "refs/heads/native-builds", "RUNNER_TEMP": temp}
+                   "GITHUB_REF": "refs/heads/main", "RUNNER_TEMP": temp}
             with patch.object(delivery.sys, "platform", "darwin"), patch.dict(os.environ, env, clear=True):
                 self.assertEqual(delivery.runner_directory().parent, Path(temp))
-                with patch.dict(os.environ, {"GITHUB_REF": "refs/heads/avp-dual-display"}):
-                    self.assertEqual(delivery.runner_directory().parent, Path(temp))
                 for key, bad in (("GITHUB_EVENT_NAME", "pull_request"), ("RUNNER_ENVIRONMENT", "self-hosted"),
-                                 ("GITHUB_REPOSITORY", "fork/plank"), ("GITHUB_REF", "refs/heads/main"),
+                                 ("GITHUB_REPOSITORY", "fork/plank"), ("GITHUB_REF", "refs/heads/avp-dual-display"),
+                                 ("GITHUB_REF", "refs/heads/native-builds"),
+                                 ("GITHUB_REF", "refs/heads/apple-native-integration"),
                                  ("GITHUB_REF", "refs/heads/unapproved-vision-branch")):
                     with patch.dict(os.environ, {key: bad}), self.assertRaises(delivery.DeliveryError):
                         delivery.runner_directory()
@@ -171,12 +178,12 @@ class NativePolicyTests(unittest.TestCase):
     def test_export_policy_is_protected_and_not_a_fork_default(self):
         text = (ROOT / "scripts/ci/apple-native-testflight.py").read_text()
         self.assertNotIn('"ITSAppUsesNonExemptEncryption": False', text)
-        self.assertIn('os.environ.get("PLANK_VISION_EXPORT_POLICY", "")', text)
+        self.assertIn('os.environ.get(config_key + "_EXPORT_POLICY", "")', text)
         self.assertIn('"testFlightInternalTestingOnly": True', text)
         self.assertIn('"isInternalGroup") is True', text)
         workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
-        public, signing = workflow.split("  testflight:\n", 1)
-        self.assertNotIn("PLANK_VISION_EXPORT_POLICY", public)
+        signing = (ROOT / ".github/workflows/apple-internal-testflight.yml").read_text()
+        self.assertNotIn("PLANK_VISION_EXPORT_POLICY", workflow)
         self.assertIn("PLANK_VISION_EXPORT_POLICY: ${{ vars.PLANK_VISION_EXPORT_POLICY }}", signing)
 
     def compliance_build(self, value=None, **attrs):

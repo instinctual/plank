@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protected GitHub-hosted Vision archive export/upload. No local signing fallback."""
+"""Protected GitHub-hosted internal TestFlight delivery. No local signing fallback."""
 import base64
 import hashlib
 import json
@@ -27,17 +27,24 @@ def require(ok, message):
         raise DeliveryError(message)
 
 
+# The repository's two existing visionOS App Store records, including their
+# original private keychain namespaces, have independent delivery settings.
+PRODUCTS = {
+    "vision": ("PlankVision", "PLANK", "la.instinctual.PLANK.Client.Vision", "PLANK_VISION"),
+    "avp-relay": ("PlankAVPRelay", "PLANK AVP Relay", "la.instinctual.PLANK.AVPrelay", "PLANK_AVP_RELAY"),
+}
+
+
 def runner_directory():
     require(sys.platform == "darwin" and os.environ.get("GITHUB_ACTIONS") == "true"
             and os.environ.get("RUNNER_ENVIRONMENT") == "github-hosted"
             and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and os.environ.get("GITHUB_REPOSITORY") == "instinctual/plank"
-            and os.environ.get("GITHUB_REF") in ("refs/heads/native-builds", "refs/heads/apple-native-integration",
-                                                 "refs/heads/avp-dual-display"),
-            "TestFlight requires a protected manual dispatch on an approved integration branch")
+            and os.environ.get("GITHUB_REF") == "refs/heads/main",
+            "TestFlight requires a protected manual dispatch on main")
     root = Path(os.environ["RUNNER_TEMP"])
     require(root.is_absolute() and root.is_dir(), "Invalid runner scratch directory")
-    return root / "plank-vision-credentials"
+    return root / "plank-apple-credentials"
 
 
 def cleanup(directory):
@@ -143,7 +150,7 @@ class Store:
 def validate_export_policy(policy):
     # This must come from the protected environment after the operator confirms
     # both crypto and distribution scope. It is not an app-wide/fork default.
-    require(policy in ("", "standard-no-france"), "Unrecognized confirmed Vision export policy")
+    require(policy in ("", "standard-no-france"), "Unrecognized confirmed app export policy")
 
 
 def ensure_export_compliance(store, item, policy):
@@ -161,7 +168,7 @@ def ensure_export_compliance(store, item, policy):
     # distribution: apply the operator-approved questionnaire result, not a claim
     # that the app has no encryption or only uses Apple's OS cryptography.
     require(current is None or current is False,
-            "Existing export compliance conflicts with the confirmed Vision policy; review before changing it")
+            "Existing export compliance conflicts with the confirmed app policy; review before changing it")
     build_id = item["id"]
     path = f"/builds/{build_id}"
     if current is None:
@@ -172,8 +179,8 @@ def ensure_export_compliance(store, item, policy):
             and saved["attributes"].get("usesNonExemptEncryption") is False
             and saved["attributes"].get("processingState") == "VALID"
             and not saved["attributes"].get("expired"),
-            "Confirmed Vision export compliance could not be verified after saving")
-    print("Confirmed Vision export policy saved and verified", flush=True)
+            "Confirmed app export compliance could not be verified after saving")
+    print("Confirmed app export policy saved and verified", flush=True)
     return saved
 
 
@@ -219,9 +226,9 @@ def poll_internal_testing(store, build_id, deadline):
     raise DeliveryError("The build is assigned, but Apple has not enabled internal testing yet; do not upload a duplicate")
 
 
-def stage_signing_entitlements(archive, directory, bundle, team, prefix):
+def stage_signing_entitlements(archive, directory, bundle, team, prefix, app_name="PLANK"):
     require(re.fullmatch(r"[A-Z0-9]{10}", prefix), "Invalid application identifier prefix")
-    app = archive / "Products/Applications/PLANK.app"
+    app = archive / "Products/Applications" / (app_name + ".app")
     info_path = app / "Info.plist"
     info = plistlib.loads(info_path.read_bytes())
     # Public compilation has no provisioning prefix. Bind drawing receipts to
@@ -259,20 +266,23 @@ def main():
     key_id, issuer = material["PLANK_ASC_KEY_ID"], material["PLANK_ASC_ISSUER_ID"]
     require(re.fullmatch(r"[A-Z0-9]{10}", key_id) and re.fullmatch(r"[A-Fa-f0-9-]{36}", issuer), "Invalid API key metadata")
     team = os.environ.get("PLANK_APPLE_TEAM_ID", "")
-    app_id, group_id = os.environ.get("PLANK_VISION_APP_ID", ""), os.environ.get("PLANK_VISION_GROUP_ID", "")
+    product = os.environ["PLANK_TESTFLIGHT_PRODUCT"]
+    require(product in PRODUCTS, "Unknown TestFlight product")
+    project, app_name, bundle, config_key = PRODUCTS[product]
+    app_id = os.environ.get(config_key + "_APP_ID", "")
+    group_id = os.environ.get(config_key + "_GROUP_ID", "")
     require(re.fullmatch(r"[A-Z0-9]{10}", team) and app_id.isdecimal() and re.fullmatch(r"[A-Za-z0-9-]+", group_id),
             "Configure the protected Team, App Store app and internal beta group first")
-    export_policy = os.environ.get("PLANK_VISION_EXPORT_POLICY", "")
+    export_policy = os.environ.get(config_key + "_EXPORT_POLICY", "")
     validate_export_policy(export_policy)
     source = os.environ["EXPECTED_SOURCE_SHA"]
-    require(command("checkout verification", ["git", "rev-parse", "HEAD"]).decode().strip() == source,
+    require(command("checkout verification", ["git", "rev-parse", "HEAD"]).decode().strip() == source == os.environ["GITHUB_SHA"],
             "Signing checkout does not match requested source")
     scratch = directory.parent
-    incoming = scratch / "plank-vision-input"
-    tar = incoming / "PlankVision.xcarchive.tar.gz"
+    incoming = scratch / "plank-apple-input"
+    tar = incoming / (project + ".xcarchive.tar.gz")
     receipt = json.loads((incoming / "provenance.json").read_text())
-    bundle, version, build = [os.environ[name] for name in
-                             ("PLANK_NATIVE_BUNDLE_ID", "PLANK_NATIVE_VERSION", "PLANK_NATIVE_BUILD")]
+    version, build = os.environ["PLANK_NATIVE_VERSION"], os.environ["PLANK_NATIVE_BUILD"]
     verify_receipt(receipt, tar, source, bundle, version, build)
     directory.mkdir(mode=0o700)
     signal.signal(signal.SIGTERM, interrupted)
@@ -291,16 +301,16 @@ def main():
                 and group["relationships"]["app"]["data"]["id"] == app_id,
                 "Only this app's configured internal test group may receive builds")
         with tarfile.open(tar) as stream:
-            require(all(Path(item.name).parts[0] == "PlankVision.xcarchive" for item in stream.getmembers()),
+            require(all(Path(item.name).parts[0] == project + ".xcarchive" for item in stream.getmembers()),
                     "Unexpected archive root")
             stream.extractall(directory, filter="data")
-        archive = directory / "PlankVision.xcarchive"
-        info = plistlib.loads((archive / "Products/Applications/PLANK.app/Info.plist").read_bytes())
+        archive = directory / (project + ".xcarchive")
+        info = plistlib.loads((archive / "Products/Applications" / (app_name + ".app") / "Info.plist").read_bytes())
         require(info["CFBundleIdentifier"] == bundle and info["CFBundleVersion"] == build
                 and info["CFBundleShortVersionString"] == version, "Archived application metadata mismatch")
         identifiers = store.request("/bundleIds?" + urllib.parse.urlencode({"filter[identifier]": bundle}))["data"]
         require(len(identifiers) == 1, "Distribution account must own this bundle identifier")
-        stage_signing_entitlements(archive, directory, bundle, team, identifiers[0]["attributes"]["seedId"])
+        stage_signing_entitlements(archive, directory, bundle, team, identifiers[0]["attributes"]["seedId"], app_name)
         options = directory / "ExportOptions.plist"
         options.write_bytes(plistlib.dumps({"method": "app-store-connect", "destination": "upload",
             "signingStyle": "automatic", "teamID": team, "manageAppVersionAndBuildNumber": False,
@@ -310,20 +320,20 @@ def main():
             "-exportOptionsPlist", str(options), "-exportPath", str(directory / "export"),
             "-allowProvisioningUpdates", "-authenticationKeyPath", str(key),
             "-authenticationKeyID", key_id, "-authenticationKeyIssuerID", issuer])
-        print("Vision archive uploaded; waiting for Apple processing", flush=True)
+        print(f"{app_name} archive uploaded; waiting for Apple processing", flush=True)
         item = poll_build(store, app_id, build, version, time.monotonic() + 25 * 60)
         item = ensure_export_compliance(store, item, export_policy)
         store.request(f"/betaGroups/{group_id}/relationships/builds",
                       {"data": [{"type": "builds", "id": item["id"]}]})
         internal_state = poll_internal_testing(store, item["id"], time.monotonic() + 5 * 60)
-        delivery = scratch / "plank-vision-delivery"
+        delivery = scratch / "plank-apple-delivery"
         delivery.mkdir()
         receipt.update(testflight_build_id=item["id"], processing_state="VALID", internal_group_assigned=True,
                        export_compliance_policy=export_policy or "app-store-connect",
                        internal_testing_state=internal_state)
         (delivery / "testflight.json").write_text(json.dumps(receipt, indent=2) + "\n")
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
-            stream.write(f"### PLANK Vision TestFlight\n\nVersion {version}, build {build}: processed and assigned to the internal group. "
+            stream.write(f"### {app_name} TestFlight\n\nVersion {version}, build {build}: processed and assigned to the internal group. "
                          "Install using TestFlight on Apple Vision Pro. No App Store release was submitted.\n")
     finally:
         material.clear()
