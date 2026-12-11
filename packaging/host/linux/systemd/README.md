@@ -9,7 +9,7 @@ the system unit directory, and install
 PLANK denies root remote login by default and delegates account
 authorization to the host's PAM/SSSD policy, including FreeIPA HBAC. The
 administrator may set `security.allow_root_login = true` in
-`plank-host.conf`; this does not bypass PAM or active-desktop ownership.
+`/etc/plank/host.conf`. PAM and active-desktop ownership still apply.
 PLANK has no application-specific user allowlist.
 Restart `plank-pam-broker.service` after changing this setting; the
 broker loads and validates it once at startup.
@@ -39,7 +39,7 @@ each PAM conversation so the worker, rather than the persistent listener, owns
 the logind session. The worker exits when its stream releases the authentication
 socket; the service limits itself to 40 total tasks.
 
-## Host Supervisor and Client Service
+## Host supervisor
 
 Install the public Host launcher from `packaging/host/linux/bin/` as
 `/usr/bin/plank-host`. Install the user-facing Client executable directly as
@@ -48,19 +48,8 @@ broker, and other private helpers remain under `/usr/libexec/plank/`. A Host
 development environment can override the media-worker binary path while
 invoking its public launcher.
 
-Build and bundle the pinned FFmpeg 9 client runtime next to Moonlight before
-packaging it:
-
-```bash
-./scripts/build/build-client-ffmpeg.sh /usr/lib/plank
-PKG_CONFIG_PATH=build/client-ffmpeg-9.0.1/install/lib/pkgconfig qmake6 ...
-```
-
-The script verifies the FFmpeg 9.0.1 source checksum and installs the required
-shared libraries and LGPL license files under the private runtime directory.
-The Client executable uses an `$ORIGIN`-relative RUNPATH to select that
-directory, preventing an older distribution FFmpeg from being selected at
-runtime without relying on a shell launcher or `LD_LIBRARY_PATH`.
+The [Ubuntu Client](../../../README.md#client-deb) runs interactively.
+Its DEB includes its private FFmpeg runtime and has no systemd user service.
 
 Install `plank-host.service` in the system unit directory. It starts
 at boot, queries logind for the active local X11 session on `seat0`, validates
@@ -81,7 +70,7 @@ input into GDM or create a new graphical session.
 keeps the workstation's Autodesk-derived `/etc/X11/xorg.conf` as the baseline
 and atomically adds or removes only
 `/etc/X11/xorg.conf.d/99-plank-headless.conf`. Configure `[display]`
-in `plank-host.conf` with `startup_layout = physical` or `virtual`. The
+in `/etc/plank/host.conf` with `startup_layout = physical` or `virtual`. The
 virtual policy initializes one internal 1920x1080 login output. A single-head Xorg overlay
 keeps the second virtual connector present but inactive so the same
 PAM-authenticated desktop owner can later switch resolutions or enable the

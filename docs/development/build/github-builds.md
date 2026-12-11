@@ -1,6 +1,6 @@
 # GitHub-hosted builds
 
-`Hosted builds` compiles all four public products from clean Git worktrees.
+`Hosted builds` compiles the four desktop products from clean Git worktrees.
 It runs on pushes, pull requests and manual dispatch. Push/PR jobs select the
 affected products: Host/Client source paths and platform packaging select their
 consumers; shared or unrecognized changes select all four. Documentation-only
@@ -40,15 +40,12 @@ belong after product bootstrap: `build.sh` requires the Kynet datagram-sender
 check for all four products and fails if the pinned dependency is absent.
 
 Linux package artifacts expire after seven days and do not publish releases.
-The Linux Host job also builds the fake-backend input tests after packaging and
-runs the input/raw-HID suites 25 times in shuffled order. Tests use the exact
-candidate sources and prepared dependencies. The RPM remains the production
-`BUILD_TESTS=OFF` payload; missing `/dev/uhid` cases are explicit skips, not live
-tablet acceptance. A separate link-wrapped UHID fixture then exercises the real
-input/reservation lifecycle for 25 shuffled repetitions without kernel devices.
-It verifies endpoint retention/replacement and shutdown, not real hid-wacom
-probing. Keep mouse/Wacom disconnect/reconnect qualification as a separate
-hardware gate.
+Before building the RPM, the [Linux Host input job](../../../scripts/ci/test-linux-host-input.sh)
+compiles focused fixtures with the candidate sources and prepared dependencies.
+It runs the virtual HID tests, repeats the input recovery and Host core suites
+25 times in shuffled order, then checks audio recovery. The fixtures avoid a
+second build of the CUDA media worker. Mouse and tablet disconnect/reconnect
+checks still require installed hardware.
 
 The isolated audio gate starts a temporary PulseAudio daemon, stalls it with
 SIGSTOP, and verifies capture cancellation, bounded cleanup and reconnection.
@@ -519,17 +516,17 @@ targets, and Host cache entries contain toolchains/downloaded sources rather
 than compiled Host objects. Every run rebuilds the transport for its target.
 
 Mainline retains the ordinary filename, such as `plank-host_1.2.05_arm64.pkg`,
-with `target_os=macos-26.7` in the manifest. Candidates retain their branch and
-floor suffix, allowing a comparison pair without overwrite. Historical 27-only
+with `target_os=macos-26.7` in the manifest. Standard candidates include the
+branch name. Only an explicit 27.0 comparison appends `-macos27.0` to the
+version, allowing a comparison pair without overwrite. Historical 27-only
 packages keep their exact names, bytes and original metadata. The collector
 rejects conflicting bytes or provenance, including changing an existing
 package's claimed OS floor. Never retarget or relabel signed installers.
 
-The dispatch helper checks the exact pushed source commit. Protected signing
-still requires explicit dispatch and a permitted branch; public push/PR jobs
-receive no signing credentials. Main is already permitted. For candidate
-signing, allow only the reviewed exact branch and remove that permission when
-retiring it. Do not broaden the environment to every branch.
+The dispatch helper checks the exact pushed source commit. The protected
+`macos-signing` environment currently permits only `main`. Use an unsigned
+build for a candidate branch under this policy. Public push and PR jobs
+receive no signing credentials.
 
 Download with the normal runbook, verify the original checksum and source
 manifest, and collect the installer without changing its identity. Passing

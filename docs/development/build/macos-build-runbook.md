@@ -745,11 +745,12 @@ actual Client hardware decode and presentation still require a hardware target.
 
 The native-video runner also compiles `preview-session.m`/`screen-capture.m`
 and runs the synthetic-capture/input lifecycle suite on loopback UDP 47492.
-Current expectation is 403 checks/15 scenarios. Include `apps/host/macos/session`
+Check the `macos_preview_session=pass` result and scenario count against
+[the fixture](../../../tests/auth/macos-preview-session.m). Include `apps/host/macos/session`
 sources as well as the `apps/host/macos/input`
 headers/sources, `tests/input/macos-fake-input.{h,m}`, `plank_transport_input.h`,
 `plank_transport_control.h`, both media modules and
-`tests/protocol/macos-preview-launch-v5.json` in standalone staged inputs.
+[`tests/protocol/macos-preview-launch-v7.json`](../../../tests/protocol/macos-preview-launch-v7.json) in standalone staged inputs.
 This is not a new transport-library build. Each lifecycle test remains bounded.
 
 The four added scenarios connect real anonymous XPC admission to the actual
@@ -979,8 +980,8 @@ test build after its source checkpoint and qualification record are retained.
 
 ## Apple profile component qualification — linux-client-builder
 
-Run the Client `tests/plankbitrate/plankbitrate.pro` and
-`tests/applevideoprofile/applevideoprofile.pro` in separate shadow build
+Run the Client `apps/client/tests/plankbitrate/plankbitrate.pro` and
+`apps/client/tests/applevideoprofile/applevideoprofile.pro` in separate shadow build
 directories. The former uses Qt 6.10.2; the latter uses the retained private
 FFmpeg. Set `PKG_CONFIG_PATH=$PLANK_CLIENT_FFMPEG_WORK/install/lib/pkgconfig`
 before qmake, and `LD_LIBRARY_PATH=$PLANK_CLIENT_FFMPEG_WORK/install/lib` when
@@ -1007,7 +1008,7 @@ an actual graphical Client transport regression. Static SCK content can
 produce only one keyframe in15seconds; that validates format but not bitrate
 response under motion. Keep failures and this limitation in the test record.
 
-For `tests/outputtopology/outputtopology.pro`, set `PLANK_REPO_ROOT` to the exact
+For `apps/client/tests/outputtopology/outputtopology.pro`, set `PLANK_REPO_ROOT` to the exact
 root source worktree when running its binary. Without that environment value,
 the fixture-dependent tests fail to open JSON vectors; that is a runner error,
 not a topology or compiler regression.

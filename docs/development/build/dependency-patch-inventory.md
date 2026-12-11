@@ -12,7 +12,11 @@ gates require no SDL APIs or linkage. See [the removal plan](../plans/client-no-
 
 ## Active product patches
 
-### Client private FFmpeg
+### Desktop Client FFmpeg
+
+The [desktop lock](../../../scripts/build/desktop-ffmpeg.lock) records the
+release, archive checksum and matching Rocky Host commit. Update all three
+with the Host submodule.
 
 `apps/client/app/deploy/linux/ffmpeg-patches/0001-hevc-enable-hwaccel-for-identity-gbr.patch`
 allows FFmpeg's HEVC hardware decoder selection to retain VA-API for PLANK's
@@ -21,14 +25,25 @@ identity-matrix GBR/GBR10 streams. It is required for the qualified HEVC Rext
 
 - `scripts/build/build-client-ffmpeg.sh` checksum-verifies and applies it. A patch
   that is neither applicable nor already applied is fatal.
-- The macOS Client bootstrap applies the same patch to its pinned FFmpeg source;
-  it does not introduce a VA-API dependency on macOS.
+- The macOS Client bootstrap applies the same identity patch and
+  `0002-videotoolbox-require-hevc-hardware.patch`. The second patch requires
+  hardware when creating an HEVC decoder. Both bootstrap and
+  `scripts/build/build-macos-client.sh` verify its checksum, reverse application
+  and the resulting `videotoolbox.c` hash.
 - `scripts/build/build-client-package-binaries.sh` checksum-verifies it again and
   proves it reverses cleanly from the prepared FFmpeg source before qmake.
   Both stages reject patch backup (`*.orig`) and reject (`*.rej`) residue.
   Package preflight also compares the complete prepared source against the
   checksum-pinned FFmpeg archive, permits only the patched `hevcdec.c`, and
   verifies the exact expected post-patch hash of that file.
+
+### Native Apple Clients
+
+The [native Apple manifest](../../../apps/apple-client/scripts/apple-native/inputs.json)
+pins separate archives and expected patch results. The Mac and iPad pilots use
+the identity patch under `apps/apple-client/`. Vision uses the visionOS
+VideoToolbox patch. The [recipe](../../../apps/apple-client/scripts/apple-native/build.py)
+checks every source file against the archive and expected modifications.
 
 ### Host build-deps FFmpeg family
 
@@ -41,29 +56,27 @@ fail-closed contract before configuring a package build.
 `scripts/build/verify-host-dependency-patches.sh` also proves that the generated
 dependency worktrees contain exactly the tracked files named by those patches,
 with no additional tracked source modifications or patch residue.
-The Loader source copy intentionally omits its upstream `tests/` directory;
-the verifier allows only tracked deletions there, not modified tests or deleted
-production source. NUL-delimited Git paths preserve upstream Unicode filenames.
+The [Rocky recipe](../../../scripts/ci/dependencies/host-ffmpeg.sh) disables
+libva and Vulkan. The [Host verifier](../../../scripts/build/verify-host-dependency-patches.sh)
+requires both settings, checks that AMF and SVT-AV1 are disabled, and verifies
+the FFmpeg CBS patches. Run `python3 tests/packaging/test-host-dependency-patches.py`
+to exercise the verifier against valid and modified fixtures.
 
-Vulkan Loader/Headers are pinned together at 1.4.367. The Loader now includes
-upstream ID-filter allocation checks, error propagation and cleanup. The local
-production patch is removed; package preflight requires the exact unmodified
-upstream production source. The retained test patch expands fault injection to
-both allocations in each filter (24 cases), with an intentionally broken
-negative control in a disposable worktree. Run the hosted
-`dependency-qualification.yml` workflow and
-`tests/packaging/test-host-dependency-patches.py`; build checks do not replace
-hardware acceptance. The [earlier qualification record](../reviews/vulkan-loader-qualification.md)
-retains the actual results for the prior Loader, not this upgrade.
+### Transport
 
-The active selection is controlled by the pinned build-deps CMake options and
-therefore may include patches for FFmpeg CBS, Vulkan,
-NV codec headers or libva. The PLANK Host
-bootstrap configuration is the authority for which members are selected; no
-selected member may be silently skipped.
+The [transport manifest](../../../protocol/plank-transport/Cargo.toml) selects
+the in-tree Quinn protocol and UDP repairs via Cargo path overrides.
+`scripts/build/verify-quinn-udp.py` checks the locked UDP package identity and
+the Unix receiver source hash. See the [dependency policy](../dependency-maintenance.md#quinn-and-vulkan-exceptions)
+before changing either crate.
 
 ## Present but inactive for qualified RPM/DEB packages
 
+- The [Vulkan Loader and Headers](../dependency-maintenance.md#quinn-and-vulkan-exceptions)
+  have separate qualification. The hosted `dependency-tests` job with scope
+  `vulkan` exercises the Loader's allocation failure paths with the test patch
+  and a negative control. The [earlier results](../reviews/vulkan-loader-qualification.md)
+  apply only to the revision tested there.
 - `apps/client/app/deploy/linux/appimage/` contains an AppImage
   libplacebo patch. PLANK does not build or publish AppImages; the Ubuntu DEB
   uses its qualified system libplacebo.
@@ -79,9 +92,10 @@ package preflight before shipping it.
   bootstrap and package preflight.
 - Rust dependencies resolve from committed lockfiles and the retained Cargo
   cache with `--locked --offline`; there is no post-fetch source mutation.
-- Kymux, common-c, qmdnsengine, and Host recursive dependencies are exact Git
-  links. Candidate setup seeds those commits from canonical repositories or
-  verified bundles and requires clean worktrees.
+- Kymux and the Client streaming core are part of the PLANK commit. The
+  [external submodules](../../../.gitmodules) include qmdnsengine and the
+  Rocky Host's upstream inputs. Verify their exact revisions with
+  `bash scripts/maintenance/verify-upstream-pins.sh` in a complete checkout.
 - Qt, libplacebo, and the remaining Ubuntu Client development/runtime inputs
   are qualified Ubuntu packages. Their versions and runtime closure are
   package gates; PLANK does not patch their installed files.

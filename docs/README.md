@@ -28,6 +28,8 @@
   records the candidate packaging concern and remaining qualification gates.
   [GitHub-hosted builds](development/build/github-builds.md) covers CI scope,
   artifacts and signing boundaries.
+  [Build time review](development/reviews/build-time-review.md) separates
+  runner waits, dependency preparation, compilation and session tests.
   [Dependency maintenance](development/dependency-maintenance.md) covers update
   automation, script-pinned inputs and upgrade qualification.
   [Ubuntu Qt session experiment](development/plans/ubuntu-qt-session.plan)

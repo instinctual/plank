@@ -9,6 +9,25 @@ The protected `macos-signing` and `vision-testflight` environments allow only
 `main`. Maintainers can request signed Mac installers through the Hosted builds
 workflow. [Signing instructions](docs/development/build/github-builds.md#macos-distribution-credentials)
 
+## Build status and next work
+
+[PR #46](https://github.com/instinctual/plank/pull/46) merged at
+[`c8aaceef2`](https://github.com/instinctual/plank/commit/c8aaceef2cdbf92279b9b4660e5d3db97c84a60c).
+All six workflows passed. The desktop workflow selected policy checks only.
+The [native Apple builds](https://github.com/instinctual/plank/actions/runs/48881219407),
+[Relay Setup](https://github.com/instinctual/plank/actions/runs/48881219398) and
+[both clean relay installs](https://github.com/instinctual/plank/actions/runs/48881219439)
+passed with the new artifact actions. Contributor signing branches and the
+PR comment build command have been retired. The only open dependency PRs
+are [FFmpeg](https://github.com/instinctual/plank/pull/44#issuecomment-7635771861)
+and [NVENC headers](https://github.com/instinctual/plank/pull/45#issuecomment-7635774181).
+
+The [build time review](docs/development/reviews/build-time-review.md)
+records timings, cache use and two coverage risks. Start with cancellation
+across unrelated pushes and detection of renamed inputs. Then address
+duplicate builds, the Ubuntu service timeout and compiler snapshot retention.
+These changes remain proposals. Keep the installed acceptance checks below.
+
 ## Desktop and relay builds
 
 The Linux packages and unsigned macOS Host and Client builds passed at

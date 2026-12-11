@@ -72,22 +72,11 @@ logrotate policy cap product logs at 10 MiB with 10 retained generations. The
 explicit `log_path` in `plank-host.conf` prevents the machine Sender's private
 `HOME` from selecting a hidden legacy Sunshine path.
 
-Create and audit the package-layout host binaries with:
-
-```bash
-./scripts/build/build-host-package-binaries.sh
-```
-
-This separate release build fails if Sunshine embeds the development
-`/usr/local/assets` path or has an unresolved runtime dependency.
-
-Build the unsigned development RPM without installing it on the workstation:
-
-```bash
-./scripts/package/build-host-rpm.sh
-rpm -qpi "$PLANK_HOST_RPM"
-rpm -qpl "$PLANK_HOST_RPM"
-```
+Use the [Rocky build procedure](../docs/development/build/release-build-runbook.md)
+to build an RPM. `scripts/package/build-host-rpm.sh` already runs
+`scripts/build/build-host-package-binaries.sh`, including the checks for
+development asset paths and unresolved runtime dependencies. Run the binary
+builder separately only when you need the binaries alone.
 
 ### Tangent Element panels
 
@@ -125,14 +114,12 @@ system libusb and the active-seat udev rule for the four Element models.
 The Ubuntu package is named `plank-client` and installs the user-facing
 executable directly at `/usr/bin/plank-client`, plus root-owned administrator
 policy, desktop metadata, and third-party notices.
-FFmpeg 9.0.1
-libraries live only in
-`/usr/lib/plank/`; the executable's `$ORIGIN`-relative RUNPATH selects this
-private directory without modifying Ubuntu's loader configuration, exporting
-`LD_LIBRARY_PATH`, or replacing system FFmpeg.
-Kyber's pinned commit is recorded in `BUILD-INFO`, and its AGPL and third-party
-notices are installed with the package. KyProto owns native media FEC; the
-retired common-c nanors implementation is not built or packaged.
+The [desktop FFmpeg lock](../scripts/build/desktop-ffmpeg.lock) selects the
+private libraries installed in `/usr/lib/plank/`. The executable's
+`$ORIGIN`-relative RUNPATH selects them without changing Ubuntu's loader
+configuration or system FFmpeg. `BUILD-INFO` records the PLANK commit,
+Client, streaming core and Kymux tree IDs, FFmpeg version and source checksum.
+The package includes Kyber's AGPL and third-party notices. KyProto owns media FEC.
 Qt Quick's QML modules are distribution-owned runtime dependencies and must be
 declared explicitly because ELF dependency scanners cannot discover QML
 imports. A fresh Ubuntu installation requires the Qt Quick, Controls, Layouts,
@@ -141,27 +128,11 @@ and Window QML module packages. It also requires Ubuntu's
 implementation behind the generic VA-API libraries used for Intel hardware
 decoding. This package conflicts with and replaces the open variant.
 
-Build the runtime and verify its closure with:
-
-```bash
-./scripts/build/build-client-ffmpeg.sh build/client-app build/client-ffmpeg-9.0.1
-./scripts/package/audit-package-runtime.sh \
-  build/client-app/plank-client build/client-app/lib
-```
-
-Build from a clean tree, then assemble an unsigned development package on the
-qualified Ubuntu builder with the pinned FFmpeg work directory:
-
-```bash
-./scripts/build/build-client-package-binaries.sh \
-  apps/client build/client-ffmpeg-9.0.1 \
-  build/package-client
-./scripts/package/build-client-deb.sh \
-  build/package-client/app/plank-client build/client-ffmpeg-9.0.1 \
-  build/client-package-output apps/client
-dpkg-deb --info "$PLANK_CLIENT_DEB"
-dpkg-deb --contents "$PLANK_CLIENT_DEB"
-```
+Use the [Ubuntu Client job](../docs/development/build/github-builds.md#ubuntu-qt-client-qualification)
+for a DEB. For a source build, follow the [dependency bootstrap](../docs/development/build/builder-vm-bootstrap.md)
+and [package runbook](../docs/development/build/release-build-runbook.md).
+The FFmpeg bootstrap prepares libraries. The Client build produces the executable.
+`scripts/package/build-client-deb.sh` stages both and audits the packaged runtime.
 
 The client is an interactive application and deliberately ships no systemd
 user service or desktop autostart entry. Launch it from the PLANK

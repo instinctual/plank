@@ -48,8 +48,11 @@ use the file’s original path. For example, the parent repository carries
 Kymux router history in `git log bee9c7b5^2 -- kyproto/src/router.rs`. The
 corresponding import merges are `2d9b9e8c` for Host build recipes, `421829b0`
 for Linux virtual input, and `5d1f4a49` for the desktop streaming core.
-The proposed NVIDIA codec headers require a newer qualified driver.
-[NVIDIA headers update](https://github.com/instinctual/plank/pull/45)
+Keep the [Rocky FFmpeg update](https://github.com/instinctual/plank/pull/44#issuecomment-7635771861)
+with the next coordinated desktop release. Updating the Host submodule alone
+breaks the release lock shared with both Qt Clients. The
+[NVIDIA headers update](https://github.com/instinctual/plank/pull/45#issuecomment-7635774181)
+requires a qualified driver at version 610 or newer and a matching Host API target.
 
 Version checks run weekly on Monday, with at most three open version PRs per
 update entry. Vulkan Headers and Loader are grouped for coordinated review.
