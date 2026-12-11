@@ -1,5 +1,7 @@
 import importlib.util
 from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -10,6 +12,47 @@ spec.loader.exec_module(module)
 
 
 class AffectedProducts(unittest.TestCase):
+    def test_policy_and_packaged_inputs(self):
+        self.assertEqual(module.affected(['tests/ci/test_context.py', 'scripts/ci/affected-products.py']), [])
+        self.assertEqual(module.affected(['packaging/client/config/plank-client.conf']), list(module.CLIENTS))
+        self.assertEqual(module.affected(['packaging/common/linux/10-plank-receive-buffer.conf']),
+                         sorted(module.LINUX_PRODUCTS))
+        self.assertEqual(module.affected(['scripts/ci/test-qt-session.sh', 'scripts/build/build-macos-host.sh']),
+                         ['linux-client', 'macos-host'])
+
+    def test_new_branch_merge_base_and_renamed_inputs(self):
+        with tempfile.TemporaryDirectory() as directory:
+            def git(*args):
+                return subprocess.check_output(['git', '-C', directory, '-c', 'user.name=CI fixture',
+                    '-c', 'user.email=ci@example.invalid', '-c', 'commit.gpgsign=false', *args], text=True).strip()
+            git('init', '-q')
+            old = Path(directory) / 'apps/client/app/res/changelog.md'
+            old.parent.mkdir(parents=True)
+            old.write_text('embedded')
+            git('add', '.')
+            git('commit', '-qm', 'Initial input')
+            git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+            git('mv', str(old), 'README.md')
+            git('commit', '-qm', 'Move input to documentation')
+            event = {'before': '0' * 40, 'ref': 'refs/heads/topic', 'created': True,
+                     'repository': {'default_branch': 'main'}}
+            with patch.dict(module.os.environ, GIT_DIR=directory + '/.git', GIT_WORK_TREE=directory):
+                self.assertEqual(module.select(event, 'push', 'HEAD'), list(module.CLIENTS))
+                self.assertEqual(module.select({'before': 'HEAD^'}, 'push', 'HEAD'), list(module.CLIENTS))
+                self.assertEqual(module.select(dict(event, ref='refs/heads/main'), 'push', 'HEAD'),
+                                 list(module.PRODUCTS))
+                event['repository']['default_branch'] = 'absent'
+                self.assertEqual(module.select(event, 'push', 'HEAD'), list(module.PRODUCTS))
+
+    def test_signing_inputs(self):
+        for product in ('macos-host', 'macos-client', 'macos-fullscreen-probe'):
+            module.validate_dispatch({'product': product, 'signed': 'true'})
+        for values in ({'product': 'all', 'signed': 'true'}, {'product': 'linux-host', 'signed': True},
+                       {'product': 'macos-fullscreen-probe', 'signed': 'false'},
+                       {'product': 'macos-client', 'macos_host_min_os': '27.0'}):
+            with self.assertRaises(ValueError):
+                module.validate_dispatch(values)
+
     def test_documentation_only_skips_packages(self):
         self.assertEqual(module.affected(['HANDOFF.md', 'docs/development/plans/example.plan']), [])
 
@@ -29,12 +72,28 @@ class AffectedProducts(unittest.TestCase):
             self.assertEqual(module.affected([path]), list(module.PRODUCTS))
 
     def test_product_build_recipes_and_shared_ffmpeg(self):
+        for path, products in module.SHARED_INPUTS.items():
+            self.assertTrue((ROOT / path).is_file(), path)
+            self.assertEqual(module.affected([path]), sorted(products))
         for product, files in module.BUILD_INPUTS.items():
             for file in files:
                 self.assertTrue((ROOT / file).is_file(), file)
                 self.assertEqual(module.affected([file]), [product], file)
         self.assertEqual(module.affected(["scripts/build/desktop-ffmpeg.lock"]),
                          ["linux-client", "linux-host", "macos-client"])
+
+    def test_desktop_backend_ownership(self):
+        base = 'apps/client/app/streaming/'
+        mac = base + 'qt/metalsessionshell.mm'
+        linux = base + 'audio/renderers/pipewire.cpp'
+        self.assertEqual(module.affected([mac]), ['macos-client'])
+        self.assertEqual(module.affected([linux]), ['linux-client'])
+        self.assertEqual(module.affected([linux, mac]), list(module.CLIENTS))
+        self.assertEqual(module.affected(['apps/client/tests/qtsession/test_qtsession.cpp']),
+                         ['linux-client'])
+        self.assertEqual(module.affected([base + 'qt/qtsession.pri']), list(module.CLIENTS))
+        for common in ('qt/sessionwindow.cpp', 'qt/SessionSurface.qml', 'qt/sessionshell.h'):
+            self.assertEqual(module.affected([base + common]), list(module.CLIENTS))
 
     def test_platform_paths_union(self):
         self.assertEqual(module.affected(['apps/host/macos/media/native-video.m',

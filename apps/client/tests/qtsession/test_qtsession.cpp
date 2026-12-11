@@ -790,8 +790,9 @@ private slots:
         QTRY_COMPARE(shell.size(), windowedSize);
         QTRY_COMPARE(scene.size(), windowedSize);
         QTRY_COMPARE(fullscreen->property("source").toUrl().fileName(), QStringLiteral("fullscreen-enter.svg"));
-        QVERIFY(hasRenderedGlyph(renderedControl(scene, fullscreen)));
-        QVERIFY(hasRenderedGlyph(renderedControl(scene, pin)));
+        // Restoring the window also schedules a new layout and render pass.
+        QTRY_VERIFY(hasRenderedGlyph(renderedControl(scene, fullscreen)));
+        QTRY_VERIFY(hasRenderedGlyph(renderedControl(scene, pin)));
         QVERIFY(remote.isEmpty());
     }
 

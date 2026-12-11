@@ -13,6 +13,48 @@ spec.loader.exec_module(context)
 
 
 class ContextTests(unittest.TestCase):
+    def test_hosted_ubuntu_uses_only_its_own_package_indexes(self):
+        apt = (ROOT / 'scripts/ci/ubuntu-apt.conf').read_text()
+        self.assertIn('Dir::Etc::sourcelist "/etc/apt/sources.list.d/ubuntu.sources";', apt)
+        self.assertIn('Dir::Etc::sourceparts "-";', apt)
+        self.assertIn('APT::Update::Error-Mode "any";', apt)
+        for source in ('.github/workflows/build.yml', '.github/workflows/dependency-qualification.yml',
+                       'scripts/ci/install-linux-deps.sh', 'scripts/ci/build.sh'):
+            calls = [line for line in (ROOT / source).read_text().splitlines() if 'apt-get ' in line]
+            self.assertTrue(calls, source)
+            for call in calls:
+                self.assertIn('-c scripts/ci/ubuntu-apt.conf', call)
+
+    def test_auto_builds_cancel_only_the_same_product(self):
+        workflow = (ROOT / '.github/workflows/build.yml').read_text()
+        self.assertNotRegex(workflow, r'(?m)^concurrency:')
+        groups = re.findall(r'(?m)^      group: desktop-(.*)$', workflow)
+        self.assertEqual(len(groups), 3)
+        self.assertEqual({g.split('-${{ github.ref }}')[0] for g in groups},
+                         {'linux-host', 'linux-client', 'macos-${{ matrix.product }}'})
+        for group in groups:
+            self.assertIn("github.event_name == 'workflow_dispatch' && github.run_id", group)
+
+    def test_bot_proposals_run_once_as_pull_requests(self):
+        for name in ('build', 'apple-native', 'avp-relay', 'avp-relay-setup', 'clipboard-regression'):
+            workflow = (ROOT / f'.github/workflows/{name}.yml').read_text()
+            push, pr = workflow.split('\n  pull_request:')
+            self.assertRegex(push, r"branches: \['\*\*', '!dependabot/\*\*'\]|branches-ignore: \['dependabot/\*\*'\]")
+            self.assertNotIn('dependabot/**', pr)
+        self.assertNotIn('dependabot/**', (ROOT / '.github/workflows/private-information.yml').read_text())
+
+    def test_signed_macs_never_reuse_unsigned_compiler_objects(self):
+        automatic, signed = (ROOT / '.github/workflows/build.yml').read_text().split('\n  macos-signed:\n')
+        unsigned = automatic.split('\n  macos:\n')[1]
+        self.assertIn('macos-object-cache.sh verify', unsigned)
+        self.assertEqual(unsigned.count('path: ${{ steps.mac-compiler.outputs.path }}'), 2)
+        save = unsigned.split('Save verified unsigned Mac compiler outputs')[1].split('\n      - ')[0]
+        self.assertIn('!inputs.clean_bootstrap', save)
+        self.assertIn("github.event_name != 'pull_request'", save)
+        self.assertNotIn('always()', save)
+        self.assertNotIn('macos-object-cache', signed)
+        self.assertNotIn('steps.mac-compiler', signed)
+
     def test_main_stays_unqualified(self):
         self.assertEqual(context.branch_name('main'), 'main')
 
@@ -121,7 +163,12 @@ class ContextTests(unittest.TestCase):
             body = workflow.split('  ' + job + ':\n', 1)[1].split('\n  macos-signed:', 1)[0]
             self.assertLess(body.index('python3 scripts/ci/context.py'),
                             body.index('Restore and verify dependencies'))
-        self.assertIn("${{ inputs.product || 'all' }}-${{ inputs.macos_host_min_os || '26.7' }}", workflow)
+        # Manual comparison builds, including each OS floor, have their own
+        # run IDs. Signing has no auto-cancel group.
+        unsigned, signing = workflow.split('  macos-signed:\n')
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.run_id",
+                      unsigned.split('  macos:\n')[1])
+        self.assertNotIn('cancel-in-progress:', signing)
 
     def test_all_root_workflows_use_current_node_actions(self):
         for path in (ROOT / '.github/workflows').glob('*.yml'):

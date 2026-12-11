@@ -17,6 +17,13 @@ export LD_LIBRARY_PATH="$PLANK_CLIENT_FFMPEG_WORK/install/lib${LD_LIBRARY_PATH:+
 export PLANK_QT_SESSION_TEST_BUILD="$PLANK_WORK_ROOT/qt-session-tests"
 reports="$PLANK_WORK_ROOT/qt-session-reports"
 mkdir -p "$reports"
+phase_start=$SECONDS
+plank_qt_phase_complete() {
+    local now=$SECONDS
+    printf '| %s | %ss |\n' "$1" "$((now - phase_start))" >> "$GITHUB_STEP_SUMMARY"
+    phase_start=$now
+}
+printf '### Ubuntu Client checks\n\n| Phase | Elapsed |\n| --- | ---: |\n' >> "$GITHUB_STEP_SUMMARY"
 cd "$PLANK_SOURCE_ROOT"
 {
     git rev-parse HEAD
@@ -24,10 +31,8 @@ cd "$PLANK_SOURCE_ROOT"
     qmake6 -query QT_VERSION
     echo 'software_gpu_only=true hardware_acceptance=not-performed live_session=not-qualified'
 } > "$reports/source.txt"
-# Run production-adapter USB recovery before the longer compositor/full-build
-# gates. Fake udev/I/O exercises the actual worker without physical devices.
-bash scripts/test/test-linux-wacom.sh "$PLANK_SOURCE_ROOT/apps/client" \
-    "$PLANK_WORK_ROOT/wacom-tests" 2>&1 | tee "$reports/wacom.log"
+# The package builder runs the ordinary Wacom fixture, including on standalone
+# builds. Exercise the separately instrumented worker here.
 PLANK_WACOM_SANITIZERS=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
     UBSAN_OPTIONS=halt_on_error=1 \
     bash scripts/test/test-linux-wacom.sh "$PLANK_SOURCE_ROOT/apps/client" \
@@ -35,21 +40,31 @@ PLANK_WACOM_SANITIZERS=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
 python3 tests/packaging/test-client-qt-package.py 2>&1 | tee "$reports/package-upgrade.log"
 mkdir -p "$reports/offscreen"
 PLANK_QT_UI_REPORT_DIR="$reports/offscreen" \
-    bash scripts/test/run-qt-session-tests.sh 2>&1 | tee "$reports/components.log"
+    bash scripts/test/run-qt-session-tests.sh --with-package 2>&1 | tee "$reports/components.log"
 # Retain the standalone, non-product diagnostic for authorized hardware checks.
 # It contains no credentials and does not connect to a Host.
 cp "$PLANK_QT_SESSION_TEST_BUILD/probe/plank-qt-session-probe" "$reports/"
-PLANK_QT_COMPOSITOR_REPORT="$reports/gnome.log" PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports" \
-    bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/compositor.log"
-QT_SCALE_FACTOR=1.25 PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports" \
+plank_qt_phase_complete 'Wacom sanitizers, upgrade and offscreen checks'
+# Each scale has its own bus, Wayland socket, settings and captures.
+mkdir -p "$reports/wayland-125"
+QT_SCALE_FACTOR=1.25 PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports/wayland-125" \
     PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-125.log" \
-    bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/compositor-125.log"
+    bash scripts/test/run-qt-session-compositor.sh > "$reports/compositor-125.log" 2>&1 &
+scale_pid=$!
+status=0
+PLANK_QT_COMPOSITOR_REPORT="$reports/gnome.log" PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports" \
+    bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/compositor.log" || status=$?
+wait "$scale_pid" || status=$?
+cat "$reports/compositor-125.log"
+[[ $status == 0 ]] || exit "$status"
 PLANK_QT_CHECK_SCREEN_SELECTION=1 PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-two-screens.log" \
     bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/screen-selection.log"
+plank_qt_phase_complete 'Wayland, scale and screen selection'
 PLANK_QT_SESSION_TEST_BUILD="$PLANK_WORK_ROOT/qt-session-tests-asan" \
     PLANK_QT_SESSION_SANITIZERS=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
     UBSAN_OPTIONS=halt_on_error=1 \
     bash scripts/test/run-qt-session-tests.sh 2>&1 | tee "$reports/sanitizers.log"
+plank_qt_phase_complete 'Instrumented components'
 # Build the ordinary Ubuntu Client once, with all product preflight checks.
 # macOS retains its existing frontend and is compiled in its own hosted job.
 export CARGO_HOME="$PLANK_CARGO_ROOT" RUSTUP_HOME="$PLANK_RUSTUP_ROOT"
@@ -57,6 +72,7 @@ export PATH="$CARGO_HOME/bin:$PATH" CARGO_NET_OFFLINE=true
 bash scripts/build/build-client-package-binaries.sh "$PLANK_SOURCE_ROOT/apps/client" \
     "$PLANK_CLIENT_FFMPEG_WORK" "$PLANK_WORK_ROOT/client-build" \
     2>&1 | tee "$reports/client-build.log"
+cp "$PLANK_WORK_ROOT/client-build/tests/wacom.log" "$reports/"
 (
     cd "$PLANK_WORK_ROOT/client-build"
     # Qt playback must not quietly fall back to the legacy SDL renderer.
@@ -70,6 +86,7 @@ bash scripts/build/build-client-package-binaries.sh "$PLANK_SOURCE_ROOT/apps/cli
     }
     QT_QPA_PLATFORM=offscreen timeout 20 app/plank-client --version
 ) 2>&1 | tee "$reports/client-runtime.log"
+plank_qt_phase_complete 'Client build, packaged fixtures and runtime checks'
 # Drive both bookmark dialogs and Preferences through the actual launcher using a
 # throwaway profile. The test library is never installed or linked into PLANK.
 navigation="$PLANK_WORK_ROOT/client-navigation-smoke.so"
@@ -80,8 +97,8 @@ desktop="$PLANK_WORK_ROOT/launcher-screen.json"
 echo '{"screens":[{"name":"Desktop","width":1920,"height":1440}]}' > "$desktop"
 ultrawide="$PLANK_WORK_ROOT/launcher-ultrawide.json"
 echo '{"screens":[{"name":"Ultrawide","width":5120,"height":2160}]}' > "$ultrawide"
-navigation_failed=0
-for layout in headless 1 1.25 compact ultrawide; do
+plank_launcher_layout() (
+    layout=$1
     scale=$layout
     platform="offscreen:configfile=$desktop"
     extra_env=()
@@ -98,6 +115,7 @@ for layout in headless 1 1.25 compact ultrawide; do
         expected_capture=bookmark-headless.png
     fi
     profile=$(mktemp -d)
+    trap 'rm -rf -- "$profile"' EXIT
     destination="$reports/navigation-$layout"
     mkdir -p "$destination" "$profile/runtime"
     chmod 700 "$profile/runtime"
@@ -110,12 +128,25 @@ for layout in headless 1 1.25 compact ultrawide; do
         if [[ -d "$profile/state" ]]; then
             find "$profile/state" -type f -name '*.log' -exec tail -n 50 {} \;
         fi
-        navigation_failed=1
+        exit 1
     elif [[ ! -s $destination/$expected_capture ]]; then
         echo "Missing launcher screenshot: $expected_capture" >&2
-        navigation_failed=1
+        exit 1
     fi
-    rm -rf -- "$profile"
+)
+# Two isolated launchers at a time. Collect every result and keep the final
+# compositor smoke test independent of these offscreen profiles.
+navigation_failed=0
+layouts=(headless 1 1.25 compact ultrawide)
+for ((i=0; i<${#layouts[@]}; i+=2)); do
+    pids=()
+    for layout in "${layouts[@]:i:2}"; do
+        plank_launcher_layout "$layout" &
+        pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do
+        wait "$pid" || navigation_failed=1
+    done
 done
 test "$navigation_failed" = 0
 PLANK_QT_CLIENT_BINARY="$PLANK_WORK_ROOT/client-build/app/plank-client" \
@@ -124,4 +155,6 @@ PLANK_QT_CLIENT_BINARY="$PLANK_WORK_ROOT/client-build/app/plank-client" \
     PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-launcher.log" \
     bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/launcher-smoke.log"
 test -z "$(git status --porcelain)"
+plank_qt_phase_complete 'Launcher layouts and shutdown'
+echo >> "$GITHUB_STEP_SUMMARY"
 echo 'Qt/PipeWire, Wacom, package-upgrade and launcher gates passed for the ordinary Ubuntu Client; hardware acceptance remains separate.' >> "$GITHUB_STEP_SUMMARY"

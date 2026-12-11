@@ -46,3 +46,6 @@ case $role in
 esac
 test -z "$(git -C "$PLANK_SOURCE_ROOT" status --porcelain)"
 echo 'hosted_bootstrap_gate=pass'
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+  echo "Dependency preparation took ${SECONDS}s for $role." >> "$GITHUB_STEP_SUMMARY"
+fi

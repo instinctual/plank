@@ -25,7 +25,7 @@ case $role in
   linux-client)
     # Application-only USB headers: install after sealing prepared media
     # dependencies so Tangent support does not invalidate the FFmpeg cache.
-    sudo apt-get install -y --no-install-recommends libusb-1.0-0-dev
+    sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends libusb-1.0-0-dev
     python3 "$PLANK_SOURCE_ROOT/tests/packaging/test-client-policy-upgrade.py"
     source "$PLANK_SOURCE_ROOT/scripts/package/client-package-identity.sh"
     plank_client_package_identity
@@ -66,3 +66,6 @@ case $role in
 esac
 test -z "$(git -C "$PLANK_SOURCE_ROOT" status --porcelain)"
 echo 'hosted_build_gate=pass hardware_acceptance=not-performed'
+if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
+  echo "Build and qualification took ${SECONDS}s for $role." >> "$GITHUB_STEP_SUMMARY"
+fi

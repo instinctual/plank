@@ -15,6 +15,14 @@ spec.loader.exec_module(cache)
 
 
 class ProductDependencyCacheTests(unittest.TestCase):
+    def test_report_lists_only_this_products_verified_components(self):
+        result = io.StringIO()
+        cache.report_restores('linux-client', {'ffmpeg': 'internal-key'}, result)
+        self.assertIn('ffmpeg — restored and verified', result.getvalue())
+        self.assertIn('cargo — not restored', result.getvalue())
+        self.assertNotIn('internal-key', result.getvalue())
+        self.assertNotIn('boost', result.getvalue())
+
     def test_host_source_preparation_keeps_exact_pins_without_full_history(self):
         root = Path('/source-fixture')
         with patch.object(cache.subprocess, 'run') as run:
@@ -113,6 +121,16 @@ class ProductDependencyCacheTests(unittest.TestCase):
                         '160000,' + 'a' * 40 + ',apps/host/linux/' + pin], check=True)
         after = self.keys()
         self.assertEqual({key for key in before if before[key] != after[key]}, {('linux-host', 'ffmpeg')})
+
+    def test_vulkan_fixture_does_not_invalidate_host_media(self):
+        before = self.keys()
+        path = 'tests/vulkan-loader/id-filter-allocation-tests.patch'
+        self.write(self.host_deps / path, 'test only')
+        subprocess.run(['git', '-C', str(self.host_deps), 'add', path], check=True)
+        self.assertEqual(before, self.keys())
+
+    def test_videotoolbox_patch_only_changes_mac_libraries(self):
+        self.assert_changes_only(cache.VIDEOTOOLBOX_PATCH, {('macos-client', 'native')})
 
     def test_rocky_ignores_utilities_but_keeps_headers_and_runtime_libraries(self):
         packages = ['gcc-toolset-14-gcc=14', 'openssl-libs=3', 'libX11-devel=1',

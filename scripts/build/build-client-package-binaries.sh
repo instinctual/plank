@@ -1561,79 +1561,43 @@ for variant in production qt; do
   )
 done
 
-policy_test_build=$(mktemp -d --tmpdir plank-client-policy-test.XXXXXX)
-cleanup_policy_test() {
-  if [[ -d ${policy_test_build} ]]; then
-    find "$policy_test_build" -xdev -depth -mindepth 1 -delete
-    rmdir "$policy_test_build"
-  fi
-}
-trap cleanup_policy_test EXIT
+# The entire build directory was required to be empty. Stable paths let
+# sccache recognize unchanged qmake and moc inputs on the next clean runner.
+policy_test_build="$build_dir/tests/policy"
+mkdir "$policy_test_build"
 qmake6 "$source_dir/tests/plankclientpolicy/plankclientpolicy.pro" \
   -o "$policy_test_build/Makefile"
 make -C "$policy_test_build" -j"$(nproc)"
 QT_QPA_PLATFORM=offscreen "$policy_test_build/plankclientpolicy"
-cleanup_policy_test
-trap - EXIT
 echo "client_administrator_policy_test=pass"
 
-packed_test_build=$(mktemp -d --tmpdir plank-client-packed-test.XXXXXX)
-cleanup_packed_test() {
-  if [[ -d ${packed_test_build} ]]; then
-    find "$packed_test_build" -xdev -depth -mindepth 1 -delete
-    rmdir "$packed_test_build"
-  fi
-}
-trap cleanup_packed_test EXIT
+packed_test_build="$build_dir/tests/packed"
+mkdir "$packed_test_build"
 c++ -std=c++17 -O2 -Wall -Wextra -Werror \
   "$repo_dir/tests/video/packed-bt709-shader.cpp" \
   -I"$source_dir/app" $(pkg-config --cflags --libs egl glesv2) -o "$packed_test_build/shader"
 "$packed_test_build/shader"
-cleanup_packed_test
-trap - EXIT
 echo "client_packed_bt709_shader_gate=pass"
 
-wake_test_build=$(mktemp -d --tmpdir plank-client-relay-wake-test.XXXXXX)
-cleanup_wake_test() {
-  if [[ -d ${wake_test_build} ]]; then
-    find "$wake_test_build" -xdev -depth -mindepth 1 -delete
-    rmdir "$wake_test_build"
-  fi
-}
-trap cleanup_wake_test EXIT
+wake_test_build="$build_dir/tests/wake"
+mkdir "$wake_test_build"
 qmake6 "$source_dir/tests/relaywakeclient/relaywakeclient.pro" \
   -o "$wake_test_build/Makefile"
 make -C "$wake_test_build" -j"$(nproc)"
 QT_QPA_PLATFORM=offscreen "$wake_test_build/relaywakeclient"
-cleanup_wake_test
-trap - EXIT
 echo "client_relay_wake_test=pass"
 
-stage_test_build=$(mktemp -d --tmpdir plank-client-desktop-stage-test.XXXXXX)
-cleanup_stage_test() {
-  if [[ -d ${stage_test_build} ]]; then
-    find "$stage_test_build" -xdev -depth -mindepth 1 -delete
-    rmdir "$stage_test_build"
-  fi
-}
-trap cleanup_stage_test EXIT
+stage_test_build="$build_dir/tests/stage"
+mkdir "$stage_test_build"
 qmake6 "$source_dir/tests/desktopstage/desktopstage.pro" -o "$stage_test_build/Makefile"
 make -C "$stage_test_build" -j"$(nproc)"
 QT_QPA_PLATFORM=offscreen "$stage_test_build/desktopstage"
-cleanup_stage_test
-trap - EXIT
 echo "client_authenticated_desktop_stage_test=pass"
 python3 "$repo_dir/tests/packaging/test-client-reconnect-status.py" "$source_dir"
 echo "client_no_video_reconnect_status_gate=pass"
 
-bookmark_test_build=$(mktemp -d --tmpdir plank-client-bookmark-test.XXXXXX)
-cleanup_bookmark_test() {
-  if [[ -d ${bookmark_test_build} ]]; then
-    find "$bookmark_test_build" -xdev -depth -mindepth 1 -delete
-    rmdir "$bookmark_test_build"
-  fi
-}
-trap cleanup_bookmark_test EXIT
+bookmark_test_build="$build_dir/tests/bookmark"
+mkdir "$bookmark_test_build"
 for bookmark_test in launchersizing bookmarks outputtopology hostchoices changelog authenticationtakeover hosttruststore hosttlsguard internetconnectivity plankpresentation; do
   mkdir "$bookmark_test_build/$bookmark_test"
   qmake6 "$source_dir/tests/$bookmark_test/$bookmark_test.pro" \
@@ -1660,8 +1624,6 @@ python3 "$repo_dir/tests/auth/macos-client-launch.py" \
   --client "$bookmark_test_build/tls-launch/macos-client-launch" \
   --topology "$repo_dir/tests/protocol/macos-output-topology-v13.json" \
   --certificate-config "$repo_dir/probes/macos/https-cert.cnf"
-cleanup_bookmark_test
-trap - EXIT
 echo "client_host_aware_bookmark_test=pass"
 
 export PKG_CONFIG_PATH="${ffmpeg_prefix}/lib/pkgconfig"
@@ -1759,7 +1721,8 @@ cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
   "$build_dir/streaming-core/libstreaming-core.a" \
   -Wl,--wrap=LbqPollQueueElementIf -lpthread -lm -o "$build_dir/tests/native-input-replacement"
 timeout 30 "$build_dir/tests/native-input-replacement"
-bash "$repo_dir/scripts/test/test-linux-wacom.sh" "$source_dir" "$build_dir/tests/wacom-recovery"
+bash "$repo_dir/scripts/test/test-linux-wacom.sh" "$source_dir" "$build_dir/tests/wacom-recovery" \
+    2>&1 | tee "$build_dir/tests/wacom.log"
 bash "$repo_dir/scripts/test/test-audio-timestamps.sh" "$source_dir" \
   "$build_dir/tests/audio-timestamps" "$build_dir/streaming-core/libstreaming-core.a"
 # Require the actual Qt surface validator, EGL importer and shared packed

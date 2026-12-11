@@ -1,9 +1,10 @@
 # PLANK build time review
 
-Reviewed [main at c8aaceef2](https://github.com/instinctual/plank/commit/c8aaceef2cdbf92279b9b4660e5d3db97c84a60c)
-on December 11, 2026. The biggest opportunity is to avoid starting unrelated
-jobs. For a required Ubuntu build, the most repeatable delay is a service
-timeout during runner setup.
+The December 11, 2026 review used
+[main at c8aaceef2](https://github.com/instinctual/plank/commit/c8aaceef2cdbf92279b9b4660e5d3db97c84a60c)
+as its baseline. The findings below describe that revision. See the
+[build guide](../build/github-builds.md) for today's selection rules, cache
+boundaries, test coverage and manual build options.
 
 ## What a small change cost
 
@@ -29,16 +30,13 @@ the Mac Client started 10m 20s after the workflow was created and ran for
 includes prerequisite jobs and runner scheduling. A [clean Rocky build](https://github.com/instinctual/plank/actions/runs/48868476980)
 at that same revision took 11m 45s against 7m 18s with partial cache reuse.
 
-## Changes to prioritize
+## Findings on the baseline
 
 1. **Keep coverage when pushes overlap.** The [desktop workflow](../../../.github/workflows/build.yml)
-   cancels an older run for the same ref and product. A [four-product run](https://github.com/instinctual/plank/actions/runs/48880480512)
+   canceled an older run for the same ref and requested product. A [four-product run](https://github.com/instinctual/plank/actions/runs/48880480512)
    was canceled when the [next push](https://github.com/instinctual/plank/actions/runs/48881219478)
-   needed only policy checks. Each push compares just its own changes.
-   Give independent products separate cancellation groups, or include all
-   changes since the last successful build of each product. Keep manual
-   qualification independent. Also use `git diff --no-renames` for path
-   selection. Moving the embedded changelog to `docs/` in a temporary
+   needed only policy checks. Each push compared just its own changes.
+   Moving the embedded changelog to `docs/` in a temporary
    repository selected zero Clients because Git returned only the destination.
 
 2. **Select fewer jobs.** Three Dependabot pushes for [#46](https://github.com/instinctual/plank/pull/46)
@@ -52,17 +50,8 @@ at that same revision took 11m 45s against 7m 18s with partial cache reuse.
    | `7d0a4a023` | [43m 15s](https://github.com/instinctual/plank/actions/runs/48839723089) | [None](https://github.com/instinctual/plank/actions/runs/48839729620) |
    | `0eeefcc47` | [42m 04s](https://github.com/instinctual/plank/actions/runs/48848520133) | [None](https://github.com/instinctual/plank/actions/runs/48848534827) |
 
-   The selector defaults to all products for a new branch or an unavailable
-   previous revision. The logs report the selection but omit the reason.
-   Log the reason and run the product matrix once on the PR for bot updates.
-   Keep the privacy checks. For new feature branches, compare against a
-   verified merge base when possible. Keep full coverage when history is
-   unavailable.
-
-   The [selector](../../../scripts/ci/affected-products.py) selects all four
-   for each of these single-file changes. Narrow the mapping and test mixed
-   changes, moves and deletions. Keep all four builds for shared protocol,
-   version and unknown inputs.
+   The old selector defaulted to all products for a new branch or an unavailable
+   previous revision. It also selected all four for each of these changes.
 
    | Input | Consumers |
    | --- | --- |
@@ -75,44 +64,33 @@ at that same revision took 11m 45s against 7m 18s with partial cache reuse.
    90 seconds between processing the `dbus-broker` package trigger and the
    service failure. The [1.6.16](https://github.com/instinctual/plank/actions/runs/48861005542/job/150251878287)
    and [1.7.0](https://github.com/instinctual/plank/actions/runs/48864382467/job/150263838350)
-   jobs both show it. Test an isolated package provisioning step on disposable
-   runners. Verify the private D-Bus, GNOME, PipeWire and launcher tests still
-   run. Keep end-user package behavior unchanged.
+   jobs both show it. The delay occurred during runner setup before any
+   application compilation or testing.
 
 4. **Protect reusable dependencies.** GitHub reported 49 entries occupying
    9.93 GiB with a configured 10 GB limit. Eight Ubuntu and seven Rocky
    compiler snapshots accounted for 6.68 GiB. Each successful eligible job
-   uses a new archive key. Keep a small rolling set per active toolchain,
-   preserving a known-good restore before dropping older entries. Measure
-   actual misses before increasing storage. [GitHub cache eviction](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy)
+   used a new archive key. [GitHub cache eviction](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#usage-limits-and-eviction-policy)
 
-   The [FFmpeg cache keys](../../../scripts/ci/cache-dependencies.py) include
+   The [FFmpeg cache keys](../../../scripts/ci/cache-dependencies.py) included
    the Mac-only VideoToolbox patch on Ubuntu and a Vulkan test patch on Rocky.
-   Use explicit inputs per recipe, retaining all active patches, toolchain
-   identities, required source pins and receipt checks. Exercise both a cache
-   hit after an unrelated edit and a miss after a real dependency change.
    The [Rocky](../../../scripts/ci/host-object-cache.py) and
    [Ubuntu](../../../scripts/ci/compiler-cache.py) compiler keys both include
    a run ID and attempt. Restores can use a prior snapshot via the prefix.
    Reusing one immutable key forever would prevent later saves.
 
 5. **Separate fast feedback from qualification.** The Ubuntu Qt session suite
-   took 3m 20s across five invocations on the version change. Keep distinct
-   display scales, compositor and sanitizer coverage. Run the normal Wacom
-   fixture once per job instead of repeating it in the package builder, while
-   preserving standalone checks. For the Mac Host, the
-   [sequential display tests](../../../scripts/test/build-macos-preview.sh)
-   exercise real timeouts. Investigate overlapping isolated fixtures while
-   preserving all deadlines. The [five native Apple jobs](https://github.com/instinctual/plank/actions/runs/48881219407)
+   took 3m 20s across five invocations on the version change. Several tests
+   ran again in the package builder. For the Mac Host, the two independent
+   [display tests](../../../scripts/test/build-macos-preview.sh) waited for real
+   timeouts in sequence. The [five native Apple jobs](https://github.com/instinctual/plank/actions/runs/48881219407)
    spent 4m 22s to 7m 52s each on dependencies and policy tests. Their caches
-   hold downloads and toolchains. Measure compilation separately before
-   considering reuse by SDK, target and exact library inputs.
+   held downloads and toolchains.
 
    The [unsigned Mac Client](https://github.com/instinctual/plank/actions/runs/48861005542/job/150251878244)
    and [signed Mac Client](https://github.com/instinctual/plank/actions/runs/48861045825/job/150251969639)
    both compiled the same 1.6.16 revision. The signed job reruns compilation
-   and tests with a clean checkout. Measure a compiler cache for unsigned
-   jobs first. Keep signing isolated from untrusted outputs.
+   and tests with a clean checkout.
 
 ## Configuration and dependency checks
 
@@ -127,24 +105,97 @@ at that same revision took 11m 45s against 7m 18s with partial cache reuse.
   [local Telegraf example](../../../packaging/metrics/inputs.plank.conf).
   Keep the [Tangent driver](../../../packaging/README.md#tangent-element-panels)
   outside automatic kernel dependency resolution.
-- The [dispatch helper](../../../scripts/ci/dispatch.sh) rejects
-  `product=all` with `signed=true`. The workflow UI exposes both controls.
-  Under the current job conditions this combination selects Linux builds
-  and skips both Mac jobs. Validate the combination in the policy job too.
+- The [dispatch helper](../../../scripts/ci/dispatch.sh) and workflow policy
+  now both reject `product=all` with `signed=true`. Previously this combination
+  selected Linux builds and skipped both Mac jobs in the workflow UI.
 - The [shared internal TestFlight action](../../../.github/actions/apple-internal-testflight/action.yml)
-  still uses download v8.0.0 and upload v7.0.1. The workflow files updated by
-  [#46](https://github.com/instinctual/plank/pull/46) use v8.0.2 and v7.0.2.
-  Include composite actions in the next pin alignment and test their exact
-  references. Keep TestFlight delivery restricted to the approved main ref.
+  now uses the same download v8.0.2 and upload v7.0.2 pins as
+  [#46](https://github.com/instinctual/plank/pull/46). Policy tests check
+  the exact revisions. TestFlight delivery remains restricted to main.
 
-## Validation for the next change
+## Validation on build-efficiency
 
-Compare the same source with and without caches. Record selected jobs,
-queue time, package setup, restore keys, compiler statistics and test time.
-Check a single toolbar edit, a Host-only change, a documentation follow-up
-while builds run, a Dependabot PR and a shared version bump. A successful
-workflow should cover every affected product. Keep clean linking, full
-package tests, protected signing and installed hardware qualification.
+The [first push](https://github.com/instinctual/plank/actions/runs/48887096430)
+used the merge base with main and selected no desktop builds. The dedicated
+native workflow ran all five targets. A [policy change](https://github.com/instinctual/plank/actions/runs/48888382834)
+left all four active desktop jobs running. Local Git fixtures also cover
+renaming an embedded file into documentation and missing comparison history.
+Dependabot product builds now run on the PR, with push privacy checks retained.
+Confirm this on the next new Dependabot update.
+
+Removing 11 superseded compiler snapshots freed 4.87 GiB. The current
+Linux compiler snapshots remained available. Future maintenance runs only
+on the upstream default branch. It has no access to signing credentials.
+
+### Desktop build checks
+
+The [first desktop run](https://github.com/instinctual/plank/actions/runs/48887775094)
+populated the Linux FFmpeg keys and both unsigned Mac compiler stores. It
+already had access to the previous Linux compiler outputs. The same product
+code was used throughout, with changes to test and build scripts.
+
+All four products passed the [final repeat](https://github.com/instinctual/plank/actions/runs/48892331642)
+at `6dea00b5b`. Times cover complete jobs and exclude the wait for a runner.
+The last column shows the share of cacheable compiler requests served from
+the cache on the repeat.
+
+| Product | 1.7.0 baseline | First on branch | Repeat | Compiler hits |
+| --- | ---: | ---: | ---: | ---: |
+| [Rocky Host](https://github.com/instinctual/plank/actions/runs/48892331642/job/150362106405) | 7m 38s | 8m 16s | 6m 11s | 90.08% |
+| [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/48892331642/job/150362106543) | 17m 59s | 18m 24s | 13m 48s | 81.21% |
+| [macOS Host](https://github.com/instinctual/plank/actions/runs/48892331642/job/150362106646) | 10m 53s | 10m 57s | 9m 45s | 100% |
+| [macOS Client](https://github.com/instinctual/plank/actions/runs/48892331642/job/150362106693) | 9m | 10m 14s | 6m 12s | 95.79% |
+
+Combined desktop job time fell from 45m 30s on the baseline to 35m 56s.
+The final workflow took 14m 23s from creation to the last job finishing.
+All products started within 36 seconds, compared with up to 7m 59s on
+the first branch run. Runner availability and speed vary.
+
+Ubuntu compositor package setup took 25s compared with 115s on the baseline.
+Ubuntu bootstrap took 1s after the initial 293s to populate FFmpeg. The
+GNOME tests passed at 100% and 125%. All five offscreen launcher layouts,
+the Wayland launcher, ordinary and instrumented Wacom tests passed.
+Rocky sccache still counted four C/C++ cache errors, as on the earlier main
+build. It reported zero read errors, write errors or timeouts. The cause of
+the four entries remains unconfirmed.
+
+The package manifests and SHA-256 values matched their respective builds.
+Comparing the first and final Linux payloads showed identical executable
+code. Rocky differed in the embedded commit and build ID. Ubuntu differed
+in build metadata, the build ID and 152 resource timestamps in read-only
+data. The complete RPM and DEB files have distinct checksums.
+
+Two failures during the comparison prompted fixes.
+
+- On the [125% Wayland test](https://github.com/instinctual/plank/actions/runs/48890790194/job/150356857693),
+  the window had returned to its normal size before the restored fullscreen
+  glyph was visible. The test now waits for rendered pixels in both directions.
+  The same contrast and pixel count are required.
+- On [the next Ubuntu run](https://github.com/instinctual/plank/actions/runs/48891714149/job/150359948133),
+  an unrelated vendor feed returned HTTP 403. The hosted APT commands now
+  use the image's Ubuntu indexes only, with signature verification intact.
+
+### Native Apple clients
+
+These are the dependency preparation and policy test steps for the same
+source (`04d019d8a`) on [the first run](https://github.com/instinctual/plank/actions/runs/48887096454/attempts/1)
+and [the repeat](https://github.com/instinctual/plank/actions/runs/48887096454/attempts/2).
+The first run compiled the libraries. The repeat verified cached inventories
+and ran the same policy tests. Separate cache restore steps took 1–3 seconds.
+
+| Native target | First | Repeat |
+| --- | ---: | ---: |
+| macOS | 8m 28s | 3m 29s |
+| Vision device | 5m 09s | 33s |
+| Vision simulator | 4m 37s | 46s |
+| iPad device | 4m 57s | 30s |
+| iPad simulator | 4m 22s | 46s |
+
+The five steps saved 21m 29s of combined runner time. They run concurrently.
+Each application still compiles and runs its verification steps. No signing
+or TestFlight delivery was requested.
+
+## Shorter checks during development
 
 For immediate iteration, the [existing dispatch helper](../../../scripts/ci/dispatch.sh)
 offers `client-ui-preview` for the toolbar and `linux-native10-tests` for capture

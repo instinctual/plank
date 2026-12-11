@@ -107,6 +107,11 @@ def prepare(target):
     triple = TARGETS[target][1]
     run(["rustup", "toolchain", "install", rust, "--profile", "minimal", "--target", triple])
     recipe("prepare", target)
+    from build import library_key, toolchain
+    versions = toolchain(inputs, target)[-1]
+    key = library_key(target, Path(os.environ["PLANK_NATIVE_WORK"]), versions)
+    with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
+        stream.write(f"libraries=native-apple-libraries-v1-{target}-{key}\n")
 
 
 def dependencies(target):

@@ -2,7 +2,7 @@ name: Hosted builds
 
 on:
   push:
-    branches: ['**']
+    branches: ['**', '!dependabot/**']
   pull_request:
   workflow_dispatch:
     inputs:
@@ -43,10 +43,6 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: hosted-builds-${{ github.ref }}-${{ inputs.product || 'all' }}-${{ inputs.macos_host_min_os || '26.7' }}
-  cancel-in-progress: true
-
 env:
   BUILD_REF: ${{ github.head_ref || github.ref_name }}
   PYTHONDONTWRITEBYTECODE: '1'
@@ -67,8 +63,8 @@ jobs:
       - name: Install Qt Quick for the desktop Client
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends build-essential pkg-config libfontconfig1-dev \
+          sudo apt-get update -c scripts/ci/ubuntu-apt.conf -qq
+          sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends build-essential pkg-config libfontconfig1-dev \
             qt6-base-dev qt6-declarative-dev qt6-svg-plugins qml6-module-qtqml-workerscript \
             qml6-module-qtquick qml6-module-qtquick-controls qml6-module-qtquick-layouts \
             qml6-module-qtquick-templates qml6-module-qtquick-window
@@ -120,7 +116,10 @@ jobs:
         id: affected
         run: python3 scripts/ci/affected-products.py
       - name: Install source-gate test dependency
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ripgrep
+        run: |
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update -c scripts/ci/ubuntu-apt.conf
+          sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends ripgrep
       - run: python3 -m unittest discover -s tests/ci -v
       - name: Verify package identities and catalog coexistence
         run: python3 tests/packaging/test-package-collection.py -v
@@ -130,6 +129,10 @@ jobs:
   linux-host:
     if: ${{ (!inputs.product && contains(fromJSON(needs.policy.outputs.products), 'linux-host')) || inputs.product == 'all' || inputs.product == 'linux-host' }}
     needs: policy
+    # Supersede only the same product. A docs push must never cancel an RPM.
+    concurrency:
+      group: desktop-linux-host-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'auto' }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     container: rockylinux/rockylinux:9.7@sha256:53f4c6dcb34e1403bd93207351f0af9a593610faeb7165cb8a037346765199b0
     timeout-minutes: 180
@@ -174,6 +177,7 @@ jobs:
         id: host-compiler-cache
         run: python3 scripts/ci/host-object-cache.py prepare
       - name: Restore Host compiler outputs
+        id: host-objects
         if: ${{ !inputs.clean_bootstrap }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         with:
@@ -192,7 +196,7 @@ jobs:
         if: ${{ always() && steps.host-compiler-setup.outcome == 'success' }}
         run: python3 scripts/ci/host-object-cache.py report
       - name: Save verified Host compiler outputs
-        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' && !contains(steps.host-objects.outputs.cache-matched-key, github.sha) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         with:
           key: ${{ steps.host-compiler-cache.outputs.key }}
@@ -281,7 +285,7 @@ jobs:
           [[ "$REQUIRED_FFMPEG_CACHE" =~ ^plank-linux-client-ffmpeg-v3-[0-9a-f]{64}$ ]]
       - run: bash scripts/ci/install-linux-deps.sh client
       - name: Match the Client dependency fingerprint
-        run: sudo apt-get install -y --no-install-recommends libvulkan-dev
+        run: sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends libvulkan-dev
       - name: Select existing dependency cache
         id: dependencies
         run: python3 scripts/ci/cache-dependencies.py prepare --product linux-client
@@ -308,6 +312,9 @@ jobs:
   linux-client:
     if: ${{ (!inputs.product && contains(fromJSON(needs.policy.outputs.products), 'linux-client')) || inputs.product == 'all' || inputs.product == 'linux-client' }}
     needs: policy
+    concurrency:
+      group: desktop-linux-client-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'auto' }}
+      cancel-in-progress: true
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:
@@ -322,7 +329,10 @@ jobs:
       - run: bash scripts/ci/install-linux-deps.sh client
       - name: Install isolated compositor and software GPU test drivers
         run: |
-          sudo apt-get install -y --no-install-recommends gnome-shell dbus-x11 pipewire wireplumber \
+          # Only package installation is offline to systemd. The tests start
+          # their own buses and compositor without reloading the runner's bus.
+          sudo env SYSTEMD_OFFLINE=1 apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends \
+            gnome-shell dbus-x11 pipewire wireplumber \
             mesa-vulkan-drivers libvulkan-dev libgl1-mesa-dri \
             qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls \
             qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtqml-workerscript
@@ -344,6 +354,7 @@ jobs:
         id: compiler-cache
         run: python3 scripts/ci/compiler-cache.py prepare
       - name: Restore Ubuntu compiler outputs
+        id: ubuntu-objects
         if: ${{ !inputs.clean_bootstrap }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         with:
@@ -362,7 +373,7 @@ jobs:
         if: ${{ always() && steps.compiler-setup.outcome == 'success' }}
         run: python3 scripts/ci/compiler-cache.py report
       - name: Save verified Ubuntu compiler outputs
-        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' && !contains(steps.ubuntu-objects.outputs.cache-matched-key, github.sha) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         with:
           key: ${{ steps.compiler-cache.outputs.key }}
@@ -420,6 +431,9 @@ jobs:
   macos:
     if: ${{ !inputs.signed && ((!inputs.product && needs.policy.outputs.macos != '[]') || inputs.product == 'all' || inputs.product == 'macos-host' || inputs.product == 'macos-client') }}
     needs: policy
+    concurrency:
+      group: desktop-macos-${{ matrix.product }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'auto' }}
+      cancel-in-progress: true
     runs-on: xcode-27
     timeout-minutes: 120
     strategy:
@@ -454,7 +468,31 @@ jobs:
         with:
           operation: save
           product: macos-${{ matrix.product }}
+      - name: Prepare unsigned Mac compiler cache
+        if: ${{ !inputs.clean_bootstrap }}
+        id: mac-compiler
+        run: bash scripts/ci/macos-object-cache.sh prepare "${{ matrix.product }}"
+      - name: Restore unsigned Mac compiler outputs
+        if: ${{ !inputs.clean_bootstrap }}
+        id: mac-restore
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
+        with:
+          path: ${{ steps.mac-compiler.outputs.path }}
+          key: ${{ steps.mac-compiler.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.mac-compiler.outputs.prefix }}
+      - name: Check Mac compiler reuse
+        if: ${{ !inputs.clean_bootstrap }}
+        run: bash scripts/ci/macos-object-cache.sh verify
       - run: bash scripts/ci/build.sh macos-${{ matrix.product }}
+      - name: Report Mac compiler reuse
+        if: ${{ always() && steps.mac-compiler.outcome == 'success' }}
+        run: bash scripts/ci/macos-object-cache.sh report
+      - name: Save verified unsigned Mac compiler outputs
+        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' && steps.mac-restore.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
+        with:
+          path: ${{ steps.mac-compiler.outputs.path }}
+          key: ${{ steps.mac-compiler.outputs.prefix }}${{ github.sha }}
       - name: Explain unsigned build scope
         run: echo 'Unsigned compile/test only. No distributable macOS package, signing credentials, or hardware acceptance.' >> "$GITHUB_STEP_SUMMARY"
       - name: Report disk usage

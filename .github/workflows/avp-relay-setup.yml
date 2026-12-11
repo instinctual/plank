@@ -2,6 +2,7 @@ name: AVP Relay Setup app
 
 on:
   push:
+    branches-ignore: ['dependabot/**']
     paths: &inputs
       - 'apps/avp-relay/VERSION'
       - 'apps/avp-relay/LICENSE'

@@ -81,6 +81,8 @@ class NativePolicyTests(unittest.TestCase):
             self.assertEqual(set(re.findall(r"secrets\.(\w+)", protected)),
                              {"PLANK_ASC_KEY_ID", "PLANK_ASC_ISSUER_ID", "PLANK_ASC_PRIVATE_KEY"})
         self.assertIn("using: composite", signing)
+        self.assertIn("actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9", signing)
+        self.assertIn("actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", signing)
         self.assertIn("if: always()", signing)
         self.assertNotIn("secrets.", signing)
         for key in ("PLANK_ASC_KEY_ID", "PLANK_ASC_ISSUER_ID", "PLANK_ASC_PRIVATE_KEY"):
@@ -145,6 +147,11 @@ class NativePolicyTests(unittest.TestCase):
 
     def test_download_cache_never_contains_products_or_credentials(self):
         text = (ROOT / ".github/workflows/apple-native.yml").read_text()
+        self.assertEqual(text.count("key: ${{ steps.prepared.outputs.libraries }}"), 2)
+        self.assertEqual(text.count("${{ env.PLANK_NATIVE_WORK }}/install\n"), 2)
+        self.assertEqual(text.count("${{ env.PLANK_NATIVE_WORK }}/dependencies.json\n"), 2)
+        self.assertIn("!inputs.testflight && github.event_name != 'pull_request'", text)
+        self.assertLess(text.index("Build and verify unsigned"), text.index("Save verified native libraries"))
         self.assertIn("github.event_name != 'pull_request'", text)
         self.assertNotIn("restore-keys:", text)
         self.assertNotIn("/cargo/target", text)
