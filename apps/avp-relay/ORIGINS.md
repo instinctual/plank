@@ -10,3 +10,8 @@ is the revision shipped in the 0.6.8 installer. Its upstream Git archive SHA-256
 is `fcc72945f4d3a2efc8d3dc55f6702aa131c08223a587219aba4fc6a2df542652`.
 The original authors, GPL notices, firmware licenses, and vendored worker
 attribution remain with the code. New changes to all components belong here.
+
+Both relay services compile the common pairing and TCP helpers in
+[`shared/pairing`](shared/pairing/). Each service supplies its own wire protocol,
+identity store and enrollment policy. The native Apple clients and Relay Setup
+compile the same [registration request and receipt](shared/registration/).

@@ -59,6 +59,8 @@ pin = json.loads((root / 'usr/share/plank-avp-relay/drawing-source.json').read_t
 assert pin['path'] == 'apps/avp-relay/drawing'
 assert re.fullmatch(r'[0-9a-f]{40}', pin['commit'])
 assert re.fullmatch(r'[0-9a-f]{64}', pin['archive_sha256'])
+assert pin['shared_pairing']['path'] == 'apps/avp-relay/shared/pairing'
+assert re.fullmatch(r'[0-9a-f]{64}', pin['shared_pairing']['archive_sha256'])
 license_file = root / 'usr/share/doc/plank-avp-relay/drawing-LICENSE'
 assert license_file.is_file() or license_file.with_name(license_file.name + '.gz').is_file()
 assert (root / 'usr/share/doc/plank-avp-relay/drawing-worker-provenance.md').is_file()

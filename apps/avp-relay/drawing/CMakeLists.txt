@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(plank_tablet_relay LANGUAGES C CXX)
 
+set(pairing_dir "${CMAKE_CURRENT_SOURCE_DIR}/../shared/pairing")
+
 enable_testing()
 add_library(plank_relay_protocol STATIC src/protocol.c src/session.c)
 target_include_directories(plank_relay_protocol PUBLIC src)
@@ -124,19 +126,19 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_link_libraries(noise_vector_test PRIVATE PkgConfig::SODIUM)
         add_test(NAME noise_vector_test COMMAND noise_vector_test)
 
-        add_library(plank_relay_cpace STATIC src/cpace.c)
-        target_include_directories(plank_relay_cpace PUBLIC src)
+        add_library(plank_relay_cpace STATIC "${pairing_dir}/cpace.c")
+        target_include_directories(plank_relay_cpace PUBLIC "${pairing_dir}")
         target_compile_features(plank_relay_cpace PUBLIC c_std_11)
         target_link_libraries(plank_relay_cpace PUBLIC PkgConfig::SODIUM)
 
-        add_executable(cpace_vector_test tests/cpace_vector_test.c src/cpace.c)
-        target_include_directories(cpace_vector_test PRIVATE src)
+        add_executable(cpace_vector_test tests/cpace_vector_test.c "${pairing_dir}/cpace.c")
+        target_include_directories(cpace_vector_test PRIVATE "${pairing_dir}")
         target_compile_definitions(cpace_vector_test PRIVATE PLTR_CPACE_TESTING=1)
         target_link_libraries(cpace_vector_test PRIVATE PkgConfig::SODIUM)
         add_test(NAME cpace_vector_test COMMAND cpace_vector_test)
 
-        add_library(plank_relay_confirm STATIC src/confirm.c)
-        target_include_directories(plank_relay_confirm PUBLIC src)
+        add_library(plank_relay_confirm STATIC "${pairing_dir}/confirm.c")
+        target_include_directories(plank_relay_confirm PUBLIC "${pairing_dir}")
         target_compile_features(plank_relay_confirm PUBLIC c_std_11)
         target_link_libraries(plank_relay_confirm PUBLIC PkgConfig::SODIUM)
 
@@ -193,8 +195,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_compile_features(plank_relay_identity PUBLIC c_std_11)
         target_link_libraries(plank_relay_identity PUBLIC plank_relay_noise PkgConfig::SODIUM)
 
-        add_library(plank_relay_pair_budget STATIC src/pair_budget.c)
-        target_include_directories(plank_relay_pair_budget PUBLIC src)
+        add_library(plank_relay_pair_budget STATIC "${pairing_dir}/pair_budget.c")
+        target_include_directories(plank_relay_pair_budget PUBLIC src "${pairing_dir}")
         target_compile_features(plank_relay_pair_budget PUBLIC c_std_11)
         target_link_libraries(plank_relay_pair_budget PUBLIC plank_relay_identity)
 
@@ -232,13 +234,13 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         add_test(NAME session_dispatcher_test COMMAND session_dispatcher_test)
 
         add_library(plank_relay_tcp_session STATIC src/tcp_session.cpp)
-        target_include_directories(plank_relay_tcp_session PUBLIC src)
+        target_include_directories(plank_relay_tcp_session PUBLIC src PRIVATE "${pairing_dir}")
         target_compile_features(plank_relay_tcp_session PUBLIC cxx_std_17)
         target_link_libraries(plank_relay_tcp_session PUBLIC
             plank_relay_session_dispatcher plank_relay_identity)
 
-        add_library(plank_relay_tcp_pair_session STATIC src/tcp_pair_session.cpp)
-        target_include_directories(plank_relay_tcp_pair_session PUBLIC src)
+        add_library(plank_relay_tcp_pair_session STATIC "${pairing_dir}/tcp_pair_session.cpp")
+        target_include_directories(plank_relay_tcp_pair_session PUBLIC src "${pairing_dir}")
         target_compile_features(plank_relay_tcp_pair_session PUBLIC cxx_std_17)
         target_link_libraries(plank_relay_tcp_pair_session PUBLIC
             plank_relay_pairing plank_relay_pad)

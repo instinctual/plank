@@ -17,12 +17,14 @@ on:
       - 'rust-toolchain.toml'
       - 'apps/avp-relay/src/**'
       - 'apps/avp-relay/drawing/**'
+      - 'apps/avp-relay/shared/registration/**'
+      - 'apps/avp-relay/shared/pairing/confirm.*'
+      - 'apps/avp-relay/shared/pairing/cpace.*'
+      - 'apps/avp-relay/shared/pairing/pair_budget.*'
       - 'apps/avp-relay/tests/fixtures/**'
       - '.github/workflows/apple-native.yml'
-      - '.github/actions/apple-internal-testflight/**'
-      - 'scripts/ci/apple-native*.py'
+      - 'scripts/ci/apple-native.py'
       - 'scripts/ci/block-external-plank-fetches.sh'
-      - 'tests/ci/test_apple_native.py'
   pull_request:
     branches: [main]
     paths: *native-inputs

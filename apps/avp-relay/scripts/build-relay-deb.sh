@@ -52,13 +52,15 @@ git -C "$repo_root" archive "$source_commit" -- "$source_path" |
 mkdir -p "$stage/source/debian/vendor"
 cp "$archive" "$stage/source/debian/vendor/"
 drawing_archive=$(git -C "$repo_root" archive "$source_commit" -- "$source_path/drawing" | sha256sum)
-python3 - "$stage/source/debian/vendor/drawing-source.json" "$source_commit" "$source_path/drawing" "${drawing_archive%% *}" <<'RECEIPT'
+pairing_archive=$(git -C "$repo_root" archive "$source_commit" -- "$source_path/shared/pairing" | sha256sum)
+python3 - "$stage/source/debian/vendor/drawing-source.json" "$source_commit" "$source_path" "${drawing_archive%% *}" "${pairing_archive%% *}" <<'RECEIPT'
 import json
 from pathlib import Path
 import sys
 
-receipt, commit, path, digest = sys.argv[1:]
-Path(receipt).write_text(json.dumps({"commit": commit, "path": path, "archive_sha256": digest,
+receipt, commit, root, drawing, pairing = sys.argv[1:]
+Path(receipt).write_text(json.dumps({"commit": commit, "path": root + "/drawing", "archive_sha256": drawing,
+                                    "shared_pairing": {"path": root + "/shared/pairing", "archive_sha256": pairing},
                                     "license": "GPL-3.0-or-later"}, indent=2) + "\n")
 RECEIPT
 (

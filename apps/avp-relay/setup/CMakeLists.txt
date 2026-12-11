@@ -13,6 +13,7 @@ if(NOT APPLE)
 endif()
 
 get_filename_component(RELAY_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+include("${RELAY_ROOT}/shared/registration/Sources.cmake")
 set(PLANK_SODIUM_PREFIX "" CACHE PATH "Pinned libsodium prefix from build-avp-relay.sh")
 if(NOT EXISTS "${PLANK_SODIUM_PREFIX}/include/sodium.h" OR
    NOT EXISTS "${PLANK_SODIUM_PREFIX}/lib/libsodium.a")
@@ -26,12 +27,12 @@ endif()
 
 add_library(CRelayProtocol STATIC
     "${RELAY_ROOT}/src/protocol.c" "${RELAY_ROOT}/src/session.c"
-    "${RELAY_ROOT}/src/noise.c" "${RELAY_ROOT}/src/cpace.c"
-    "${RELAY_ROOT}/src/confirm.c" "${RELAY_ROOT}/src/link.c"
+    "${RELAY_ROOT}/src/noise.c" "${RELAY_ROOT}/shared/pairing/cpace.c"
+    "${RELAY_ROOT}/shared/pairing/confirm.c" "${RELAY_ROOT}/src/link.c"
     "${RELAY_ROOT}/src/client_pair.c" "${RELAY_ROOT}/src/client_link.c")
 target_compile_features(CRelayProtocol PRIVATE c_std_11)
 target_include_directories(CRelayProtocol PUBLIC
-    "${RELAY_ROOT}/src" "${RELAY_ROOT}/apple/RelayProtocol/include"
+    "${RELAY_ROOT}/src" "${RELAY_ROOT}/shared/pairing" "${RELAY_ROOT}/apple/RelayProtocol/include"
     PRIVATE "${PLANK_SODIUM_PREFIX}/include")
 target_link_libraries(CRelayProtocol PUBLIC "${PLANK_SODIUM_PREFIX}/lib/libsodium.a")
 
@@ -50,9 +51,8 @@ add_library(RelaySetupKit STATIC
     "${RELAY_ROOT}/apple/RelaySetupKit/TabletReadings.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/TabletManagement.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/DrawingHandoff.swift"
-    "${RELAY_ROOT}/apple/RelaySetupKit/DrawingRegistrationRequest.swift"
+    ${PLANK_REGISTRATION_SOURCES}
     "${RELAY_ROOT}/apple/RelaySetupKit/DrawingEnrollment.swift"
-    "${RELAY_ROOT}/apple/RelaySetupKit/DrawingRegistrationReceipt.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayNetworkSettings.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayWifi.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayPairingClient.swift"

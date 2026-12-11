@@ -6,26 +6,29 @@ root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 mkdir -p "$1"; out=$(cd -- "$1" && pwd); cd "$root"
 raw="$root/../avp-relay/drawing/src"
 managed="$root/../avp-relay/src"
+pairing="$root/../avp-relay/shared/pairing"
 sodium="$PLANK_RELAY_SODIUM_PREFIX"
 objects=()
-for part in protocol session noise cpace confirm link client_link client_pair client_enrollment identity; do
-    xcrun clang -O0 -D_DARWIN_C_SOURCE -I"$raw" -I"$sodium/include" -c "$raw/$part.c" -o "$out/raw-$part.o"
-    objects+=("$out/raw-$part.o")
+for src in "$raw"/{protocol,session,noise,link,client_link,client_pair,client_enrollment,identity}.c "$pairing"/{confirm,cpace}.c; do
+    name=${src##*/}; obj="$out/raw-${name%.c}.o"
+    xcrun clang -O0 -D_DARWIN_C_SOURCE -I"$raw" -I"$pairing" -I"$sodium/include" -c "$src" -o "$obj"
+    objects+=("$obj")
 done
 ar rcs "$out/raw.a" "${objects[@]}"
 objects=()
-for part in ble_lab protocol session link noise cpace confirm identity pair_budget pairing pair_wire client_link; do
+for src in "$managed"/{ble_lab,protocol,session,link,noise,identity,pairing,pair_wire,client_link}.c "$pairing"/{confirm,cpace,pair_budget}.c; do
+    name=${src##*/}; obj="$out/setup-${name%.c}.o"
     xcrun clang -O0 -D_DARWIN_C_SOURCE -DPLTR_SOFTWARE_VERSION=\"mac-relay-test\" \
-        -include apple-native/Bridge/PlankMacSetupNamespace.h -I"$managed" -I"$sodium/include" -c "$managed/$part.c" -o "$out/setup-$part.o"
-    objects+=("$out/setup-$part.o")
+        -include apple-native/Bridge/PlankMacSetupNamespace.h -I"$managed" -I"$pairing" -I"$sodium/include" -c "$src" -o "$obj"
+    objects+=("$obj")
 done
-xcrun clang -O0 -Iapple-native/Bridge -I"$managed" -I"$sodium/include" -c apple-native/Bridge/PlankMacSetup.c -o "$out/setup-wrapper.o"
+xcrun clang -O0 -Iapple-native/Bridge -I"$managed" -I"$pairing" -I"$sodium/include" -c apple-native/Bridge/PlankMacSetup.c -o "$out/setup-wrapper.o"
 objects+=("$out/setup-wrapper.o")
 ar rcs "$out/setup.a" "${objects[@]}"
-xcrun clang -O0 -D_DARWIN_C_SOURCE -Iapple-native/Bridge -I"$managed" -I"$sodium/include" apple-native/Tests/PlankMacSetupTests.c \
+xcrun clang -O0 -D_DARWIN_C_SOURCE -Iapple-native/Bridge -I"$managed" -I"$pairing" -I"$sodium/include" apple-native/Tests/PlankMacSetupTests.c \
     "$out/setup.a" "$sodium/lib/libsodium.a" -o "$out/setup-test"
 "$out/setup-test"
-cpp=(-std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge -Iapp/streaming/input -I../../protocol/plank-transport/include -I../client/app/streaming/input -I"$raw" -I"$sodium/include")
+cpp=(-std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge -Iapp/streaming/input -I../../protocol/plank-transport/include -I../client/app/streaming/input -I"$raw" -I"$pairing" -I"$sodium/include")
 xcrun clang++ "${cpp[@]}" apple-native/Bridge/PlankMacRelay.cpp apple-native/Tests/PlankMacRelayTests.cpp \
     "$out/raw.a" "$sodium/lib/libsodium.a" -o "$out/relay-core"
 "$out/relay-core"

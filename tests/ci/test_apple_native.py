@@ -2,6 +2,7 @@
 import importlib.util
 import io
 import hashlib
+from fnmatch import fnmatchcase
 import json
 import os
 from pathlib import Path
@@ -26,6 +27,39 @@ delivery = load("native_delivery", ROOT / "scripts/ci/apple-native-testflight.py
 
 
 class NativePolicyTests(unittest.TestCase):
+    def test_unsigned_workflows_only_rebuild_for_compiled_inputs(self):
+        workflows = {}
+        for name in ('apple-native', 'avp-relay-setup', 'avp-relay'):
+            workflow = (ROOT / f'.github/workflows/{name}.yml').read_text()
+            filters = re.search(r'    paths: &(\S+)\n((?:      - [^\n]+\n)+)', workflow)
+            self.assertIsNotNone(filters, name)
+            self.assertIn('    paths: *' + filters[1], workflow)
+            workflows[name] = re.findall(r"      - '([^']+)'", filters[2])
+
+        def selected(path):
+            result = set()
+            for workflow, patterns in workflows.items():
+                for pattern in patterns:
+                    if fnmatchcase(path, pattern.lstrip('!')):
+                        if pattern.startswith('!'):
+                            result.discard(workflow)
+                        else:
+                            result.add(workflow)
+            return result
+
+        for path in ('docs/development/build/apple-native-builds.md', 'scripts/ci/apple-native-testflight.py',
+                     'tests/ci/test_apple_native.py', '.github/actions/apple-internal-testflight/action.yml'):
+            self.assertEqual(selected(path), set(), path)
+        shared = 'apps/avp-relay/shared/'
+        self.assertEqual(selected(shared + 'registration/DrawingRegistrationReceipt.swift'),
+                         {'apple-native', 'avp-relay-setup'})
+        self.assertEqual(selected(shared + 'pairing/cpace.c'), set(workflows))
+        self.assertEqual(selected(shared + 'pairing/tcp_io.hpp'), {'avp-relay'})
+        self.assertEqual(selected('scripts/ci/apple-native.py'), {'apple-native'})
+        self.assertEqual(selected('scripts/ci/avp-relay-setup.py'), {'avp-relay-setup'})
+        hosted = (ROOT / '.github/workflows/build.yml').read_text()
+        self.assertIn('python3 -m unittest discover -s tests/ci', hosted)
+
     def test_only_hosted_mac_builders_and_protected_signing(self):
         workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
         self.assertNotIn("self-hosted", workflow)
@@ -77,6 +111,17 @@ class NativePolicyTests(unittest.TestCase):
         names = re.findall(r'"\$\{PLANK_APPLE_SHARED\}/([^"]+)"', manifest)
         self.assertEqual(len(names), len(set(names)))
         self.assertTrue(all((shared / name).is_file() for name in names))
+        relay = ROOT / 'apps/avp-relay'
+        registration = relay / 'shared/registration'
+        setup = (relay / 'setup/CMakeLists.txt').read_text()
+        for consumer in (setup, manifest):
+            self.assertIn('/shared/registration/Sources.cmake', consumer)
+            self.assertIn('${PLANK_REGISTRATION_SOURCES}', consumer)
+        for model in ('DrawingRegistrationRequest.swift', 'DrawingRegistrationReceipt.swift'):
+            self.assertTrue((registration / model).is_file())
+            self.assertIn(model, (registration / 'Sources.cmake').read_text())
+            self.assertFalse((shared / 'Models' / model).exists())
+            self.assertFalse((relay / 'apple/RelaySetupKit' / model).exists())
         source_files = {p.relative_to(shared).as_posix() for name in ("Models", "Services")
                         for p in (shared / name).glob("*.swift")}
         self.assertEqual(source_files - set(names),

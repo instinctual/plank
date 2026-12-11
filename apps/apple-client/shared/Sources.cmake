@@ -1,5 +1,6 @@
 # Source membership is explicit so adding a file cannot silently change a pilot.
 set(PLANK_APPLE_SHARED "${CMAKE_CURRENT_LIST_DIR}")
+include("${CMAKE_CURRENT_LIST_DIR}/../../avp-relay/shared/registration/Sources.cmake")
 
 set(PLANK_APPLE_CORE_SOURCES
     "${PLANK_APPLE_SHARED}/Models/HostBookmark.swift"
@@ -27,8 +28,7 @@ set(PLANK_APPLE_CORE_SOURCES
 )
 
 set(PLANK_APPLE_DRAWING_SOURCES
-    "${PLANK_APPLE_SHARED}/Models/DrawingRegistrationReceipt.swift"
-    "${PLANK_APPLE_SHARED}/Models/DrawingRegistrationRequest.swift"
+    ${PLANK_REGISTRATION_SOURCES}
     "${PLANK_APPLE_SHARED}/Models/PlankDrawingHandoff.swift"
     "${PLANK_APPLE_SHARED}/Models/PlankRelayRegistry.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankDrawingIdentityStore.swift"

@@ -64,15 +64,17 @@ target_sources(PlankMac PRIVATE ${mac_icon})
 set(rust_target "aarch64-apple-darwin")
 plank_link_native_transport(PlankMac "${rust_target}" MACOSX_DEPLOYMENT_TARGET)
 plank_link_drawing_client(PlankMac)
-# Keep the managed management codec separate from the drawing codec. Both
-# identities and wire contracts retain their pinned implementations.
-add_library(PlankMacSetupCrypto STATIC Bridge/PlankMacSetup.c)
-foreach(part ble_lab protocol session link noise cpace confirm identity pair_budget pairing pair_wire)
+# Setup has its own wire protocol and symbol namespace.
+add_library(PlankMacSetupCrypto STATIC Bridge/PlankMacSetup.c
+    "${PLANK_RELAY_PAIRING_DIR}/cpace.c" "${PLANK_RELAY_PAIRING_DIR}/confirm.c"
+    "${PLANK_RELAY_PAIRING_DIR}/pair_budget.c")
+foreach(part ble_lab protocol session link noise identity pairing pair_wire)
     target_sources(PlankMacSetupCrypto PRIVATE ${PLANK_MANAGED_RELAY_SOURCE_DIR}/src/${part}.c)
 endforeach()
 target_compile_definitions(PlankMacSetupCrypto PRIVATE _DARWIN_C_SOURCE=1 PLTR_SOFTWARE_VERSION="mac-relay-0.1.0")
 target_compile_options(PlankMacSetupCrypto PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/Bridge/PlankMacSetupNamespace.h)
-target_include_directories(PlankMacSetupCrypto PRIVATE ${PLANK_MANAGED_RELAY_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR}/Bridge ${PLANK_RELAY_SODIUM_PREFIX}/include)
+target_include_directories(PlankMacSetupCrypto PRIVATE ${PLANK_MANAGED_RELAY_SOURCE_DIR}/src
+    ${PLANK_RELAY_PAIRING_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/Bridge ${PLANK_RELAY_SODIUM_PREFIX}/include)
 target_link_libraries(PlankMacSetupCrypto PUBLIC ${PLANK_RELAY_SODIUM_PREFIX}/lib/libsodium.a)
 target_include_directories(PlankMac PRIVATE
     ${PLANK_APPLE_SHARED}/Input

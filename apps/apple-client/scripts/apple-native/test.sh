@@ -9,6 +9,11 @@ mkdir -p "$output"
 python3 "$repo/scripts/apple-native/test_build.py"
 vision="$repo/visionos-native"
 shared="$repo/shared"
+registration="$repo/../avp-relay/shared/registration"
+xcrun --sdk macosx swiftc -Onone -parse-as-library \
+    "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
+    "$vision/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration"
+PLANK_HANDOFF_FIXTURES="$repo/../avp-relay/tests/fixtures/plank-drawing-handoff-v1" "$output/drawing-registration"
 for name in WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery RelayApprovalRoutes; do
     command=(xcrun --sdk macosx swiftc -Onone -parse-as-library
         "$shared/Services/Plank${name}.swift")
