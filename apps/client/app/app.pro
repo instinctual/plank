@@ -1,13 +1,8 @@
+include(../streaming-core/headers.pri)
 QT += core quick network quickcontrols2 svg
 CONFIG += c++17
 
 unix:contains(CONFIG, plank-transport) {
-    isEmpty(PLANK_TRANSPORT_DIR) {
-        PLANK_TRANSPORT_DIR = $$(PLANK_TRANSPORT_DIR)
-    }
-    isEmpty(PLANK_TRANSPORT_DIR) {
-        PLANK_TRANSPORT_DIR = $$clean_path($$PWD/../../../protocol/plank-transport)
-    }
     !exists($$PLANK_TRANSPORT_DIR/Cargo.toml) {
         error("PLANK native transport Cargo.toml is missing: $$PLANK_TRANSPORT_DIR")
     }
@@ -41,7 +36,6 @@ unix:contains(CONFIG, plank-transport) {
     PRE_TARGETDEPS += $$PLANK_TRANSPORT_LIBRARY
     QMAKE_CLEAN += $$PLANK_TRANSPORT_CARGO_TARGET_DIR
 
-    INCLUDEPATH += $$PLANK_TRANSPORT_DIR/include
     LIBS += $$PLANK_TRANSPORT_LIBRARY -ldl -lpthread -lm
     !macx: LIBS += -lrt
     macx: LIBS += -framework Security -framework SystemConfiguration
@@ -266,10 +260,9 @@ QML_IMPORT_PATH =
 # Additional import path used to resolve QML modules just for Qt Quick Designer
 QML_DESIGNER_IMPORT_PATH =
 
-LIBS += -L$$OUT_PWD/../moonlight-common-c/ -lmoonlight-common-c
+LIBS += -L$$OUT_PWD/../streaming-core/ -lstreaming-core
 
-INCLUDEPATH += $$PWD/../moonlight-common-c/moonlight-common-c/src
-DEPENDPATH += $$PWD/../moonlight-common-c/moonlight-common-c/src
+DEPENDPATH += $$PWD/../streaming-core/src
 
 LIBS += -L$$OUT_PWD/../qmdnsengine/ -lqmdnsengine
 

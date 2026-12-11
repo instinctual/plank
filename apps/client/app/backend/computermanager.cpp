@@ -7,7 +7,7 @@
 #include "nvhttp.h"
 #include "settings/plankclientpolicy.h"
 
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <QtEndian>
 
 #include <QThread>

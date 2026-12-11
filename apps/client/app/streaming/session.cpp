@@ -22,7 +22,7 @@
 #include "macapplication.h"
 #endif
 
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include "utils.h"
 
 #ifdef HAVE_FFMPEG
@@ -2414,7 +2414,7 @@ bool Session::startConnectionAsync(bool reconnecting,
     hostInfo.serverInfoAppVersion = siAppVersion.data();
     hostInfo.serverCodecModeSupport = m_Computer->serverCodecModeSupport;
 
-    // moonlight-common-c fills missing callbacks in the caller-owned table.
+    // streaming-core fills missing callbacks in the caller-owned table.
     // Restore the pull/push decoder contract before every reuse of this
     // Session for a PLANK desktop handoff.
     m_VideoCallbacks.submitDecodeUnit =

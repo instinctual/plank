@@ -17,7 +17,7 @@
 #include "plankcallbacktarget.h"
 #include <thread>
 
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <opus_multistream.h>
 #include "settings/streamingpreferences.h"
 #include "video/decoder.h"

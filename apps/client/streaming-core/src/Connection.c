@@ -1,4 +1,4 @@
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 #include <stdatomic.h>
 
 static int stage = STAGE_NONE;

@@ -8,7 +8,7 @@
 #include "../input/linuxwacom.h"
 #include "../input/linuxrawwacom.h"
 #endif
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QThread>

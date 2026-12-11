@@ -1,4 +1,4 @@
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 #include <stdatomic.h>
 
 typedef struct _QUEUED_REFERENCE_FRAME_CONTROL {

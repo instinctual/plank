@@ -2,7 +2,7 @@
 #include "linuxrawwacom.h"
 #include "linuxpenmetrics.h"
 
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <plank.h>
 #include <QtEndian>
 #include <libudev.h>

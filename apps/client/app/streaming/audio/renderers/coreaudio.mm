@@ -5,7 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <cmath>
 
 extern "C" {

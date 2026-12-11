@@ -1,4 +1,4 @@
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 
 int extractVersionQuadFromString(const char* string, int* quad) {
     const char* nextNumber = string;

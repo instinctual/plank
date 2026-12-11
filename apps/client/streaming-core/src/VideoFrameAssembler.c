@@ -1,4 +1,4 @@
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 #include <stdatomic.h>
 
 // Parameter sets plus picture data: AVC has three views, HEVC four. AUD/SEI

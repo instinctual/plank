@@ -21,7 +21,7 @@
 #elif defined(NXDK)
 // nxdk exposes Win32-style threading primitives, but its network stack is
 // lwIP with POSIX/BSD socket compatibility headers. Pull in the socket-facing
-// headers from the POSIX side so moonlight-common-c uses the Unix backend.
+// headers from the POSIX side so streaming-core uses the Unix backend.
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <unistd.h>
@@ -93,7 +93,7 @@
 #endif
 
 #include <stdio.h>
-#include "Limelight.h"
+#include "plank_client_stream.h"
 
 #define Limelog(s, ...) \
     if (ListenerCallbacks.logMessage) \

@@ -1,4 +1,4 @@
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 
 static int64_t nextAudioPresentationTimeUs;
 

@@ -1,7 +1,7 @@
 #include <QtGlobal>
 #include <QDebug>
 #include "../monotonicclock.h"
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include "ffmpeg.h"
 #include "decodepump.h"
 #include "decodepacket.h"

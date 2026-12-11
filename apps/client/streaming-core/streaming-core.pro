@@ -6,7 +6,7 @@
 
 QT -= core gui
 
-TARGET = moonlight-common-c
+TARGET = streaming-core
 TEMPLATE = lib
 
 # Build a static library
@@ -14,24 +14,15 @@ CONFIG += staticlib
 
 # Include global qmake defs
 include(../globaldefs.pri)
+include(headers.pri)
 
 unix:contains(CONFIG, plank-transport) {
-    isEmpty(PLANK_TRANSPORT_DIR) {
-        PLANK_TRANSPORT_DIR = $$(PLANK_TRANSPORT_DIR)
-    }
-    isEmpty(PLANK_TRANSPORT_DIR) {
-        PLANK_TRANSPORT_DIR = $$clean_path($$PWD/../../../protocol/plank-transport)
-    }
-    !exists($$PLANK_TRANSPORT_DIR/include/plank_transport_input.h) {
-        error("PLANK transport input header is missing: $$PLANK_TRANSPORT_DIR")
-    }
-    INCLUDEPATH += $$PLANK_TRANSPORT_DIR/include
     DEFINES += PLANK_TRANSPORT=1
 }
 
 unix: DEFINES += HAVE_CLOCK_GETTIME=1
 
-COMMON_C_DIR = $$PWD/moonlight-common-c
+COMMON_C_DIR = $$PWD
 SOURCES += \
     $$COMMON_C_DIR/src/AudioStream.c \
     $$COMMON_C_DIR/src/Connection.c \
@@ -44,9 +35,7 @@ SOURCES += \
     $$COMMON_C_DIR/src/VideoFrameAssembler.c \
     $$COMMON_C_DIR/src/VideoStream.c
 HEADERS += \
-    $$COMMON_C_DIR/src/Limelight.h
-INCLUDEPATH += \
-    $$COMMON_C_DIR/src
+    $$COMMON_C_DIR/src/plank_client_stream.h
 
 CONFIG(debug, debug|release) {
     # Enable asserts on debug builds

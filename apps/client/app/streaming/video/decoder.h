@@ -3,7 +3,7 @@
 #include <cstdint>
 
 #include <QSize>
-#include <Limelight.h>
+#include <plank_client_stream.h>
 
 class IFFmpegRendererFactory;
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Platform.h"
-#include "Limelight.h"
+#include "plank_client_stream.h"
 #include "PlatformThreads.h"
 #include "Video.h"
 

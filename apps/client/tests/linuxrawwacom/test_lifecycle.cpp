@@ -1,6 +1,6 @@
 #include "../../app/streaming/input/linuxrawwacom.h"
 #include "../../app/streaming/input/linuxwacom.h"
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <plank.h>
 #include <libudev.h>
 #include <cstdlib>

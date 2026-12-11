@@ -3,7 +3,7 @@
 #include "macrawwacomasync.h"
 #include "macrawwacomlogic.h"
 #include "linuxrawwacom.h" // shared device-family policy; no Linux dependencies
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <IOKit/hid/IOHIDManager.h>
 #include <IOKit/hid/IOHIDKeys.h>
 #include <IOKit/hidsystem/IOHIDLib.h>

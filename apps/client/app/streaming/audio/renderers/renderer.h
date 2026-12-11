@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <QtGlobal>
 
 class IAudioRenderer

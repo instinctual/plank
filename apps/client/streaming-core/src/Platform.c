@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 #if defined(LC_POSIX)
 #include <signal.h>
 #endif

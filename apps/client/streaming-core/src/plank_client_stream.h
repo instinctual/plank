@@ -1,5 +1,5 @@
 //
-// This header exposes the public streaming API for client usage
+// PLANK desktop Client streaming API. Derived from Moonlight common-C.
 //
 
 #pragma once
@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdbool.h>
-#include "plank.h"
+#include <plank_protocol_constants.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -16,21 +16,6 @@ extern "C" {
 // Enable this definition during debugging to enable assertions
 //#define LC_DEBUG
 
-// Values for the 'colorSpace' field below.
-// Rec. 2020 is not supported with H.264 video streams on GFE hosts.
-#define COLORSPACE_REC_601  0
-#define COLORSPACE_REC_709  1
-#define COLORSPACE_REC_2020 2
-#define COLORSPACE_IDENTITY_GBR 3 // Full-range G,B,R planes signaled with matrix coefficients 0
-
-// Values for the 'colorRange' field below
-#define COLOR_RANGE_LIMITED  0
-#define COLOR_RANGE_FULL     1
-
-// This function returns a string that you SHOULD append to the /launch and /resume
-// query parameter string. This is used to enable certain extended functionality
-// with Sunshine hosts. The returned string is owned by moonlight-common-c and
-// should not be freed by the caller.
 typedef struct _STREAM_CONFIGURATION {
     // Dimensions in pixels of the desired video stream
     int width;
@@ -198,24 +183,6 @@ const unsigned char* LiVideoFrameData(const DECODE_UNIT* unit);
 // The maximum number of channels supported
 #define AUDIO_CONFIGURATION_MAX_CHANNEL_COUNT 8
 
-// Passed in StreamConfiguration.supportedVideoFormats to specify supported codecs
-// and to DecoderRendererSetup() to specify selected codec.
-#define VIDEO_FORMAT_H264            0x0001 // H.264 High Profile
-#define VIDEO_FORMAT_H264_HIGH8_422  0x0002 // H.264 High 4:2:2 8-bit Profile
-#define VIDEO_FORMAT_H264_HIGH8_444  0x0004 // H.264 High 4:4:4 8-bit Profile
-#define VIDEO_FORMAT_H264_HIGH10_444 0x0008 // H.264 High 4:4:4 10-bit Profile
-#define VIDEO_FORMAT_H264_HIGH10_422 0x0010 // H.264 High 4:2:2 10-bit Profile
-#define VIDEO_FORMAT_H265            0x0100 // HEVC Main Profile
-#define VIDEO_FORMAT_H265_MAIN10     0x0200 // HEVC Main10 Profile
-#define VIDEO_FORMAT_H265_REXT8_444  0x0400 // HEVC RExt 4:4:4 8-bit Profile
-#define VIDEO_FORMAT_H265_REXT10_444 0x0800 // HEVC RExt 4:4:4 10-bit Profile
-
-// Masks for clients to use to match video codecs without profile-specific details.
-#define VIDEO_FORMAT_MASK_H264   0x001F
-#define VIDEO_FORMAT_MASK_H265   0x0F00
-#define VIDEO_FORMAT_MASK_10BIT  0x0A18
-#define VIDEO_FORMAT_MASK_YUV444 0x0C0C
-#define VIDEO_FORMAT_MASK_YUV422 0x0012
 
 // If set in the renderer capabilities field, this flag will cause audio/video data to
 // be submitted directly from the receive thread. This should only be specified if the
@@ -469,24 +436,6 @@ typedef struct _CONNECTION_LISTENER_CALLBACKS {
 // Use this function to zero the connection callbacks when allocated on the stack or heap
 void LiInitializeConnectionCallbacks(PCONNECTION_LISTENER_CALLBACKS clCallbacks);
 
-// ServerCodecModeSupport values
-#define SCM_H264            0x00000001
-#define SCM_HEVC            0x00000100
-#define SCM_HEVC_MAIN10     0x00000200
-#define SCM_H264_HIGH8_444  0x00040000 // Sunshine extension
-#define SCM_HEVC_REXT8_444  0x00080000 // Sunshine extension
-#define SCM_HEVC_REXT10_444 0x00100000 // Sunshine extension
-#define SCM_IDENTITY_GBR_444 0x00800000 // PLANK identity G,B,R plane mapping
-#define SCM_H264_HIGH10_444 0x01000000 // PLANK H.264 High 4:4:4 10-bit extension
-#define SCM_H264_HIGH8_422  0x02000000 // PLANK H.264 High 4:2:2 8-bit extension
-#define SCM_H264_HIGH10_422 0x04000000 // PLANK H.264 High 4:2:2 10-bit extension
-
-// SCM masks to identify various codec capabilities
-#define SCM_MASK_H264   (SCM_H264 | SCM_H264_HIGH8_422 | SCM_H264_HIGH8_444 | SCM_H264_HIGH10_422 | SCM_H264_HIGH10_444)
-#define SCM_MASK_HEVC   (SCM_HEVC | SCM_HEVC_MAIN10 | SCM_HEVC_REXT8_444 | SCM_HEVC_REXT10_444)
-#define SCM_MASK_10BIT  (SCM_H264_HIGH10_422 | SCM_H264_HIGH10_444 | SCM_HEVC_MAIN10 | SCM_HEVC_REXT10_444)
-#define SCM_MASK_YUV444 (SCM_H264_HIGH8_444 | SCM_H264_HIGH10_444 | SCM_HEVC_REXT8_444 | SCM_HEVC_REXT10_444)
-#define SCM_MASK_YUV422 (SCM_H264_HIGH8_422 | SCM_H264_HIGH10_422)
 
 typedef struct _SERVER_INFORMATION {
     // Server host name or IP address in text form
@@ -565,24 +514,6 @@ const char* LiGetStageName(int stage);
 // are clamped before queuing; button/key transitions are coalescing barriers.
 int LiSendMousePositionEvent(short x, short y, short referenceWidth, short referenceHeight);
 
-// Normalized pen events, also used by the platform tablet fallback. The numeric
-// event/tool values are stable wire identifiers, not generic touchscreen support.
-#define LI_TOUCH_EVENT_HOVER       0x00
-#define LI_TOUCH_EVENT_DOWN        0x01
-#define LI_TOUCH_EVENT_UP          0x02
-#define LI_TOUCH_EVENT_MOVE        0x03
-#define LI_TOUCH_EVENT_CANCEL      0x04
-#define LI_TOUCH_EVENT_BUTTON_ONLY 0x05
-#define LI_TOUCH_EVENT_HOVER_LEAVE 0x06
-#define LI_TOUCH_EVENT_CANCEL_ALL  0x07
-#define LI_ROT_UNKNOWN 0xFFFF
-#define LI_TOOL_TYPE_UNKNOWN 0x00
-#define LI_TOOL_TYPE_PEN     0x01
-#define LI_TOOL_TYPE_ERASER  0x02
-#define LI_PEN_BUTTON_PRIMARY   0x01
-#define LI_PEN_BUTTON_SECONDARY 0x02
-#define LI_PEN_BUTTON_TERTIARY  0x04
-#define LI_TILT_UNKNOWN 0xFF
 // Coordinates, pressure/distance and contact axes are normalized to [0,1].
 // Rotation is degrees or LI_ROT_UNKNOWN; tilt is degrees or LI_TILT_UNKNOWN.
 // Cancel/leave must release state even when a display viewport is unavailable.
@@ -592,30 +523,16 @@ int LiSendPenEvent(uint8_t eventType, uint8_t toolType, uint8_t penButtons,
                    uint16_t rotation, uint8_t tilt);
 
 // This function queues a mouse button event to be sent to the remote server.
-#define BUTTON_ACTION_PRESS 0x07
-#define BUTTON_ACTION_RELEASE 0x08
-#define BUTTON_LEFT 0x01
-#define BUTTON_MIDDLE 0x02
-#define BUTTON_RIGHT 0x03
-#define BUTTON_X1 0x04
-#define BUTTON_X2 0x05
 int LiSendMouseButtonEvent(char action, int button);
 
 // This function queues a keyboard event to be sent to the remote server.
 // Key codes are Win32 Virtual Key (VK) codes and interpreted as keys on
 // a US English layout.
-#define KEY_ACTION_DOWN 0x03
-#define KEY_ACTION_UP 0x04
-#define MODIFIER_SHIFT 0x01
-#define MODIFIER_CTRL 0x02
-#define MODIFIER_ALT 0x04
-#define MODIFIER_META 0x08
 int LiSendKeyboardEvent(short keyCode, char keyAction, char modifiers);
 
 // Similar to LiSendKeyboardEvent() but allows the client to inform the host that
 // the keycode was not mapped to a standard US English scancode and should be
 // interpreted as-is. This is a Sunshine protocol extension.
-#define SS_KBE_FLAG_NON_NORMALIZED 0x01
 int LiSendKeyboardEvent2(short keyCode, char keyAction, char modifiers, char flags);
 
 // This function queues an UTF-8 encoded text to be sent to the remote server.
@@ -755,13 +672,6 @@ void LiCompleteVideoFrame(VIDEO_FRAME_HANDLE handle, int drStatus);
 void LiRequestIdrFrame(void);
 
 // This function returns any extended feature flags supported by the host.
-#define LI_FF_PEN_TOUCH_EVENTS        0x01 // Normalized pen events supported; value retained
-// Feature bit 0x02 is reserved (retired controller touch).
-#define LI_FF_RAW_HID_TABLET          0x04 // PLANK encrypted raw HID tablet transport supported
-#define LI_FF_DYNAMIC_VIDEO_BITRATE   0x08 // PLANK active-session video bitrate updates supported
-#define LI_FF_ENCODER_TARGET_ACK      0x10 // PLANK exact startup target and applied-target acknowledgement supported
-#define LI_FF_RAW_HID_FOCUS_SUSPEND   0x20 // PLANK preserves raw HID endpoints while client focus is suspended
-#define LI_FF_LOCAL_CURSOR             PLANK_CURSOR_HOST_FEATURE_FLAG // PLANK host cursor shape/hotspot transport supported
 uint32_t LiGetHostFeatureFlags(void);
 
 // Requests a new video encoder bitrate for the active stream. The host applies

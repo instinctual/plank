@@ -1,10 +1,11 @@
+include(../../streaming-core/headers.pri)
 QT += core gui network qml testlib
 CONFIG += console testcase c++17 link_pkgconfig
 CONFIG -= app_bundle
 PKGCONFIG += openssl
 TEMPLATE = app
 TARGET = bookmarks
-INCLUDEPATH += ../../app ../../moonlight-common-c/moonlight-common-c/src \
+INCLUDEPATH += ../../app \
     ../../qmdnsengine ../../qmdnsengine/qmdnsengine/src/include
 SOURCES += test_bookmarks.cpp \
     ../../app/backend/computermanager.cpp \

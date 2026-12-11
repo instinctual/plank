@@ -6,7 +6,7 @@
 #include "macpreviewlaunch.h"
 #include "hosttlsguard.h"
 
-#include <Limelight.h>
+#include <plank_client_stream.h>
 
 #include <QUrl>
 #include <QNetworkAccessManager>

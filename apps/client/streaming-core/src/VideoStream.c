@@ -1,4 +1,4 @@
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 
 static PLT_THREAD decoderThread;
 static RTP_VIDEO_STATS nativeVideoStats;

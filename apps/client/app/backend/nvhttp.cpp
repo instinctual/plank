@@ -5,7 +5,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QScopedPointer>
-#include <Limelight.h>
+#include <plank_client_stream.h>
 
 #include <utility>
 #include <memory>

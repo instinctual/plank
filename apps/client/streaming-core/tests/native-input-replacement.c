@@ -1,6 +1,6 @@
 // Deterministic scheduling fixture for the actual input worker. The ELF linker
 // wrapper pauses after an atomic poll; it never changes queue or packet data.
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 #include "plank_transport_input.h"
 #include <stdatomic.h>
 #include <stdio.h>

@@ -2,7 +2,7 @@
 
 #include "outputtopology.h"
 #include "macmediafeatures.h"
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <QByteArray>
 
 // Schema7 carries independently versioned media features. Negotiation never changes the selected video encoding profile.

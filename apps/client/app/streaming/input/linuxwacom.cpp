@@ -1,7 +1,7 @@
 #include <QDebug>
 #include "linuxwacom.h"
 
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <libinput.h>
 #include <libudev.h>
 

@@ -1,7 +1,7 @@
 // Exercise the production adapter with an immutable fake udev topology and
 // fault-injected device I/O. No physical device is opened or grabbed.
 #include "../../app/streaming/input/linuxrawwacom.h"
-#include <Limelight.h>
+#include <plank_client_stream.h>
 #include <plank.h>
 #include <QtEndian>
 #include <libudev.h>

@@ -1,4 +1,4 @@
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 #include "plank_transport_input.h"
 #include <stdatomic.h>
 #include <stddef.h>
