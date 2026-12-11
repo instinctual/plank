@@ -6,7 +6,3 @@
 	path = apps/client
 	url = https://github.com/instinctual/plank-client.git
 	branch = main
-[submodule "third_party/kyber-kymux"]
-	path = third_party/kyber-kymux
-	url = https://github.com/instinctual/plank-kymux.git
-	branch = main

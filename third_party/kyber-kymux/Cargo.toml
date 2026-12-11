@@ -1,0 +1,16 @@
+[workspace]
+package.edition = "2024"
+resolver = "2"
+
+members = [
+    "kycom",
+    "kymux",
+    "kymux-types",
+    "kymux-util",
+    "kynet",
+    "kyproto",
+    "kywebsocket",
+]
+
+[workspace.lints.clippy]
+unused_async = "warn"

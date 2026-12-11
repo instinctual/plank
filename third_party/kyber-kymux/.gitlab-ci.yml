@@ -1,0 +1,236 @@
+variables:
+  GIT_SUBMODULE_STRATEGY: recursive
+  DEBIAN_IMAGE: ${CI_REGISTRY}/${ROOT_NAMESPACE}/ops/docker-images/debian-trixie:82eefa1cd6bf2f1365708bbf980f6b667898b20a
+  WASM_IMAGE: ${CI_REGISTRY}/${ROOT_NAMESPACE}/ops/docker-images/debian-wasm:705aa5ac0fba2133ef5cb00d1106b57cca9ad043
+  WIN64_IMAGE: ${CI_REGISTRY}/${ROOT_NAMESPACE}/ops/docker-images/debian-win64:a3d1e282885b1ef5fd5fdbbf7a7d8e0b3a33de15
+  MACOS_RUST_VERSION: 1.89.0
+  DESKTOP_FEATURES: backend-quinn,backend-wtransport,backend-actix-ws,ipc
+  WEB_FEATURES: backend-webtransport-js,backend-websocket-js
+
+stages:
+  - lint
+  - build
+  - test
+  - misc
+
+.variables-windows-x86_64: &variables-windows-x86_64
+  CARGO_BUILD_TARGET: x86_64-pc-windows-gnu
+
+.variables-macos-x86_64: &variables-macos-x86_64
+  CARGO_BUILD_TARGET: x86_64-apple-darwin
+
+.variables-macos-arm64: &variables-macos-arm64
+  CARGO_BUILD_TARGET: aarch64-apple-darwin
+
+lint:
+  stage: lint
+  image: $DEBIAN_IMAGE
+  tags:
+    - docker
+  only:
+    - main
+    - merge_requests
+    - tags
+  script:
+    - cargo fmt -- --check
+  cache: []
+
+build-debian-trixie-x86_64:
+  stage: build
+  image: $DEBIAN_IMAGE
+  tags:
+    - docker
+  only:
+    - main
+    - merge_requests
+    - tags
+  script: |
+    cargo build \
+      --examples \
+      --features $DESKTOP_FEATURES
+
+test-debian-trixie-x86_64:
+  stage: test
+  image: $DEBIAN_IMAGE
+  tags:
+    - docker
+  only:
+    - main
+    - merge_requests
+    - tags
+  needs:
+    - build-debian-trixie-x86_64
+  script: |
+    cargo test \
+      --release \
+      --features $DESKTOP_FEATURES
+
+clippy-debian-trixie-x86_64:
+  stage: misc
+  image: $DEBIAN_IMAGE
+  tags:
+    - docker
+  only:
+    - main
+    - merge_requests
+    - tags
+  needs:
+    - build-debian-trixie-x86_64
+  script: |
+    cargo clippy \
+      --features $DESKTOP_FEATURES \
+      -- -D warnings
+
+build-windows-x86_64:
+  stage: build
+  image: $WIN64_IMAGE
+  tags:
+    - docker
+  only:
+    - main
+    - merge_requests
+    - tags
+  script: |
+    cargo build \
+      --target x86_64-pc-windows-gnu \
+      --examples \
+      --features $DESKTOP_FEATURES
+
+test-windows-x86_64:
+  stage: test
+  image: $WIN64_IMAGE
+  tags:
+    - docker
+  only:
+    - main
+    - merge_requests
+    - tags
+  needs:
+    - build-windows-x86_64
+  script: |
+    cargo test \
+      --target x86_64-pc-windows-gnu \
+      --release \
+      --features $DESKTOP_FEATURES \
+      --no-run
+
+clippy-windows-x86_64:
+  stage: misc
+  image: $WIN64_IMAGE
+  tags:
+    - docker
+  only:
+    - main
+    - merge_requests
+    - tags
+  needs:
+    - build-windows-x86_64
+  script: |
+    cargo clippy \
+      --target x86_64-pc-windows-gnu \
+      --features $DESKTOP_FEATURES \
+      -- -D warnings
+
+.macos-common:
+  before_script: |
+    rustup override set $MACOS_RUST_VERSION
+
+.build-macos-common:
+  extends: .macos-common
+  stage: build
+  tags:
+    - macos
+  only:
+    - main
+    - merge_requests
+    - tags
+  script: |
+    cargo build \
+      --examples \
+      --features $DESKTOP_FEATURES
+
+.clippy-macos-common:
+  extends: .macos-common
+  stage: misc
+  tags:
+    - macos
+  only:
+    - main
+    - merge_requests
+    - tags
+  script: |
+    cargo clippy \
+      --features $DESKTOP_FEATURES \
+      -- -D warnings
+
+build-macos-x86_64:
+  extends: .build-macos-common
+  when: manual
+  variables: *variables-macos-x86_64
+
+clippy-macos-x86_64:
+  extends: .clippy-macos-common
+  when: manual
+  variables: *variables-macos-x86_64
+  needs:
+    - build-macos-x86_64
+
+build-macos-arm64:
+  extends: .build-macos-common
+  variables: *variables-macos-arm64
+
+test-macos-arm64:
+  extends: .macos-common
+  variables: *variables-macos-arm64
+  stage: test
+  tags:
+    - macos
+  only:
+    - main
+    - merge_requests
+    - tags
+  needs:
+    - build-macos-arm64
+  script: |
+    cargo test \
+      --release \
+      --features $DESKTOP_FEATURES
+
+clippy-macos-arm64:
+  extends: .clippy-macos-common
+  variables: *variables-macos-arm64
+  needs:
+    - build-macos-arm64
+
+build-wasm:
+  stage: build
+  image: $WASM_IMAGE
+  tags:
+    - docker
+  only:
+    - main
+    - merge_requests
+    - tags
+  script: |
+    RUSTFLAGS=--cfg=web_sys_unstable_apis cargo build \
+      --target wasm32-unknown-unknown \
+      -p kymux \
+      --features $WEB_FEATURES
+
+clippy-wasm:
+  stage: misc
+  image: $WASM_IMAGE
+  tags:
+    - docker
+  only:
+    - main
+    - merge_requests
+    - tags
+  needs:
+    - build-wasm
+  script: |
+    RUSTFLAGS=--cfg=web_sys_unstable_apis cargo clippy \
+      --target wasm32-unknown-unknown \
+      -p kymux \
+      --features $WEB_FEATURES \
+      -- -D warnings
