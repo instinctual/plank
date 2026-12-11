@@ -5,7 +5,9 @@
 #include "host-network-policy.h"
 #include <arpa/inet.h>
 #include <stdatomic.h>
+#include <sysexits.h>
 #include <time.h>
+#include <unistd.h>
 
 @implementation PLANKMacHostRuntime {
     PLANKMacAuthenticationSession *_sessions;
@@ -16,8 +18,11 @@
     id<PLANKMacPreviewCapture> (^_capture)(void);
     id<PLANKMacInputDevice> (^_input)(void);
     NSString *_address, *_certificate, *_privateKey;
-    BOOL _started, _displayPrepared, _displayRestorationFailed;
+    BOOL _started, _displayPrepared, _displayRestorationFailed, _displayLifetimeStarted;
+    BOOL _displayOperationFinishing;
+    BOOL _displayRetirementRequested, _displayRetirementEligible;
     dispatch_group_t _displayOperation;
+    dispatch_source_t _displayRestoreTimer;
     uint64_t _displayGeneration;
     atomic_bool _stopping;
     NSString *_takeoverToken;
@@ -87,22 +92,73 @@
     }
 }
 - (void)finishDisplayOperation:(dispatch_group_t)operation {
+    void (^retire)(void) = nil;
     @synchronized(self) {
         NSAssert(_displayOperation == operation, @"display operation ownership changed");
+        if (_displayRestoreTimer) {
+            _displayOperationFinishing = YES;
+            return; // Late restoration still owns this reservation.
+        }
+        // Restoring modes leaves CGVirtualDisplay registered until owner exit.
+        // Wake can select its old mirror-master configuration even while idle.
+        // Close admission while still owning this reservation, so a new launch
+        // cannot race the process exit. A replacement preparation keeps its
+        // lease, and late teardown generations never reach this reservation.
+        if (_displayRetirementRequested && _displayRetirementEligible && !_displayPrepared &&
+                !atomic_load(&_stopping) && self.retireDisplayOwner) {
+            atomic_store(&_stopping, true);
+            retire = self.retireDisplayOwner;
+        }
         _displayOperation = nil;
+        _displayOperationFinishing = NO;
+        _displayRetirementRequested = NO;
     }
     dispatch_group_leave(operation);
+    if (retire) retire();
 }
 // Caller owns a display reservation. Restoration cannot overlap preparation.
 - (BOOL)restoreReservedDisplay {
     BOOL prepared;
-    @synchronized(self) { ++_displayGeneration; prepared = _displayPrepared; }
-    BOOL restored = !prepared || !self.releaseDisplay || self.releaseDisplay();
+    dispatch_group_t operation;
+    dispatch_source_t timer;
     @synchronized(self) {
-        _displayRestorationFailed = !restored;
-        if (restored) _displayPrepared = NO;
+        NSAssert(!_displayRestoreTimer, @"restoration must remain exclusive");
+        ++_displayGeneration; prepared = _displayPrepared || _displayLifetimeStarted; operation = _displayOperation;
+        if (!prepared || !self.releaseDisplay) return !_displayRestorationFailed;
+        timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
+            dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+        _displayRestoreTimer = timer;
     }
-    return restored;
+    dispatch_semaphore_t finished = dispatch_semaphore_create(0);
+    __block BOOL restored = NO;
+    __block atomic_bool completed = false;
+    // WindowServer can stall the main queue. Keep the reservation until the
+    // callback wins or the coordinator observes this worker's actual exit.
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC), DISPATCH_TIME_FOREVER, 0);
+    dispatch_source_set_event_handler(timer, ^{
+        if (atomic_exchange(&completed, true)) return;
+        NSLog(@"PLANK display restoration timed out after 30 seconds. Exiting graphical worker");
+        _exit(EX_TEMPFAIL);
+    });
+    dispatch_resume(timer);
+    self.releaseDisplay(^(BOOL ok, BOOL localDisplay) {
+        if (atomic_exchange(&completed, true)) return;
+        dispatch_source_cancel(timer);
+        BOOL finishOperation;
+        @synchronized(self) {
+            restored = ok;
+            NSAssert(self->_displayOperation == operation, @"late restoration lost its reservation");
+            self->_displayRestorationFailed = !ok;
+            self->_displayRetirementEligible = ok && localDisplay;
+            if (ok) self->_displayPrepared = NO;
+            self->_displayRestoreTimer = nil;
+            finishOperation = self->_displayOperationFinishing;
+        }
+        dispatch_semaphore_signal(finished);
+        if (finishOperation) [self finishDisplayOperation:operation];
+    });
+    if (dispatch_semaphore_wait(finished, dispatch_time(DISPATCH_TIME_NOW, 7*NSEC_PER_SEC))) return NO;
+    @synchronized(self) { return restored; }
 }
 - (void)releaseDisplayGeneration:(uint64_t)generation completion:(void (^)(void))completion {
     dispatch_group_t pending, operation = nil;
@@ -117,6 +173,7 @@
             // Shutdown may reserve restoration after closing admission.
             operation = _displayOperation = dispatch_group_create();
             dispatch_group_enter(operation);
+            _displayRetirementRequested = YES;
         }
     }
     if (pending) {
@@ -127,7 +184,20 @@
     }
     @try { [self restoreReservedDisplay]; }
     @finally { [self finishDisplayOperation:operation]; }
-    if (completion) completion();
+    // Shutdown completion must not run ahead of a late main-queue restore.
+    if (completion) dispatch_group_notify(operation, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), completion);
+}
+- (void)abandonDisplayAfterDelay {
+    uint64_t generation;
+    @synchronized(self) {
+        if (!_displayLifetimeStarted) return;
+        generation = _displayGeneration;
+    }
+    __weak typeof(self) weakSelf = self;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60*NSEC_PER_SEC),
+        dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+            [weakSelf releaseDisplayGeneration:generation completion:nil];
+        });
 }
 - (BOOL)recoverTopologyAuthorized:(BOOL (^)(void))authorized {
     if (!self.recoverDisplay) return NO;
@@ -145,7 +215,10 @@
         unsigned status = 0;
         if (!valid() || [self permissionError:&status] || ![self restoreReservedDisplay]) return NO;
         return self.recoverDisplay(valid) && valid();
-    } @finally { [self finishDisplayOperation:operation]; }
+    } @finally {
+        [self abandonDisplayAfterDelay];
+        [self finishDisplayOperation:operation];
+    }
 }
 - (NSDictionary *)prepareDisplayRequest:(NSDictionary *)request token:(NSString *)token
                                   peer:(NSData *)peer valid:(BOOL (^)(void))requestValid status:(unsigned *)status {
@@ -177,6 +250,7 @@
     if (permissionError) return permissionError;
     dispatch_group_t operation = [self reserveDisplayOperation];
     if (!operation) { *status = 503; return nil; }
+    BOOL touchedDisplay = NO;
     @try {
         PLANKMacPreviewSession *stream;
         BOOL needsTakeover;
@@ -216,10 +290,14 @@
             }
             NSLog(@"PLANK authenticated session transfer drained; preparing replacement display");
         }
+        touchedDisplay = YES;
         if ((stream && stream.state != PLANKMacPreviewStopped) || !valid() || ![self restoreReservedDisplay]) {
             *status = 503; return nil;
         }
-        @synchronized(self) { _displayPrepared = self.releaseDisplay != nil; }
+        @synchronized(self) {
+            _displayPrepared = self.releaseDisplay != nil;
+            _displayLifetimeStarted |= _displayPrepared;
+        }
         if (!self.prepareDisplay(width, height, scale, request[@"encoding_mode"], valid) || !valid()) {
             [self restoreReservedDisplay];
             NSLog(@"PLANK desktop preparation failed: %ux%u", width, height);
@@ -233,18 +311,13 @@
             ![topology[@"capture"][@"encoding_profile"] isEqual:PLANKMacEncodingProfile(request[@"encoding_mode"])] || !valid()) {
             [self restoreReservedDisplay]; *status = 503; return nil;
         }
-        uint64_t generation;
-        BOOL prepared;
-        @synchronized(self) { generation = _displayGeneration; prepared = _displayPrepared; }
-        if (prepared) {
-            __weak typeof(self) weakSelf = self;
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60*NSEC_PER_SEC),
-                dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-                    [weakSelf releaseDisplayGeneration:generation completion:nil];
-                });
-        }
         *status = 200; return topology;
-    } @finally { [self finishDisplayOperation:operation]; }
+    } @finally {
+        // Transient setup failures retain the worker and its authentication for
+        // retry. An abandoned failed attempt still gets the same bounded lease.
+        if (touchedDisplay) [self abandonDisplayAfterDelay];
+        [self finishDisplayOperation:operation];
+    }
 }
 - (BOOL)takeoverReservedForAnotherToken:(NSString *)token peer:(NSData *)peer {
     PLANKMacAccountIdentity account = {0};

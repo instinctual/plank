@@ -14,6 +14,7 @@
 @property(nonatomic, readonly) CGDirectDisplayID displayID;
 @property(nonatomic) BOOL mirrorHostDisplays;
 - (BOOL)restoreLayout;
+@property(nonatomic, readonly) BOOL restoredLocalDisplay;
 - (void)prepareWidth:(unsigned)width height:(unsigned)height
               valid:(BOOL (^)(void))valid completion:(void (^)(BOOL))completion;
 - (void)prepareWidth:(unsigned)width height:(unsigned)height scale:(unsigned)scale

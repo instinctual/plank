@@ -101,6 +101,7 @@ static BOOL supportedAPI(void) {
     return self;
 }
 - (CGDirectDisplayID)displayID { return atomic_load(&_displayID); }
+- (BOOL)restoredLocalDisplay { return !_layoutNeedsRetirement && _layout.restoredLocalDisplay; }
 - (BOOL)restoreLayout {
     BOOL restored = !_layout || [_layout restore];
     return restored && !_layoutNeedsRetirement;

@@ -7,7 +7,7 @@
 
 static NSMutableDictionary *screens, *pending;
 static unsigned commits, cancels, calls, failAt, checks;
-static BOOL failComplete, failInventory;
+static BOOL failComplete, failInventory, replacePrimaryOnCommit, localScreensAsleep;
 static CGDirectDisplayID mainID;
 #define CHECK(x) do { checks++; assert(x); } while(0)
 static NSMutableDictionary *screen(unsigned mode, int x, int y, unsigned mirror, unsigned identity) {
@@ -15,7 +15,8 @@ static NSMutableDictionary *screen(unsigned mode, int x, int y, unsigned mirror,
 }
 static void reset(void) {
     screens = [@{@1:screen(11,0,0,0,1), @2:screen(22,2560,0,0,2), @7:screen(77,4000,0,0,7)} mutableCopy];
-    pending = nil; mainID = 1; commits = cancels = calls = failAt = 0; failComplete = failInventory = NO;
+    pending = nil; mainID = 1; commits = cancels = calls = failAt = 0;
+    failComplete = failInventory = replacePrimaryOnCommit = localScreensAsleep = NO;
 }
 CGError CGGetOnlineDisplayList(uint32_t capacity, CGDirectDisplayID *list, uint32_t *count) {
     if (failInventory) return kCGErrorFailure;
@@ -31,6 +32,9 @@ CGDirectDisplayID CGMainDisplayID(void) { return mainID; }
 CGDirectDisplayID CGDisplayMirrorsDisplay(CGDirectDisplayID d) { return [screens[@(d)][@"mirror"] unsignedIntValue]; }
 boolean_t CGDisplayIsAlwaysInMirrorSet(CGDirectDisplayID d) { (void)d; return false; }
 boolean_t CGDisplayIsOnline(CGDirectDisplayID d) { return screens[@(d)] != nil; }
+boolean_t CGDisplayIsActive(CGDirectDisplayID d) {
+    return screens[@(d)] && !CGDisplayMirrorsDisplay(d) && !(localScreensAsleep && d != 7);
+}
 CGRect CGDisplayBounds(CGDirectDisplayID d) { return CGRectMake([screens[@(d)][@"x"] intValue],[screens[@(d)][@"y"] intValue],1920,1200); }
 CGDisplayModeRef CGDisplayCopyDisplayMode(CGDirectDisplayID d) { return (CGDisplayModeRef)CFRetain((__bridge CFTypeRef)screens[@(d)][@"mode"]); }
 int32_t CGDisplayModeGetIODisplayModeID(CGDisplayModeRef mode) { return [(__bridge NSNumber *)mode intValue]; }
@@ -58,16 +62,18 @@ CGError CGCompleteDisplayConfiguration(CGDisplayConfigRef config,CGConfigureOpti
     CHECK(config && pending && option == kCGConfigureForAppOnly);
     if (failComplete) { pending = nil; return kCGErrorFailure; }
     screens = pending; pending = nil; commits++;
+    if (replacePrimaryOnCommit) screens[@1][@"identity"] = @900;
     for (NSNumber *key in screens) if (![screens[key][@"mirror"] unsignedIntValue] && ![screens[key][@"x"] intValue] && ![screens[key][@"y"] intValue]) mainID = key.unsignedIntValue;
     return kCGErrorSuccess;
 }
 int main(void) { @autoreleasepool {
     reset(); PLANKMacDisplayLayout *layout = [PLANKMacDisplayLayout new];
-    CHECK([layout restore] && commits == 0);
+    CHECK([layout restore] && commits == 0 && !layout.restoredLocalDisplay);
     CHECK([layout beginExcludingDisplay:7]); CHECK(![layout beginExcludingDisplay:7]);
     CHECK([layout activateDisplay:7]); CHECK([layout matchesDisplay:7]);
     CHECK(CGDisplayMirrorsDisplay(1) == 7 && CGDisplayMirrorsDisplay(2) == 7);
     CHECK([layout restore] && !layout.pending);
+    CHECK(layout.restoredLocalDisplay);
     CHECK(CGMainDisplayID() == 1 && CGDisplayMirrorsDisplay(1) == 0 && CGDisplayMirrorsDisplay(2) == 0);
     CHECK([screens[@2][@"x"] intValue] == 2560 && [screens[@1][@"mode"] intValue] == 11);
     CHECK(CGDisplayMirrorsDisplay(7) == 1); // No stranded idle workspace.
@@ -102,5 +108,24 @@ int main(void) { @autoreleasepool {
     CHECK(![layout beginExcludingDisplay:7]); // Never reuse a stale owned output ID.
     reset(); layout = [PLANKMacDisplayLayout new]; failInventory = YES;
     CHECK(![layout beginExcludingDisplay:7] && !layout.pending && commits == 0);
+    // Sole virtual output, including after the last physical monitor vanishes.
+    reset(); [screens removeObjectForKey:@1]; [screens removeObjectForKey:@2]; mainID = 7;
+    layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
+    CHECK([layout activateDisplay:7] && [layout restore] && !layout.restoredLocalDisplay);
+    CHECK([layout beginExcludingDisplay:7] && [layout activateDisplay:7]);
+    CHECK([layout restore] && !layout.restoredLocalDisplay);
+    reset(); layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
+    CHECK([layout activateDisplay:7]); [screens removeObjectForKey:@1]; [screens removeObjectForKey:@2];
+    CHECK([layout restore] && !layout.restoredLocalDisplay);
+    // A remembered local ID cannot authorize retirement after unplug/reuse.
+    reset(); layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
+    CHECK([layout restore] && layout.restoredLocalDisplay);
+    screens[@1][@"identity"] = @900; CHECK(!layout.restoredLocalDisplay);
+    reset(); layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
+    replacePrimaryOnCommit = YES;
+    CHECK([layout restore] && !layout.restoredLocalDisplay); // Do not adopt a replacement identity on restore.
+    reset(); layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
+    CHECK([layout activateDisplay:7]); localScreensAsleep = YES;
+    CHECK([layout restore] && !CGDisplayIsActive(1) && layout.restoredLocalDisplay);
     printf("display_layout=PASS checks=%u synthetic_quartz=1 physical_acceptance=0\n", checks);
 } }

@@ -31,28 +31,42 @@ BOOL PLANKMacDesktopStartObserve(PLANKMacDesktopStartState *state, NSDictionary 
 }
 
 BOOL PLANKMacDesktopStartNext(PLANKMacDesktopStartState *state) {
-    if (!state->uid || !state->audit || state->finished || state->attempts >= 10) return NO;
-    ++state->attempts;
+    if (!state->uid || !state->audit || state->finished || (!state->plannedRestart && state->attempts >= 10)) return NO;
+    state->attemptCharged = !state->plannedRestart;
+    if (state->attemptCharged) ++state->attempts;
+    state->plannedRestart = NO;
     state->workerExited = NO;
     return YES;
 }
 
 void PLANKMacDesktopStartComplete(PLANKMacDesktopStartState *state, uint32_t uid, uint32_t audit, BOOL success) {
     if (state->uid != uid || state->audit != audit) return;
+    if (!success && !state->attemptCharged) {
+        if (state->attempts < 10) ++state->attempts;
+        state->attemptCharged = YES;
+    }
     // A successful kickstart is not listener readiness. In particular, it must
     // not erase an exit delivered before launchctl's completion callback.
     state->finished = success && !state->workerExited;
 }
 
-BOOL PLANKMacDesktopStartExited(PLANKMacDesktopStartState *state, uint32_t uid, uint32_t audit) {
+BOOL PLANKMacDesktopStartExited(PLANKMacDesktopStartState *state, uint32_t uid, uint32_t audit, BOOL planned) {
     if (!uid || !audit || state->uid != uid || state->audit != audit) return NO;
+    if (state->workerExited) return YES; // Duplicate callbacks cannot mint retry credit.
+    if (!planned && !state->attemptCharged) {
+        if (state->attempts < 10) ++state->attempts;
+        state->attemptCharged = YES;
+    }
+    state->plannedRestart = planned;
     state->workerExited = YES;
     state->finished = NO;
     return YES;
 }
 
 unsigned PLANKMacDesktopStartRetrySeconds(const PLANKMacDesktopStartState *state) {
-    if (!state->uid || !state->audit || state->finished || state->attempts >= 10) return 0;
+    if (!state->uid || !state->audit || state->finished) return 0;
+    if (state->plannedRestart) return 1;
+    if (state->attempts >= 10) return 0;
     // One bounded budget per console/audit session, including launch races and
     // admitted workers that fail to bind. Allow old TCP state time to expire
     // without busy restarting, overlapping owners or enabling SO_REUSEPORT.
@@ -110,6 +124,7 @@ unsigned PLANKMacDesktopStartRetrySeconds(const PLANKMacDesktopStartState *state
     _task = task;
     if (![task launchAndReturnError:&error]) {
         _task = nil;
+        PLANKMacDesktopStartComplete(&_state, uid, audit, NO);
         NSLog(@"PLANK desktop agent start could not invoke launchctl (code=%ld)", (long)error.code);
         [self retry];
         return;
@@ -138,14 +153,14 @@ unsigned PLANKMacDesktopStartRetrySeconds(const PLANKMacDesktopStartState *state
     });
 }
 
-- (void)desktopProcessExitedForUID:(uint32_t)uid audit:(uint32_t)audit {
+- (void)desktopProcessExitedForUID:(uint32_t)uid audit:(uint32_t)audit planned:(BOOL)planned {
     dispatch_assert_queue(dispatch_get_main_queue());
     if (_stopped || !_store) return;
     [self observeConsole];
-    if (!PLANKMacDesktopStartExited(&_state, uid, audit)) return;
+    if (!PLANKMacDesktopStartExited(&_state, uid, audit, planned)) return;
     unsigned delay = PLANKMacDesktopStartRetrySeconds(&_state);
-    NSLog(@"PLANK desktop worker exit: startup attempts=%u/10 retry-in-seconds=%u exhausted=%d",
-        _state.attempts, delay, delay == 0);
+    NSLog(@"PLANK desktop worker exit: planned=%d startup attempts=%u/10 retry-in-seconds=%u exhausted=%d",
+        planned, _state.attempts, delay, delay == 0);
     [self retry];
 }
 

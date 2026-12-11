@@ -21,6 +21,8 @@ NSString *PLANKMacOwnSigningRequirement(void);
 @property(readonly) PLANKMacAgentPhase phase;
 @property(readonly) uint64_t generation;
 @property(readonly) BOOL active;
+// Scheduling information only. Ownership still requires exact process exit.
+@property(readonly) BOOL plannedDisplayRetirement;
 @end
 
 typedef NS_ENUM(unsigned, PLANKMacAgentEvent) {

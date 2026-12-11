@@ -27,5 +27,9 @@ typedef NS_ENUM(unsigned, PLANKMacAgentConnectionState) {
 - (void)revoke;
 // Call AFTER local capture/input/display cleanup, never just on revocation.
 - (void)retire;
+// Same drain requirement, for a normal idle-display retirement only. Completion
+// follows the coordinator's acknowledgement or bounded IPC failure. It does
+// not release ownership; the coordinator still waits for this process to exit.
+- (void)retireDisplayOwnerWithCompletion:(void (^)(void))completion;
 - (void)stop;
 @end
