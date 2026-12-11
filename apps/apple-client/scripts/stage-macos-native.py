@@ -18,8 +18,8 @@ def dependencies(binary):
 def validate_target(binary):
     details = run('vtool', '-show-build', str(binary))
     match = re.search(r'minos\s+(\d+)\.(\d+)', details)
-    if 'platform MACOS' not in details or not match or tuple(map(int, match.groups())) > (15, 0):
-        raise RuntimeError(f'{binary.name} is not a macOS 15-compatible build')
+    if 'platform MACOS' not in details or not match or tuple(map(int, match.groups())) > (26, 7):
+        raise RuntimeError(f'{binary.name} is incompatible with the macOS 26.7 deployment target')
     if run('lipo', '-archs', str(binary)).strip() != 'arm64':
         raise RuntimeError(f'{binary.name} is not the expected Apple silicon build')
 

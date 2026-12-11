@@ -26,7 +26,7 @@ device) platform_args=(-DCMAKE_SYSTEM_NAME=visionOS -DCMAKE_OSX_SYSROOT=xros
                        -DCMAKE_OSX_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET") ;;
 simulator) platform_args=(-DCMAKE_SYSTEM_NAME=visionOS -DCMAKE_OSX_SYSROOT=xrsimulator
                           -DCMAKE_OSX_DEPLOYMENT_TARGET="$DEPLOYMENT_TARGET") ;;
-macos) platform_args=(-DCMAKE_OSX_DEPLOYMENT_TARGET=15.0) ;;
+macos) platform_args=(-DCMAKE_OSX_DEPLOYMENT_TARGET=26.7) ;;
 *) echo "unknown platform: $platform" >&2; exit 2 ;;
 esac
 

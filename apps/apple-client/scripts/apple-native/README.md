@@ -3,20 +3,18 @@
 This recipe builds native Client dependencies from public sources and compiles
 an **unsigned** application. It does not install, launch, enroll, or distribute
 the application. Keep signing and device acceptance in the release workflow.
-The shipping `app/` build and the parent protocol implementation are unchanged.
+The desktop Qt Client has its own build entry point.
 
 ## Scope and checkpoints
 
-The native code is still in its original directories. Use a clean Client
-checkout containing `visionos-native/` for Vision, or `apple-native/` for the
-separate Mac pilot. The tested checkpoints before this recipe are:
+Run the recipe from `apps/apple-client` in a clean PLANK checkout. The tested checkpoints before this recipe are:
 
 | Target | Runtime | Publication | Minimum OS | Retained test OS |
 | --- | --- | --- | --- | --- |
 | Vision build 46 | `d0056978e823a7f9a999efe9336cdb155aa61f35` | `5f2d28a10a0a1a113b7618bcf4e7b1e521f00725` | visionOS 26.0 | visionOS 27.0.1, from October 4 device evidence |
 | Mac pilot build 24 | `5db90ffeb7568105a664df0f340c5769c79b0603` | `04675c95c9486e8f22d7587348d705bb44aeb1a4` | macOS 15.0 | macOS 26.7 |
 
-The same Mac package still needs qualification on macOS 15 and macOS 27.
+The integrated Mac pilot targets macOS 26.7 and still needs installed qualification on 26.7 and 27.
 Deployment-target and SDK settings do not establish that acceptance. These
 recipes reproduce source inputs and explicit build settings, not historical
 signed binary hashes. The fresh Vision FFmpeg build uses minimum OS 26.0;
@@ -45,7 +43,7 @@ Do not resolve this distinction by silently using a moving `stable` toolchain.
 | Kymux | `8654cfece0fe5f3ab35177f520ca9378f6d35c24` | Stale-video retirement plus shipping packet draining and admission regressions |
 | Drawing Relay | `029721f9b60833d36aa31f4da558cf8325e111ca` | Shared raw protocol/crypto sources |
 | Managed Relay | `73a3743e10c8031b7f5f34105d22f207e8783397` | Mac Setup codec only |
-| common-C | `060f6179f88343327b44d915007f1fb4cede71f1` | Selected Client headers; no recursive dependencies |
+| PLANK wire header | `protocol/plank-transport/include/plank.h` | Tracked by the same PLANK commit as the native Client |
 
 The historical accepted builds used parent `e532a5e1691cfa62c325169b8fc29a601f544382`
 and Kymux `4647272e43330fad3fbe31cdb60ca6127d34764a`. The current recipe changes
@@ -56,11 +54,9 @@ Object, group and byte limits are unchanged. These changed transport inputs
 require their own component/build evidence; they do not replace historical
 accepted device evidence or move native transport to current parent main.
 
-The refreshed upstream integration branch uses common-C
-`036df96f2d1577af7a1b08c05d87a5218fff7c9b`. That separate input is also declared
-in the lock. The recipe verifies whichever exact gitlink the chosen Client
-contains and records it in the application receipt. The import preserves the
-upstream gitlink; compiling with it does not claim unchanged dependency acceptance.
+The imported native checkpoint used the same wire header bytes as the PLANK tree.
+Build receipts record the PLANK commit, native Client source tree and wire-header blob.
+The managed Setup codec is fetched from the official PLANK AVP Relay repository.
 
 Vision uses the exported VideoToolbox patch in
 [`patches/0001-videotoolbox-support-visionos.patch`](patches/0001-videotoolbox-support-visionos.patch).
@@ -86,20 +82,13 @@ rustup target add --toolchain 1.96.0 aarch64-apple-visionos
 rustup target add --toolchain 1.96.0 aarch64-apple-visionos-sim
 ```
 
-Use a clean public Client clone and initialize only the common-C headers:
+Use a clean PLANK checkout. All application sources and shared wire headers
+are present in the initial checkout.
 
 ```sh
-git clone --no-recurse-submodules https://github.com/cnoellert/plank-client.git client
-cd client
-# Check out the chosen integration commit (or the checkpoint listed above).
-git checkout --detach "$PLANK_CLIENT_COMMIT"
-git submodule update --init moonlight-common-c/moonlight-common-c
+git clone --no-recurse-submodules https://github.com/instinctual/plank.git
+cd plank/apps/apple-client
 ```
-
-Do not initialize inherited prebuilts or unrelated submodules. A Client with
-uncommitted changes or an undeclared common-C pin is rejected by the app build.
-The recipe itself may live in a separate clean checkout while `--client`
-selects the runtime source to compile.
 
 ## Build
 

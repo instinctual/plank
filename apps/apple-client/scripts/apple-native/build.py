@@ -253,7 +253,7 @@ def dependencies(inputs, args):
     # FFmpeg executes generators on the build Mac. Never let a target deployment
     # environment or target SDK turn those executables into visionOS binaries.
     host_cc = output(["xcrun", "--sdk", "macosx", "--find", "clang"])
-    host_flags = "-target arm64-apple-macos15.0 -isysroot " + output(
+    host_flags = f"-target arm64-apple-macos{inputs['toolchain']['macos_deployment']} -isysroot " + output(
         ["xcrun", "--sdk", "macosx", "--show-sdk-path"])
     ffmpeg_args += [f"--host-cc={host_cc}", f"--host-ld={host_cc}",
                    f"--host-cflags={host_flags}", f"--host-ldflags={host_flags}"]
@@ -294,12 +294,8 @@ def application(inputs, args):
     client = args.client.resolve()
     commit = output(["git", "rev-parse", "HEAD"], client)
     verify_git(client, commit)
-    common = client / "moonlight-common-c/moonlight-common-c"
-    common_commit = output(["git", "rev-parse", "HEAD:moonlight-common-c/moonlight-common-c"], client)
-    allowed_common = inputs["git"]["common_c"]
-    require(common_commit in (allowed_common["commit"], allowed_common["integration_commit"]),
-            "Client common-C gitlink is not a declared checkpoint/integration input")
-    verify_git(common, common_commit)
+    client_tree = output(["git", "rev-parse", "HEAD:./"], client)
+    protocol_header = output(["git", "rev-parse", "HEAD:protocol/plank-transport/include/plank.h"], client)
     source = client / ("ios-native" if args.platform.startswith("ios-") else
                        "apple-native" if args.platform == "macos" else "visionos-native")
     require((source / "CMakeLists.txt").exists(), "Selected Client has no native target for this platform")
@@ -309,7 +305,7 @@ def application(inputs, args):
     env = dict(os.environ, RUSTUP_TOOLCHAIN=inputs["toolchain"]["rust"], CARGO_NET_OFFLINE="true",
                CARGO_HOME=str(args.work / "cargo"), CARGO_PROFILE_RELEASE_STRIP="none")
     # SDK27's strip can make host proc-macro dylibs unloadable when targeting
-    # macOS15. A profile override also covers build-host crates when --target is
+    # macOS. A profile override also covers build-host crates when --target is
     # explicit; target-only RUSTFLAGS alone does not. Match shipping Apple CI.
     for name in ("RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER",
                  "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_TARGET", "SDKROOT",
@@ -355,7 +351,7 @@ def application(inputs, args):
     require(not (app / "_CodeSignature").exists() and not (app / "Contents/_CodeSignature").exists(),
             "Public build unexpectedly has a signed resource envelope")
     (args.work / "application.json").write_text(json.dumps({
-        "client_commit": commit, "common_c_commit": common_commit,
+        "source_commit": commit, "client_tree": client_tree, "protocol_header_blob": protocol_header,
         "manifest_sha256": digest(MANIFEST), "recipe_sha256": digest(Path(__file__)), "toolchain": versions,
         "platform": args.platform, "configuration": args.configuration,
         "build_number": args.build_number, "branch": args.branch,

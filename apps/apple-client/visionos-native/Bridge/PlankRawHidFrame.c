@@ -1,6 +1,6 @@
 #include "PlankRawHidFrame.h"
 
-#include "../../moonlight-common-c/moonlight-common-c/src/plank.h"
+#include "../../../../protocol/plank-transport/include/plank.h"
 
 static uint16_t read_le16(const uint8_t *value) {
     return (uint16_t)value[0] | ((uint16_t)value[1] << 8);

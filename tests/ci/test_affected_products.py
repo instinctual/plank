@@ -13,6 +13,13 @@ class AffectedProducts(unittest.TestCase):
     def test_documentation_only_skips_packages(self):
         self.assertEqual(module.affected(['HANDOFF.md', 'docs/development/plans/example.plan']), [])
 
+    def test_native_apple_changes_use_the_dedicated_workflow(self):
+        native = ['apps/apple-client/visionos-native/CMakeLists.txt',
+                  '.github/workflows/apple-native.yml', 'scripts/ci/apple-native.py']
+        self.assertEqual(module.affected(native), [])
+        self.assertEqual(module.affected(native + ['apps/client/app/example.cpp']),
+                         ['linux-client', 'macos-client'])
+
     def test_gitlinks_and_shared_changes(self):
         self.assertEqual(module.affected(['apps/host/linux']), ['linux-host'])
         self.assertEqual(module.affected(['apps/client']), ['linux-client', 'macos-client'])

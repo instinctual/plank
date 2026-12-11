@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.30)
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 set(CMAKE_CXX_STANDARD 17)
-set(CMAKE_OSX_DEPLOYMENT_TARGET "15.0" CACHE STRING "Minimum macOS version")
+set(CMAKE_OSX_DEPLOYMENT_TARGET "26.7" CACHE STRING "Minimum macOS version")
 project(PlankMac LANGUAGES Swift C CXX)
 set(PLANK_APPLE_BUILD_NUMBER "31" CACHE STRING "Native Apple pilot build")
 set(PLANK_BUILD_BRANCH "local" CACHE STRING "Source branch shown in the pilot")
@@ -105,7 +105,8 @@ target_include_directories(PlankMac PRIVATE ${PLANK_TRANSPORT_DIR}/include
     ${CMAKE_CURRENT_SOURCE_DIR}/Shared
     ${VISION}/Bridge ${CMAKE_CURRENT_SOURCE_DIR}/Bridge
     ${CMAKE_CURRENT_SOURCE_DIR}/../app/streaming/input
-    ${CMAKE_CURRENT_SOURCE_DIR}/../moonlight-common-c/moonlight-common-c/src
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../protocol/plank-transport/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../client/app/streaming/input
     ${PLANK_FFMPEG_DIR}/include ${PLANK_OPUS_DIR}/include/opus)
 target_compile_definitions(PlankMac PRIVATE PLANK_NATIVE_TRANSPORT=1 PLANK_TABLET_RELAY=1 PLANK_OPUS_AUDIO=1 PLANK_NATIVE_MAC_WACOM=1 PLANK_PENCIL_RELAY=1)
 target_compile_options(PlankMac PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:-DPLANK_TABLET_RELAY;-DPLANK_NATIVE_MAC_WACOM;-DPLANK_PENCIL_RELAY_RECEIVER>")

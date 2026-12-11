@@ -5,6 +5,23 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## PLANK Vision and the native Apple clients
+
+[PLANK Vision](apps/apple-client/visionos-native/) is maintained here, with
+`avp-dual-display` as the Vision development and protected TestFlight branch.
+The import starts from the operator's [desktop Client checkpoint](https://github.com/instinctual/plank-client/commit/7580c06f1104ba786ddd4e8fa778686c465f869d)
+and [orchestration checkpoint](https://github.com/instinctual/plank/commit/f96a1b810766d91a326d90593a3de488a37c2b9f).
+Earlier Apple-native integration and native-builds commits are ancestors of these
+checkpoints. The two-display single-window layout and its regression fixtures
+are included. The native Mac and iPad targets share Vision source and build
+alongside it in the [native workflow](docs/development/build/apple-native-builds.md).
+
+The managed relay URL now points to `instinctual/plank-avp-relay` at the original
+`73a3743e10c8031b7f5f34105d22f207e8783397` revision. The pilot retains its
+tested raw drawing relay and Rust transport pins. The macOS pilot now uses the
+26.7 deployment target. Headset session and tablet acceptance for this import
+remain separate from the hosted compile and component tests.
+
 ## Unified product repository
 
 PLANK builds the Rocky Host and both desktop
@@ -35,20 +52,9 @@ failed validation. The [Native10 checks](https://github.com/instinctual/plank/ac
 [Vulkan and transport checks](https://github.com/instinctual/plank/actions/runs/48740588594)
 and [X11 clipboard regressions](https://github.com/instinctual/plank/actions/runs/48740557589) passed.
 
-Apple-native migration is deferred. All five unsigned targets passed on the preserved
-[pilot build](https://github.com/instinctual/plank/actions/runs/48734123572).
-The original Client repository retains these revisions after archiving:
-
-| Apple-native branch | Original Client revision | PLANK orchestration revision |
-| --- | --- | --- |
-| `apple-native-integration` | `e8d8536486bf2eb0d7080aab8965f12d7d87b0af` | `59c8408ea` |
-| `native-builds` | `73d1f74a8c67037bd5e35c849e543e1440b9a7fd` | `8325c113b` |
-| `avp-dual-display` | `7580c06f1104ba786ddd4e8fa778686c465f869d` | `f96a1b810` |
-
-All earlier Client pilot commits are ancestors of the Vision tip. The
-[coordination discussion](https://github.com/instinctual/plank-client/issues/9)
-retains its comments. The approved macOS Host test branch and signing registry
-use their existing refs. No archived repository needs write access for a shipping build.
+Apple-native work has moved into [apps/apple-client](apps/apple-client/).
+The prior pilot checkpoints are recorded in the native section above.
+The macOS Host contributor signing registry continues to use its existing refs.
 
 Two proposals were open against the former Rocky repository at cutover. The
 root Dependabot configuration now tracks both upstream pins. Review the

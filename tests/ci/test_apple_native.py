@@ -40,6 +40,16 @@ class NativePolicyTests(unittest.TestCase):
         for action in re.findall(r"uses: ([^\s]+)", workflow):
             self.assertRegex(action, r"^actions/[^@]+@[0-9a-f]{40}$")
 
+    def test_native_sources_and_relay_manifest_belong_to_this_checkout(self):
+        self.assertEqual(native.CLIENT, ROOT / "apps/apple-client")
+        self.assertTrue((native.CLIENT / "visionos-native/CMakeLists.txt").is_file())
+        self.assertTrue((ROOT / "protocol/plank-transport/include/plank.h").is_file())
+        inputs = native.settings()
+        managed = inputs["git"]["managed"]
+        self.assertEqual(managed["url"], "https://github.com/instinctual/plank-avp-relay.git")
+        self.assertRegex(managed["commit"], r"^[0-9a-f]{40}$")
+        self.assertEqual(inputs["toolchain"]["macos_deployment"], "26.7")
+
     def test_download_cache_never_contains_products_or_credentials(self):
         text = (ROOT / ".github/workflows/apple-native.yml").read_text()
         self.assertIn("github.event_name != 'pull_request'", text)

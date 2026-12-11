@@ -1,28 +1,17 @@
 # Native Apple Client automation
 
-The native Mac pilot, PLANK Vision and iPad pilot are integration candidates, not replacements
-for the shipping Qt/SDL Client. Use the `Native Apple clients` GitHub Actions
-workflow on `apple-native-integration`. The temporary `native-builds` branch is
-also permitted while qualifying this automation. Do not merge the pilots into
-shipping main merely to enable CI.
-
-`avp-dual-display` is the isolated Vision two-display feature branch, based on
-`native-builds`. It uses the same five native targets and protected, explicitly
-requested Vision TestFlight delivery. Shipping Host/Qt Client push builds are
-excluded on that branch. No native compile or test gate is bypassed.
-
-All compilation runs on disposable GitHub-hosted Apple Silicon `xcode-27`
-workers. No SSH, local Mac, hardware-test machine or private infrastructure repo
-is a build input. Public PRs receive no Apple credentials. The native recipe in
-the exact Client gitlink supplies the dependency lock and patch verification;
-its distinct transport parent must not be replaced with the shipping parent.
+[PLANK Vision](../../../apps/apple-client/visionos-native/) and the companion native
+pilot targets are tracked in this repository under `apps/apple-client/`. Start a
+feature branch from `main` or continue Vision work on `avp-dual-display`.
+Submit PRs to `instinctual/plank`. The [input manifest](../../../apps/apple-client/scripts/apple-native/inputs.json)
+pins the external transport, relay sources and media libraries.
 
 ## Ordinary builds
 
-Pushes to the integration branch and PRs targeting it compile Release builds for
+Changes to native sources, their workflow or shared input headers compile Release builds for
 native macOS, visionOS device/simulator and iPadOS device/simulator. They run native policy
 tests, retain source/hash provenance and upload seven-day artifacts. Mac stays
-Apple Silicon/macOS15+ with SDK27+; Vision uses the recipe's visionOS deployment
+Apple Silicon/macOS 26.7+ with SDK27+; Vision uses the recipe's visionOS deployment
 target; iPadOS uses the recipe's 26.0 minimum with SDK27 or newer. Compile/test
 success is not streaming, audio, color or Wacom acceptance.
 
@@ -62,7 +51,7 @@ compilation does not claim a simulator runtime or headset was exercised.
 
 ## TestFlight
 
-Manually dispatch this same workflow at a pushed integration commit, supplying
+Manually dispatch this workflow on the approved `avp-dual-display` branch, supplying
 its exact `source_sha`, numeric marketing `version` and `testflight=true`.
 The build number is `run_number.run_attempt`, so reruns do not reuse an uploaded
 build number. The pilot's Settings shows version/build/source branch. Keep the

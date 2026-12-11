@@ -2,10 +2,19 @@ name: Native Apple clients
 
 on:
   push:
-    branches: [apple-native-integration, native-builds, avp-dual-display]
-    paths: ['apps/client', '.github/workflows/apple-native.yml', 'scripts/ci/apple-native*', 'tests/ci/test_apple_native.py']
+    branches: ['**']
+    paths: &native-inputs
+      - 'apps/apple-client/**'
+      - 'apps/client/app/streaming/input/linuxrawwacom.h'
+      - 'apps/client/app/streaming/input/linuxwacomreportworker.h'
+      - 'apps/client/app/streaming/input/macrawwacomasync.h'
+      - 'protocol/plank-transport/include/plank.h'
+      - '.github/workflows/apple-native.yml'
+      - 'scripts/ci/apple-native*.py'
+      - 'tests/ci/test_apple_native.py'
   pull_request:
-    branches: [apple-native-integration]
+    branches: [main, avp-dual-display]
+    paths: *native-inputs
   workflow_dispatch:
     inputs:
       source_sha:

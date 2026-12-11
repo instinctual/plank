@@ -5,7 +5,7 @@
     "xcode_minimum": "27.0",
     "cmake_minimum": "3.30",
     "architecture": "arm64",
-    "macos_deployment": "15.0",
+    "macos_deployment": "26.7",
     "visionos_deployment": "26.0",
     "parent_rust": "1.89.0",
     "ios_deployment": "26.0"
@@ -24,13 +24,8 @@
       "commit": "029721f9b60833d36aa31f4da558cf8325e111ca"
     },
     "managed": {
-      "url": "https://github.com/cnoellert/plank-avp-relay.git",
+      "url": "https://github.com/instinctual/plank-avp-relay.git",
       "commit": "73a3743e10c8031b7f5f34105d22f207e8783397"
-    },
-    "common_c": {
-      "url": "https://github.com/instinctual/plank-common-c.git",
-      "commit": "060f6179f88343327b44d915007f1fb4cede71f1",
-      "integration_commit": "036df96f2d1577af7a1b08c05d87a5218fff7c9b"
     }
   },
   "archives": {

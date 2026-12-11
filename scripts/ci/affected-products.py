@@ -13,6 +13,10 @@ def affected(paths):
     for path in paths:
         if path.startswith('docs/') or path.endswith(('.md', '.plan')):
             continue
+        if (path.startswith('apps/apple-client/') or
+                path in ('.github/workflows/apple-native.yml', 'scripts/ci/apple-native.py',
+                         'scripts/ci/apple-native-testflight.py', 'tests/ci/test_apple_native.py')):
+            continue
         if path.startswith('apps/client'):
             result.update(('linux-client', 'macos-client'))
         elif path.startswith(('apps/host/linux', 'packaging/host/linux/')):
@@ -47,4 +51,4 @@ if __name__ == '__main__':
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
         output.write('products=' + json.dumps(products) + '\n')
         output.write('macos=' + json.dumps([p.removeprefix('macos-') for p in products if p.startswith('macos-')]) + '\n')
-    print('Selected product builds:', ', '.join(products) or 'none (documentation only)')
+    print('Selected product builds:', ', '.join(products) or 'none for the desktop build')

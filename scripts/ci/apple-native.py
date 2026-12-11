@@ -12,7 +12,7 @@ import sys
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
-CLIENT = ROOT / "apps/client"
+CLIENT = ROOT / "apps/apple-client"
 RECIPE = CLIENT / "scripts/apple-native/build.py"
 TARGETS = {
     "macos": ("macosx", "aarch64-apple-darwin"),
@@ -74,10 +74,6 @@ def context(target):
     require(output(["git", "rev-parse", "HEAD"]) == os.environ["EXPECTED_SOURCE_SHA"],
             "Checkout does not match the requested parent SHA")
     require(not output(["git", "status", "--porcelain"]), "Parent source is dirty")
-    # Only the native Client and its protocol headers are needed, not Host or Qt prebuilts.
-    run(["git", "submodule", "update", "--init", "--", "apps/client"])
-    run(["git", "-C", CLIENT, "submodule", "update", "--init", "--",
-         "moonlight-common-c/moonlight-common-c"])
     inputs = settings()
     scratch = Path(os.environ["RUNNER_TEMP"]).resolve()
     require(scratch.is_dir(), "Missing runner scratch directory")
@@ -163,6 +159,8 @@ def build(target):
     destination.mkdir()
     recipe("build", target)
     receipt = json.loads((work / "application.json").read_text())
+    require(receipt["source_commit"] == os.environ["EXPECTED_SOURCE_SHA"],
+            "Native build used an unexpected PLANK commit")
     receipt.update(parent_commit=os.environ["EXPECTED_SOURCE_SHA"], inputs=inputs,
                    version=os.environ["PLANK_NATIVE_VERSION"], bundle_id=bundle_id(target))
     if target in ("device", "ios-device"):
@@ -200,7 +198,7 @@ def build(target):
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
         stream.write(f"### Native {target}\n\nUnsigned Release build and component tests passed. "
                      "No hardware acceptance or production release is implied.\n\n"
-                     f"Parent `{receipt['parent_commit']}`; Client `{receipt['client_commit']}`.\n")
+                     f"Parent `{receipt['parent_commit']}`; Client tree `{receipt['client_tree']}`.\n")
 
 
 if __name__ == "__main__":

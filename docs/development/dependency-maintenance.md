@@ -33,11 +33,11 @@ spell out the final component of software versions. At the source tips, only the
 Host Docker guide’s home-directory example differed before integrating build metadata.
 
 Desktop product features, tests and dependencies belong in `instinctual/plank`.
-Preserve the original Client repo as a readable archive. Apple-native and Vision
-work can resume by bringing the recorded pilot revisions into a PLANK branch.
-Their historical workflows continue to reference their original pins. The approved macOS Host test branch and signing policy
-continue to use their existing refs. The Apple-native and Vision
-builds have their own pinned input manifests. Qualify changes to those manifests independently.
+The native Apple clients live in `apps/apple-client`. Their [manifest](../../apps/apple-client/scripts/apple-native/inputs.json)
+records the pilot transport, raw drawing relay, managed Setup codec and media libraries.
+Use the [native build workflow](build/apple-native-builds.md) for changes to those
+inputs. Original release and contributor commits remain available in the archived Client repo.
+The approved macOS Host testing branch and signing policy use their existing refs.
 Keep existing public refs available while contributor or release builds reference them.
 Three imported commit messages use public examples in place of deployment details.
 The linked original commits identify the source even where those message edits

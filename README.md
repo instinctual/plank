@@ -39,6 +39,14 @@ arrangement or OS update has passed qualification. See the
 [platform boundaries](docs/development/platforms.md) and
 [acceptance criteria](docs/development/acceptance-criteria.md).
 
+## Apple Vision Pro development
+
+[PLANK Vision](apps/apple-client/visionos-native/) is the native Vision Pro client.
+Its two-display mode presents the remote displays side by side in one spatial
+window. Develop and submit PRs here. The [native Apple client directory](apps/apple-client/)
+includes the shared code and Mac and iPad pilots. The [Apple build guide](docs/development/build/apple-native-builds.md)
+covers GitHub-hosted device and simulator builds and internal Vision TestFlight delivery.
+
 ## What PLANK provides
 
 - **Video quality:** selectable H.264 and HEVC profiles, including 8/10-bit and
@@ -155,6 +163,7 @@ Ordinary macOS uninstall retains configuration and user data; it is not a purge.
 | --- | --- |
 | [Linux Host](apps/host/linux/) | Sunshine-derived Host, Linux virtual input and multimedia build recipes |
 | [Desktop Client](apps/client/) | Ubuntu/macOS Client and its C streaming core, derived from Moonlight |
+| [Native Apple clients](apps/apple-client/) | PLANK Vision, native Mac and iPad pilots |
 | [macOS Host](apps/host/macos/) | Native Apple Silicon Host |
 | [Transport](protocol/plank-transport/), [Kymux](third_party/kyber-kymux/) and [protocols](protocol/) | Shared transport, wire constants, schemas and negotiation |
 | [Packaging](packaging/) and [scripts](scripts/) | Platform installers, reproducible builds and validation |

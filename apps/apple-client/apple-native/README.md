@@ -1,6 +1,6 @@
 # Native Apple client pilot
 
-This is an isolated Apple silicon macOS 15+ pilot built from the native Vision
+This is an isolated Apple silicon macOS 26.7+ pilot built from the native Vision
 Client engine. It uses SwiftUI and AppKit, the existing VideoToolbox recovery,
 the exact-colour Metal presentation, native transport, and stereo Opus audio.
 The target links no Qt or SDL. It has a separate application identity and
@@ -168,10 +168,10 @@ No acceptance is inferred from a compiled build or from two local windows.
 Initialize the existing common-C submodule. Supply compatible dependency inputs:
 
 - `PLANK_TRANSPORT_DIR`: accepted `plank-transport` Cargo source;
-- `PLANK_FFMPEG_DIR`: Apple silicon macOS 15 FFmpeg prefix;
+- `PLANK_FFMPEG_DIR`: Apple silicon macOS 26.7 FFmpeg prefix;
 - `PLANK_OPUS_DIR`: pinned libopus 1.6.1 macOS prefix;
 - `PLANK_RELAY_SOURCE_DIR`: matching raw drawing Relay crypto source;
-- `PLANK_RELAY_SODIUM_PREFIX`: libsodium 1.0.22 macOS 15 static prefix.
+- `PLANK_RELAY_SODIUM_PREFIX`: libsodium 1.0.22 macOS 26.7 static prefix.
 
 Use `scripts/build-macos-native.sh <build-dir>` with those environment variables.
 The build isolates its Cargo outputs by deployment target. Bundle/sign with

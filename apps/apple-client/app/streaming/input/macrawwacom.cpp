@@ -3,14 +3,6 @@
 #include "macrawwacomlogic.h"
 #include "macwacomcapturelease.h"
 #include "linuxrawwacom.h" // shared device-family policy; no Linux dependencies
-#if defined(PLANK_NATIVE_MAC_WACOM)
-#define SDL_LOG_CATEGORY_APPLICATION 0
-#define SDL_LogWarn(category, ...) do { std::fprintf(stderr, "PLANK Wacom: "); std::fprintf(stderr, __VA_ARGS__); std::fputc('\n', stderr); } while (0)
-#define SDL_LogInfo SDL_LogWarn
-#else
-#include <Limelight.h>
-#include <SDL3/SDL.h>
-#endif
 #include <IOKit/hid/IOHIDManager.h>
 #include <IOKit/hid/IOHIDKeys.h>
 #include <IOKit/hidsystem/IOHIDLib.h>
@@ -138,13 +130,9 @@ public:
         : activity(std::make_shared<ActivityGuard>(std::move(activity))), sender(std::move(sender)),
           generations(std::move(generations))
     {
-#if defined(PLANK_NATIVE_MAC_WACOM)
         // Interactive native creation stays on the UI thread. Relay peers
         // pass false; their permission is granted by the explicit sharing UI.
         if (requestPermission) MacRawWacomInput::requestPermissionIfNeeded();
-#else
-        (void)requestPermission; // Shipping Client retains explicit launcher permission.
-#endif
     }
     void start()
     {
@@ -171,7 +159,7 @@ public:
             else worker.detach(); // self-owned state remains until the worker exits
         }
         if (!released || !exited)
-            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Mac Wacom shutdown exceeded release deadline");
+            std::fprintf(stderr, "PLANK Wacom: Mac Wacom shutdown exceeded release deadline\n");
     }
     void setActive(bool value)
     {
@@ -230,7 +218,7 @@ private:
     bool barrier(std::uint64_t ticket)
     {
         if (lifecycle.wait(ticket, std::chrono::seconds(2))) return true;
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Mac Wacom release barrier timed out");
+        std::fprintf(stderr, "PLANK Wacom: Mac Wacom release barrier timed out\n");
         return false;
     }
     bool send(std::uint16_t type, std::uint16_t index, std::uint32_t transaction,
@@ -248,11 +236,7 @@ private:
         std::memcpy(frame.data(), &h, sizeof(h));
         if (size) std::memcpy(frame.data() + sizeof(h), payload, size);
         if (sender) return sender(frame.data(), frame.size());
-#if defined(PLANK_NATIVE_MAC_WACOM)
         return false; // Native capture requires a live session sender.
-#else
-        return LiSendRawHidEvent(frame.data(), static_cast<unsigned>(frame.size())) == 0;
-#endif
     }
     static void input(void* context, IOReturn result, void*, IOHIDReportType,
                       std::uint32_t reportId, unsigned char* bytes, CFIndex size)
@@ -309,7 +293,7 @@ private:
             IOHIDDeviceClose(i->device, kIOHIDOptionsTypeSeizeDevice);
             CFRelease(i->device);
         }
-        if (!interfaces.empty()) SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Mac Wacom ownership released");
+        if (!interfaces.empty()) std::fprintf(stderr, "PLANK Wacom: Mac Wacom ownership released\n");
         interfaces.clear();
         captureLease.release(); // after physical interfaces close
         ioFailed = false;
@@ -384,7 +368,7 @@ private:
                 }
                 const IOReturn result = IOHIDDeviceOpen(i->device, kIOHIDOptionsTypeSeizeDevice);
                 if (result != kIOReturnSuccess) {
-                    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Mac Wacom exclusive open failed: 0x%x", unsigned(result));
+                    std::fprintf(stderr, "PLANK Wacom: Mac Wacom exclusive open failed: 0x%x\n", unsigned(result));
                     success = false; break;
                 }
                 CFRetain(i->device);
@@ -417,7 +401,7 @@ private:
         if (generations) {
             generation = generations();
             if (!generation) {
-                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Mac Wacom durable generation unavailable; refusing attachment");
+                std::fprintf(stderr, "PLANK Wacom: Mac Wacom durable generation unavailable; refusing attachment\n");
                 return false;
             }
         } else {
@@ -429,7 +413,7 @@ private:
         if (!send(PLANK_RAW_HID_DEVICE, 0, 0, reinterpret_cast<unsigned char*>(&device), sizeof(device))) return false;
         for (const auto& i : interfaces)
             if (!send(PLANK_RAW_HID_DESCRIPTOR, i->index, 0, i->descriptor.data(), i->descriptor.size())) return false;
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Mac Wacom attach sent: %u interfaces, generation %u",
+        std::fprintf(stderr, "PLANK Wacom: Mac Wacom attach sent: %u interfaces, generation %u\n",
                     unsigned(interfaces.size()), unsigned(generation));
         return true;
     }
@@ -445,11 +429,11 @@ private:
             std::memcpy(&status, payload, sizeof(status));
             status = qFromLittleEndian(status);
             if (status != 0) {
-                SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Mac Wacom host attach rejected: %d", int(status));
+                std::fprintf(stderr, "PLANK Wacom: Mac Wacom host attach rejected: %d\n", int(status));
                 release(false); retry = Clock::now() + std::chrono::seconds(1); return;
             }
             pending = false; attached = true;
-            SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Mac Wacom attached; exclusive raw HID forwarding active");
+            std::fprintf(stderr, "PLANK Wacom: Mac Wacom attached; exclusive raw HID forwarding active\n");
             return;
         }
         if (c.interfaceId >= interfaces.size()) return;
@@ -517,7 +501,7 @@ private:
             send(completion.type == PLANK_RAW_HID_GET_REPORT ? PLANK_RAW_HID_GET_REPORT_REPLY : PLANK_RAW_HID_SET_REPORT_REPLY,
                  completion.interfaceId, completion.transaction, reply.data(), reply.size());
         if (result != kIOReturnSuccess)
-            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Mac Wacom report I/O failed: interface %u type %u result 0x%x",
+            std::fprintf(stderr, "PLANK Wacom: Mac Wacom report I/O failed: interface %u type %u result 0x%x\n",
                         unsigned(completion.interfaceId), unsigned(completion.type), unsigned(result));
         if (errorNumber(result) == ENODEV) ioFailed = true;
     }
@@ -545,7 +529,7 @@ private:
                 for (const auto& completion : reportResults->take()) completeReport(completion);
                 if (ioFailed) release(true);
                 if (pending && Clock::now() >= deadline) {
-                    SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Mac Wacom attachment timed out");
+                    std::fprintf(stderr, "PLANK Wacom: Mac Wacom attachment timed out\n");
                     release(false); retry = Clock::now() + std::chrono::seconds(1);
                 }
                 if (interfaces.empty() && Clock::now() >= retry) {

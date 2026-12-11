@@ -19,6 +19,7 @@
 - [Desktop cleanup inventory](development/reviews/desktop-cleanup-inventory.md):
   removed components, retained callers and validation boundaries.
 - [Architecture](architecture/): media, input, authentication and lifecycle.
+- [Apple Vision Pro client and TestFlight](development/build/apple-native-builds.md) covers native Apple development and the five build targets.
 - [Development](development/): platform matrix, acceptance, build runbooks and plans.
   [macOS 15 integration review](development/macos15-integration-review.md)
   covers the experimental fork, evidence, regression risks and linked PR plan.

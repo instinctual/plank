@@ -1,7 +1,7 @@
 #include "PlankTransportBridge.h"
 #include "PlankAddress.h"
 #include "PlankRawHidFrame.h"
-#include "../../moonlight-common-c/moonlight-common-c/src/plank.h"
+#include "../../../../protocol/plank-transport/include/plank.h"
 
 #include <CommonCrypto/CommonDigest.h>
 #include <stdatomic.h>

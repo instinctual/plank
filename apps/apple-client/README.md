@@ -1,0 +1,18 @@
+# PLANK native Apple clients
+
+[PLANK Vision](visionos-native/) is the remote desktop client for Apple Vision Pro.
+Its bookmark editor can arrange two virtual displays side by side in one spatial
+window, including displays of different widths. Window and canvas behavior are
+documented in the [Vision client guide](visionos-native/README.md).
+
+| Target | Source | Runtime target |
+| --- | --- | --- |
+| PLANK Vision | [visionos-native](visionos-native/) | visionOS 26 or newer |
+| Native Mac pilot | [apple-native](apple-native/) | Apple Silicon, macOS 26.7 or newer |
+| iPad pilot | [ios-native](ios-native/) | iPadOS 26 or newer |
+
+Develop and submit changes in `instinctual/plank`. The native GitHub workflow
+builds with SDK 27 or newer and runs the existing component tests. Use the
+[build and TestFlight guide](../../docs/development/build/apple-native-builds.md)
+for device and simulator builds and protected Vision delivery.
+The [Linux/macOS desktop Client](../client/) has its own packaging and release process.
