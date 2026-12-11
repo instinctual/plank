@@ -16,7 +16,7 @@ checkpoints. The two-display single-window layout and its regression fixtures
 are included. The native Mac and iPad targets share Vision source and build
 alongside it in the [native workflow](docs/development/build/apple-native-builds.md).
 
-At `063e86a6f81b2394be32209dd06a9ed58d5f4f5c`, all five [native builds and component tests](https://github.com/instinctual/plank/actions/runs/48747271254)
+At `f89f437f2f40a89e0225325cd73f3b473ce9f5e2`, all five [native builds and component tests](https://github.com/instinctual/plank/actions/runs/48750028352)
 passed. Each artifact's checksum and source receipt matched. The Vision device
 archive contains the expected app, visionOS 26.0 minimum and debug symbols.
 The import preserves 291 commits from the native Client paths. Of the 321
@@ -26,7 +26,10 @@ wire checks without initializing a desktop Client submodule.
 
 Desktop Client commit `35b4546d5` removes the unused qmake EGL probe.
 Ubuntu continues to require EGL for VA-API presentation. The macOS desktop
-Client uses its Metal backend. All 174 portable CI tests passed with the cleanup.
+Client uses its Metal backend. The [four desktop builds](https://github.com/instinctual/plank/actions/runs/48750028408)
+passed at the same revision, as did all 174 portable CI tests. The prior
+Ubuntu and Mac configure logs reported `yes` and `no` respectively for the
+probe. The new Client builds both passed without invoking it.
 
 The managed relay URL now points to `instinctual/plank-avp-relay` at the original
 `73a3743e10c8031b7f5f34105d22f207e8783397` revision. The pilot retains its
