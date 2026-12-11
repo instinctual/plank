@@ -8,16 +8,18 @@ updates:
       day: monday
     open-pull-requests-limit: 3
     allow:
-      - dependency-name: third-party/build-deps
-      - dependency-name: third-party/glad
       - dependency-name: third-party/googletest
-      - dependency-name: third-party/libdisplaydevice
-      - dependency-name: third-party/libvirtualhid
       - dependency-name: third-party/lizardbyte-common
-      - dependency-name: third-party/moonlight-common-c
       - dependency-name: third-party/Simple-Web-Server
-      - dependency-name: third-party/plasma-wayland-protocols
-      - dependency-name: third-party/wayland-protocols
-      - dependency-name: third-party/wlr-protocols
+      - dependency-name: third-party/build-deps/third-party/FFmpeg/AMF
+      - dependency-name: third-party/build-deps/third-party/FFmpeg/FFmpeg
+      - dependency-name: third-party/build-deps/third-party/FFmpeg/nv-codec-headers
+      - dependency-name: third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
+      - dependency-name: third-party/build-deps/third-party/FFmpeg/Vulkan-Loader
+    groups:
+      vulkan:
+        patterns:
+          - third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
+          - third-party/build-deps/third-party/FFmpeg/Vulkan-Loader
     commit-message:
       prefix: deps

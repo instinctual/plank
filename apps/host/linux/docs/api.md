@@ -21,9 +21,11 @@ State-changing API endpoints (POST, DELETE) are protected against Cross-Site Req
   allowed without a CSRF token
 
 **Example (browser-equivalent cross-origin request):**
+Set `SUNSHINE_USER` to the account name and `SUNSHINE_CSRF_HEADER` to the complete CSRF header for the current session. curl prompts for the password.
+
 ```bash
 # Get CSRF token
-curl --user "$PLANK_API_USER" https://localhost:47990/api/csrf-token
+curl --user "$SUNSHINE_USER" https://localhost:47990/api/csrf-token
 
 # Use token in request
 curl --header "$PLANK_AUTH_HEADER" "$PLANK_API_URL"

@@ -1,7 +1,3 @@
-[submodule "third-party/build-deps"]
-	path = third-party/build-deps
-	url = https://github.com/instinctual/plank-build-deps.git
-	branch = plank/main
 [submodule "third-party/doxyconfig"]
 	path = third-party/doxyconfig
 	url = https://github.com/LizardByte/doxyconfig.git
@@ -25,3 +21,33 @@
 [submodule "third-party/googletest"]
 	path = third-party/googletest
 	url = https://github.com/google/googletest.git
+[submodule "third-party/build-deps/third-party/FFmpeg/AMF"]
+	path = third-party/build-deps/third-party/FFmpeg/AMF
+	url = https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git
+	branch = master
+	shallow = true
+[submodule "third-party/build-deps/third-party/FFmpeg/nv-codec-headers"]
+	path = third-party/build-deps/third-party/FFmpeg/nv-codec-headers
+	url = https://github.com/FFmpeg/nv-codec-headers.git
+	branch = master
+	shallow = true
+[submodule "third-party/build-deps/third-party/FFmpeg/FFmpeg"]
+	path = third-party/build-deps/third-party/FFmpeg/FFmpeg
+	url = https://github.com/FFmpeg/FFmpeg.git
+	branch = release/9.0
+	shallow = true
+[submodule "third-party/build-deps/third-party/FFmpeg/SVT-AV1"]
+	path = third-party/build-deps/third-party/FFmpeg/SVT-AV1
+	url = https://github.com/LizardByte-infrastructure/SVT-AV1.git
+	branch = master
+	shallow = true
+[submodule "third-party/build-deps/third-party/FFmpeg/Vulkan-Headers"]
+	path = third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
+	url = https://github.com/KhronosGroup/Vulkan-Headers.git
+	branch = main
+	shallow = true
+[submodule "third-party/build-deps/third-party/FFmpeg/Vulkan-Loader"]
+	path = third-party/build-deps/third-party/FFmpeg/Vulkan-Loader
+	url = https://github.com/KhronosGroup/Vulkan-Loader.git
+	branch = main
+	shallow = true
