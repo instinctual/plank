@@ -1,0 +1,7 @@
+/build/
+/.build/
+/artifacts/
+.DS_Store
+*.xcuserstate
+xcuserdata/
+__pycache__/

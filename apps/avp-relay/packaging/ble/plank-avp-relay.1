@@ -1,0 +1,42 @@
+.TH PLANK-AVP-RELAY 1 "September 2026" "PLANK" "User Commands"
+.SH NAME
+plank-avp-relay \- network and tablet relay for Apple Vision Pro
+.SH SYNOPSIS
+.B plank-avp-relay
+.RI [ --config " file" ]
+.RI [ --check-config ]
+.SH DESCRIPTION
+Publishes the relay over Bluetooth LE and TCP, and reads qualifying Wacom pen
+and tablet-button input through Linux input devices. Successful tablet setup
+authorizes the initiating headset; subsequent connections authenticate the
+saved keys. An authorized headset can also control the supported USB Ethernet
+appliance's Bridge or Router mode through the Setup app.
+Wi-Fi controls enable or disable the selected WLAN radio, join networks and
+manage saved credentials. USB forwarding remains restricted to wired Ethernet.
+Normally run through the plank-avp-relay system service.
+The headset app can discover and pair a tablet on an unconfigured relay.
+Subsequent tablet management requires an approved headset.
+The relay hostname is advertised by default; configuration may override it.
+.SH OPTIONS
+.TP
+.BI --config " file"
+Read the specified configuration instead of the system default.
+.TP
+.B --check-config
+Validate configuration and exit without opening Bluetooth or tablet devices.
+.SH FILES
+.TP
+.I /etc/plank-avp-relay/relay.conf
+Adapter, tablet selection and opt-in controller compatibility settings.
+.TP
+.I /var/lib/plank-avp-relay
+Private identity, approved headset keys, tablet selection and pairing attempt budget.
+Retained by package upgrades, removal and purge.
+.TP
+.I /usr/share/doc/plank-avp-relay/linux-ble-package.md.gz
+Installation, hardware qualification and compatibility guidance.
+.SH SEE ALSO
+.BR plank-avp-relay-admin (8),
+.BR systemctl (1),
+.BR journalctl (1),
+.BR bluetoothctl (1)

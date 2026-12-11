@@ -1,0 +1,319 @@
+plank-avp-relay (0.6.8) experimental; urgency=medium
+
+  * Install the pinned raw drawing service alongside relay management.
+  * Carry authenticated PLANK drawing over Bluetooth L2CAP and TCP.
+  * Register PLANK through Setup without tablet-specific button sequences.
+  * Keep the current AVP Relay app identity and existing saved approvals.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Thu, 08 Oct 2026 00:35:03 -0000
+
+plank-avp-relay (0.6.7) experimental; urgency=medium
+
+  * Coordinate tablet capture with the PLANK drawing service.
+  * Supply authenticated TCP address hints within the service sandbox.
+  * Match the app's bounded Bluetooth fallback and new bundle identity.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Thu, 01 Oct 2026 22:00:24 -0000
+
+plank-avp-relay (0.6.6) experimental; urgency=medium
+
+  * Prefer 15 ms LE links for wireless tablet streaming, reapplied at startup.
+  * Configure schedutil on Armbian and align clean-install validation.
+  * Match the app's direct Bluetooth diagnostic and separate startup deadline.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Thu, 01 Oct 2026 00:51:15 +0000
+
+plank-avp-relay (0.6.5) experimental; urgency=medium
+
+  * Match the app's reuse of an existing Bluetooth connection between sessions.
+  * Retain the 0.6.4 L2CAP stream and existing Linux configuration.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Wed, 30 Sep 2026 21:13:29 +0000
+
+plank-avp-relay (0.6.4) experimental; urgency=medium
+
+  * Add a Bluetooth LE credit-based L2CAP stream for current relay sessions.
+  * Retain the existing Noise identity, encryption and tablet report format.
+  * Match the Setup app's required L2CAP transport and strict Bluetooth test.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Wed, 30 Sep 2026 20:58:00 +0000
+
+plank-avp-relay (0.6.3) experimental; urgency=medium
+
+  * Match the Setup app's temporary strict Bluetooth test selector.
+  * Linux relay behavior and stored settings are unchanged.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Wed, 30 Sep 2026 20:00:00 +0000
+
+plank-avp-relay (0.6.2) experimental; urgency=medium
+
+  * Preserve completed tablet input reports and their source timestamps.
+  * Remove the diagnostic 20 Hz limit and promptly flush network writes.
+  * Match the app's larger tablet test and input/receipt rate diagnostics.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Wed, 30 Sep 2026 18:00:00 +0000
+
+plank-avp-relay (0.6.1) experimental; urgency=medium
+
+  * Match the Setup app tab-switch testing teardown and Wi-Fi
+    Join Network picker.
+  * Linux relay behavior and stored settings are unchanged.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Wed, 30 Sep 2026 06:57:19 -0000
+
+plank-avp-relay (0.6.0) experimental; urgency=medium
+
+  * Add automatic USB Wacom input selection, USB status and headset setup.
+  * Preserve Bluetooth bonds while USB is connected; support pen-only tablets.
+  * Keep TCP and USB input available without a Bluetooth adapter.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Wed, 30 Sep 2026 05:53:42 -0000
+
+plank-avp-relay (0.5.9) experimental; urgency=medium
+
+  * Match the Setup app tablet-management layout and per-tablet action menus.
+  * Linux relay behavior and stored settings are unchanged.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Wed, 30 Sep 2026 05:32:10 -0000
+
+plank-avp-relay (0.5.8) experimental; urgency=medium
+
+  * Report the live TCP listener port in authenticated Wi-Fi status so the
+    Setup app can use the surviving Wi-Fi address after Ethernet is removed.
+  * Match the Setup app diagnostics and network reconnection improvements.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Wed, 30 Sep 2026 05:08:28 -0000
+
+plank-avp-relay (0.5.7) experimental; urgency=medium
+
+  * Match the Setup app release that stops tablet testing when opening Network
+    and waits for transport teardown before network controls become available.
+  * Linux relay behavior and stored settings are unchanged.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Wed, 30 Sep 2026 04:26:35 -0000
+
+plank-avp-relay (0.5.6) experimental; urgency=medium
+
+  * Serve cached network status independently of slow backend operations, and
+    apply durable changes after acknowledging them without fixed delays.
+  * Wait for Wi-Fi scan completion, share pending scans and preserve the
+    active connection and saved profiles when a scan fails.
+  * Cache supplicant profiles and verified adapter ownership.
+  * Match the Setup app's Select Relay / Tablet / Network navigation and
+    authenticated management connection reuse with healthy-route preference.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Wed, 30 Sep 2026 04:04:23 -0000
+
+plank-avp-relay (0.5.5) experimental; urgency=medium
+
+  * Establish instinctual/plank-avp-relay as the independent primary repository,
+    preserving source history, attribution and licensing.
+  * Update package homepage/source and run native package CI on main.
+  * Correct recent changelog dates using their source commit timestamps.
+  * Match the Setup app release and its main branch label; retain installed
+    identities, pairing state, network behavior and the fixed Router subnet.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 22:58:25 +0000
+
+plank-avp-relay (0.5.4) experimental; urgency=medium
+
+  * Use 10.20.30.0/24 for Router mode, with relay gateway 10.20.30.1,
+    DHCP and wired-only NAT. Remove the subnet configuration override.
+  * Retire the previous subnet option on upgrade while retaining appliance
+    settings, saved Bridge/Router choice and pairing state.
+  * Match the Setup app release number.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 22:37:49 +0000
+
+plank-avp-relay (0.5.3) experimental; urgency=medium
+
+  * Exclude the relay's own USB gadget from physical Ethernet uplink discovery
+    during service restart and package upgrade; retain ambiguity checks for
+    multiple actual wired ports.
+  * Match app and relay release numbers following the 0.5.2 Network fixes.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 22:06:17 +0000
+
+plank-avp-relay (0.5.2) experimental; urgency=medium
+
+  * Keep Ethernet status available when USB setup fails or is unsupported.
+  * Configure deferred USB netdev registration before binding, use the required
+    numbered interface pattern and readable networkd configuration files, and
+    attach USB only with Ethernet carrier present.
+  * Bundle pinned RTL8851BU WLAN firmware and retry only failed Wi-Fi probes,
+    preserving active Bluetooth connections and OS-supplied firmware.
+  * Match the Setup app's nonblocking, cancellable Network status refresh.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 21:57:14 +0000
+
+plank-avp-relay (0.5.1) experimental; urgency=medium
+
+  * Match the Setup app fix that requires current tablet availability before
+    starting live readings and checks saved headset authorization on the relay.
+  * Add explicit app recovery for a relay reinstalled at the same address,
+    clearing its saved aliases without removing other relays or the headset key.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 21:18:40 +0000
+
+plank-avp-relay (0.5.0) experimental; urgency=medium
+
+  * Add authorized Wi-Fi radio, discovery, join and saved-network controls.
+    Persist accepted operations and private credentials independently of the
+    headset connection; restore prior profiles when a join fails.
+  * Install the supplicant dependency and separate Wi-Fi controller. Preserve
+    configured hosts on upgrade and default unconfigured appliance radios off.
+  * Keep USB forwarding limited to wired Ethernet in both network modes.
+  * Use the shared release number without a branch suffix in package metadata
+    and filenames; expose the installable package directly in artifacts/.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 20:54:08 +0000
+
+plank-avp-relay (0.4.0~visionos-tablet-setup) experimental; urgency=medium
+
+  * Add managed USB Ethernet with Bridge default and selectable Router mode.
+    Gate USB attachment on Ethernet link, with no Internet requirement.
+  * Let the authorized headset change mode over encrypted Bluetooth or TCP.
+    Persist changes independently of the app and report actual USB status.
+  * Install the gadget controller and networking dependencies automatically;
+    enable the appliance feature by default on Armbian NanoPi Zero2 only.
+  * Rename the managed product to PLANK AVP Relay and migrate the previous
+    package's configuration and private state without changing saved trust.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 20:00:00 +0000
+
+plank-tablet-relay-ble (0.3.0~visionos-tablet-setup) experimental; urgency=medium
+
+  * Add a new bounded TCP transport for the current tablet setup and readings
+    service, sharing identity, authorization and exclusive session ownership.
+  * Install Avahi and advertise the live listener automatically. Keep network
+    service available while Bluetooth advertising recovers.
+  * Discover network and Bluetooth relays in the app, prefer TCP, and retain
+    existing trust when opening a fresh connection over either transport.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 10:00:00 +0000
+
+plank-tablet-relay-ble (0.2.1~visionos-tablet-setup) experimental; urgency=medium
+
+  * Share Major.Minor.Ancillary release numbers with the setup app through
+    VERSION. Retain the branch suffix and remove the trailing build counter.
+  * Keep the installed relay behavior and saved pairing state unchanged.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 07:37:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.14) experimental; urgency=medium
+
+  * Combine tablet pairing and headset ownership in one encrypted setup session.
+    Save the initiating headset after bond, vendor, HID and input checks.
+  * Restrict provisional sessions to tablet setup and keep plaintext discovery
+    read-only. Preserve ownership through tablet removal and replacement.
+  * Expose the public relay identity so an already-approved headset can restore
+    its saved relay key. Keep explicit SSH ownership reset for replacement
+    headsets.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 07:10:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.13) experimental; urgency=medium
+
+  * Package the BlueZ battery-plugin policy required for reliable AVP links,
+    rather than relying on a manually installed host override.
+  * Reload and restart active Bluetooth services on install/upgrade and
+    restore remaining host policy on removal, honoring policy-rc.d.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 05:12:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.12) experimental; urgency=medium
+
+  * Configure GOVERNOR="powersave" and ENABLED="true" in Armbian's
+    cpufrequtils defaults at installation and upgrade, preserving other
+    settings and a backup of the original file.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 05:04:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.11) experimental; urgency=medium
+
+  * Add bounded, app-driven Bluetooth tablet discovery, enrollment and removal.
+  * Require saved-headset Noise authentication after initial setup; retain the
+    separate three-press headset approval and saved tablet bonds on sleep.
+  * Add explicit SSH commands for headset approval reset and tablet removal.
+  * Advertise the relay hostname by default, with an optional name override.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 04:48:48 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.10) experimental; urgency=medium
+
+  * Prevent the hardware removal helper from recreating Python bytecode after
+    Debian has cleaned the package's private module directory.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 04:18:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.9) experimental; urgency=medium
+
+  * Prepare Realtek USB driver disks at installation and boot; install hotplug
+    mode-switch support and missing RTL8851BU Bluetooth firmware offline.
+  * Preserve OS firmware and initialized controllers; remove only owned
+    firmware fallback links during package removal.
+  * Support dedicated-adapter management on Python versions before 3.14.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Tue, 29 Sep 2026 04:00:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.8) experimental; urgency=medium
+
+  * Target Ubuntu 26.04 for native arm64 and amd64 builds and installation.
+  * Name artifact directories using the software version, retaining the source
+    commit in package provenance.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Mon, 28 Sep 2026 06:34:33 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.7) experimental; urgency=medium
+
+  * Build and test native arm64 and amd64 packages against Debian 12.
+  * Separate artifacts by distribution and architecture, with provenance.
+  * Validate installed packages in disposable native build containers.
+  * Keep the ctypes library outside Python extension dependency inference.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Mon, 28 Sep 2026 06:20:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.6) experimental; urgency=medium
+
+  * Allow physically approved re-pairing with a retained Client identity,
+    preserving the existing allowlist and requiring fresh confirmation.
+  * Report pending approval and protocol failures without logging keys.
+  * Cover re-approval, failed confirmation, full allowlists and the installed
+    native request path in regression tests.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Mon, 28 Sep 2026 05:45:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.5) experimental; urgency=medium
+
+  * Preserve the ctypes library filename during Python packaging and smoke
+    test the actual extracted package before collecting artifacts.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Mon, 28 Sep 2026 03:01:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.4) experimental; urgency=medium
+
+  * Use bounded kernel management requests for advertisement recovery instead
+    of an interactive utility; skip removal when no instance exists.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Mon, 28 Sep 2026 02:56:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.3) experimental; urgency=medium
+
+  * Manage private Python bytecode through Debian's Python helpers so removal
+    cleans installed modules while retaining pairing state.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Mon, 28 Sep 2026 02:55:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.2) experimental; urgency=medium
+
+  * Include operator documentation, manual page and debug-symbol artifacts.
+  * Bound build parallelism and qualify installation and state retention.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Mon, 28 Sep 2026 02:48:00 +0000
+
+plank-tablet-relay-ble (0.2.0~visionos-tablet-setup.1) experimental; urgency=medium
+
+  * Package the authenticated Bluetooth input relay with managed recovery,
+    persistent pairing, and opt-in controller compatibility settings.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Mon, 28 Sep 2026 00:00:00 +0000
