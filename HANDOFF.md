@@ -5,9 +5,9 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
-## Product repository consolidation
+## Unified product repository
 
-The `consolidate-product-repos` candidate builds the Rocky Host and both desktop
+PLANK builds the Rocky Host and both desktop
 Clients from tracked source at their existing paths. The macOS Host was already
 in PLANK. Independent clean clones initialized just qmdnsengine for the Client,
 or all ten direct Rocky dependencies and their recursive pins for the Host.
@@ -20,11 +20,41 @@ test checkout commands and documentation differ between the product directories
 and those tips. The publication check covered the imported history. [Source
 provenance and upstream updates](docs/development/dependency-maintenance.md)
 
-The existing native Apple/Vision branches still build from their original pins.
-All five unsigned targets passed their independent [native build](https://github.com/instinctual/plank/actions/runs/48734123572).
-The two original product repositories remain available for these branches and for
-old release checkouts. The approved contributor Host build registry and signing
-environment continue to use their existing branches.
+At `07e8af5ccd046b041114dae63d1403f7054985f8`, the
+[four hosted product builds](https://github.com/instinctual/plank/actions/runs/48740557653)
+passed. Rocky produced the RPM, Ubuntu produced the DEB, and both unsigned
+macOS builds passed on SDK 27. The [privacy gate](https://github.com/instinctual/plank/actions/runs/48740557573)
+and a clean public shallow clone passed. This source move has build qualification;
+it did not introduce a new signed release or an installed-session test.
+
+The consolidated checkout produced the same 13 dependency cache keys as the
+previous layout under identical runner paths and toolchains. Restoring a prepared
+Rocky FFmpeg tree rebinds its copied Git pointer to the recorded upstream commit.
+Both CBS patches verified on a relocated fixture; tampering with another file
+failed validation. The [Native10 checks](https://github.com/instinctual/plank/actions/runs/48740584240),
+[Vulkan and transport checks](https://github.com/instinctual/plank/actions/runs/48740588594)
+and [X11 clipboard regressions](https://github.com/instinctual/plank/actions/runs/48740557589) passed.
+
+Apple-native migration is deferred. All five unsigned targets passed on the preserved
+[pilot build](https://github.com/instinctual/plank/actions/runs/48734123572).
+The original Client repository retains these revisions after archiving:
+
+| Apple-native branch | Original Client revision | PLANK orchestration revision |
+| --- | --- | --- |
+| `apple-native-integration` | `e8d8536486bf2eb0d7080aab8965f12d7d87b0af` | `59c8408ea` |
+| `native-builds` | `73d1f74a8c67037bd5e35c849e543e1440b9a7fd` | `8325c113b` |
+| `avp-dual-display` | `7580c06f1104ba786ddd4e8fa778686c465f869d` | `f96a1b810` |
+
+All earlier Client pilot commits are ancestors of the Vision tip. The
+[coordination discussion](https://github.com/instinctual/plank-client/issues/9)
+retains its comments. The approved macOS Host test branch and signing registry
+use their existing refs. No archived repository needs write access for a shipping build.
+
+Two proposals were open against the former Rocky repository at cutover. The
+root Dependabot configuration now tracks both upstream pins. Review the
+[AMF proposal](https://github.com/instinctual/plank-host-linux/pull/16) against
+the Rocky recipe. The [NV codec headers proposal](https://github.com/instinctual/plank-host-linux/pull/15)
+remains deferred under the supported NVIDIA driver policy. Neither pin changed.
 
 ## Dependency consolidation on main
 
