@@ -272,6 +272,9 @@ def verify_restored(root, deps, product, keys, matches):
         if component not in keys or matched != keys[component]:
             raise ValueError('Restored dependency key is not an exact match')
         verify_receipt(root, deps, product, component, matched)
+        if product == 'linux-host' and component == 'ffmpeg':
+            subprocess.run(['bash', str(root / 'scripts/build/bind-prepared-host-ffmpeg.sh'),
+                            str(root), str(root / HOST_DEPS / 'build')], check=True)
         check_prepared(root, deps, product, component)
         hits[component] = matched
     return hits

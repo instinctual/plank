@@ -32,6 +32,16 @@ Start the consolidated source in a fresh worktree so old nested checkouts and
 their local edits remain available. Preserve library bytes and verify generated
 path metadata and mandatory patches before reusing a prepared dependency.
 
+For an existing prepared Host FFmpeg tree, rebind its copied Git directory
+pointer to the canonical checkout, then verify the actual patch set. Hosted
+cache restoration also performs both checks. This reuses the compiled libraries.
+
+```bash
+bash "$PLANK_CANONICAL_ROOT/scripts/build/bind-prepared-host-ffmpeg.sh" \
+  "$PLANK_CANONICAL_ROOT" "$PLANK_HOST_FFMPEG_BUILD"
+bash "$PLANK_CANONICAL_ROOT/scripts/build/verify-host-dependency-patches.sh" "$PLANK_HOST_FFMPEG_BUILD"
+```
+
 Paths are machine configuration, not repository constants. Both current
 builders use the following local-storage contract in
 `~/.config/plank-builder/paths.env`:
