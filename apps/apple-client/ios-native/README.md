@@ -361,13 +361,10 @@ registered Mac/Linux Relay route is the planned first Wacom path; its codecs
 compile here but the enrollment/selection UI and iOS drawing qualification are
 a subsequent slice. No Relay keys or approvals are imported from another app.
 
-The shared engine retains the reviewed native recipe's exact parent/Kymux pins.
-Upstream issue 9 still owns persistent trust, exact-format decoder fallback,
-audio clock, input lifetime and current-parent reconciliation. This development
-pilot is not a production security/precision or held-input release qualification.
-Local release requests before disconnect are not proof of Host receipt: the
-known shared sender shutdown ordering remains an upstream gate. No Host package
-change or deployment is part of this target.
+The shared engine builds the transport and Kymux from the current PLANK
+checkout. The pilot still needs installed checks for Host trust, exact-format
+decoding, audio timing and held-input release at disconnect. Confirm that the
+Host receives releases before the sender shuts down.
 
 `PlankIPadVideo.swift` and `PlankIPadKeys.swift` mechanically extract the current
 Vision fit/cursor container and UIKit key map; Metal presentation itself compiles
@@ -376,16 +373,12 @@ agreed upstream shared-directory move, not new wire or decoder implementations.
 
 ## Unsigned build
 
-The existing checksum/source-verified recipe accepts `ios-device` and
-`ios-simulator`. Each needs its own fresh work directory and matching libraries.
+Follow the [native Apple build recipe](../scripts/apple-native/README.md) from
+the PLANK root. Use `ios-device` or `ios-simulator` with the matching Rust
+target and a fresh work directory for each. Run the standalone input checks
+below from `apps/apple-client`.
 
 ```sh
-rustup target add --toolchain 1.96.0 aarch64-apple-ios aarch64-apple-ios-sim
-python3 scripts/apple-native/build.py prepare --platform ios-device \
-  --work "$PLANK_IPAD_WORK" --cache "$PLANK_NATIVE_ARCHIVES"
-python3 scripts/apple-native/build.py deps --platform ios-device --work "$PLANK_IPAD_WORK"
-python3 scripts/apple-native/build.py build --platform ios-device \
-  --work "$PLANK_IPAD_WORK" --client "$PLANK_CLIENT_SOURCE"
 xcrun swiftc -Onone shared/Models/HostBookmark.swift \
   ios-native/Sources/PlankIPadDisplayOptions.swift \
   ios-native/Sources/PlankIPadKeys.swift \

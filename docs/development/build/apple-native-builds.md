@@ -6,6 +6,7 @@ pilot targets are tracked in this repository under `apps/apple-client/`. Develop
 [apps/apple-client/shared](../../../apps/apple-client/shared/). The three native
 clients compile the shipping [Rust transport](../../../protocol/plank-transport/)
 and [drawing library](../../../apps/avp-relay/drawing/) from the same checkout.
+Setup and these clients compile the same [registration types and pairing helpers](../../../apps/avp-relay/shared/).
 The native [input manifest](../../../apps/apple-client/scripts/apple-native/inputs.json)
 records the FFmpeg, Opus and libsodium archives. Rust uses the root toolchain and
 the transport's Cargo.lock.
@@ -26,6 +27,10 @@ tests, retain source/hash provenance and upload seven-day artifacts. Mac stays
 Apple Silicon/macOS 26.7+ with SDK27+; Vision uses the recipe's visionOS deployment
 target; iPadOS uses the recipe's 26.0 minimum with SDK27 or newer. Compile/test
 success is not streaming, audio, color or Wacom acceptance.
+
+Changes confined to the TestFlight verifier, signing action or its policy tests
+run the hosted policy suite. Each manual delivery still builds and verifies the
+selected app at the exact requested commit before signing.
 
 The Mac job links the actual Apple bridge with the same Rust library as the app, negotiates a launch with a loopback Host and verifies a video payload.
 It also runs the imported tablet-sharing, Pencil crypto/wire/loopback,

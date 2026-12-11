@@ -24,8 +24,9 @@ in the [project handoff](../../../../HANDOFF.md).
 
 ## Build from a clean checkout
 
-For a Vision device build, start at the root of the checkout. Select a matching
-platform and Rust target from the table for other builds.
+The example below builds for a Vision device. For an existing clean checkout,
+start at its root and skip the clone and `cd` commands. For another platform,
+substitute the matching platform and Rust target from the table.
 
 ```bash
 git clone --no-recurse-submodules https://github.com/instinctual/plank.git

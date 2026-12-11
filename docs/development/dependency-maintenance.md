@@ -33,10 +33,11 @@ spell out the final component of software versions. At the source tips, only the
 Host Docker guide’s home-directory example differed before integrating build metadata.
 
 Desktop product features, tests and dependencies belong in `instinctual/plank`.
-The native Apple clients live in `apps/apple-client`. Their [manifest](../../apps/apple-client/scripts/apple-native/inputs.json)
-records the pilot transport, raw drawing relay, managed Setup codec and media libraries.
-Use the [native build workflow](build/apple-native-builds.md) for changes to those
-inputs. Original release and contributor commits remain available in the archived Client repo.
+The native Apple clients build the transport, Kymux and both AVP relay protocols
+from the same PLANK revision. Their [manifest](../../apps/apple-client/scripts/apple-native/inputs.json)
+pins the FFmpeg, Opus and libsodium archives, the patched files and the platform targets.
+The [native build workflow](build/apple-native-builds.md) covers those inputs.
+Original release and contributor commits remain available in the archived Client repo.
 The approved macOS Host testing branch and signing policy use their existing refs.
 Keep existing public refs available while contributor or release builds reference them.
 Three imported commit messages use public examples in place of deployment details.
@@ -48,8 +49,8 @@ use the file’s original path. For example, the parent repository carries
 Kymux router history in `git log bee9c7b5^2 -- kyproto/src/router.rs`. The
 corresponding import merges are `2d9b9e8c` for Host build recipes, `421829b0`
 for Linux virtual input, and `5d1f4a49` for the desktop streaming core.
-The pending [NVIDIA headers update](https://github.com/instinctual/plank-build-deps/pull/8)
-still requires a change to the qualified driver baseline.
+The proposed NVIDIA codec headers require a newer qualified driver.
+[NVIDIA headers update](https://github.com/instinctual/plank/pull/45)
 
 Version checks run weekly on Monday, with at most three open version PRs per
 update entry. Vulkan Headers and Loader are grouped for coordinated review.
@@ -74,7 +75,7 @@ together; do not treat this table as another build manifest.
 
 | Input / baseline | Owning source and required related checks |
 | --- | --- |
-| Rust/Cargo 1.99.1; rustup 1.29.2 | `rust-toolchain.toml`, `scripts/ci/bootstrap.sh`, Host/Client package builders and Mac transport builder; update exact-toolchain assertions together |
+| Rust and Cargo | [`rust-toolchain.toml`](../../rust-toolchain.toml) selects the exact release for desktop and native builds. [`rust.sh`](../../scripts/ci/dependencies/rust.sh) pins rustup and checks both tool revisions against the release manifest. |
 | Qt 6.10.2; aqtinstall 3.3.0 | `scripts/ci/bootstrap.sh`, `scripts/ci/install-linux-deps.sh`, Mac Client builder and dependency-cache scripts; Ubuntu's Qt is distribution-provided |
 | Boost 1.92.0 | `scripts/ci/dependencies/boost.sh` URL/checksum, Host `cmake/dependencies/Boost_Sunshine.cmake`, PAM/input qualification CMake, Host package preflight and cache paths |
 | Desktop FFmpeg release | [`desktop-ffmpeg.lock`](../../scripts/build/desktop-ffmpeg.lock) holds the version, upstream archive SHA-256 and Rocky gitlink in that order. Both desktop Clients, packaging and their caches read the lock. Update it with the Rocky gitlink. `apps/client/app/deploy/linux/ffmpeg-patches/`, package preflight and cache verification; mandatory identity patches must apply or be proven applied |

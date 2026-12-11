@@ -1,6 +1,9 @@
 # Native Apple foundation import
 
-Tracking: [Client issue 9](https://github.com/instinctual/plank-client/issues/9).
+This document records the original Client import and its historical test
+results. For builds from the unified repository, use the
+[current recipe](../../scripts/apple-native/README.md).
+[Original coordination issue](https://github.com/instinctual/plank-client/issues/9)
 
 ## Source and history
 
@@ -19,14 +22,11 @@ are imported. The shipping `app/`, existing tests, submodules and maintained
 Wacom/scaling changes remain at the integration baseline. Directory moves into
 `apple/shared` and platform subdirectories are a subsequent mechanical change.
 
-## Reproducible unsigned builds
+## Original unsigned build inputs
 
-Use the [public native build recipe](../../scripts/apple-native/README.md).
-Its input lock supplies public FFmpeg/Opus/libsodium archives and explicit
-parent transport/Kymux/Relay source commits. Full source comparisons validate
-the selected FFmpeg patch independently before compilation. Cargo dependencies
-are fetched with the committed lockfile, then the app builds offline. Signing
-is disabled and no installed app or live session is touched.
+The original recipe pinned the public FFmpeg, Opus and libsodium archives
+alongside separate transport, Kymux and relay commits. The current build takes
+all PLANK sources from the checked-out commit and uses the root Rust channel.
 
 The historical Client common-C pin was `060f6179f88343327b44d915007f1fb4cede71f1`.
 This import preserves upstream's `036df96f2d1577af7a1b08c05d87a5218fff7c9b`.
@@ -36,7 +36,7 @@ these revisions; the upstream implementation changes are not compiled into the
 native bridge. That observation is not a Wacom device-acceptance claim.
 
 The original parent transport is `e532a5e1691cfa62c325169b8fc29a601f544382`.
-The current recipe selects `6c6865562713d265a657dec613f55169ccb379b2`, which changes
+The import selected `6c6865562713d265a657dec613f55169ccb379b2`, which changes
 only its Kymux gitlink to `8654cfece0fe5f3ab35177f520ca9378f6d35c24`. This narrowly
 reconciles stale-video retirement with shipping completed-packet draining,
 re-resolves incoming groups after eviction, and checks retirement advances
@@ -46,8 +46,8 @@ all now pass alongside the late-config audio/video draining tests. Resource
 bounds, parent protocol/ABI, lockfile and native runtime are unchanged. The refreshed parent integration baseline is
 `b26b84e377522fddacb21617a23c82def66040da`; moving native transport to it requires
 explicit contract reconciliation and verification with upstream. The protocol
-implementation is not copied into Client. Root's declared Rust 1.89 and the
-tested native compiler 1.96 remain explicitly distinct in the build recipe.
+implementation was maintained separately at import. At that point the parent
+declared Rust 1.89 and the tested native compiler was 1.96.
 
 ## Present scope and acceptance
 
@@ -100,7 +100,7 @@ Mac compiled the same separate build-24 publication `04675c9` with common-C
 - Both original stale-video retirement and shipping packet-draining commits remain
   ancestors of the selected Kymux revision.
 
-Reproduce the component checks from the prepared native parent:
+The original component checks ran against the prepared native parent.
 
 ```sh
 RUSTUP_TOOLCHAIN=1.96.0 cargo test --locked --offline \
