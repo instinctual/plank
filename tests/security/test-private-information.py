@@ -127,6 +127,22 @@ class GitIntegrationTests(unittest.TestCase):
         self.git('commit', '-qm', 'Remove synthetic test content')
         self.assertEqual(1, self.check('--range', self.initial, 'HEAD').returncode)
 
+    def test_history_checks_side_branches_and_merge_resolutions(self):
+        branch = self.git('symbolic-ref', '--short', 'HEAD').stdout.strip()
+        self.git('checkout', '-qb', 'side')
+        self.stage('side.bin', self.value)
+        self.git('commit', '-qm', 'Add test data')
+        self.git('rm', 'side.bin')
+        self.git('commit', '-qm', 'Clear test data')
+        self.git('checkout', '-q', branch)
+        self.git('merge', '--no-ff', '--no-commit', 'side')
+        self.stage('unusual name.md', '++ ' + '/home/' + 'privacy-example/path')
+        self.git('commit', '-qm', 'Integrate test branch')
+        result = self.check('--range', self.initial, 'HEAD')
+        self.assertEqual(1, result.returncode)
+        self.assertIn('personal-home-path', result.stderr)
+        self.assertIn('private-denylist', result.stderr)
+
     def test_clean_range_passes(self):
         self.stage('example.md', 'Use host.example.org or 192.0.2.10.')
         self.git('commit', '-qm', 'Document a reserved example')

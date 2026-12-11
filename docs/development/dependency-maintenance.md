@@ -6,24 +6,37 @@ the source of truth, not a dependency repository's newest branch tip.
 
 ## Repository coverage
 
-| Repository | Version-update target | Inputs |
-| --- | --- | --- |
-| `instinctual/plank` | `main` | GitHub Actions, the Host and Client gitlinks, and Rust manifests for PLANK transport and Kymux |
-| `instinctual/plank-host-linux` | `main` | Upstream FFmpeg, NV codec headers, AMF, paired Vulkan Headers/Loader and the Host's other allowlisted submodules |
-| `instinctual/plank-client` | `main` | qmdnsengine |
+| PLANK manifest | Proposals against `main` |
+| --- | --- |
+| GitHub workflows | Grouped Actions updates |
+| Root `.gitmodules` | qmdnsengine, GoogleTest, LizardByte common, Simple-Web-Server, AMF, FFmpeg, NV codec headers and paired Vulkan Headers/Loader |
+| PLANK transport and Kymux Cargo manifests | Rust dependencies, with the repaired Quinn pair qualified separately |
 
 ### Integrated source origins
 
 | Maintained location | Public source at import |
 | --- | --- |
+| `apps/host/linux` | [Linux Host eb051fb](https://github.com/instinctual/plank-host-linux/commit/eb051fbb1231f4149d55f4d2d338e7ebd005f50d) |
+| `apps/client` | [Desktop Client a839353](https://github.com/instinctual/plank-client/commit/a8393533089b295f222997637cd5d5cd06642eda) |
 | `third_party/kyber-kymux` in PLANK | [Kymux e4542d4](https://github.com/instinctual/plank-kymux/commit/e4542d4f0eef0f11fa98da9efccffff85514da91) |
 | `third-party/build-deps` in the Linux Host | [Build recipes 45a2606](https://github.com/instinctual/plank-build-deps/commit/45a2606cb2b03f6e5a93dfbc9cd018d2a305d795) |
 | `third-party/libvirtualhid` in the Linux Host | [Linux backend and fixtures b793fa2](https://github.com/instinctual/plank-libvirtualhid/commit/b793fa2f5369218c43e09c58d5b96a0cc638bf05) |
 | `streaming-core` in the Client | [Client common-C c7d1b83](https://github.com/instinctual/plank-common-c/commit/c7d1b83143be1511735526ae8ce75a6d5c25f63c) |
 | `protocol/plank-transport/include/plank.h` and `plank_protocol_constants.h` in PLANK | [Host header baseline 209604a](https://github.com/instinctual/plank-common-c/commit/209604aa2406592fe97523b580261277b43d90d6) and the Client revision above |
 
-Use the original repositories for attribution and historical checkouts. Direct source changes,
-tests and dependency proposals go to the owning repository. The Apple-native and Vision
+The product import preserves 4,218 Host and 5,183 Client commits under their current
+paths. Use `git log -- apps/host/linux/src` or `git log -- apps/client/app`.
+Path prefixes change commit IDs. The original public repositories retain the exact IDs,
+release pins, authors, and licenses. The imported histories omit four historical demo
+key bodies and use public examples in older documentation. Two historical messages
+spell out the final component of software versions. At the source tips, only the
+Host Docker guide’s home-directory example differed before integrating build metadata.
+
+Desktop product features, tests and dependencies belong in `instinctual/plank`.
+Keep the Client’s original Apple-native, Vision and coordination refs available until
+their owners have moved their open work. Their workflows still use their recorded
+Client and transport commits. The approved macOS Host test branch and signing policy
+continue to use their existing refs. The Apple-native and Vision
 builds have their own pinned input manifests. Qualify changes to those manifests independently.
 Keep existing public refs available while contributor or release builds reference them.
 Three imported commit messages use public examples in place of deployment details.
@@ -44,17 +57,10 @@ GitHub Actions updates are grouped; retain full commit-SHA pins. Other runtime
 updates remain individual proposals. Security updates have GitHub's separate
 limits and are not delayed until the weekly version check.
 
-The Host and Client submodules on the parent default branch track their respective
-`main` branches. Clean builds check out the recorded commits. Set dependency update
-policy in the owning repository's default branch. CI verifies upstream dependency pins
-and the corresponding sources and patches.
-
-Companion repositories' inherited Actions build workflows remain disabled.
-Dependabot does not require re-enabling those obsolete product builds. Use the
-root's qualified hosted builds to validate integration. No public PR receives
-signing credentials, deployment access, private registry credentials, or an
-internal runner. Inherited Renovate policies are disabled where Dependabot now
-owns updates, avoiding a second bot following an unrelated upstream policy.
+The root default branch owns the external source revisions, dependency policy,
+and qualification workflows. A fresh fork builds from the recorded revisions.
+Public PR workers have read-only source access and receive no signing or
+deployment credentials.
 
 ## Inputs Dependabot does not update
 
@@ -123,9 +129,8 @@ and [RaptorQ qualification record](reviews/raptorq-2-qualification.md).
 2. Update build-only tools/Actions separately from runtime dependencies. Keep
    version and source hashes reproducible; no floating dependency downloads.
 3. Update runtime dependencies in small batches. Preserve required patches,
-   codec precision, RGB identity, ABI and supported OS contracts. Bot PRs against
-   component repositories are not automatically release-ready.
-4. Commit/push nested dependencies before parent gitlinks. Refresh both transport
+   codec precision, RGB identity, ABI and supported OS contracts.
+4. Commit upstream pin changes together with the affected integration tests. Refresh both transport
    and probe locks when the shared Rust graph changes. Verify `cargo ... --locked`
    succeeds with the qualified compiler; do not accept an implicit MSRV increase.
 5. Follow the release runbook for clean bootstrap builds of affected products,

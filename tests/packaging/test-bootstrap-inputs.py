@@ -2,7 +2,7 @@
 """Bootstrap path/metadata contracts; mocks compilation, not a build qualification."""
 from pathlib import Path
 import os
-import re
+import configparser
 import shutil
 import subprocess
 import tempfile
@@ -89,14 +89,16 @@ class BootstrapInputs(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn('Required identity-GBR FFmpeg patch is unavailable', result.stderr)
 
-    def test_root_audit_uses_declared_submodule_sections(self):
-        script = (ROOT / 'scripts/maintenance/verify-upstream-pins.sh').read_text()
-        sections = re.findall(r'check_submodule_url "\$repo_root" (\S+) (\S+)', script)
-        self.assertEqual(len(sections), 2)
-        for section, expected in sections:
-            actual = subprocess.check_output(['git', 'config', '-f', str(ROOT / '.gitmodules'),
-                                              f'submodule.{section}.url'], text=True).strip()
-            self.assertEqual(actual, expected)
+    def test_every_gitlink_has_one_external_source(self):
+        modules = configparser.ConfigParser()
+        modules.read(ROOT / '.gitmodules')
+        pins = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', '--stage'],
+                                       text=True).splitlines()
+        paths = {line.split('\t', 1)[1] for line in pins if line.startswith('160000 ')}
+        self.assertEqual(paths, {modules[s]['path'] for s in modules.sections()})
+        self.assertEqual(len(paths), len(modules.sections()))
+        for section in modules.sections():
+            self.assertTrue(modules[section]['url'].startswith('https://'))
 
 
 if __name__ == '__main__':

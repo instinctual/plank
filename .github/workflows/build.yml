@@ -64,10 +64,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check out the pinned Client and install Qt Quick
+      - name: Install Qt Quick for the desktop Client
         run: |
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
-          git submodule update --init --depth 1 -- apps/client
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends build-essential pkg-config libfontconfig1-dev \
             qt6-base-dev qt6-declarative-dev qt6-svg-plugins qml6-module-qtqml-workerscript \
@@ -83,7 +82,7 @@ jobs:
           export PLANK_QT_UI_REPORT_DIR="$RUNNER_TEMP/client-ui-preview"
           mkdir -p "$PLANK_QT_UI_REPORT_DIR" "$RUNNER_TEMP/qt-controls"
           git rev-parse HEAD > "$PLANK_QT_UI_REPORT_DIR/source.txt"
-          git -C apps/client rev-parse HEAD >> "$PLANK_QT_UI_REPORT_DIR/source.txt"
+          git rev-parse HEAD:apps/client >> "$PLANK_QT_UI_REPORT_DIR/source.txt"
           cd "$RUNNER_TEMP/qt-controls"
           qmake6 "$GITHUB_WORKSPACE/apps/client/tests/qtsession/qtsession.pro" 'QMAKE_CXXFLAGS_RELEASE=-O0'
           make -j4

@@ -56,8 +56,8 @@ Official Qt archives contain both architectures; product builds select arm64.
 The installer verifies the upstream archive checksums. Retain its installation
 log and Python dependency inventory. No Homebrew dependency on moving versions.
 
-Set `PLANK_SOURCE_ROOT` to a complete source checkout with the exact Client
-gitlink initialized BEFORE preparing FFmpeg. Then run:
+Set `PLANK_SOURCE_ROOT` to the requested PLANK revision. Its tracked Client
+source includes the FFmpeg patches. Then run:
 
 ```bash
 bash "$PLANK_SOURCE_ROOT/scripts/build/bootstrap-macos-client-deps.sh"
@@ -87,11 +87,11 @@ workflow.
 
 ## Build and package
 
-Initialize the Client and qmdnsengine at their exact gitlinks from
-verified local Git bundles/mirrors. Do not initialize the Linux Host to build
-this Client. Import Client bundles before root bundles and always fetch with
-`--recurse-submodules=no`. The Mac canonical origin may still be an old
-bootstrap bundle, so fetching that origin is not a source update.
+Initialize the pinned qmdnsengine dependency for this product.
+
+```bash
+git -C "$PLANK_SOURCE_ROOT" submodule update --init --recursive -- apps/client
+```
 
 ```bash
 bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-client.sh" \

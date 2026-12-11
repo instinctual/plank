@@ -37,10 +37,8 @@ class SourceIcons(unittest.TestCase):
 
     def test_original_and_linux_artwork_are_unchanged(self):
         self.assertEqual(hashlib.sha256((ASSETS / "plank-logo.png").read_bytes()).hexdigest(), ORIGINAL)
-        # Host-only builds deliberately do not initialize the Client submodule.
         runtime = ROOT / "apps/client/app/res/plank-logo.png"
-        if runtime.is_file():
-            self.assertEqual(hashlib.sha256(runtime.read_bytes()).hexdigest(), ORIGINAL)
+        self.assertEqual(hashlib.sha256(runtime.read_bytes()).hexdigest(), ORIGINAL)
         for script in ("scripts/build/build-client-package-binaries.sh",
                        "scripts/package/build-client-deb.sh"):
             self.assertIn("branding/assets/plank-logo.png", (ROOT / script).read_text())

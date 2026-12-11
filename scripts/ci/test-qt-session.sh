@@ -20,7 +20,7 @@ mkdir -p "$reports"
 cd "$PLANK_SOURCE_ROOT"
 {
     git rev-parse HEAD
-    git submodule status --recursive
+    git submodule status --recursive -- apps/client
     qmake6 -query QT_VERSION
     echo 'software_gpu_only=true hardware_acceptance=not-performed live_session=not-qualified'
 } > "$reports/source.txt"

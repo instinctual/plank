@@ -16,5 +16,5 @@ done
     sha256sum upload pool-upload > SHA256SUMS
 )
 git -C "$root" rev-parse HEAD > "$output/source-root.txt"
-git -C "$root/apps/host/linux" rev-parse HEAD > "$output/source-host.txt"
+git -C "$root" rev-parse HEAD:apps/host/linux > "$output/source-host-tree.txt"
 echo 'native10_hardware_probes=compiled hardware_acceptance=not-performed'

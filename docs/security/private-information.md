@@ -91,11 +91,9 @@ Configure this check as required in branch protection when preparing the public
 repository. Adding the workflow alone does not configure server-side branch
 protection. Scanner/policy/workflow changes need security-conscious review.
 
-These root checks do **not** scan submodule histories through a gitlink. Maintained
-forks need equivalent checks in their own repositories before publication. The
-private audit must inspect each referenced history independently. Existing
-historical findings, ignored files, binary/media content, external hosting
-metadata and release artifacts still require separate publication review.
+The checks cover both desktop products, both Hosts and their imported histories.
+External Git submodules have independent object databases. Their upstream
+histories, release artifacts and hosted metadata require separate review.
 
 ## If information is committed
 

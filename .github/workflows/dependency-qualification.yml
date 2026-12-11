@@ -162,10 +162,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y cmake ninja-build g++ pkg-config libx11-dev libxrandr-dev libxcb1-dev libwayland-dev libxkbcommon-dev
-          git submodule update --init apps/host/linux
-          git -C apps/host/linux submodule update --init third-party/googletest \
-            third-party/build-deps/third-party/FFmpeg/Vulkan-Loader \
-            third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
+          git submodule update --init -- apps/host/linux/third-party/googletest \
+            apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Loader \
+            apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
       - run: bash scripts/test/qualify-vulkan-loader.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()

@@ -571,14 +571,12 @@ or macOS-specific transport replacement is implied. Passing this build is not
 proof of an authenticated Client connection or media playback.
 
 Use a canonical Git clone and clean worktree, not an archive or copied prepared
-source tree. The parent checkout supplies `third_party/kyber-kymux` for this gate; neither the
-Linux Host nor Client submodule is a transport build input. Seed private commits
+source tree. The parent checkout supplies `third_party/kyber-kymux` for this gate; the native transport builds without pulling any external product Git submodules. Seed private commits
 using SHA-256-verified Git bundles; do not copy repository credentials to the Mac.
 Keep the qualification script outside the clean worktree if it is not committed
 yet, and record its hash separately from the source commit.
 When cloning the root bundle, pass `--branch macos-host`: a branch-only bundle
-does not necessarily carry a usable remote HEAD. Check the actual nested Git
-commit against the root gitlink, not just directory presence or registration.
+does not necessarily carry a usable remote HEAD. Verify the exact PLANK commit against the source recorded for qualification.
 
 Dedicated-Mac path contract (operator account home is discovered on the Mac):
 
@@ -952,7 +950,7 @@ playback. See `docs/architecture/macos-control-plane.md` for next integration st
 ## Existing Client discovery parser qualification
 
 Run this only on linux-client-builder with Qt 6.10.2, not on the Mac or linux-host-builder. Reuse a
-verified clean Client worktree at the root gitlink with its included streaming core. This is a small uninstalled parser harness, not a Client DEB build;
+clean PLANK worktree with its tracked Client and streaming core. This is a small uninstalled parser harness, not a Client DEB build;
 neither FFmpeg compilation nor a GUI/test session is required. The harness
 compiles the real `NvHTTP`/`NvComputer` implementation and discards unrelated
 unused operations at link time; it contains no replacement discovery parser.
@@ -1016,8 +1014,7 @@ not a topology or compiler regression.
 
 ### Native optional services and typed preview launch
 
-On linux-client-builder, import the verified Client bundle before the parent, always using `--recurse-submodules=no`. Create clean
-detached worktrees and run:
+Use a clean PLANK worktree. Set `client_worktree="$root_worktree/apps/client"` and run:
 
 ```bash
 bash "$root_worktree/scripts/test/test-client-native-services.sh" \

@@ -75,9 +75,8 @@ gates. Prepared FFmpeg trees still include libswscale for their own command-line
 tools and filters; those development files are not Client runtime requirements.
 
 Products live under `apps/`; packaging templates under `packaging/<product>/<os>`.
-Git submodule section names remain `host/sunshine-fork` and
-`client/moonlight-qt-fork`, but working paths are `apps/host/linux` and
-`apps/client`. Never infer a working path from a section name.
+All product source is in this checkout. Root `.gitmodules` records external
+dependencies at their actual product paths.
 
 The package scripts assemble into the explicit candidate scratch directory,
 run their existing package gates, then call `scripts/package/collect-package.py`.
@@ -371,92 +370,37 @@ signature, not proof of congestion or a missing close packet. See
 [qualification](../reviews/peer-close-qualification.md). Keep the 2-second bound;
 do not add retries to make this gate pass.
 
-## Source snapshot order
+## Source snapshots
 
-Use clean Git worktrees. Do not use source archives. For unpublished commits,
-create and SHA-256-verify Git bundles. Import nested dependencies before their
-parents. Verify the exact refs carried by each bundle; a bundle created from a
-named branch does not necessarily advertise `HEAD`. On `linux-client-builder`,
-import the Moonlight bundle into the canonical client repository first; then
-import the root bundle into the canonical root repository with recursive
-submodule fetching disabled. Create detached worktrees after both imports:
-
-Push any changed upstream gitlinks first, then the Host or Client, then the parent.
-Kymux and the shared wire headers travel with the parent. The Client's streaming core
-travels with its owning repository. Set `client_ref` and `root_ref` to the candidate
-refs for feature builds.
-
-A canonical submodule may intentionally fetch from a retained local repository.
-Before publishing, check `git remote get-url --push origin`: a successful push
-to that local seed is not a GitHub publication. Set an explicit GitHub push URL
-without changing the local fetch URL, push nested commits first, and verify the
-advertised GitHub branch commit before dispatching its parent's build.
+Select one PLANK commit for the product, protocol, packaging and tests. Hosted
+jobs check it out automatically. For a prepared local builder, fetch a published
+revision into the canonical checkout and create one clean detached worktree.
+An unpublished revision can be transferred as a single verified Git bundle.
 
 ```bash
-source_root="$PLANK_SOURCE_ROOT"
-client_ref=refs/heads/main
-root_ref=refs/heads/main
-if ! git -C "$source_root/apps/client" \
-  show-ref --verify --quiet "$client_ref"; then
-  client_ref=refs/remotes/origin/main
-fi
-bundle_dir="$PLANK_WORK_ROOT/candidate-bundles"
-client_repo="$PLANK_CANONICAL_ROOT/apps/client"
-root_repo="$PLANK_CANONICAL_ROOT"
-client_worktree="$PLANK_WORK_ROOT/client-candidate"
-root_worktree="$PLANK_WORK_ROOT/root-candidate"
-client_bundle="$bundle_dir/client.bundle"
-root_bundle="$bundle_dir/root.bundle"
-
-mkdir -p "$bundle_dir"
-git -C "$source_root/apps/client" bundle create \
-  "$client_bundle" "$client_ref"
-git -C "$source_root" bundle create "$root_bundle" "$root_ref"
-sha256sum "$client_bundle" "$root_bundle"
-git -C "$source_root/apps/client" bundle verify "$client_bundle"
-git -C "$source_root" bundle verify "$root_bundle"
-git bundle list-heads "$client_bundle"
-git bundle list-heads "$root_bundle"
-client_commit=$(git bundle list-heads "$client_bundle" \
-  "$client_ref" | cut -d' ' -f1)
-root_commit=$(git bundle list-heads "$root_bundle" \
-  "$root_ref" | cut -d' ' -f1)
-test "$client_commit" = \
-  "$(git -C "$source_root/apps/client" rev-parse "$client_ref")"
-test "$root_commit" = "$(git -C "$source_root" rev-parse "$root_ref")"
-git -C "$client_repo" fetch --recurse-submodules=no "$client_bundle" \
-  "+$client_ref:refs/plank/candidate/client"
-git -C "$root_repo" fetch --recurse-submodules=no "$root_bundle" \
-  "+$root_ref:refs/plank/candidate/root"
-
-git -C "$client_repo" worktree add --detach "$client_worktree" "$client_commit"
-git -C "$root_repo" worktree add --detach "$root_worktree" "$root_commit"
+# On the authoring machine, on the candidate branch.
+candidate_ref=$(git symbolic-ref HEAD)
+git bundle create "$PLANK_WORK_ROOT/plank-candidate.bundle" "$candidate_ref"
+sha256sum "$PLANK_WORK_ROOT/plank-candidate.bundle"
+git bundle list-heads "$PLANK_WORK_ROOT/plank-candidate.bundle"
 ```
 
-Do not replace either fetch above with a plain `git fetch`. Repository-local
-configuration can enable recursive submodule fetching and cause Git to contact
-GitHub for an unpublished child commit before its local bundle is registered.
-The explicit command-line option is the hard guard; the import order remains
-client first, root second.
+On the builder, verify the transferred SHA-256, then use the ref and commit
+recorded by the author. A bundle may omit a symbolic HEAD.
 
-The `git -C` on bundle creation is also a hard guard. Root and Client can both
-have similarly named refs; creating `client.bundle` while accidentally in the
-root repository produces a valid-looking bundle with the wrong object. The
-two `test ... rev-parse` checks above must pass before either bundle is copied
-or imported.
+```bash
+bundle="$PLANK_WORK_ROOT/plank-candidate.bundle"
+git -C "$PLANK_CANONICAL_ROOT" bundle verify "$bundle"
+git -C "$PLANK_CANONICAL_ROOT" fetch --recurse-submodules=no "$bundle" "$candidate_ref"
+test "$(git -C "$PLANK_CANONICAL_ROOT" rev-parse FETCH_HEAD)" = "$candidate_commit"
+root_worktree="$PLANK_WORK_ROOT/root-candidate"
+git -C "$PLANK_CANONICAL_ROOT" worktree add --detach "$root_worktree" "$candidate_commit"
+```
 
-Let long-running Git/build commands remain attached to their execution session
-and wait on that exact session or PID. Never monitor them with a loop around
-`pgrep -f`: the watcher command can match itself and remain alive indefinitely.
-
-An error such as `not our ref <client-commit>` during root-bundle import means
-the dependency was imported in the wrong order. It is a source-seeding error,
-not a compilation failure. Import the client bundle, repeat the root fetch with
-recursion disabled, then verify the exact root, client, and recursive-submodule
-commits before building.
-An error such as `couldn't find remote ref HEAD` means the fetch incorrectly
-assumed the bundle advertises `HEAD`; use the exact ref printed by
-`git bundle list-heads`.
+Initialize the chosen product’s upstream dependencies in the new worktree.
+The commands below reuse the verified canonical copies and prepared libraries.
+Set `PLANK_BUILD_BRANCH` to the originating branch in a detached checkout.
+Monitor foreground builds by the original job or process ID.
 
 ## Client DEB — linux-client-builder only
 
@@ -673,7 +617,7 @@ paths being different enough to catch a missing SSH wrapper:
 test "$(hostname)" = "${PLANK_EXPECTED_CLIENT_BUILDER:?set the builder hostname in your private environment}"
 ```
 
-Starting from clean detached root and client worktrees:
+Start with the candidate worktree from the source snapshot procedure.
 
 Build focused qmake/Qt tests in their own shadow directories outside
 `client_build`. The package binary script requires `client_build` to be a new,
@@ -688,20 +632,13 @@ come from the same candidate checkout.
 
 ```bash
 root_worktree="$PLANK_WORK_ROOT/root-candidate"
-client_worktree="$PLANK_WORK_ROOT/client-candidate"
+client_worktree="$root_worktree/apps/client"
 client_build="$PLANK_WORK_ROOT/client-build-candidate"
 client_artifacts="$PLANK_WORK_ROOT/client-artifacts-candidate"
 ffmpeg_work="$PLANK_CLIENT_FFMPEG_WORK"
-canonical_client="$PLANK_CANONICAL_ROOT/apps/client"
-git -C "$client_worktree" config submodule.qmdnsengine/qmdnsengine.url \
-  "$canonical_client/qmdnsengine/qmdnsengine"
-git -c protocol.file.allow=always -C "$client_worktree" \
-  submodule update --init
-
+"$root_worktree/scripts/build/init-product-submodules.sh" \
+  "$PLANK_CANONICAL_ROOT" "$root_worktree" apps/client
 test -z "$(git -C "$root_worktree" status --porcelain)"
-test -z "$(git -C "$client_worktree" status --porcelain)"
-test "$(git -C "$root_worktree" rev-parse HEAD:apps/client)" = \
-  "$(git -C "$client_worktree" rev-parse HEAD)"
 
 "$root_worktree/scripts/build/build-client-package-binaries.sh" \
   "$client_worktree" "$ffmpeg_work" "$client_build"
@@ -780,22 +717,13 @@ Automated candidate installation is allowed only on `client-test-machine`.
 End-User NUCs remain clean manual-install/test targets.
 
 After the candidate is accepted, its DEB and SHA-256 are retained in the root
-repository's `artifacts/packages/`, and dependency-first pushes are verified,
-remove its `linux-client-builder` build state. Deinitialize the submodules in the
-exact client worktree, remove that registered client worktree and the exact
-root worktree, then remove the exact build, package, and copied-bundle paths.
-Prune both canonical worktree registries afterward. Never use a wildcard or a
-broad home-directory target for cleanup.
+repository’s `artifacts/packages/`, verify the source commit has been pushed.
+Remove the clean, registered candidate worktree and its exact build outputs.
 
 ```bash
-client_worktree="$PLANK_WORK_ROOT/client-candidate"
 root_worktree="$PLANK_WORK_ROOT/root-candidate"
-git -C "$client_worktree" submodule deinit -f -- \
-  qmdnsengine/qmdnsengine
-git -C "$PLANK_CANONICAL_ROOT/apps/client" \
-  worktree remove --force "$client_worktree"
+git -C "$root_worktree" submodule deinit -- apps/client
 git -C "$PLANK_CANONICAL_ROOT" worktree remove --force "$root_worktree"
-git -C "$PLANK_CANONICAL_ROOT/apps/client" worktree prune
 git -C "$PLANK_CANONICAL_ROOT" worktree prune
 
 for candidate_path in \
@@ -986,78 +914,18 @@ command -v rg
 On a newly prepared `linux-host-builder`, install EPEL and `ripgrep` once if that check
 fails; do not reinstall it for every candidate.
 
-This is a host-only build. Never run `git submodule update --init --recursive`
-from the root candidate: it initializes the unrelated client and attempts a
-remote fetch before a local unpublished host commit has been seeded. Record the
-root gitlink first, make and verify a host bundle, populate the host submodule
-from that bundle, and recursively initialize from inside the host only:
+For a Rocky-only build, start with the clean PLANK worktree above. Seed its
+Host dependencies from the canonical cache. The helper checks each pinned
+commit before using a local repository.
 
 ```bash
-source_root="$PLANK_CANONICAL_ROOT"
-root_commit=$(git -C "$source_root" rev-parse HEAD)
-host_commit=$(git -C "$source_root" rev-parse HEAD:apps/host/linux)
 root_worktree="$PLANK_WORK_ROOT/root-candidate"
-host_bundle="$PLANK_WORK_ROOT/host-candidate.bundle"
-host_bundle_ref=refs/heads/main
-if ! git -C "$source_root/apps/host/linux" \
-  show-ref --verify --quiet "$host_bundle_ref"; then
-  host_bundle_ref=refs/remotes/origin/main
-fi
-test "$(git -C "$source_root/apps/host/linux" \
-  rev-parse "$host_bundle_ref")" = "$host_commit"
-
-git -C "$source_root/apps/host/linux" bundle create \
-  "$host_bundle" "$host_bundle_ref"
-sha256sum "$host_bundle"
-git -C "$source_root/apps/host/linux" bundle verify "$host_bundle"
-
-git -C "$source_root" worktree add --detach "$root_worktree" "$root_commit"
-git init "$root_worktree/apps/host/linux"
-git -C "$root_worktree/apps/host/linux" fetch \
-  --recurse-submodules=no "$host_bundle" \
-  "$host_bundle_ref:refs/plank/candidate/host"
-test "$(git -C "$root_worktree/apps/host/linux" \
-  rev-parse refs/plank/candidate/host)" = "$host_commit"
-git -C "$root_worktree/apps/host/linux" checkout --detach "$host_commit"
-git -C "$root_worktree" submodule absorbgitdirs apps/host/linux
-"$source_root/scripts/build/init-host-candidate-submodules.sh" \
-  "$source_root/apps/host/linux" \
-  "$root_worktree/apps/host/linux"
-
+"$root_worktree/scripts/build/init-product-submodules.sh" \
+  "$PLANK_CANONICAL_ROOT" "$root_worktree" apps/host/linux
 mkdir -p "$root_worktree/apps/host/linux/cmake-build-ffmpeg-install"
-ln -s \
-  "$PLANK_HOST_FFMPEG_ROOT" \
-  "$root_worktree/apps/host/linux/cmake-build-ffmpeg-install/ffmpeg"
-
+ln -s "$PLANK_HOST_FFMPEG_ROOT" "$root_worktree/apps/host/linux/cmake-build-ffmpeg-install/ffmpeg"
 test -z "$(git -C "$root_worktree" status --porcelain)"
-test "$(git -C "$root_worktree" rev-parse HEAD:apps/host/linux)" = \
-  "$(git -C "$root_worktree/apps/host/linux" rev-parse HEAD)"
 ```
-
-The local seeding script recursively maps each candidate dependency to the
-corresponding initialized repository under the canonical host checkout. It
-preserves a clean worktree and exact gitlinks without downloading all recursive
-repositories again. If it reports that a canonical dependency is unavailable,
-repair or initialize that one canonical dependency first; do not silently fall
-back to a full network clone during an ordinary candidate build.
-
-A fresh recursive clone normally has only the Host's
-`refs/remotes/origin/main` ref, while an authoring checkout may also have
-`refs/heads/main`. The explicit `host_bundle_ref` selection supports both
-without creating a branch. Do not replace the `git init` plus exact-ref fetch
-with `git clone <bundle>`: Git treats a bundle containing only a remote-tracking
-ref as having no cloneable branch and can create an empty repository even
-though the bundle contains the correct complete history.
-
-The canonical repository and `$PLANK_WORK_ROOT` are both local on `linux-host-builder`, so
-`git submodule absorbgitdirs` must not cross filesystems. An `EXDEV` error now
-means the path manifest or mount layout is wrong; stop and fix it rather than
-adding an archive or standalone-clone workaround.
-
-Use new candidate, build, artifact, and bundle paths for every release. If the
-host commit is already published, a host-only submodule update of
-`apps/host/linux` may replace the bundle clone; still initialize recursive
-dependencies from inside the host rather than from the root.
 
 The Host application and RPM `Version` retain the exact shared product
 version. RPM requires a separate `Release` value, so the first package of a
@@ -1354,12 +1222,8 @@ On hardware-test-host, run the two excluded tests from the exact same candidate 
 )
 ```
 
-The clean host-only candidate deliberately does not initialize the client
-submodule. Do not run repository-root qualification or accumulated root
-packaging tests such as `tests/packaging/test-host-supervisor-package.sh` from
-that worktree: despite its historical name, that script also asserts client
-session and input source. Use the host build/RPM gates and focused host binary
-tests there. Run mixed-tree and hardware tests on `hardware-test-host` from a complete,
+The Host-only worker initializes the external dependencies used to build the RPM.
+Run its focused binary tests there. Run mixed-tree and hardware tests on `hardware-test-host` from a complete,
 clean checkout at the exact root commit used by `linux-host-builder`.
 The cross-tree protocol tests validate the shared protocol constants, wire structures, and Client packet-loss window.
 Pull a pushed commit or seed verified dependency-first bundles; do not copy a
@@ -1409,15 +1273,11 @@ a local build. If Vite subsequently says `built`, the web target completes, and
 all package gates pass, classify that message as non-build telemetry noise.
 
 After an accepted Host package and its qualification evidence have been copied
-to their retained locations, retire the exact Host candidate. Deinitialize only
-the two submodules initialized for the Host-only root worktree; do not use
-`submodule deinit --all`, because the deliberately uninitialized Client gitlink
-has no worktree configuration to remove:
+to their retained locations, retire the exact Host candidate.
 
 ```bash
 root_worktree="$PLANK_WORK_ROOT/root-candidate"
-git -C "$root_worktree" submodule deinit -f -- \
-  apps/host/linux
+git -C "$root_worktree" submodule deinit -- apps/host/linux
 git -C "$PLANK_CANONICAL_ROOT" worktree remove --force "$root_worktree"
 git -C "$PLANK_CANONICAL_ROOT" worktree prune
 

@@ -5,12 +5,10 @@ source /etc/os-release
 [[ $ID = rocky && $VERSION_ID = 9.7 && $(uname -m) = x86_64 ]]
 : "${PLANK_SOURCE_ROOT:?}" "${PLANK_WORK_ROOT:?}" "${PLANK_ARTIFACT_ROOT:?}"
 root=$PLANK_SOURCE_ROOT
-host="$root/apps/host/linux"
 report="$PLANK_ARTIFACT_ROOT/qualification/native10"
 mkdir -p "$report"
-# No recursive initialization: only the Host and exact CUDA declaration headers.
-git -C "$root" submodule update --init --depth 1 apps/host/linux
-git -C "$host" submodule update --init --depth 1 third-party/build-deps/third-party/FFmpeg/nv-codec-headers
+# This probe only needs the pinned NVENC declarations.
+git -C "$root" submodule update --init --depth 1 -- apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers
 export CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc
 export CXX=/opt/rh/gcc-toolset-14/root/usr/bin/g++
 python3 "$root/tests/packaging/test-host-build-version.py"

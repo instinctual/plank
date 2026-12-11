@@ -2,7 +2,7 @@
 
 `Hosted builds` compiles all four public products from clean Git worktrees.
 It runs on pushes, pull requests and manual dispatch. Push/PR jobs select the
-affected products: Host/Client gitlinks and platform packaging select their
+affected products: Host/Client source paths and platform packaging select their
 consumers; shared or unrecognized changes select all four. Documentation-only
 changes run policy checks without building packages. Missing comparison history
 also selects all products. Manual `product=all` always forces full qualification.
@@ -111,7 +111,7 @@ dependency keys and Ubuntu's existing compiler cache are unchanged.
 
 The fast job passed in 50 seconds on its worker (13 seconds of component work),
 with probe binaries identical to the hardware-tested pair. Host source checkout
-uses exact shallow submodule revisions; it does not need full fork history.
+uses the exact external dependency revisions from the root index.
 Cold/warm qualification passed on `host-build-iteration`: full worker duration
 15m58s to 6m43s; build/test/package step 11m52s to 3m07s. Both ran every candidate
 gate and produced identical Host binary digests. Warm reuse included 339 C/C++,

@@ -41,9 +41,10 @@ repositories as submodules or require their code or credentials to build.
 Optional wake requests default off and require administrator policy. Do not
 add a user preference or restore Client-side magic packets or MAC storage.
 
-The submodule working paths changed; their Git section names remain
-`host/sunshine-fork` and `client/moonlight-qt-fork`. Do not derive a working
-path from a section name or rename `.git/modules` as a cosmetic cleanup.
+Linux Host and desktop Client source is tracked directly at `apps/host/linux` and
+`apps/client`. Preserve the old component checkouts and their public refs for
+historical releases and contributor test branches. Start the consolidated revision
+in a fresh worktree when the old submodule working directories are populated.
 Scripts are grouped under `scripts/build`, `scripts/package`, `scripts/test`
 and `scripts/maintenance`; consult `docs/README.md` for documentation routing.
 Keep private deployment notes outside Git. HANDOFF contains current state and
@@ -224,19 +225,10 @@ Every product dependency patch is a required, reproducible build
 input. A dependency bootstrap must either apply each selected patch or prove
 that the exact patch is already applied; a source/patch mismatch must stop the
 build. The package preflight must independently verify the patched prepared
-source. Never rely on an old builder tree having been patched manually. On
-the Linux Client builder, redirect every current Linux client submodule
-to its retained local canonical repository before the first submodule update:
-qmdnsengine. The streaming core is included in the Client source.
-The unused H.264 SPS rewriter and libsoundio are removed; the Windows/macOS
-prebuilts repository is not a Linux candidate input. Do not restore the stale
-submodule list or redownload already-present dependencies for each clean
-worktree. When a
-candidate contains unpublished root or submodule commits, seed
-the Linux Client builder from verified local Git bundles before creating its
-worktree. Import the client bundle before the root bundle and pass
-`--recurse-submodules=no` to both fetches; never rely on repository fetch
-configuration. Set `PLANK_BUILD_BRANCH` explicitly for every detached candidate
+source. Never rely on an old builder tree having been patched manually. On a prepared builder, use `scripts/build/init-product-submodules.sh` to seed the
+chosen product’s external dependencies from canonical local copies. Transfer an
+unpublished PLANK revision as one SHA-256-verified Git bundle, fetching with
+`--recurse-submodules=no` before creating the worktree. Set `PLANK_BUILD_BRANCH` explicitly for every detached candidate
 worktree: use `main` for an unqualified release, otherwise use the lowercase
 kebab-case feature branch name. The effective version in package filenames and
 the visible application version must include that feature branch; detached
@@ -252,18 +244,10 @@ accumulate ad hoc top-level source copies, package extracts, logs, captures,
 or reproduction trees. Runtime settings and persistent logs belong on the
 hardware-test targets and are not build inputs.
 
-For a host-only candidate on the Linux Host builder, initialize only
-`apps/host/linux` and its recursive submodules. Do not run a recursive
-submodule update from the root worktree: that needlessly initializes the client
-tree and will fail if the root gitlink names an unpublished host commit. Create
-and SHA-256-verify a host Git bundle first, clone or fetch that bundle into the
-host submodule path, check out the exact host gitlink, and only then initialize
-the host's recursive dependencies. Seed those dependencies from the canonical
-host repository with `scripts/build/init-host-candidate-submodules.sh`; do not clone
-all recursive repositories from GitHub for every candidate. Link the
-canonical prepared host FFmpeg directory into the Git-ignored path in that
-clean worktree. The exact commands are maintained in
-`docs/development/build/release-build-runbook.md`.
+A Rocky-only candidate initializes the external sources under `apps/host/linux`.
+Use one clean PLANK worktree and link the canonical prepared Host FFmpeg directory
+into its Git-ignored path. The [release runbook](docs/development/build/release-build-runbook.md)
+gives the exact commands.
 
 Use a Host-builder-local build directory under `$PLANK_WORK_ROOT`. Host
 packaging defaults to eight build jobs; override it only with a positive
@@ -335,10 +319,8 @@ can remain operationally required after its code reaches main. Retain approved
 contributor test branches until the operator explicitly retires that workflow;
 merge ancestry or patch equivalence alone is not sufficient for deletion.
 
-The root and both maintained forks have usable PLANK history. Follow
-their established short, imperative subjects with an optional subsystem prefix,
-such as `protocol: negotiate source bit depth`. Keep commits focused, commit
-nested dependencies before their parent gitlinks, and push in dependency order.
+The integrated products retain their upstream histories. Follow the established short, imperative subjects with an optional subsystem prefix,
+such as `protocol: negotiate source bit depth`. Keep commits focused. Product and protocol changes can share one commit.
 Retain upstream commit references when cherry-picking. Pull requests should
 describe affected host/client behavior, security implications, target hardware
 tested, commands or procedures run, and any known fallback. Include screenshots

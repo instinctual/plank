@@ -108,10 +108,11 @@ else
   echo "ffmpeg_prepared_source_identity_gate=pass"
 fi
 
-moonlight_commit=$(git -C "$moonlight_source_dir" rev-parse HEAD)
-common_tree=$(git -C "$moonlight_source_dir" rev-parse HEAD:streaming-core)
+source_commit=$(git -C "$repo_dir" rev-parse HEAD)
+client_tree=$(git -C "$repo_dir" rev-parse HEAD:apps/client)
+common_tree=$(git -C "$repo_dir" rev-parse HEAD:apps/client/streaming-core)
 kyber_tree=$(git -C "$repo_dir" rev-parse HEAD:third_party/kyber-kymux)
-source_epoch=$(git -C "$moonlight_source_dir" log -1 --format=%ct)
+source_epoch=$(git -C "$repo_dir" log -1 --format=%ct)
 work_dir=$(mktemp -d --tmpdir plank-client-deb.XXXXXX)
 cleanup() {
   rm -rf -- "$work_dir"
@@ -223,7 +224,8 @@ depends=$(sed -n 's/^shlibs:Depends=//p' "$work_dir/shlibdeps")
 }
 
 cat >"$stage_dir/usr/share/doc/$client_package/BUILD-INFO" <<EOF
-Moonlight-Qt commit: ${moonlight_commit}
+PLANK source commit: ${source_commit}
+PLANK Client tree: ${client_tree}
 PLANK Client streaming core tree: ${common_tree}
 Kyber Kymux tree: ${kyber_tree}
 FFmpeg version: ${ffmpeg_version}

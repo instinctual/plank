@@ -29,7 +29,7 @@ xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -W
     tests/auth/macos-permission-setup.m -framework Foundation -framework AppKit \
     -framework ApplicationServices -framework CoreAudio -o "$output/permission-setup-test"
 "$output/permission-setup-test"
-# Host-only checkouts deliberately do not initialize the Client submodule.
+# Exercise the Host permission flow on this build.
 python3 tests/packaging/test-startup-permissions.py HostPermissions
 for component in buffer driver queue; do
     xcrun clang -std=c11 -O2 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \

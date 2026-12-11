@@ -245,12 +245,10 @@ def ubuntu_build_packages(packages):
 
 def prepare_sources(root, product):
     if product == 'linux-host':
-        subprocess.run(['git', '-C', str(root), 'submodule', 'update', '--init', '--depth', '1', 'apps/host/linux'], check=True)
-        # Restored build trees contain relative .git pointers to these sources.
-        subprocess.run(['git', '-C', str(root / 'apps/host/linux'), 'submodule', 'update',
-                        '--init', '--recursive', '--depth', '1', '--', 'third-party/build-deps/third-party/FFmpeg'], check=True)
-    elif product.endswith('-client'):
-        subprocess.run(['git', '-C', str(root), 'submodule', 'update', '--init', 'apps/client'], check=True)
+        # The cached preparation verifies patches against these upstream sources.
+        subprocess.run(['git', '-C', str(root), 'submodule', 'update', '--init',
+                        '--recursive', '--depth', '1', '--', HOST_DEPS + '/third-party/FFmpeg'],
+                       check=True)
 
 
 def hits_path(deps, product):

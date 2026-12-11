@@ -179,6 +179,76 @@ def gitleaks(mode, refs, denylist, message=None):
                 for f in findings]
 
 
+
+def check_history(revision, denylist):
+    # Each commit's first-parent diff (including ordinary root commits) matches
+    # the staged checks. Batch Git queries so a full public history is practical.
+    history = ('log', '--full-history', '--diff-merges=first-parent', '--root',
+               '--no-renames', '--no-ext-diff', '--no-textconv')
+    raw = git(*history, '--format=', '--raw', '--no-abbrev', '-z',
+              '--diff-filter=ACMT', revision).stdout.split(b'\0')
+    problems = set()
+    blobs = {}
+    if raw[-1] != b'' or len(raw) % 2 != 1:
+        raise RuntimeError('Incomplete Git history listing')
+    for entry, path in zip(raw[::2], raw[1::2]):
+        _, mode, _, oid, _ = entry.split()
+        name = os.fsdecode(path)
+        for rule in path_findings(name) + content_findings(path, False, denylist):
+            problems.add((name, rule))
+        if denylist and mode in (b'100644', b'100755', b'120000'):
+            blobs.setdefault(oid, name)
+    if blobs:
+        # Check whole changed objects, including binary files and unchanged
+        # lines. Retain only one live blob at a time.
+        with subprocess.Popen(['git', 'cat-file', '--batch'], stdin=subprocess.PIPE,
+                              stdout=subprocess.PIPE) as batch:
+            for oid, name in blobs.items():
+                batch.stdin.write(oid + b'\n')
+                batch.stdin.flush()
+                object_id, kind, length = batch.stdout.readline().split()
+                if object_id != oid or kind != b'blob':
+                    raise RuntimeError('Invalid batch object')
+                data = batch.stdout.read(int(length))
+                if len(data) != int(length) or batch.stdout.read(1) != b'\n':
+                    raise RuntimeError('Truncated batch object')
+                for rule in content_findings(data, False, denylist):
+                    problems.add((name, rule))
+            batch.stdin.close()
+            if batch.wait():
+                raise RuntimeError('Git object scan failed')
+
+    # Git selects documentation by pathname, including quoted or unusual names.
+    # The patch header is used only for the diagnostic label.
+    patch = git(*history, '--format=', '--unified=0', '--diff-filter=ACMT',
+                '--dst-prefix=b/', revision, '--', *('*' + suffix for suffix in sorted(DOC_SUFFIXES))).stdout
+    name = 'documentation'
+    in_hunk = False
+    for line in patch.splitlines():
+        if line.startswith(b'diff --git '):
+            name = 'documentation'
+            in_hunk = False
+        elif line.startswith(b'@@ '):
+            in_hunk = True
+        elif not in_hunk and line.startswith(b'+++ b/'):
+            name = os.fsdecode(line[6:])
+        elif in_hunk and line.startswith(b'+'):
+            for rule in content_findings(line[1:], True, denylist):
+                problems.add((name, rule))
+
+    records = git('log', '-z', '--format=%H%x00%B', revision).stdout.split(b'\0')
+    if records[-1] != b'' or len(records) % 2 != 1:
+        raise RuntimeError('Incomplete Git message listing')
+    messages = records[1::2]
+    for oid, message in zip(records[::2], messages):
+        for rule in content_findings(message, True, denylist):
+            problems.add((oid[:12].decode() + ' message', rule))
+    if messages:
+        problems.update(gitleaks('stdin', None, denylist, b'\n\n'.join(messages)))
+    problems.update(gitleaks('git', revision, denylist))
+    return problems
+
+
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -204,22 +274,7 @@ def run():
         else:
             base = git('rev-parse', '--verify', '--end-of-options', base + '^{commit}').stdout.decode().strip()
             revision = base + '..' + head
-        problems = []
-        commits = git('rev-list', revision).stdout.decode().splitlines()
-        messages = []
-        for commit in commits:
-            lineage = git('rev-list', '--parents', '-n', '1', commit).stdout.decode().split()
-            parent = lineage[1] if len(lineage) > 1 else git('hash-object', '-t', 'tree', '--stdin', data=b'').stdout.decode().strip()
-            problems += check_diff([parent, commit], denylist)
-            message = git('show', '-s', '--format=%B', commit).stdout
-            problems += [(commit[:12] + ' message', rule) for rule in content_findings(message, True, denylist)]
-            messages.append(message)
-        # One scanner process covers every message, including commits whose
-        # sensitive content was removed later. Do not start a scanner per commit
-        # when a new remote branch requires checking its entire history.
-        if messages:
-            problems += gitleaks('stdin', None, denylist, b'\n\n'.join(messages))
-        problems += gitleaks('git', revision, denylist)
+        problems = check_history(revision, denylist)
     for label, rule in sorted(set(problems)):
         print('BLOCKED ' + safe_label(label, denylist) + ': ' + rule, file=sys.stderr)
     if problems:

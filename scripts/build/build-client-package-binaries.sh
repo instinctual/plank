@@ -337,9 +337,9 @@ if [[ -n $(git -C "$source_dir" status --porcelain) ]]; then
   echo "Moonlight source tree is dirty; refusing a package build" >&2
   exit 1
 fi
-submodule_status=$(git -C "$source_dir" submodule status --recursive)
+submodule_status=$(git -C "$repo_dir" submodule status --recursive -- apps/client)
 if rg -q '^[+-U]' <<<"$submodule_status"; then
-  echo "Moonlight recursive submodules are missing or not at their pinned commits:" >&2
+  echo "Client dependencies are missing or differ from their pinned commits:" >&2
   printf '%s\n' "$submodule_status" >&2
   exit 1
 fi

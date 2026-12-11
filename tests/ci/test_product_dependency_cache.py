@@ -21,11 +21,16 @@ class ProductDependencyCacheTests(unittest.TestCase):
             cache.prepare_sources(root, 'linux-host')
         commands = [call.args[0] for call in run.call_args_list]
         self.assertEqual(commands, [
-            ['git', '-C', str(root), 'submodule', 'update', '--init', '--depth', '1', 'apps/host/linux'],
-            ['git', '-C', str(root / cache.HOST_DEPS.removesuffix('/third-party/build-deps')),
-             'submodule', 'update', '--init', '--recursive', '--depth', '1', '--', 'third-party/build-deps/third-party/FFmpeg'],
+            ['git', '-C', str(root), 'submodule', 'update', '--init', '--recursive',
+             '--depth', '1', '--', cache.HOST_DEPS + '/third-party/FFmpeg'],
         ])
         self.assertTrue(all(call.kwargs['check'] for call in run.call_args_list))
+
+    def test_client_source_is_present_without_submodule_fetches(self):
+        with patch.object(cache.subprocess, 'run') as run:
+            for product in ('linux-client', 'macos-client'):
+                cache.prepare_sources(Path('/source-fixture'), product)
+        run.assert_not_called()
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -49,7 +54,7 @@ class ProductDependencyCacheTests(unittest.TestCase):
             self.write(self.root / name, 'fixture')
         self.host_deps = self.root / cache.HOST_DEPS
         self.write(self.host_deps / 'CMakeLists.txt', 'fixture')
-        subprocess.run(['git', 'init', '-q', str(self.root / 'apps/host/linux')], check=True)
+        subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
         subprocess.run(['git', '-C', str(self.host_deps), 'add', '.'], check=True)
         subprocess.run(['git', '-C', str(self.host_deps), '-c', 'user.name=CI fixture',
                         '-c', 'user.email=ci@example.org', 'commit', '-qm', 'Fixture'], check=True)
@@ -95,8 +100,8 @@ class ProductDependencyCacheTests(unittest.TestCase):
         subprocess.run(['git', '-C', str(host), 'add', 'src/input.cpp'], check=True)
         self.assertEqual(before, self.keys())
         pin = 'third-party/build-deps/third-party/FFmpeg/nv-codec-headers'
-        subprocess.run(['git', '-C', str(host), 'update-index', '--add', '--cacheinfo',
-                        '160000,' + 'a' * 40 + ',' + pin], check=True)
+        subprocess.run(['git', '-C', str(self.root), 'update-index', '--add', '--cacheinfo',
+                        '160000,' + 'a' * 40 + ',apps/host/linux/' + pin], check=True)
         after = self.keys()
         self.assertEqual({key for key in before if before[key] != after[key]}, {('linux-host', 'ffmpeg')})
 

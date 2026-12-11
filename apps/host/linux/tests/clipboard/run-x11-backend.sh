@@ -35,10 +35,16 @@ fi
 if [[ "${1:-}" == --negative-controls ]]; then
   # Compile the exact reviewed implementation with this same real-X11 harness.
   # Diagnostic stubs avoid unrelated product dependencies; X11 calls are real.
-  baseline=1ad746b626f31f43ec564f49d5e78ce14ab7a68e
+  baseline=848e8a8ab5247734779586e7a1dc81b9e836b67b
+  source_root=$(cd "$repo/../../.." && pwd)
+  history=(git -C "$source_root" -c "safe.directory=$source_root")
+  if ! "${history[@]}" cat-file -e "${baseline}^{commit}" 2>/dev/null &&
+      [[ ${PLANK_FETCH_CLIPBOARD_BASELINE:-0} == 1 ]]; then
+    "${history[@]}" fetch --depth=1 --no-tags --no-recurse-submodules origin "$baseline"
+  fi
   mkdir -p "$scratch/baseline/src/platform/linux"
   for file in x11_clipboard.cpp x11_clipboard.h; do
-    git -C "$repo" -c safe.directory="$repo" show "$baseline:src/platform/linux/$file" \
+    "${history[@]}" show "$baseline:apps/host/linux/src/platform/linux/$file" \
       > "$scratch/baseline/src/platform/linux/$file"
   done
   "${CXX:-c++}" -std=c++17 -Wall -Wextra -Werror -DSUNSHINE_BUILD_X11 -DPLANK_CLIPBOARD_SLEEP_POLL \

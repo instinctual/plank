@@ -14,12 +14,11 @@ case $role in
   *) exit 2 ;;
 esac
 if [[ -n $product ]]; then
-  # Host packaging supplies exact version/commit metadata; build inputs do not
-  # need the forks' complete histories on every disposable runner.
+  # Initialize external dependencies of this product only.
   if [[ $role = linux-host ]]; then
-    git -C "$PLANK_SOURCE_ROOT" submodule update --init --recursive --depth 1 "$product"
+    git -C "$PLANK_SOURCE_ROOT" submodule update --init --recursive --depth 1 -- "$product"
   else
-    git -C "$PLANK_SOURCE_ROOT" submodule update --init --recursive "$product"
+    git -C "$PLANK_SOURCE_ROOT" submodule update --init --recursive -- "$product"
   fi
 fi
 export CARGO_HOME="$PLANK_CARGO_ROOT" RUSTUP_HOME="$PLANK_RUSTUP_ROOT"

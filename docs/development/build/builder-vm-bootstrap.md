@@ -27,20 +27,10 @@ must not be used as fallback package builders.
 
 ## Path contract
 
-Repository relocation does not move every embedded dependency path. For an
-existing builder, inspect its manifest before switching to the new layout.
-The Linux Host's prepared FFmpeg moves with the Host submodule; update the
-two `PLANK_HOST_FFMPEG_*` paths. Generated dependency `.git` files and `.pc`
-prefixes may still name the former location. Correct their path metadata
-only, retaining library bytes and patched source, then run the independent
-eight-patch/source gate. Do not reuse an old configured CMake product build.
-Fresh candidate worktrees are the validation of the new path contract.
-
-When a canonical clone is still on the pre-layout main branch, read each
-submodule's working path with `git config -f .gitmodules submodule.NAME.path`
-before importing bundles. Import into that actual existing repository; create
-the new-layout candidate as a separate worktree. Do not copy it into another
-ad hoc canonical clone or delete its retained dependencies to force a move.
+An existing builder can keep prepared FFmpeg, Boost and compiler caches.
+Start the consolidated source in a fresh worktree so old nested checkouts and
+their local edits remain available. Preserve library bytes and verify generated
+path metadata and mandatory patches before reusing a prepared dependency.
 
 Paths are machine configuration, not repository constants. Both current
 builders use the following local-storage contract in
@@ -99,19 +89,9 @@ Clone from Git. Do not copy the old work folder and do not use an archive:
 git clone --recurse-submodules=no \
   https://github.com/instinctual/plank.git "$PLANK_CANONICAL_ROOT"
 git -C "$PLANK_CANONICAL_ROOT" checkout main
-git -C "$PLANK_CANONICAL_ROOT" submodule update --init \
-  apps/host/linux apps/client
-git -C "$PLANK_CANONICAL_ROOT/apps/host/linux" \
-  submodule update --init --recursive
-git -C "$PLANK_CANONICAL_ROOT/apps/client" \
-  submodule update --init \
-  qmdnsengine/qmdnsengine
-
+git -C "$PLANK_CANONICAL_ROOT" submodule update --init --recursive -- apps/host/linux apps/client
 git -C "$PLANK_CANONICAL_ROOT" status --short
-git -C "$PLANK_CANONICAL_ROOT" submodule status
-git -C "$PLANK_CANONICAL_ROOT/apps/host/linux" \
-  submodule status --recursive
-git -C "$PLANK_CANONICAL_ROOT/apps/client" submodule status
+git -C "$PLANK_CANONICAL_ROOT" submodule status --recursive
 "$PLANK_CANONICAL_ROOT/scripts/maintenance/verify-upstream-pins.sh"
 ```
 
@@ -119,7 +99,7 @@ All repositories must be clean. Every submodule status must begin with one
 space, not `-`, `+`, or `U`. Ordinary candidate builds seed from these local
 canonical repositories; they do not repeat this network bootstrap.
 
-The maintained Host/Client repositories are public; anonymous HTTPS is sufficient
+The source repository and upstream submodules are public. Anonymous HTTPS is sufficient
 for a clean build. GitHub authentication is needed only for authorized pushes,
 not dependency downloads. On a trusted authoring builder, configure it separately:
 
@@ -299,7 +279,7 @@ Build static Host FFmpeg from the Host's media recipe and its recorded upstream 
 ```bash
 host_source="$PLANK_CANONICAL_ROOT/apps/host/linux"
 host_build_deps="$host_source/third-party/build-deps"
-git -C "$host_source" submodule update --init --recursive -- third-party/build-deps/third-party/FFmpeg
+git -C "$PLANK_CANONICAL_ROOT" submodule update --init --recursive -- apps/host/linux/third-party/build-deps/third-party/FFmpeg
 cmake -S "$host_build_deps" -B "$PLANK_HOST_FFMPEG_BUILD" \
   -DBUILD_ALL=OFF -DBUILD_FFMPEG=ON \
   -DBUILD_FFMPEG_SVT_AV1=OFF -DBUILD_FFMPEG_AMF=OFF \

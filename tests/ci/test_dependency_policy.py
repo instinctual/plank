@@ -42,13 +42,21 @@ class DependencyPolicyTests(unittest.TestCase):
         for field in ('version', 'source', 'checksum'):
             self.assertEqual(len(re.findall(rf'(?m)^{field} = "([^"]+)"$', packages[0])), 1)
 
-    def test_root_gitlinks_track_the_maintained_branches(self):
+    def test_external_dependency_coverage_and_paired_vulkan_updates(self):
         modules = configparser.ConfigParser()
         modules.read(ROOT / '.gitmodules')
-        self.assertEqual({modules[s]['path'] for s in modules.sections()},
-                         {'apps/host/linux', 'apps/client'})
-        for section in modules.sections():
-            self.assertEqual(modules[section]['branch'], 'main')
+        paths = {modules[s]['path'] for s in modules.sections()}
+        self.assertTrue(all('/third-party/' in p or p == 'apps/client/qmdnsengine/qmdnsengine'
+                            for p in paths))
+        proposed = set(re.findall(r'^      - dependency-name: (apps/\S+)$',
+                                  self.policy, re.MULTILINE))
+        unused = {'apps/host/linux/third-party/doxyconfig',
+                  'apps/host/linux/third-party/build-deps/third-party/FFmpeg/SVT-AV1'}
+        self.assertEqual(proposed, paths - unused)
+        self.assertIn('apps/client/qmdnsengine/qmdnsengine', proposed)
+        pair = set(re.findall(r'^          - (apps/\S+)$', self.policy, re.MULTILINE))
+        self.assertEqual(pair, {p for p in proposed if '/Vulkan-' in p})
+        self.assertEqual(len(pair), 2)
 
 
 if __name__ == '__main__':

@@ -21,7 +21,7 @@ class Native10FastTests(unittest.TestCase):
         script = ROOT / 'scripts/ci/native10-fast.sh'
         subprocess.run(['bash', '-n', str(script)], check=True)
         text = script.read_text()
-        for required in ('--depth 1 apps/host/linux', '--depth 1 third-party/build-deps/third-party/FFmpeg/nv-codec-headers',
+        for required in ('--depth 1 -- apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers',
                          'PLANK_NATIVE10_SANITIZERS=1', 'build-linux-native10-probes.sh',
                          'package_built=0 hardware_acceptance=not-performed'):
             self.assertIn(required, text)

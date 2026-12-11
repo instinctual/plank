@@ -13,7 +13,7 @@ set(PLANK_BOOST_SOURCE_DIR "" CACHE PATH "Retained qualified Boost 1.92.0 source
 find_package(Git REQUIRED)
 execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${HOST}" diff --quiet HEAD -- third-party/libvirtualhid
   COMMAND_ERROR_IS_FATAL ANY)
-execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${HOST}" rev-parse HEAD:third-party/googletest
+execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${PLANK_ROOT}" rev-parse HEAD:apps/host/linux/third-party/googletest
   OUTPUT_VARIABLE expected OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${PLANK_GTEST_SOURCE}" rev-parse HEAD
   OUTPUT_VARIABLE actual OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)

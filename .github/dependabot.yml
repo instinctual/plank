@@ -18,6 +18,21 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 3
+    allow:
+      - dependency-name: apps/host/linux/third-party/googletest
+      - dependency-name: apps/host/linux/third-party/lizardbyte-common
+      - dependency-name: apps/host/linux/third-party/Simple-Web-Server
+      - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/AMF
+      - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/FFmpeg
+      - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers
+      - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
+      - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Loader
+      - dependency-name: apps/client/qmdnsengine/qmdnsengine
+    groups:
+      vulkan:
+        patterns:
+          - apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
+          - apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Loader
     commit-message:
       prefix: deps
   - package-ecosystem: cargo

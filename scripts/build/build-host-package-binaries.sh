@@ -1040,7 +1040,7 @@ rg -F -B5 -A1 'add_stream(stream)' "$source_dir/src/logging.cpp" |
 }
 echo "host_persistent_logging_gate=pass"
 
-host_source_commit=$(git -C "$source_dir" rev-parse HEAD)
+host_source_commit=$(git -C "$repo_dir" rev-parse HEAD)
 env \
   BRANCH=plank-package \
   BUILD_VERSION="$package_version" \

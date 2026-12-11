@@ -153,22 +153,20 @@ Ordinary macOS uninstall retains configuration and user data; it is not a purge.
 
 | Location | Role |
 | --- | --- |
-| [Linux Host](https://github.com/instinctual/plank-host-linux) at `apps/host/linux/` | Sunshine-derived Host, Linux virtual input and multimedia build recipes |
-| [Client](https://github.com/instinctual/plank-client) at `apps/client/` | Ubuntu/macOS Client and its C streaming core, derived from Moonlight |
-| [macOS Host](apps/host/macos/) | Native Host source in this repository, not a separate fork |
+| [Linux Host](apps/host/linux/) | Sunshine-derived Host, Linux virtual input and multimedia build recipes |
+| [Desktop Client](apps/client/) | Ubuntu/macOS Client and its C streaming core, derived from Moonlight |
+| [macOS Host](apps/host/macos/) | Native Apple Silicon Host |
 | [Transport](protocol/plank-transport/), [Kymux](third_party/kyber-kymux/) and [protocols](protocol/) | Shared transport, wire constants, schemas and negotiation |
 | [Packaging](packaging/) and [scripts](scripts/) | Platform installers, reproducible builds and validation |
 | [Tests](tests/), [probes](probes/) and [documentation](docs/README.md) | Automated checks, hardware qualification and product contracts |
 
 Start with [Building from source](docs/development/build/from-source.md), then
-the appropriate platform runbook. Build from the parent repository's pinned
-submodule revisions and required dependency patches, not independent upstream
-checkouts or arbitrary system libraries. Hosted CI and documented local builders
+the appropriate platform runbook. One PLANK commit identifies both Hosts, the desktop Client and their shared protocol.
+External sources use the revisions and patches recorded in this repository. Hosted CI and documented local builders
 use the same platform contracts. Root CMake builds qualification tools and tests,
 not all product packages.
 
-See [contributing](CONTRIBUTING.md) for component changes and coordinated parent
-pin updates. [HANDOFF.md](HANDOFF.md) records development state and outstanding
+See [contributing](CONTRIBUTING.md) for changes spanning products and the shared protocol. [HANDOFF.md](HANDOFF.md) records development state and outstanding
 tests; it is not a release announcement. Locally retained packages follow the
 [artifact catalog layout](artifacts/README.md).
 

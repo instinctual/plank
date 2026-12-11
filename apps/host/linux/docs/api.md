@@ -28,7 +28,7 @@ Set `SUNSHINE_USER` to the account name and `SUNSHINE_CSRF_HEADER` to the comple
 curl --user "$SUNSHINE_USER" https://localhost:47990/api/csrf-token
 
 # Use token in request
-curl --header "$PLANK_AUTH_HEADER" "$PLANK_API_URL"
+curl --user "$SUNSHINE_USER" -H "$SUNSHINE_CSRF_HEADER" \
   -X POST https://localhost:47990/api/restart
 ```
 

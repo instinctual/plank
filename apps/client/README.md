@@ -5,7 +5,7 @@ from Ubuntu or macOS. It provides low-latency video, audio and input for creativ
 work and general remote desktop use, with attention to color precision, tablets
 and multi-display workflows.
 
-This repository contains the shared Client source. The
+This directory contains the shared Client source. The
 [main PLANK repository](https://github.com/instinctual/plank) supplies its pinned
 dependencies, native transport, packaging, releases and build instructions.
 PLANK Linux and macOS Hosts use the same Client application.

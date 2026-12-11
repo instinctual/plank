@@ -14,7 +14,7 @@ class HostSourceGateTests(unittest.TestCase):
         self.assertIn('"$fixture_build/input-recovery"', build)
         self.assertIn('"${HOST}/src/process.cpp"', fixture)
         self.assertIn('-Wl,--wrap=open', fixture)
-        self.assertIn('HEAD:third-party/googletest', fixture)
+        self.assertIn('HEAD:apps/host/linux/third-party/googletest', fixture)
         self.assertIn('diff --quiet HEAD -- third-party/libvirtualhid', fixture)
         self.assertIn('virtualhid-linux-tests', build)
         self.assertNotIn('libdisplaydevice', fixture)

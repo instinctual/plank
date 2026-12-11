@@ -19,15 +19,10 @@ def main():
     for name in required:
         if not (ROOT / name).exists():
             errors.append('missing layout entry: ' + name)
-    for section, expected in (
-        ('host/sunshine-fork', 'apps/host/linux'),
-        ('client/moonlight-qt-fork', 'apps/client'),
-    ):
-        actual = subprocess.check_output(
-            ['git', 'config', '-f', str(ROOT / '.gitmodules'),
-             'submodule.' + section + '.path'], text=True).strip()
-        if actual != expected:
-            errors.append('unexpected submodule path: ' + section)
+    for product in ('apps/host/linux', 'apps/host/macos', 'apps/client'):
+        if subprocess.check_output(['git', '-C', str(ROOT), 'cat-file', '-t',
+                                    'HEAD:' + product], text=True).strip() != 'tree':
+            errors.append('expected tracked product source: ' + product)
     files = subprocess.check_output(
         ['git', '-C', str(ROOT), 'ls-files', '--cached', '--others',
          '--exclude-standard'], text=True).splitlines()

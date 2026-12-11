@@ -5,14 +5,14 @@ and macOS. It is designed for low-latency remote desktop and color-sensitive
 creative applications, including workstations used both at a physical desk and
 remotely.
 
-This repository contains the maintained Linux Host source, derived from
+This directory contains the maintained Linux Host source, derived from
 Sunshine. The [main PLANK repository](https://github.com/instinctual/plank)
 provides its native transport, pinned dependencies, installation integration,
 releases and qualification tests.
 
 **The macOS Host is a separate native implementation in
 [`apps/host/macos/`](https://github.com/instinctual/plank/tree/main/apps/host/macos)
-of the main repository. It is not built from this Linux Host fork.**
+of this repository.**
 
 The obsolete macOS and Windows backends, Windows tools/dependencies and upstream
 CPack, Flatpak, AppImage and Homebrew packaging have been removed.
