@@ -187,33 +187,6 @@ int LbqOfferQueueItemTimed(PLINKED_BLOCKING_QUEUE queueHead, void* data,
     } while (true);
 }
 
-// This must be synchronized with LbqFlushQueueItems by the caller
-int LbqPeekQueueElement(PLINKED_BLOCKING_QUEUE queueHead, void** data) {
-    PltLockMutex(&queueHead->mutex);
-
-    if (queueHead->shutdown) {
-        PltUnlockMutex(&queueHead->mutex);
-        return LBQ_INTERRUPTED;
-    }
-
-    if (queueHead->head == NULL) {
-        if (queueHead->draining) {
-            PltUnlockMutex(&queueHead->mutex);
-            return LBQ_INTERRUPTED;
-        }
-        else {
-            PltUnlockMutex(&queueHead->mutex);
-            return LBQ_NO_ELEMENT;
-        }
-    }
-
-    *data = queueHead->head->data;
-
-    PltUnlockMutex(&queueHead->mutex);
-
-    return LBQ_SUCCESS;
-}
-
 static int pollQueueElement(PLINKED_BLOCKING_QUEUE queueHead, void** data,
                             bool (*matches)(const void* headData, const void* context),
                             const void* context) {

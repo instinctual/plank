@@ -50,10 +50,6 @@ int LbqPollQueueElement(PLINKED_BLOCKING_QUEUE queueHead, void** data);
 int LbqPollQueueElementIf(PLINKED_BLOCKING_QUEUE queueHead, void** data,
                           bool (*matches)(const void* headData, const void* context),
                           const void* context);
-// Borrowed pointer: callers must exclude concurrent removal, flush, and tail
-// replacement until they finish inspecting it. Use the conditional poll above
-// when a producer can replace queued entries.
-int LbqPeekQueueElement(PLINKED_BLOCKING_QUEUE queueHead, void** data);
 PLINKED_BLOCKING_QUEUE_ENTRY LbqDestroyLinkedBlockingQueue(PLINKED_BLOCKING_QUEUE queueHead);
 PLINKED_BLOCKING_QUEUE_ENTRY LbqFlushQueueItems(PLINKED_BLOCKING_QUEUE queueHead);
 void LbqSignalQueueShutdown(PLINKED_BLOCKING_QUEUE queueHead);

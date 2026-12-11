@@ -433,10 +433,6 @@ typedef struct _CONNECTION_LISTENER_CALLBACKS {
     ConnListenerVideoPacketLossUpdate videoPacketLossUpdate;
 } CONNECTION_LISTENER_CALLBACKS, *PCONNECTION_LISTENER_CALLBACKS;
 
-// Use this function to zero the connection callbacks when allocated on the stack or heap
-void LiInitializeConnectionCallbacks(PCONNECTION_LISTENER_CALLBACKS clCallbacks);
-
-
 typedef struct _SERVER_INFORMATION {
     // Server host name or IP address in text form
     const char* address;
@@ -525,63 +521,23 @@ int LiSendPenEvent(uint8_t eventType, uint8_t toolType, uint8_t penButtons,
 // This function queues a mouse button event to be sent to the remote server.
 int LiSendMouseButtonEvent(char action, int button);
 
-// This function queues a keyboard event to be sent to the remote server.
-// Key codes are Win32 Virtual Key (VK) codes and interpreted as keys on
-// a US English layout.
-int LiSendKeyboardEvent(short keyCode, char keyAction, char modifiers);
-
-// Similar to LiSendKeyboardEvent() but allows the client to inform the host that
-// the keycode was not mapped to a standard US English scancode and should be
-// interpreted as-is. This is a Sunshine protocol extension.
+// Queue a Win32 virtual key with its action, modifiers, and key-mapping flags.
 int LiSendKeyboardEvent2(short keyCode, char keyAction, char modifiers, char flags);
 
 // This function queues an UTF-8 encoded text to be sent to the remote server.
 int LiSendUtf8TextEvent(const char *text, unsigned int length);
 
-// This function queues a vertical scroll event to the remote server.
-// The number of "clicks" is multiplied by WHEEL_DELTA (120) before
-// being sent to the PC.
-int LiSendScrollEvent(signed char scrollClicks);
-
-// This function queues a vertical scroll event to the remote server.
-// Unlike LiSendScrollEvent(), this function can send wheel events
-// smaller than 120 units for devices that support "high resolution"
-// scrolling (Apple Trackpads, Microsoft Precision Touchpads, etc.).
+// Both axes use signed wheel units. One detent is 120 units.
 int LiSendHighResScrollEvent(short scrollAmount);
-
-// These functions send horizontal scroll events to the host which are
-// analogous to LiSendScrollEvent() and LiSendHighResScrollEvent().
-// This is a Sunshine protocol extension.
-int LiSendHScrollEvent(signed char scrollClicks);
 int LiSendHighResHScrollEvent(short scrollAmount);
 
 // This function returns a time in microseconds with an implementation-defined epoch.
 // It should only ever be compared with the return value from a previous call to itself.
 uint64_t LiGetMicroseconds(void);
 
-// This function returns a time in milliseconds with an implementation-defined epoch.
-// It should only ever be compared with the return value from a previous call to itself.
-uint64_t LiGetMillis(void);
-
 // Returns the number of queued video frames ready for delivery. Only relevant
 // if CAPABILITY_DIRECT_SUBMIT is not set for the video renderer.
 int LiGetPendingVideoFrames(void);
-
-// Returns a pointer to a struct containing various statistics about the RTP video stream.
-// The data should be considered read-only and must not be modified.
-// Right now this is mainly used to track total video and FEC packets, as there are
-// many video stats already implemented at a higher level in moonlight-qt.
-typedef struct _RTP_VIDEO_STATS {
-    uint32_t packetCountVideo;         // total video packets
-    uint32_t packetCountFec;           // total packets of type FEC
-    uint32_t packetCountFecRecovered;  // a packet was saved
-    uint32_t packetCountFecFailed;     // tried to recover but too much was lost
-    uint32_t packetCountOOS;           // out-of-sequence packets
-    uint32_t packetCountInvalid;       // corrupted packets, etc
-    uint32_t packetCountFecInvalid;    // invalid FEC packet
-} RTP_VIDEO_STATS, *PRTP_VIDEO_STATS;
-
-const RTP_VIDEO_STATS* LiGetRTPVideoStats(void);
 
 // Submit a complete KyProto-reconstructed Annex-B frame directly to the
 // decoder queue. This path bypasses GameStream RTP, AES, Reed-Solomon, and
@@ -660,7 +616,6 @@ void LiNotifyPlankHostTermination(uint32_t errorCode);
 typedef void* VIDEO_FRAME_HANDLE;
 bool LiWaitForNextVideoFrame(VIDEO_FRAME_HANDLE* frameHandle, PDECODE_UNIT* decodeUnit);
 bool LiPollNextVideoFrame(VIDEO_FRAME_HANDLE* frameHandle, PDECODE_UNIT* decodeUnit);
-bool LiPeekNextVideoFrame(PDECODE_UNIT* decodeUnit);
 void LiWakeWaitForVideoFrame(void);
 void LiCompleteVideoFrame(VIDEO_FRAME_HANDLE handle, int drStatus);
 

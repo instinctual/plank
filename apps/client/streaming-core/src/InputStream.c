@@ -13,7 +13,6 @@ static PLT_THREAD inputSendThread;
 
 #define MAX_QUEUED_INPUT_PACKETS 150
 #define INLINE_INPUT_SIZE PLANK_TRANSPORT_INPUT_PEN_SIZE
-#define LI_WHEEL_DELTA 120
 #define MOTION_BATCHING_INTERVAL_MS 1
 #define CLAMP(val, min, max) (((val) < (min)) ? (min) : (((val) > (max)) ? (max) : (val)))
 
@@ -254,10 +253,6 @@ int LiSendKeyboardEvent2(short keyCode, char keyAction, char modifiers, char fla
     return offerInputPacket(holder);
 }
 
-int LiSendKeyboardEvent(short keyCode, char keyAction, char modifiers) {
-    return LiSendKeyboardEvent2(keyCode, keyAction, modifiers, 0);
-}
-
 int LiSendUtf8TextEvent(const char* text, unsigned int length) {
     if (!initialized) return -2;
     if (!text || !length || length > PLANK_TRANSPORT_INPUT_MAX_PAYLOAD_SIZE) return -1;
@@ -293,8 +288,6 @@ static int sendScroll(uint8_t type, short amount) {
 }
 int LiSendHighResScrollEvent(short amount) { return sendScroll(PLANK_TRANSPORT_INPUT_VERTICAL_SCROLL, amount); }
 int LiSendHighResHScrollEvent(short amount) { return sendScroll(PLANK_TRANSPORT_INPUT_HORIZONTAL_SCROLL, amount); }
-int LiSendScrollEvent(signed char clicks) { return LiSendHighResScrollEvent(clicks * LI_WHEEL_DELTA); }
-int LiSendHScrollEvent(signed char clicks) { return LiSendHighResHScrollEvent(clicks * LI_WHEEL_DELTA); }
 
 int LiSendPenEvent(uint8_t eventType, uint8_t toolType, uint8_t penButtons,
                    float x, float y, float pressureOrDistance,

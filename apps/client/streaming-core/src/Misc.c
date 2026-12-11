@@ -51,16 +51,8 @@ void LiInitializeAudioCallbacks(PAUDIO_RENDERER_CALLBACKS arCallbacks) {
     memset(arCallbacks, 0, sizeof(*arCallbacks));
 }
 
-void LiInitializeConnectionCallbacks(PCONNECTION_LISTENER_CALLBACKS clCallbacks) {
-    memset(clCallbacks, 0, sizeof(*clCallbacks));
-}
-
 void LiInitializeServerInformation(PSERVER_INFORMATION serverInfo) {
     memset(serverInfo, 0, sizeof(*serverInfo));
-}
-
-uint64_t LiGetMillis(void) {
-    return PltGetMillis();
 }
 
 uint64_t LiGetMicroseconds(void) {

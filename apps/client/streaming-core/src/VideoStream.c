@@ -1,7 +1,6 @@
 #include "client_stream_internal.h"
 
 static PLT_THREAD decoderThread;
-static RTP_VIDEO_STATS nativeVideoStats;
 
 static void VideoDecoderThreadProc(void* context) {
     while (!PltIsThreadInterrupted(&decoderThread)) {
@@ -19,7 +18,6 @@ static void VideoDecoderThreadProc(void* context) {
 
 void initializeVideoStream(void) {
     initializeVideoFrameAssembler();
-    memset(&nativeVideoStats, 0, sizeof(nativeVideoStats));
 }
 
 void destroyVideoStream(void) {
@@ -70,8 +68,4 @@ int startVideoStream(void* rendererContext, int drFlags) {
     }
 
     return 0;
-}
-
-const RTP_VIDEO_STATS* LiGetRTPVideoStats(void) {
-    return &nativeVideoStats;
 }
