@@ -107,13 +107,13 @@ sealed minimum. Automated tests do not establish installed media/input behavior.
 
 ## Signed baseline and remaining acceptance
 
-Chris requested the earlier baseline `bd75c102` on `codex/macos26-host-test`.
+The original 26.7 qualification build used baseline `bd75c102`.
 Signed [run41144764461](https://github.com/instinctual/plank/actions/runs/41144764461)
 passed from `a7aed9b98dbf76cb629141a22447aeae91eaceeb`, whose only difference
 is the two-line CI fixture isolation fix. Host, transport and dependency sources
-match the requested baseline. Package 1.2.02 is signed, notarized, stapled and
-Gatekeeper-accepted; HANDOFF records its exact manifest/hash. The CI correction
-is carried into the unified package preparation.
+match the requested baseline. Package 1.2.02 passed signing, notarization,
+stapling and Gatekeeper checks. The unified build includes the CI correction.
+[Original build and checksum](https://github.com/instinctual/plank/blob/d9a0c8da8c4b1fcd5623bbdc0a4e7fa259248ec5/HANDOFF.md#L200)
 
 The unified 1.2.05 release includes the already-merged macOS click pairing and
 Client display changes. All four products were rebuilt from main source

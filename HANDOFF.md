@@ -5,6 +5,10 @@ native Mac pilots, Relay Setup and both Linux AVP relay services build from the
 same repository. Vision and Setup have separate internal TestFlight builds.
 The Linux AVP relay package has its own version.
 
+The protected `macos-signing` and `vision-testflight` environments allow only
+`main`. Maintainers can request signed Mac installers through the Hosted builds
+workflow. [Signing instructions](docs/development/build/github-builds.md#macos-distribution-credentials)
+
 ## Desktop and relay builds
 
 The Linux packages and unsigned macOS Host and Client builds passed at

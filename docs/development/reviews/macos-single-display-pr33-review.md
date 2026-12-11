@@ -12,8 +12,8 @@ the operator authorized integration on October 31. `cf31832` adds virtual-displa
 identity readiness; `712a475` corrects the physical-trial status. The integrated
 `macos-display-readiness` branch retains the renamed setting and fixes the new
 fixture's use of the removed `singleDisplay` property. Combined-source hosted
-validation passed and the implementation is integrated into main. Exact-source
-signing approvals below are unchanged.
+validation passed and the implementation is integrated into main. The temporary
+test branches and PR comment workflow have since been retired.
 
 ## Follow-up readiness review
 
@@ -60,15 +60,14 @@ The shipped comments distinguish mirroring from disabling physical screens and
 from creating one virtual monitor per Client display. No compatibility alias
 for the pre-release `single_display` name is included.
 
-The 1.2.08 approved branch and signing-request registry remain unchanged.
-Current candidate source `4dbe000d71229d5d8b97ce9ec92e0f1014502386` passed
+Candidate source `4dbe000d71229d5d8b97ce9ec92e0f1014502386` passed
 [signed hosted build 41235998822](https://github.com/instinctual/plank/actions/runs/41235998822),
 including the renamed native parser, 247 synthetic layout assertions, actual
 TLS/QUIC disconnect/failure/abandoned-preparation tests and all 767 session
 assertions across 24 scenarios. Ordinary Host regressions and Installer,
 Developer ID, notarization, stapling and Gatekeeper checks passed. The original
-PKG and checksum were verified after download; exact artifact provenance is in
-`HANDOFF.md`. No installation or physical-display acceptance is implied.
+PKG and checksum were verified after download. Installed physical-display
+qualification remains open. [Original build and checksum](https://github.com/instinctual/plank/blob/39e7ca900e8b322cd1d996c5196228204f5c7819/HANDOFF.md#L31)
 The source is now integrated by the operator's explicit request; installed
 gates remain pending. No Mac session was interrupted to build or collect it.
 See [the investigation decision](../investigations/macos-display-mirroring.md).
@@ -76,8 +75,8 @@ See [the investigation decision](../investigations/macos-display-mirroring.md).
 ## Original reviewed candidate
 
 Reviewed [PLANK PR33](https://github.com/instinctual/plank/pull/33) at
-`696815c3bc33598f4401a21d95749c369d0f92a6`. The approved test candidate is
-`ba454f8713675e54e189e1d748ca00f94fbdffa4` on `macos-host-test`, version 1.2.08.
+`696815c3bc33598f4401a21d95749c369d0f92a6`. The approved 1.2.08 test candidate was
+`ba454f8713675e54e189e1d748ca00f94fbdffa4`.
 It combines that PR with main `ab92c128749d2db8b25d3b932510a865a7e624e2`, including
 the native Installer requirements preflight. Only the handoff required a merge
 resolution. No dependency pin changed.
@@ -108,8 +107,8 @@ acceptance. Hosted fixtures do not prove real monitor behavior.
   the original restoration snapshot.
 - The review covered all changed Host code, build/probe/test scripts and
   documentation. No signing-policy, dependency, authentication-policy, input
-  posting or transport change was found. The new test command uses the existing
-  signing workflow, and no contributor source runs in its request controller.
+  posting or transport change was found. The test command dispatched the
+  existing signing workflow from the reviewed revision.
 
 ## Validation
 

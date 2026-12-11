@@ -38,8 +38,7 @@ from the same PLANK revision. Their [manifest](../../apps/apple-client/scripts/a
 pins the FFmpeg, Opus and libsodium archives, the patched files and the platform targets.
 The [native build workflow](build/apple-native-builds.md) covers those inputs.
 Original release and contributor commits remain available in the archived Client repo.
-The approved macOS Host testing branch and signing policy use their existing refs.
-Keep existing public refs available while contributor or release builds reference them.
+The macOS signing and internal TestFlight environments both use `main`.
 Three imported commit messages use public examples in place of deployment details.
 The linked original commits identify the source even where those message edits
 or Linux-only history filtering produced different Git hashes.
