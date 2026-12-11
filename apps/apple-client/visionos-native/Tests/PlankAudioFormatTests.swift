@@ -1,6 +1,6 @@
 import Foundation
 
-// swiftc -Onone -parse-as-library Sources/Models/PlankAudioFormat.swift \
+// swiftc -Onone -parse-as-library ../shared/Models/PlankAudioFormat.swift \
 //     Tests/PlankAudioFormatTests.swift -o audio-format-tests && ./audio-format-tests
 // Failures are counted explicitly; they do not rely on assert().
 

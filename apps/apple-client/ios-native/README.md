@@ -386,7 +386,7 @@ python3 scripts/apple-native/build.py prepare --platform ios-device \
 python3 scripts/apple-native/build.py deps --platform ios-device --work "$PLANK_IPAD_WORK"
 python3 scripts/apple-native/build.py build --platform ios-device \
   --work "$PLANK_IPAD_WORK" --client "$PLANK_CLIENT_SOURCE"
-xcrun swiftc -Onone visionos-native/Sources/Models/HostBookmark.swift \
+xcrun swiftc -Onone shared/Models/HostBookmark.swift \
   ios-native/Sources/PlankIPadDisplayOptions.swift \
   ios-native/Sources/PlankIPadKeys.swift \
   ios-native/Sources/PlankIPadInputPolicy.swift \
@@ -401,8 +401,8 @@ probe acceptance as a remote desktop pass.
 ## Pencil checks
 
 ```sh
-xcrun swiftc -Onone visionos-native/Sources/Services/PlankInputQueue.swift \
-  visionos-native/Sources/Models/HostBookmark.swift \
+xcrun swiftc -Onone shared/Services/PlankInputQueue.swift \
+  shared/Models/HostBookmark.swift \
   ios-native/Sources/PlankIPadKeys.swift \
   ios-native/Sources/PlankIPadInputPolicy.swift \
   ios-native/Sources/PlankIPadPencilPolicy.swift \
@@ -410,7 +410,7 @@ xcrun swiftc -Onone visionos-native/Sources/Services/PlankInputQueue.swift \
 "$PLANK_PENCIL_CHECKS"
 xcrun clang -O1 -DPLANK_NATIVE_TRANSPORT=1 -I "$PLANK_TRANSPORT_DIR/include" \
   visionos-native/Tests/PlankPenBridgeTests.c \
-  visionos-native/Bridge/PlankRawHidFrame.c \
+  shared/Bridge/PlankRawHidFrame.c \
   -Wl,-dead_strip,-undefined,dynamic_lookup -o "$PLANK_PEN_WIRE_CHECKS"
 "$PLANK_PEN_WIRE_CHECKS"
 ```

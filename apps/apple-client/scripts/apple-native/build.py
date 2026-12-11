@@ -10,7 +10,7 @@ import re
 import subprocess
 import tarfile
 
-from source_inputs import CLIENT as REPOSITORY, MANIFEST, RELAY, ROOT, TRANSPORT, settings
+from source_inputs import CLIENT as REPOSITORY, MANIFEST, ROOT, TRANSPORT, bundle_identifier, settings
 
 
 def digest(path):
@@ -281,13 +281,10 @@ def application(inputs, args):
     command = ["cmake", "-S", source, "-B", build, "-G", "Xcode",
                f"-DCMAKE_OSX_SYSROOT={sdk}", "-DCMAKE_OSX_ARCHITECTURES=arm64",
                f"-DCMAKE_OSX_DEPLOYMENT_TARGET={minimum}", "-DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO",
-               f"-DPLANK_TRANSPORT_DIR={TRANSPORT}",
-               f"-DPLANK_RELAY_SOURCE_DIR={RELAY / 'drawing'}",
                f"-DPLANK_RELAY_SODIUM_PREFIX={prefix}", f"-DPLANK_OPUS_DIR={prefix}",
                f"-DPLANK_FFMPEG_DIR={prefix}"]
     if args.platform == "macos":
-        command += [f"-DPLANK_MANAGED_RELAY_SOURCE_DIR={RELAY}",
-                    f"-DPLANK_APPLE_BUILD_NUMBER={args.build_number}",
+        command += [f"-DPLANK_APPLE_BUILD_NUMBER={args.build_number}",
                     f"-DPLANK_BUILD_BRANCH={args.branch}"]
     elif args.platform.startswith("ios-"):
         command += ["-DCMAKE_SYSTEM_NAME=iOS",
@@ -336,9 +333,10 @@ def main():
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Debug")
     parser.add_argument("--build-number", default="1")
     parser.add_argument("--version", default="0.1.0")
-    parser.add_argument("--bundle-id", default="la.instinctual.PLANK.Vision")
+    parser.add_argument("--bundle-id")
     parser.add_argument("--branch", default="local")
     args = parser.parse_args()
+    args.bundle_id = args.bundle_id or bundle_identifier(args.platform)
     require(args.jobs > 0, "jobs must be positive")
     require(re.fullmatch(r"[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}", args.build_number),
             "Build number must fit Apple's numeric version fields")

@@ -1,5 +1,8 @@
 # PLANK AVP Relay app
 
+The [native build and delivery guide](../../../docs/development/build/apple-native-builds.md)
+covers unsigned GitHub builds and internal TestFlight from PLANK main.
+
 A standalone SwiftUI visionOS app for reviewing tablet-relay onboarding. Also
 builds as a macOS UI preview. No workstation, remote desktop, Qt, SDL, FFmpeg or
 Rust media transport is required. The app is **not** a full PLANK Client.
@@ -49,7 +52,7 @@ rediscovering changed network endpoints as needed. It never blindly retries a
 mode mutation after a lost connection. Stop waiting only stops monitoring:
 accepted changes finish on the relay and can be checked with Refresh status.
 USB is withdrawn when Ethernet link disappears; Internet access is irrelevant.
-See [USB appliance configuration](../../docs/linux-ble-package.md#usb-ethernet-appliance-040).
+See [USB appliance configuration](../docs/linux-ble-package.md#usb-ethernet-appliance-040).
 
 Wi-Fi has one **Join Network…** action alongside its enable toggle. It opens
 a picker and starts a fresh scan automatically; old results are cleared while
@@ -72,7 +75,7 @@ sheet when submitted/dismissed and are never saved in the app. Idle polling
 pauses while entering network details. USB and Wi-Fi status share one
 authenticated connection per poll; paginated lists refresh separately.
 The same durable receipt/reconnection rules apply to Wi-Fi changes. See
-[Wi-Fi configuration and acceptance](../../docs/wifi-management.md).
+[Wi-Fi configuration and acceptance](../docs/wifi-management.md).
 
 The visible version uses `Major.Minor.Ancillary` followed by the branch
 description, for example `0.5.5-main`. The numeric version is
@@ -124,7 +127,7 @@ stops. Authorized network controls remain available from the Network tab.
 The relay's `attached` status describes physically detected input while
 idle; `captureActive` reports open managed input nodes, and `captureBusy`
 reports a different service holding input. See the
-[shared Linux capture behavior](../../docs/linux-ble-package.md#sharing-a-linux-host-with-the-raw-plank-relay).
+[shared Linux capture behavior](../docs/linux-ble-package.md#sharing-a-linux-host-with-the-raw-plank-relay).
 
 ## Network and Bluetooth pairing and readings
 
@@ -169,7 +172,7 @@ failures do not spend this recovery allowance. A working stream is kept; the
 app does not switch it just because TCP appears later. Identity/protocol
 failures stop recovery. Interrupted setup mutations are not replayed: reopen
 Manage tablets to inspect saved state. A read-only preflight can try another
-transport before starting setup. See [network service details](../../docs/linux-ble-package.md).
+transport before starting setup. See [network service details](../docs/linux-ble-package.md).
 
 For a tablet-free hardware check, select the discovered relay and choose
 **Connection diagnostics → Test relay connection**. The Bluetooth-only lab can run
@@ -197,7 +200,7 @@ authorization or input protocol bytes are sent; established sessions and
 protocol failures are not replayed. Live readings expose the same progress
 messages, and connection-stage logs contain no identifiers, keys or input.
 
-With [relay package revision 14 or newer](../../docs/linux-ble-package.md),
+With [relay package revision 14 or newer](../docs/linux-ble-package.md),
 select the relay, choose **Add Tablet → Find Tablets**, put the tablet into pairing
 mode, and select it. Successful bond/vendor/HID/input verification automatically
 saves the headset that initiated setup. The app proceeds to live readings with
@@ -225,7 +228,7 @@ connection. Initial identity pinning is trust on first use, not out-of-band
 verification of a nearby relay. Existing pins are never silently replaced.
 The same private headset identity can restore a lost local relay key when the
 relay still approves it; unknown headset keys require an explicit SSH ownership
-reset. See [headless setup and recovery](../../docs/bluetooth-tablet-pairing.md).
+reset. See [headless setup and recovery](../docs/bluetooth-tablet-pairing.md).
 
 Test Tablet opens a large testing sheet with a pressure-sensitive stroke trail
 and a pen area that preserves the tablet coordinate proportions. Stop Testing
@@ -405,7 +408,7 @@ configuration's `bundle_id` at the new identifier before the next delivery.
 The new identity installs as a separate app with its own preferences and
 `la.instinctual.PLANK.AVPrelay.pairing.v1` Keychain service. It does not migrate
 the earlier app's saved headset key. When switching the live headset to the new
-app, use the documented [SSH ownership reset](../../docs/bluetooth-tablet-pairing.md)
+app, use the documented [SSH ownership reset](../docs/bluetooth-tablet-pairing.md)
 and authorize it again; tablet Bluetooth bonds can remain in place.
 
 Only `la.instinctual.PLANK.AVPrelay` is supported by current builds and validators.
@@ -468,7 +471,7 @@ they need not be copied to the Apple signing builder.
 python3 scripts/update-avp-relay-testflight.py --version 0.1.0 --build 6 --inspect
 # After establishing the confirmed private compliance baseline:
 python3 scripts/update-avp-relay-testflight.py --version 0.1.0 --build 6 \
-  --notes apps/avp-relay/TestFlight/0.1.0-6.txt
+  --notes setup/TestFlight/0.1.0-6.txt
 ```
 
 The private `compliance` object contains the confirmed boolean
@@ -502,7 +505,7 @@ bash scripts/export-avp-relay.sh \
   build/avp-relay/archives/PLANK-AVP-Relay-7.xcarchive \
   build/avp-relay/exports/build-7
 # Explicit upload, after creating the App Store Connect visionOS app record:
-bash scripts/export-avp-relay.sh --upload \
+bash scripts/export-avp-relay.sh \
   build/avp-relay/archives/PLANK-AVP-Relay-7.xcarchive \
   build/avp-relay/uploads/build-7
 ```
@@ -565,7 +568,7 @@ remove saved tablets. Sleeping tablets remain saved.
 Use package revision 14 or later for combined setup. Older relays remain usable
 for saved-key readings but cannot perform the new automatic enrollment.
 No hardware button or web UI is required; explicit SSH recovery commands are
-in [the tablet enrollment guide](../../docs/bluetooth-tablet-pairing.md).
+in [the tablet enrollment guide](../docs/bluetooth-tablet-pairing.md).
 
 ## Register a drawing relay with PLANK
 
@@ -573,5 +576,5 @@ After authorization and a tablet test, stop the test and select **Use in PLANK**
 Setup shows its verified control connection separately from the tablet link
 and PLANK drawing connection. The matching Client offers Automatic, Bluetooth,
 or Network for each registered relay. For first-time registration, continue in
-Setup and choose **Allow PLANK**; no tablet button sequence is required. See [the handoff guide](../../docs/plank-drawing-handoff.md)
+Setup and choose **Allow PLANK**; no tablet button sequence is required. See [the handoff guide](../docs/plank-drawing-handoff.md)
 for the required raw service and Client versions, trust boundary and acceptance pass.

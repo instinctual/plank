@@ -1,11 +1,18 @@
 # PLANK AVP Relay
 
-Development is on `main` in
-[`Instinctual/plank-avp-relay`](https://github.com/instinctual/plank-avp-relay).
-This independent repository preserves the history and GPL licensing of
-[`cnoellert/plank-tablet-relay`](https://github.com/cnoellert/plank-tablet-relay).
-The earlier [Instinctual fork](https://github.com/instinctual/plank-tablet-relay)
-remains available for upstream collaboration and historical build records.
+PLANK AVP Relay is the headless Wacom accessory for PLANK Vision. Develop
+the relay, headset Setup app and clients on `instinctual/plank` main.
+
+| Component | Source |
+| --- | --- |
+| Linux management and Bluetooth bridge | [src](src/) and [tools/avp_relay](tools/avp_relay/) |
+| Authenticated pen input and enrollment | [drawing](drawing/) |
+| Headset Setup app | [setup](setup/) and [apple/RelaySetupKit](apple/RelaySetupKit/) |
+| Protocol fixtures for Setup, drawing and PLANK Vision | [tests/fixtures](tests/fixtures/plank-drawing-handoff-v1/) |
+| Linux installation | [packaging guide](docs/complete-relay-installation.md) |
+
+The Linux installer and both native app builds use the sources in this checkout.
+[Source attribution](ORIGINS.md) records the standalone releases and original commits.
 
 The current managed Linux relay reads USB or Bluetooth Wacom tablets and
 provides encrypted tablet setup and readings to the PLANK AVP Relay app.
@@ -32,7 +39,7 @@ Native build and clean-install logs remain in the
 [Linux relay packages workflow](https://github.com/instinctual/plank-avp-relay/actions/workflows/relay-deb.yml).
 Generated installers, symbols and build logs are release/CI artifacts rather than Git files.
 See [installation and network behavior](docs/linux-ble-package.md) and
-[the current app workflow](apps/avp-relay/README.md).
+[the current app workflow](setup/README.md).
 The [platform matrix](docs/relay-platforms.md) distinguishes each Armbian
 board/kernel image from the shared arm64 relay package.
 Release 0.5.1 requires confirmed tablet availability before starting readings
@@ -50,7 +57,7 @@ below for reference. The new managed TCP path does not reuse its transport,
 pairing commands or worker. The Client owns the authenticated Host session;
 the Relay has no Host credentials.
 
-The [PLANK AVP Relay app](apps/avp-relay/README.md) on
+The [PLANK AVP Relay app](setup/README.md) on
 `main` exercises onboarding without remote desktop.
 It opens directly to relay discovery. An explicit
 [Bluetooth headset input lab](docs/bluetooth-headset-lab.md) adds authenticated

@@ -11,7 +11,7 @@ build_root=${PLANK_AVP_RELAY_BUILD_ROOT:-"$relay_root/build/avp-relay"}
 archive_path="$build_root/archives/PLANK-AVP-Relay-$PLANK_AVP_RELAY_BUILD_NUMBER.xcarchive"
 [[ ! -e "$archive_path" ]] || { echo "Archive already exists; choose a new build number." >&2; exit 1; }
 bash "$relay_root/scripts/build-avp-relay.sh" device
-"${CMAKE_COMMAND:-cmake}" -S "$relay_root/apps/avp-relay" -B "$build_root/device" \
+"${CMAKE_COMMAND:-cmake}" -S "$relay_root/setup" -B "$build_root/device" \
     -DPLANK_DEVELOPMENT_TEAM="$PLANK_DEVELOPMENT_TEAM" \
     -DPLANK_AVP_RELAY_BUILD_NUMBER="$PLANK_AVP_RELAY_BUILD_NUMBER"
 mkdir -p "$build_root/archives"

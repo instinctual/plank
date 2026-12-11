@@ -73,8 +73,8 @@ To reproduce the bridge checks after preparing the inputs, from Client root:
 ```sh
 for suite in PlankRawHidSessionBridgeTests PlankControlBridgeTests; do
   xcrun --sdk macosx clang -DPLANK_NATIVE_TRANSPORT=1 \
-    -I "$PLANK_NATIVE_WORK/git/root/protocol/plank-transport/include" \
-    "visionos-native/Tests/$suite.c" visionos-native/Bridge/PlankRawHidFrame.c \
+    -I "$PLANK_SOURCE_ROOT/protocol/plank-transport/include" \
+    "visionos-native/Tests/$suite.c" shared/Bridge/PlankRawHidFrame.c \
     -Wl,-dead_strip,-undefined,dynamic_lookup -o "$PLANK_NATIVE_WORK/$suite"
   "$PLANK_NATIVE_WORK/$suite"
 done

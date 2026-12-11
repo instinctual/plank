@@ -6,8 +6,8 @@
 //
 // Build/run (precondition survives -O; build -Onone to match the other suites):
 //   swiftc -Onone -parse-as-library \
-//     Sources/Services/PlankVideoDecoderRecovery.swift \
-//     Sources/Services/PlankHardwareVideoDecoder.swift \
+//     ../shared/Services/PlankVideoDecoderRecovery.swift \
+//     ../shared/Services/PlankHardwareVideoDecoder.swift \
 //     Tests/PlankVideoDecoderRecoveryTests.swift -o out && out
 import Foundation
 import VideoToolbox

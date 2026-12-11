@@ -33,19 +33,12 @@ authentication, tablet capture and reverse controls. Both services use the
 shared exclusive capture lease. Setup and PLANK cannot capture the tablet
 simultaneously; stop drawing before changing tablet configuration.
 
-The raw source is pinned in `packaging/drawing-source.json` to
-`029721f9b60833d36aa31f4da558cf8325e111ca` from
-[raw Relay PR #4](https://github.com/cnoellert/plank-tablet-relay/pull/4).
-The package verifies the archive hash before building it.
-
-The matching PLANK Vision implementation is
-[Client PR #4](https://github.com/cnoellert/plank-client/pull/4), build 46:
-publication `5f2d28a10a0a1a113b7618bcf4e7b1e521f00725`, runtime
-`d0056978e823a7f9a999efe9336cdb155aa61f35`. Its tablet-outage recovery is required
-for disappearance/return without a desktop reconnect. Development-device
-acceptance and App Store delivery are separate; verify the Client's actual
-availability before planning a user test. Releasing Setup does not release
-the separate Vision Client.
+The [drawing service](../drawing/) and the Apple clients build the same drawing
+code. The [PLANK Vision client](../../apple-client/visionos-native/) consumes the
+same [handoff fixtures](../tests/fixtures/plank-drawing-handoff-v1/) as Setup and
+both relay services. See [source history](../ORIGINS.md) for the matching
+standalone release. Tablet loss and return can be tested without reconnecting
+the desktop. Verify the installed Client on the headset after each migration.
 
 Both signed apps need the same permitted
 `la.instinctual.PLANK.DrawingRegistration` Keychain access group. Setup retains

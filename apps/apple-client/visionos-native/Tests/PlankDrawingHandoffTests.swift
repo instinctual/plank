@@ -5,8 +5,8 @@ import Foundation
 // outcomes of contract §10, driven entirely by the shared fixture files.
 //
 //   swiftc -Onone -DPLANK_TABLET_RELAY -parse-as-library \
-//       visionos-native/Sources/Models/PlankDrawingHandoff.swift \
-//       visionos-native/Sources/Services/PlankDrawingIdentityStore.swift \
+//       shared/Models/PlankDrawingHandoff.swift \
+//       shared/Services/PlankDrawingIdentityStore.swift \
 //       visionos-native/Tests/PlankDrawingHandoffTests.swift -o <out> && <out>
 //
 // Assertions use `precondition`: Swift `assert` is stripped by -O, so an

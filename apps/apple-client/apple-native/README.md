@@ -167,10 +167,8 @@ No acceptance is inferred from a compiled build or from two local windows.
 
 Start from a clean PLANK checkout. The shared wire header is included. Supply these native build inputs:
 
-- `PLANK_TRANSPORT_DIR`: accepted `plank-transport` Cargo source;
 - `PLANK_FFMPEG_DIR`: Apple silicon macOS 26.7 FFmpeg prefix;
 - `PLANK_OPUS_DIR`: pinned libopus 1.6.1 macOS prefix;
-- `PLANK_RELAY_SOURCE_DIR`: matching raw drawing Relay crypto source;
 - `PLANK_RELAY_SODIUM_PREFIX`: libsodium 1.0.22 macOS 26.7 static prefix.
 
 Use `scripts/build-macos-native.sh <build-dir>` with those environment variables.

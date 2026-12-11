@@ -5,7 +5,7 @@ on:
     paths: &inputs
       - 'apps/avp-relay/VERSION'
       - 'apps/avp-relay/apple/**'
-      - 'apps/avp-relay/apps/**'
+      - 'apps/avp-relay/setup/**'
       - 'apps/avp-relay/src/**'
       - 'apps/avp-relay/tests/**'
       - 'apps/avp-relay/scripts/*avp-relay*'

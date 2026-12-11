@@ -7,8 +7,15 @@ RECIPE = Path(__file__).resolve().parent
 CLIENT = RECIPE.parents[1]
 ROOT = CLIENT.parents[1]
 MANIFEST = RECIPE / "inputs.json"
-RELAY = ROOT / "apps/avp-relay"
 TRANSPORT = ROOT / "protocol/plank-transport"
+
+
+def bundle_identifier(target):
+    if target == "macos":
+        return "la.instinctual.PLANK.NativeMac"
+    if target.startswith("ios-"):
+        return "com.instinctual.plank.ipadpilot"
+    return "la.instinctual.PLANK.Client.Vision"
 
 
 def settings():

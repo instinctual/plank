@@ -33,11 +33,11 @@ def main():
     args = parser.parse_args()
     output = args.output or pathlib.Path(tempfile.mkdtemp(prefix="plank-pencil-flow-"))
     output.mkdir(parents=True, exist_ok=True)
-    receiver = "visionos-native/Sources/Services/PlankPencilRelayReceiver.swift"
-    sender = "visionos-native/Sources/Services/PlankSessionEngine.swift"
+    receiver = "shared/Services/PlankPencilRelayReceiver.swift"
+    sender = "shared/Services/PlankSessionEngine.swift"
     checks = "visionos-native/Tests/PlankPencilFlowDiagnosticsChecks.swift"
-    inputs = [receiver, sender, checks, "visionos-native/Sources/Services/PlankInputQueue.swift",
-              "apple-native/Shared/PlankControlKeyOwnership.swift"]
+    inputs = [receiver, sender, checks, "shared/Services/PlankInputQueue.swift",
+              "shared/Input/PlankControlKeyOwnership.swift"]
     extracted = "import Foundation\n"
     extracted += declaration((REPO / receiver).read_text(), "private final class PlankPencilReceiverFlowDiagnostics:") + "\n"
     extracted += declaration((REPO / sender).read_text(), "private final class PlankInputSenderState:") + "\n"

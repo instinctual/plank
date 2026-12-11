@@ -5,10 +5,10 @@
 //
 // Build/run (precondition survives -O; build -Onone to match the other suites):
 //   swiftc -Onone -parse-as-library \
-//     Sources/Models/HostBookmark.swift \
-//     Sources/Models/PlankStreamRequest.swift \
-//     Sources/Services/HostDiscovery.swift \
-//     Sources/Services/HostStore.swift \
+//     ../shared/Models/HostBookmark.swift \
+//     ../shared/Models/PlankStreamRequest.swift \
+//     ../shared/Services/HostDiscovery.swift \
+//     ../shared/Services/HostStore.swift \
 //     Tests/PlankStreamBitrateTests.swift -o out && out
 import Foundation
 

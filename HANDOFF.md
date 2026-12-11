@@ -7,39 +7,21 @@ the focused plans and the artifact catalog.
 
 ## PLANK Vision and the native Apple clients
 
-[PLANK Vision](apps/apple-client/visionos-native/) is maintained here, with
-`avp-dual-display` as the Vision development and protected TestFlight branch.
-The import starts from the operator's [desktop Client checkpoint](https://github.com/instinctual/plank-client/commit/7580c06f1104ba786ddd4e8fa778686c465f869d)
-and [orchestration checkpoint](https://github.com/instinctual/plank/commit/f96a1b810766d91a326d90593a3de488a37c2b9f).
-Earlier Apple-native integration and native-builds commits are ancestors of these
-checkpoints. The two-display single-window layout and its regression fixtures
-are included. The native Mac and iPad targets share Vision source and build
-alongside it in the [native workflow](docs/development/build/apple-native-builds.md).
+[PLANK Vision](apps/apple-client/visionos-native/) owns the two-display,
+one-window layout. Native Mac and iPad pilots, their [shared Swift and C
+sources](apps/apple-client/shared/), the shipping transport ABI and the
+[AVP tablet relay](apps/avp-relay/) build from one PLANK commit. The Linux
+services and headset Setup app retain their own identities and releases.
+Native builds prohibit first-party Git fetches after checkout. The private
+network relay and Wake Agent remain separate products.
 
-At `f89f437f2f40a89e0225325cd73f3b473ce9f5e2`, all five [native builds and component tests](https://github.com/instinctual/plank/actions/runs/48750028352)
-passed. Each artifact's checksum and source receipt matched. The Vision device
-archive contains the expected app, visionOS 26.0 minimum and debug symbols.
-The import preserves 291 commits from the native Client paths. Of the 321
-Vision files, only two C include paths changed, both to the identical wire header
-now tracked in this repository. A fresh clone passed the native policy and C
-wire checks without initializing a desktop Client submodule.
-
-Desktop Client commit `35b4546d5` removes the unused qmake EGL probe.
-Ubuntu continues to require EGL for VA-API presentation. The macOS desktop
-Client uses its Metal backend. The [four desktop builds](https://github.com/instinctual/plank/actions/runs/48750028408)
-passed at the same revision, as did all 174 portable CI tests. The prior
-Ubuntu and Mac configure logs reported `yes` and `no` respectively for the
-probe. The new Client builds both passed without invoking it.
-
-The managed relay URL now points to `instinctual/plank-avp-relay` at the original
-`73a3743e10c8031b7f5f34105d22f207e8783397` revision. The pilot retains its
-tested raw drawing relay and Rust transport pins. The macOS pilot now uses the
-26.7 deployment target. Headset session and tablet acceptance for this import
-remain separate from the hosted compile and component tests. The previous Vision
-TestFlight delivery was 0.1.0 (13.1). On a headset, verify both virtual displays
-in one window, pointer and pen crossing the seam, reconnect, and returning to a
-single display. A future move to the shipping transport ABI must reconcile
-`config.session_mode` and the old `SETUP_READY` state.
+Use the [native build and internal delivery guide](docs/development/build/apple-native-builds.md).
+Both App Store records use their own internal group and a manual main-only
+delivery. The [relay installation guide](apps/avp-relay/docs/complete-relay-installation.md)
+covers the Ubuntu amd64 and Debian arm64 packages. The standalone relay 0.6.8
+and Setup build 41 are the upgrade baselines. Test that an existing approval
+survives an upgrade, drawing over Bluetooth and the network, reconnect, and
+crossing the seam between Vision displays when a paired headset is available.
 
 ## Unified product repository
 

@@ -119,7 +119,7 @@ def main():
     }
     fixture=out/'ProductionExtract.swift'
     fixture.write_text(SUPPORT+'\n'+'\n'.join(bodies.values())+'\n'+(REPO/'ios-native/Tests/AutomaticImageChecks.swift').read_text())
-    inputs=[REPO/'apple-native/Shared/PlankControlKeyOwnership.swift',REPO/'apple-native/Shared/PlankPencilImageWire.swift']
+    inputs=[REPO/'shared/Input/PlankControlKeyOwnership.swift',REPO/'shared/Input/PlankPencilImageWire.swift']
     cmd=['xcrun','swiftc','-swift-version','6','-strict-concurrency=complete','-Onone','-parse-as-library',str(fixture),*map(str,inputs),'-o',str(out/'Checks')]
     compiled=subprocess.run(cmd,capture_output=True,text=True); (out/'compile.log').write_text(compiled.stdout+compiled.stderr)
     if compiled.returncode: print(compiled.stdout+compiled.stderr); raise SystemExit(compiled.returncode)

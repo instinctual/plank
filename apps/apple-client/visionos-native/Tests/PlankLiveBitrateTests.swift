@@ -4,8 +4,8 @@
 // acknowledgements, the Host ceiling and the unchanged startup target.
 //
 // Build/run (failures are counted explicitly, not with assert):
-//   swiftc -Onone -parse-as-library Sources/Models/HostBookmark.swift \
-//     Sources/Services/PlankLiveBitrate.swift Tests/PlankLiveBitrateTests.swift -o out && ./out
+//   swiftc -Onone -parse-as-library ../shared/Models/HostBookmark.swift \
+//     ../shared/Services/PlankLiveBitrate.swift Tests/PlankLiveBitrateTests.swift -o out && ./out
 import Foundation
 
 @main

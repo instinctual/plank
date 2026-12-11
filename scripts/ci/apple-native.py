@@ -13,7 +13,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "apps/apple-client/scripts/apple-native"))
-from source_inputs import CLIENT, RELAY, settings
+from source_inputs import CLIENT, bundle_identifier, settings
 
 RECIPE = CLIENT / "scripts/apple-native/build.py"
 TARGETS = {
@@ -23,11 +23,6 @@ TARGETS = {
     "ios-device": ("iphoneos", "aarch64-apple-ios"),
     "ios-simulator": ("iphonesimulator", "aarch64-apple-ios-sim"),
 }
-
-
-def bundle_id(target):
-    return os.environ["PLANK_NATIVE_IPAD_BUNDLE_ID" if target.startswith("ios-")
-                      else "PLANK_NATIVE_BUNDLE_ID"]
 
 
 def require(ok, message):
@@ -102,7 +97,7 @@ def recipe(stage, target):
          "--cache", os.environ["PLANK_NATIVE_DOWNLOADS"], "--jobs", "3",
          "--configuration", "Release", "--version", os.environ["PLANK_NATIVE_VERSION"],
          "--build-number", build_number(os.environ["PLANK_NATIVE_BUILD"]),
-         "--bundle-id", bundle_id(target),
+         "--bundle-id", bundle_identifier(target),
          "--branch", os.environ["PLANK_BUILD_BRANCH"]])
 
 
@@ -122,9 +117,7 @@ def dependencies(target):
         run(["bash", CLIENT / "apple-native/Tests/run-pencil-image-checks.sh",
              work, work / "image-tests"])
         run(["bash", CLIENT / "scripts/test-macos-native.sh", work / "mac-tests"])
-        env = dict(os.environ, PLANK_RELAY_SOURCE_DIR=str(RELAY / "drawing"),
-                   PLANK_MANAGED_RELAY_SOURCE_DIR=str(RELAY),
-                   PLANK_RELAY_SODIUM_PREFIX=str(work / "install"))
+        env = dict(os.environ, PLANK_RELAY_SODIUM_PREFIX=str(work / "install"))
         run(["bash", CLIENT / "scripts/test-macos-relay.sh", work / "relay-tests"], env=env)
         run(["bash", CLIENT / "scripts/test-apple-pencil.sh", work, work / "pencil-tests"])
         for directory, name in (
@@ -161,7 +154,7 @@ def build(target):
     require(receipt["source_commit"] == os.environ["EXPECTED_SOURCE_SHA"],
             "Native build used an unexpected PLANK commit")
     receipt.update(parent_commit=os.environ["EXPECTED_SOURCE_SHA"], inputs=inputs,
-                   version=os.environ["PLANK_NATIVE_VERSION"], bundle_id=bundle_id(target))
+                   version=os.environ["PLANK_NATIVE_VERSION"], bundle_id=bundle_identifier(target))
     if target in ("device", "ios-device"):
         ipad = target == "ios-device"
         project = "PlankIPad" if ipad else "PlankVision"

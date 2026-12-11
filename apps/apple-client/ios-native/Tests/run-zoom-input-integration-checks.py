@@ -208,8 +208,8 @@ def main():
     direct_source = (REPO / "ios-native/Sources/PlankIPadInput.swift").read_text()
     shared_source = (REPO / "ios-native/Sources/PlankIPadPencilRelay.swift").read_text()
     image_source = (REPO / "ios-native/Sources/PlankIPadPencilImage.swift").read_text()
-    queue = (REPO / "visionos-native/Sources/Services/PlankInputQueue.swift").read_text()
-    bookmark = (REPO / "visionos-native/Sources/Models/HostBookmark.swift").read_text()
+    queue = (REPO / "shared/Services/PlankInputQueue.swift").read_text()
+    bookmark = (REPO / "shared/Models/HostBookmark.swift").read_text()
     direct_markers = ["private var viewport:", "func updateDimensions(", "func clearContact()",
         "func clearPointerContact()", "func retireDirectContact()", "private func applyZoomState(",
         "private func updateVideoViewport()", "fileprivate func updateRemoteContact()", "private func beginHand(",
@@ -246,8 +246,8 @@ def main():
     inputs = ["ios-native/Sources/PlankIPadInputPolicy.swift", "ios-native/Sources/PlankIPadZoom.swift",
         "ios-native/Sources/PlankIPadPencilPolicy.swift", "ios-native/Sources/PlankIPadKeys.swift",
         "ios-native/Sources/PlankIPadPencilPadSettings.swift",
-        "apple-native/Shared/PlankControlKeyOwnership.swift",
-        "apple-native/Shared/PlankPencilModifiers.swift",
+        "shared/Input/PlankControlKeyOwnership.swift",
+        "shared/Input/PlankPencilModifiers.swift",
         "ios-native/Tests/ZoomInputIntegrationChecks.swift"]
     binary = output / "ZoomInputIntegrationChecks"
     command = ["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete", "-Onone",
@@ -260,8 +260,8 @@ def main():
     result = subprocess.run([str(binary)], text=True, capture_output=True)
     (output / "run.log").write_text(result.stdout + result.stderr)
     tracked = inputs + ["ios-native/Sources/PlankIPadInput.swift", "ios-native/Sources/PlankIPadPencilRelay.swift",
-        "ios-native/Sources/PlankIPadPencilImage.swift", "visionos-native/Sources/Services/PlankInputQueue.swift",
-        "visionos-native/Sources/Models/HostBookmark.swift",
+        "ios-native/Sources/PlankIPadPencilImage.swift", "shared/Services/PlankInputQueue.swift",
+        "shared/Models/HostBookmark.swift",
         "ios-native/Tests/run-zoom-input-integration-checks.py"]
     receipt = {"status":"PASS" if result.returncode == 0 else "FAIL", "exitCode":result.returncode,
         "stdout":result.stdout, "command":command,

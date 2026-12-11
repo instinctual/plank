@@ -4,7 +4,7 @@
 // suspends exactly as before.
 //
 // Build/run (failures are counted explicitly, not with assert):
-//   swiftc -Onone -parse-as-library Sources/Services/PlankSessionFocus.swift \
+//   swiftc -Onone -parse-as-library ../shared/Services/PlankSessionFocus.swift \
 //     Tests/PlankSessionFocusTests.swift -o out && ./out
 import Foundation
 

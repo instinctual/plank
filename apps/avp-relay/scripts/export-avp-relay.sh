@@ -3,10 +3,8 @@
 # Uses the archive's team and Xcode account; no credentials are passed in argv.
 set -euo pipefail
 relay_root=$(cd "$(dirname "$0")/.." && pwd)
-destination=export
-if [[ ${1:-} == --upload ]]; then destination=upload; shift; fi
 if [[ $# != 2 || ! -d "$1/Products/Applications/PLANK AVP Relay.app" ]]; then
-    echo "Usage: $0 [--upload] archive.xcarchive new-output-directory" >&2
+    echo "Usage: $0 archive.xcarchive new-output-directory" >&2
     exit 2
 fi
 archive_path=$1
@@ -18,12 +16,8 @@ codesign --verify --deep --strict "$archive_path/Products/Applications/PLANK AVP
 python3 "$relay_root/scripts/check-avp-relay-symbols.py" "$archive_path"
 mkdir -p "$export_path"
 options="$export_path/ExportOptions.plist"
-cp "$relay_root/apps/avp-relay/ExportOptions.plist" "$options"
-plutil -replace destination -string "$destination" "$options"
+cp "$relay_root/setup/ExportOptions.plist" "$options"
+plutil -replace destination -string export "$options"
 xcodebuild -exportArchive -archivePath "$archive_path" -exportPath "$export_path" \
     -exportOptionsPlist "$options" -allowProvisioningUpdates
-if [[ $destination == upload ]]; then
-    echo "Upload completed. Check App Store Connect processing, encryption compliance and tester availability."
-else
-    echo "Export completed. This does not upload or invite TestFlight testers."
-fi
+echo "Export complete. Use the main-branch AVP Relay Setup workflow for internal TestFlight."

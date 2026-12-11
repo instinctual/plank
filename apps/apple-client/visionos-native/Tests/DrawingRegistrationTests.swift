@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Client: swiftc -Onone -parse-as-library Sources/Models/DrawingRegistrationRequest.swift
-// Sources/Models/DrawingRegistrationReceipt.swift Tests/DrawingRegistrationTests.swift -o out
+// Client: swiftc -Onone -parse-as-library ../shared/Models/DrawingRegistrationRequest.swift
+// ../shared/Models/DrawingRegistrationReceipt.swift Tests/DrawingRegistrationTests.swift -o out
 import Foundation
 #if canImport(RelaySetupKit)
 @testable import RelaySetupKit

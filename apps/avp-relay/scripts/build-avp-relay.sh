@@ -60,7 +60,7 @@ fi
 app_build="$build_root/$platform"
 # Re-detect the selected Xcode; an OS/Xcode update can remove the old compiler
 # path. This refreshes configuration, not the verified dependency cache.
-"$cmake_bin" --fresh -S "$relay_root/apps/avp-relay" -B "$app_build" -G Xcode \
+"$cmake_bin" --fresh -S "$relay_root/setup" -B "$app_build" -G Xcode \
     -DCMAKE_SYSTEM_NAME="$system" -DCMAKE_OSX_SYSROOT="$sdk" \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=27.0 \
     -DPLANK_DEVELOPMENT_TEAM= \
@@ -77,4 +77,4 @@ fi
 python3 "$relay_root/scripts/check-avp-relay-bundle.py" \
     "$app_build/$configuration/PLANK AVP Relay.app" --platform "$platform"
 printf '\nBuilt: %s/%s/PLANK AVP Relay.app\n' "$app_build" "$configuration"
-printf 'Unsigned prototype. See apps/avp-relay/README.md for device provisioning.\n'
+printf 'Unsigned prototype. See setup/README.md for device provisioning.\n'

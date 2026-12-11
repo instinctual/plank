@@ -1,6 +1,6 @@
 import Foundation
 
-// swiftc -Onone -parse-as-library Sources/Models/HostBookmark.swift
+// swiftc -Onone -parse-as-library ../shared/Models/HostBookmark.swift
 //   Tests/PlankBookmarkSessionPolicyTests.swift -o out && ./out
 @main
 struct PlankBookmarkSessionPolicyTests {

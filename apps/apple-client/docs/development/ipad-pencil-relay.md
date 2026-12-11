@@ -256,7 +256,7 @@ pen capability only when the workstation advertises support.
   Pencil samples to `PlankNormalizedPen`: hover/contact/up/cancel/leave,
   normalized position, pressure or hover distance, tilt and tilt direction.
   Its `rotation` is tilt direction, not Pencil barrel roll.
-- `visionos-native/Sources/Services/PlankCoreClient.swift` already sends those
+- `shared/Services/PlankCoreClient.swift` already sends those
   packets to the workstation. It currently refuses normalized pen when a raw
   Relay is selected. Add an explicit source/capability distinction; do not
   relax that guard for every Relay.
@@ -321,7 +321,7 @@ alone is untrusted. Existing approved identity pairs skip the comparison; a
 changed public identity or expanded version3 capability requires a new comparison. Pins are not shared with
 Setup, Wacom Relay, Mac or another app. One pending/active headset owns the pad.
 
-`apple-native/Shared/PlankPencilCrypto.c` calls the existing pinned relay Noise
+`shared/Input/PlankPencilCrypto.c` calls the existing pinned relay Noise
 IK implementation without changing it. It authenticates the exact
 `PLANK-NORMALIZED-PEN-KEYS/3` capability payload in both handshake messages. The
 underlying fixed TCP Noise prologue is reused; application purpose is bound in

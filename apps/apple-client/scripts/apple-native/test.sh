@@ -8,11 +8,12 @@ output=$1
 mkdir -p "$output"
 python3 "$repo/scripts/apple-native/test_build.py"
 vision="$repo/visionos-native"
+shared="$repo/shared"
 for name in WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery RelayApprovalRoutes; do
     command=(xcrun --sdk macosx swiftc -Onone -parse-as-library
-        "$vision/Sources/Services/Plank${name}.swift")
+        "$shared/Services/Plank${name}.swift")
     if [[ $name == VideoDecoderRecovery ]]; then
-        command+=("$vision/Sources/Services/PlankHardwareVideoDecoder.swift")
+        command+=("$shared/Services/PlankHardwareVideoDecoder.swift")
     fi
     command+=("$vision/Tests/Plank${name}Tests.swift" -o "$output/$name")
     "${command[@]}"
@@ -20,23 +21,23 @@ for name in WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery R
 done
 for name in AudioFormat AudioLevel; do
     xcrun --sdk macosx swiftc -Onone -parse-as-library \
-        "$vision/Sources/Models/Plank${name}.swift" \
+        "$shared/Models/Plank${name}.swift" \
         "$vision/Tests/Plank${name}Tests.swift" -o "$output/$name"
     "$output/$name"
 done
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$vision/Sources/Models/HostBookmark.swift" \
+    "$shared/Models/HostBookmark.swift" \
     "$vision/Tests/PlankBookmarkSessionPolicyTests.swift" -o "$output/bookmark-session"
 "$output/bookmark-session"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$vision/Sources/Models/HostBookmark.swift" \
-    "$vision/Sources/Models/PlankDesktopCanvas.swift" \
-    "$vision/Sources/Models/PlankTopologyDecoder.swift" \
-    "$vision/Sources/Models/PlankStreamRequest.swift" \
-    "$vision/Sources/Services/HostStore.swift" \
+    "$shared/Models/HostBookmark.swift" \
+    "$shared/Models/PlankDesktopCanvas.swift" \
+    "$shared/Models/PlankTopologyDecoder.swift" \
+    "$shared/Models/PlankStreamRequest.swift" \
+    "$shared/Services/HostStore.swift" \
     "$vision/Tests/PlankDesktopCanvasTests.swift" -o "$output/desktop-canvas"
 "$output/desktop-canvas" "$repo/apple-native/Tests/Fixtures/output-topology-v13.json"
-xcrun --sdk macosx clang "$vision/Bridge/PlankRawHidFrame.c" \
+xcrun --sdk macosx clang "$shared/Bridge/PlankRawHidFrame.c" \
     "$vision/Tests/test_raw_hid_frame.c" -o "$output/raw-hid-frame"
 "$output/raw-hid-frame"
 printf 'Native pure policy and raw frame checks passed.\n'

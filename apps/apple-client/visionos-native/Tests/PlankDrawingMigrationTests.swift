@@ -5,8 +5,8 @@ import Foundation
 // driven by the shared migration fixtures.
 //
 //   swiftc -Onone -DPLANK_TABLET_RELAY -parse-as-library \
-//       visionos-native/Sources/Models/PlankDrawingHandoff.swift \
-//       visionos-native/Sources/Services/PlankDrawingIdentityStore.swift \
+//       shared/Models/PlankDrawingHandoff.swift \
+//       shared/Services/PlankDrawingIdentityStore.swift \
 //       visionos-native/Tests/PlankDrawingMigrationTests.swift -o <out> && <out>
 //
 // `precondition`, never bare `assert`: -O strips `assert` entirely.

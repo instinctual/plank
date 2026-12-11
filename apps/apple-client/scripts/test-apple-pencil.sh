@@ -13,10 +13,10 @@ python3 "$root/scripts/apple-native/build.py" verify --platform macos --work "$w
 mkdir -p "$2"
 out=$(cd -- "$2" && pwd)
 cd "$root"
-shared=apple-native/Shared
+shared=shared/Input
 raw="$root/../avp-relay/drawing/src"
 prefix="$work/install"
-queue=visionos-native/Sources/Services/PlankInputQueue.swift
+queue=shared/Services/PlankInputQueue.swift
 common=("$queue" "$shared/PlankControlKeyOwnership.swift"
     "$shared/PlankPencilModifiers.swift" "$shared/PlankPencilRelayWire.swift")
 swift=(xcrun --sdk macosx swiftc -swift-version 6 -strict-concurrency=complete -Onone -parse-as-library)

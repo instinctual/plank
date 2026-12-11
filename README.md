@@ -45,7 +45,9 @@ arrangement or OS update has passed qualification. See the
 With a Linux Host, it can present two virtual displays of different sizes side by
 side in one spatial window. Develop and submit PRs here. The [native Apple client directory](apps/apple-client/)
 includes the shared code and Mac and iPad pilots. The [Apple build guide](docs/development/build/apple-native-builds.md)
-covers GitHub-hosted device and simulator builds and internal Vision TestFlight delivery.
+covers hosted device and simulator builds and internal TestFlight delivery. The
+[AVP tablet relay](apps/avp-relay/) includes the headless Linux relay and the separate
+[headset Setup app](apps/avp-relay/setup/).
 
 ## What PLANK provides
 
@@ -164,6 +166,7 @@ Ordinary macOS uninstall retains configuration and user data; it is not a purge.
 | [Linux Host](apps/host/linux/) | Sunshine-derived Host, Linux virtual input and multimedia build recipes |
 | [Desktop Client](apps/client/) | Ubuntu/macOS Client and its C streaming core, derived from Moonlight |
 | [Native Apple clients](apps/apple-client/) | PLANK Vision, native Mac and iPad pilots |
+| [AVP tablet relay](apps/avp-relay/) | Linux Wacom management and drawing services and headset Setup app |
 | [macOS Host](apps/host/macos/) | Native Apple Silicon Host |
 | [Transport](protocol/plank-transport/), [Kymux](third_party/kyber-kymux/) and [protocols](protocol/) | Shared transport, wire constants, schemas and negotiation |
 | [Packaging](packaging/) and [scripts](scripts/) | Platform installers, reproducible builds and validation |
@@ -171,7 +174,7 @@ Ordinary macOS uninstall retains configuration and user data; it is not a purge.
 
 Start with [Building from source](docs/development/build/from-source.md), then
 the appropriate platform runbook. A single PLANK commit identifies the Hosts,
-desktop Client, PLANK Vision and their build inputs. External sources use the
+desktop Client, native Apple clients and AVP tablet relay. External sources use the
 revisions and patches recorded here. Hosted CI and documented local builders
 use the same platform contracts. Root CMake builds qualification tools and tests,
 not all product packages.

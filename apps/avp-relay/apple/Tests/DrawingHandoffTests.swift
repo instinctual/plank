@@ -11,7 +11,7 @@
 // Swift `assert` is removed by `-O`, which was measured.
 //
 // Vectors are LOADED from the shared fixtures, never retyped. The directory
-// arrives in PLANK_HANDOFF_FIXTURES from apps/avp-relay/CMakeLists.txt, and
+// arrives in PLANK_HANDOFF_FIXTURES from setup/CMakeLists.txt, and
 // every file's SHA-256 is verified against MANIFEST.json, whose own SHA-256 is
 // asserted against the literal in the fixtures' README, so a contract revision
 // fails this test instead of quietly diverging.

@@ -1,18 +1,21 @@
 # Native Apple Client automation
 
 [PLANK Vision](../../../apps/apple-client/visionos-native/) and the companion native
-pilot targets are tracked in this repository under `apps/apple-client/`. Start a
-feature branch from `main` or continue Vision work on `avp-dual-display`.
-Submit PRs to `instinctual/plank`. The [input manifest](../../../apps/apple-client/scripts/apple-native/inputs.json)
-pins the external transport, relay sources and media libraries.
+pilot targets are tracked in this repository under `apps/apple-client/`. Develop on a branch from `main` and submit changes to
+`instinctual/plank`. Shared Swift and C sources live in
+[apps/apple-client/shared](../../../apps/apple-client/shared/). The three native
+clients compile the shipping [Rust transport](../../../protocol/plank-transport/)
+and [drawing library](../../../apps/avp-relay/drawing/) from the same checkout.
+The native [input manifest](../../../apps/apple-client/scripts/apple-native/inputs.json)
+records the FFmpeg, Opus and libsodium archives. Rust uses the root toolchain and
+the transport's Cargo.lock.
 
-To compile the current Vision development revision without a TestFlight upload:
+To compile the current revision on the GitHub runners:
 
 ```bash
-git switch avp-dual-display
+git switch main
 git pull --ff-only
-gh workflow run apple-native.yml --ref avp-dual-display \
-  -f source_sha="$(git rev-parse HEAD)" -f testflight=false
+gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f testflight=false
 ```
 
 ## Ordinary builds
@@ -60,23 +63,27 @@ compilation does not claim a simulator runtime or headset was exercised.
 
 ## TestFlight
 
-Manually dispatch this workflow on the approved `avp-dual-display` branch, supplying
-its exact `source_sha`, numeric marketing `version` and `testflight=true`.
-The build number is `run_number.run_attempt`, so reruns do not reuse an uploaded
-build number. The pilot's Settings shows version/build/source branch. Keep the
-workflow name/file stable; counter resets require a deliberate version change.
+PLANK Vision and PLANK AVP Relay Setup have distinct App Store records and
+internal groups. Each publishes independently from `refs/heads/main`, using
+the same protected `vision-testflight` environment. Feature branches build
+unsigned artifacts. The signing job verifies the main commit, archive checksum,
+bundle identifier, version, build number and internal group before upload.
 
-All five compile targets must pass before the existing Vision-only delivery job
-can run. Ordinary pushes never invoke Apple signing or upload; explicitly request
-a new protected Vision build only after review. iPad adoption does not authorize
-new app records, distribution credentials, or changing the existing Vision ID.
+```bash
+git switch main
+git pull --ff-only
+gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f testflight=true
+gh workflow run avp-relay-setup.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f testflight=true
+```
 
-After all unsigned builds pass, the protected `vision-testflight` environment
-allows the signing job. It downloads only the device artifact from this run,
-verifies its source/version/checksum, and uses Apple's cloud signing to upload
-that exact archive. No developer Keychain is copied. Apple API credentials are
-temporary `0600` files, cleared on success, error or job cancellation. Upload
-logs/account metadata and credentials are not published as build artifacts.
+Select the workflow for the app being delivered. Vision uses the existing
+workflow run and attempt for its build number. Setup continues after standalone
+build 41 and reads its marketing version from `apps/avp-relay/VERSION`. The Setup
+workflow tests the native Mac harness and builds a visionOS simulator app and a
+device archive with matching dSYMs. The public steps use no distribution
+credentials. The private steps restrict delivery to internal TestFlight.
+The iPad and Mac pilots produce unsigned test artifacts.
+
 Packaging expands the drawing-receipt Keychain group using the registered
 application identifier prefix and includes the matching entitlements for export
 re-signing; an unsigned build's empty prefix is not a distribution identity.
@@ -91,6 +98,8 @@ Environment variables:
 - `PLANK_APPLE_TEAM_ID`: distribution team.
 - `PLANK_VISION_APP_ID`: the App Store Connect numeric app record ID.
 - `PLANK_VISION_GROUP_ID`: this app's internal TestFlight group ID.
+- `PLANK_AVP_RELAY_APP_ID` and `PLANK_AVP_RELAY_GROUP_ID` identify the Setup app and its internal group.
+- `PLANK_AVP_RELAY_EXPORT_POLICY` records the Setup app's confirmed export questionnaire separately.
 - `PLANK_VISION_EXPORT_POLICY`: optional, explicitly confirmed compliance policy
   for this app. Leave unset until the account owner confirms its questionnaire.
   The supported `standard-no-france` policy means standard third-party encryption,

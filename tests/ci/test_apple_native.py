@@ -1,6 +1,7 @@
 """Native hosted CI, provenance and credential boundary regressions; no Apple access."""
 import importlib.util
 import io
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -51,12 +52,37 @@ class NativePolicyTests(unittest.TestCase):
         self.assertEqual(native.CLIENT, ROOT / "apps/apple-client")
         self.assertTrue((native.CLIENT / "visionos-native/CMakeLists.txt").is_file())
         self.assertTrue((ROOT / "protocol/plank-transport/include/plank.h").is_file())
+        self.assertEqual(native.bundle_identifier("device"), delivery.PRODUCTS["vision"][2])
+        self.assertEqual(native.bundle_identifier("macos"), "la.instinctual.PLANK.NativeMac")
+        self.assertEqual(native.bundle_identifier("ios-device"), "com.instinctual.plank.ipadpilot")
         inputs = native.settings()
         self.assertNotIn("git", inputs)
-        self.assertTrue((native.RELAY / "drawing/src/client_enrollment.c").is_file())
-        self.assertTrue((native.RELAY / "src/pair_wire.c").is_file())
+        self.assertTrue((ROOT / "apps/avp-relay" / "drawing/src/client_enrollment.c").is_file())
+        self.assertTrue((ROOT / "apps/avp-relay" / "src/pair_wire.c").is_file())
         self.assertIn(inputs["toolchain"]["rust"], (ROOT / "rust-toolchain.toml").read_text())
         self.assertEqual(inputs["toolchain"]["macos_deployment"], "26.7")
+
+    def test_shared_sources_and_registration_vectors(self):
+        shared = native.CLIENT / "shared"
+        manifest = (shared / "Sources.cmake").read_text()
+        names = re.findall(r'"\$\{PLANK_APPLE_SHARED\}/([^"]+)"', manifest)
+        self.assertEqual(len(names), len(set(names)))
+        self.assertTrue(all((shared / name).is_file() for name in names))
+        source_files = {p.relative_to(shared).as_posix() for name in ("Models", "Services")
+                        for p in (shared / name).glob("*.swift")}
+        self.assertEqual(source_files - set(names),
+                         {"Services/PlankMouseCapture.swift", "Services/PlankAudioOutput.swift"})
+        for target in ("ios-native", "visionos-native", "apple-native"):
+            source = (native.CLIENT / target / "CMakeLists.txt").read_text()
+            self.assertIn("plank_link_native_transport(", source)
+            self.assertIn("plank_link_drawing_client(", source)
+            self.assertIn("include(../shared/Sources.cmake)", source)
+        fixture = "plank-drawing-handoff-v1/MANIFEST.json"
+        canonical = ROOT / "apps/avp-relay/tests/fixtures" / fixture
+        self.assertEqual(hashlib.sha256(canonical.read_bytes()).hexdigest(),
+                         "dd1125d8257f11431671fe116335c4e3c798c157207bdd576f3c44e724e95954")
+        self.assertFalse((ROOT / "apps/avp-relay/drawing/tests/fixtures" / fixture).exists())
+        self.assertFalse((native.CLIENT / "visionos-native/Tests/Fixtures" / fixture).exists())
 
     def test_download_cache_never_contains_products_or_credentials(self):
         text = (ROOT / ".github/workflows/apple-native.yml").read_text()
@@ -69,8 +95,7 @@ class NativePolicyTests(unittest.TestCase):
         self.assertEqual(native.TARGETS["ios-device"], ("iphoneos", "aarch64-apple-ios"))
         self.assertEqual(native.TARGETS["ios-simulator"], ("iphonesimulator", "aarch64-apple-ios-sim"))
         self.assertEqual(native.TARGETS["macos"], ("macosx", "aarch64-apple-darwin"))
-        env = {"PLANK_NATIVE_IPAD_BUNDLE_ID": "example.ipad", "PLANK_NATIVE_BUNDLE_ID": "example.vision",
-               "PLANK_NATIVE_WORK": "/tmp/native-fixture", "PLANK_NATIVE_DOWNLOADS": "/tmp/archives-fixture",
+        env = {"PLANK_NATIVE_WORK": "/tmp/native-fixture", "PLANK_NATIVE_DOWNLOADS": "/tmp/archives-fixture",
                "PLANK_NATIVE_VERSION": "0.1.0", "PLANK_NATIVE_BUILD": "42.1", "PLANK_BUILD_BRANCH": "native-builds"}
         with patch.dict(os.environ, env, clear=True), patch.object(native, "run") as run:
             for target in native.TARGETS:
@@ -78,7 +103,7 @@ class NativePolicyTests(unittest.TestCase):
                 args = run.call_args.args[0]
                 self.assertEqual(args[args.index("--platform") + 1], target)
                 self.assertEqual(args[args.index("--bundle-id") + 1],
-                                 "example.ipad" if target.startswith("ios-") else "example.vision")
+                                 native.bundle_identifier(target))
                 self.assertEqual(args[args.index("--configuration") + 1], "Release")
                 self.assertEqual(args[args.index("--branch") + 1], "native-builds")
 

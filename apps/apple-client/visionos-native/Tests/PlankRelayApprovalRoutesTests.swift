@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// swiftc -Onone -parse-as-library Sources/Services/PlankRelayApprovalRoutes.swift \
+// swiftc -Onone -parse-as-library ../shared/Services/PlankRelayApprovalRoutes.swift \
 //   Tests/PlankRelayApprovalRoutesTests.swift -o out && out
 import Foundation
 import Network

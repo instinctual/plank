@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.30)
-file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../../VERSION" PLANK_RELEASE_VERSION)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" PLANK_RELEASE_VERSION)
 if(NOT PLANK_RELEASE_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
     message(FATAL_ERROR "VERSION must contain Major.Minor.Ancillary")
 endif()
@@ -12,7 +12,7 @@ if(NOT APPLE)
     message(FATAL_ERROR "The setup app requires an Apple SDK; portable tests remain in the root project")
 endif()
 
-get_filename_component(RELAY_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+get_filename_component(RELAY_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
 set(PLANK_SODIUM_PREFIX "" CACHE PATH "Pinned libsodium prefix from build-avp-relay.sh")
 if(NOT EXISTS "${PLANK_SODIUM_PREFIX}/include/sodium.h" OR
    NOT EXISTS "${PLANK_SODIUM_PREFIX}/lib/libsodium.a")

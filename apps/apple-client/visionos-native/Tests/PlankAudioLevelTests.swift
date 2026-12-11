@@ -4,7 +4,7 @@
 // inversion (cancellation) detection.
 //
 // Build/run (failures are counted explicitly, not with assert):
-//   swiftc -Onone -parse-as-library Sources/Models/PlankAudioLevel.swift \
+//   swiftc -Onone -parse-as-library ../shared/Models/PlankAudioLevel.swift \
 //     Tests/PlankAudioLevelTests.swift -o out && ./out
 import Foundation
 

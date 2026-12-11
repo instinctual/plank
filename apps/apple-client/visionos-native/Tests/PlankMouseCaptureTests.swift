@@ -1,7 +1,7 @@
 import Foundation
 import CoreGraphics
 
-// swiftc -Onone -parse-as-library Sources/Services/PlankMouseCapture.swift
+// swiftc -Onone -parse-as-library ../shared/Services/PlankMouseCapture.swift
 //   Tests/PlankMouseCaptureTests.swift -o out && ./out
 @main
 struct PlankMouseCaptureTests {

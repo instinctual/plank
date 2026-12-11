@@ -11,8 +11,8 @@
 //
 // Build/run (assertions live; precondition survives -O):
 //   swiftc -Onone -DPLANK_TABLET_RELAY -parse-as-library \
-//     Sources/Models/PlankDrawingHandoff.swift \
-//     Sources/Services/PlankDrawingIdentityStore.swift \
+//     ../shared/Models/PlankDrawingHandoff.swift \
+//     ../shared/Services/PlankDrawingIdentityStore.swift \
 //     Tests/PlankDrawingTrustStateTests.swift -o out && out
 import Foundation
 

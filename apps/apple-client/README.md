@@ -11,6 +11,9 @@ documented in the [Vision client guide](visionos-native/README.md).
 | Native Mac pilot | [apple-native](apple-native/) | Apple Silicon, macOS 26.7 or newer |
 | iPad pilot | [ios-native](ios-native/) | iPadOS 26 or newer |
 
+The native projects share [models, services, input and media bridges](shared/)
+and the [tablet drawing implementation](../avp-relay/drawing/).
+
 Develop and submit changes in `instinctual/plank`. The native GitHub workflow
 builds with SDK 27 or newer and runs the existing component tests. Use the
 [build and TestFlight guide](../../docs/development/build/apple-native-builds.md)
