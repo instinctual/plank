@@ -11,22 +11,35 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 ## Build status and next work
 
-[PR #46](https://github.com/instinctual/plank/pull/46) merged at
-[`c8aaceef2`](https://github.com/instinctual/plank/commit/c8aaceef2cdbf92279b9b4660e5d3db97c84a60c).
-All six workflows passed. The desktop workflow selected policy checks only.
-The [native Apple builds](https://github.com/instinctual/plank/actions/runs/48881219407),
-[Relay Setup](https://github.com/instinctual/plank/actions/runs/48881219398) and
-[both clean relay installs](https://github.com/instinctual/plank/actions/runs/48881219439)
-passed with the new artifact actions. Contributor signing branches and the
-PR comment build command have been retired. The only open dependency PRs
-are [FFmpeg](https://github.com/instinctual/plank/pull/44#issuecomment-7635771861)
-and [NVENC headers](https://github.com/instinctual/plank/pull/45#issuecomment-7635774181).
+The `build-efficiency` branch starts at `7f5d4d053` after
+[PR #46](https://github.com/instinctual/plank/pull/46). It changes build
+selection, cache reuse and test scheduling. Product source, version, policy
+defaults and the 13 external revisions below are unchanged. See the
+[timing comparison](docs/development/reviews/build-time-review.md#validation-on-build-efficiency)
+and [hosted build guide](docs/development/build/github-builds.md).
 
-The [build time review](docs/development/reviews/build-time-review.md)
-records timings, cache use and two coverage risks. Start with cancellation
-across unrelated pushes and detection of renamed inputs. Then address
-duplicate builds, the Ubuntu service timeout and compiler snapshot retention.
-These changes remain proposals. Keep the installed acceptance checks below.
+- The [first desktop run](https://github.com/instinctual/plank/actions/runs/48887775094),
+  [Relay Setup](https://github.com/instinctual/plank/actions/runs/48887775142) and
+  [both clean relay installs](https://github.com/instinctual/plank/actions/runs/48887774992)
+  passed at `dbb8a8f70023038caec7dbff6c30a539ce9b3edb`.
+- [All four desktop jobs](https://github.com/instinctual/plank/actions/runs/48892331642)
+  passed at `6dea00b5b5c6b3608519a2d63cb6f38a3c1b735b` after fixing the
+  restored-window icon test and isolating Ubuntu package indexes. The Linux
+  payloads matched the first run apart from build metadata and timestamps.
+  The branch artifacts remain in Actions. The local release catalog is unchanged.
+- All five [native Apple targets](https://github.com/instinctual/plank/actions/runs/48887096454)
+  passed with new and restored libraries at `04d019d8aa1fc54eb38197e58dfdd876005441fd`.
+  Mac desktop builds were unsigned. Signing, TestFlight and installed hardware
+  qualification remain separate.
+- After merge, expect one initial population of the new cache keys on main.
+  Confirm the first scheduled compiler cleanup and the next Dependabot PR.
+  The cleanup workflow runs only on upstream main. Keep build permissions
+  read-only and signing restricted to main.
+
+Contributor signing branches and the PR comment build command have been
+retired. Deferred dependency PRs are
+[FFmpeg](https://github.com/instinctual/plank/pull/44#issuecomment-7635771861)
+and [NVENC headers](https://github.com/instinctual/plank/pull/45#issuecomment-7635774181).
 
 ## Desktop and relay builds
 

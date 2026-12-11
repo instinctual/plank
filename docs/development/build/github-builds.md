@@ -155,13 +155,21 @@ Its `client-ui-preview-<run>-<attempt>` artifact contains full-window images, ac
 crops for each dock, Video Details, and both sizes of Performance statistics. Installer builds and
 hardware acceptance use the normal product jobs.
 
+Hosted Ubuntu jobs use [an APT configuration](../../../scripts/ci/ubuntu-apt.conf)
+per command. They use the runner's `ubuntu.sources` mirrors and signing keys.
+This keeps third-party feeds outside dependency resolution and leaves the
+machine's APT configuration intact. An Ubuntu index failure stops the job.
+
 The disposable Ubuntu job sets `SYSTEMD_OFFLINE=1` only while installing the
 compositor test packages. This avoids reloading the runner's system bus.
 The GNOME tests at 100% and 125% run together with separate buses, runtime
 directories, settings and reports. Both must pass. Look under `wayland-125/`
 for the scaled captures. The two-screen and launcher checks run separately.
+The five offscreen launcher layouts run in pairs with isolated profiles.
 The DEB builder owns the ordinary Wacom, identity and hardware-format
-fixtures. Instrumented tests still run independently.
+fixtures. Instrumented tests still run independently. The Wayland toolbar
+test waits for rendered icons when entering and leaving fullscreen. A change
+in window size alone cannot confirm that Qt has drawn the new icons.
 
 Qt is the ordinary Ubuntu Client from 1.2.00. The `linux-client` job runs on
 push/PR and through `bash scripts/ci/dispatch.sh linux-client false` from a
@@ -368,22 +376,18 @@ restore/verify and seal/save sequence for all four products. Each group can hit
 or miss independently. Save skips exact hits, and job-local hit bookkeeping is
 not cached. The narrow Rust/Cargo allowlist excludes credentials/configuration
 and compiled target objects. Dependency caches never contain application,
-package or signing state. Ubuntu's separate per-object compiler cache is
-described below; Linux Host compiler reuse is documented above. Both Mac
-products still compile application and transport objects fresh.
+package or signing state. Compiler reuse uses a separate store on both Linux
+products and the two unsigned Mac jobs.
 
-Mac Host's cache avoids Rust installation/downloads, not application or
-transport compilation. Do not promise the same improvement as caching FFmpeg.
-Cache selection is exact, with no fallback restore keys. A receipt must match
-the selected key, required outputs must exist, and Linux FFmpeg patches are
-checked independently before bootstrap (including Mac FFmpeg). Existing package/source gates still
-run. A mismatched/incomplete cache fails closed rather than silently using
-unverified dependencies. Use a clean-bootstrap build to diagnose such a failure.
+Each dependency restore requires an exact key, a matching receipt and all
+required outputs. The build verifies FFmpeg patches independently. If a
+restored dependency is incomplete, verification fails. Use a clean bootstrap
+to diagnose a failure.
 
-The new `plank-<product>-<dependency>-v2-<digest>` keys intentionally cannot
-restore the old monolithic v1 caches. The first build needs to populate them
-once; subsequent changes invalidate only affected groups. Local isolation,
-mixed-hit, receipt and workflow-policy tests pass. Hosted v2 cold population
+#### Historical v2 qualification
+
+The `plank-<product>-<dependency>-v2-<digest>` keys could not restore the
+old monolithic v1 caches. Hosted v2 cold population
 passed for all four products at
 `ad1a4a40e429e7712a4c01dd1aa4d74e68e5c3bb` in
 [run 35654558827](https://github.com/instinctual/plank/actions/runs/35654558827).
@@ -495,8 +499,9 @@ input key. Build main to populate the default-branch cache for future branches;
 otherwise the first build on a new branch is cold. Do not weaken key matching
 or change dependency pins to work around a normal scope miss.
 
-PLANK and its tests build fresh. Application build trees, packages, Cargo objects,
-signing material and credentials are not cached. Public pull requests may read
+PLANK builds and links in a fresh directory. The dependency caches exclude
+build trees for PLANK, packages, Cargo objects, signing material and credentials.
+Public pull requests may read
 dependency caches but cannot save them through this workflow. Trusted jobs save
 immediately after successful dependency bootstrap and independent cache sealing,
 before application compilation, tests or packaging. A later product/test/notary
