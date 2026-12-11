@@ -40,7 +40,7 @@ c++ -std=c++17 -Wall -Wextra -Werror -DPLANK_TEST_REAL_FFMPEG "${cxx_flags[@]}" 
 "$build_root/decode-pump-ffmpeg"
 c++ -std=c++17 -Wall -Wextra -Werror "${cxx_flags[@]}" \
     -I"$source_root/apps/client/app/streaming" \
-    -I"$source_root/apps/client/moonlight-common-c/moonlight-common-c/src" \
+    -I"$source_root/apps/client/streaming-core/src" -I"$source_root/protocol/plank-transport/include" \
     "$source_root/tests/session/decode-packet.cpp" $(pkg-config --cflags --libs libavcodec libavutil) \
     -o "$build_root/decode-packet"
 "$build_root/decode-packet"

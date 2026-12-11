@@ -19,6 +19,9 @@ class DependencyPolicyTests(unittest.TestCase):
             self.assertTrue((ROOT / manifest / 'Cargo.toml').is_file())
             self.assertTrue((ROOT / manifest / 'Cargo.lock').is_file())
 
+        self.assertIn("/third_party/kyber-kymux", self.policy)
+        self.assertTrue((ROOT / "third_party/kyber-kymux/Cargo.toml").is_file())
+
     def test_proposals_are_weekly_and_bounded(self):
         self.assertEqual(self.policy.count('interval: weekly'), 3)
         self.assertEqual(self.policy.count('open-pull-requests-limit: 3'), 3)
@@ -43,7 +46,7 @@ class DependencyPolicyTests(unittest.TestCase):
         modules = configparser.ConfigParser()
         modules.read(ROOT / '.gitmodules')
         self.assertEqual({modules[s]['path'] for s in modules.sections()},
-                         {'apps/host/linux', 'apps/client', 'third_party/kyber-kymux'})
+                         {'apps/host/linux', 'apps/client'})
         for section in modules.sections():
             self.assertEqual(modules[section]['branch'], 'main')
 

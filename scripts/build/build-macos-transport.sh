@@ -36,8 +36,9 @@ test -f third_party/quinn-proto-0.11.19/PLANK-PATCH.md
 python3 scripts/build/verify-quinn-udp.py
 git rev-parse HEAD
 expected_kymux=$(git rev-parse HEAD:third_party/kyber-kymux)
-test "$(git -C third_party/kyber-kymux rev-parse HEAD)" = "$expected_kymux"
-printf 'Kymux: %s\n' "$expected_kymux"
+test "$(git cat-file -t "$expected_kymux")" = tree
+git diff --quiet HEAD -- third_party/kyber-kymux
+printf 'Kymux source tree: %s\n' "$expected_kymux"
 features=()
 if [[ ${PLANK_MACOS_SENDER_TIMING:-0} == 1 ]]; then
     features=(--features sender-timing)

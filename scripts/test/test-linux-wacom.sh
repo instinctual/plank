@@ -24,11 +24,11 @@ timeout 30 "$build_dir/callback-target"
 # Compile the actual hidraw adapter too; the worker model alone would not catch
 # ioctl, Qt API or production-header integration errors.
 "${CXX:-c++}" "${flags[@]}" "${client_cflags[@]}" \
-  -I"$source_dir/moonlight-common-c/moonlight-common-c/src" \
+  -I"$source_dir/streaming-core/src" -I"$repo_dir/protocol/plank-transport/include" \
   -c "$source_dir/app/streaming/input/linuxrawwacom.cpp" \
   -o "$build_dir/linuxrawwacom.o"
 "${CXX:-c++}" "${flags[@]}" "${client_cflags[@]}" \
-  -I"$source_dir/moonlight-common-c/moonlight-common-c/src" \
+  -I"$source_dir/streaming-core/src" -I"$repo_dir/protocol/plank-transport/include" \
   "$source_dir/tests/linuxrawwacom/test_lifecycle.cpp" \
   "$source_dir/app/streaming/input/linuxwacom.cpp" "$build_dir/linuxrawwacom.o" \
   -Wl,--wrap=udev_new "${client_libs[@]}" -o "$build_dir/lifecycle"
@@ -46,7 +46,7 @@ for wrapper in "${wrappers[@]}"; do wrap_flags+=("-Wl,--wrap=$wrapper"); done
 # fortified alternatives, so a fault-injection failure is diagnosable.
 nm -u "$build_dir/linuxrawwacom.o" | grep -E ' (read|poll|__read_chk|__poll_chk)$'
 "${CXX:-c++}" "${flags[@]}" "${client_cflags[@]}" \
-  -I"$source_dir/moonlight-common-c/moonlight-common-c/src" \
+  -I"$source_dir/streaming-core/src" -I"$repo_dir/protocol/plank-transport/include" \
   "$source_dir/tests/linuxrawwacom/test_usb_recovery.cpp" "$build_dir/linuxrawwacom.o" \
   "${wrap_flags[@]}" "${client_libs[@]}" -o "$build_dir/usb-recovery"
 timeout 60 "$build_dir/usb-recovery"

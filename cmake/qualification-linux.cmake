@@ -239,13 +239,12 @@ if(BUILD_TESTING)
   add_test(NAME encoder-probe-order
     COMMAND ${Python3_EXECUTABLE}
       ${CMAKE_CURRENT_SOURCE_DIR}/tests/packaging/test-encoder-probe-order.py)
-  set(PLANK_CLIENT_COMMON_INCLUDE
-    "${CMAKE_CURRENT_SOURCE_DIR}/apps/client/moonlight-common-c/moonlight-common-c/src")
+  set(PLANK_PROTOCOL_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/protocol/plank-transport/include")
   set(PLANK_CLIENT_SOURCE
     "${CMAKE_CURRENT_SOURCE_DIR}/apps/client")
   foreach(required_client_qualification_file IN ITEMS
-      "${PLANK_CLIENT_COMMON_INCLUDE}/Limelight.h"
-      "${PLANK_CLIENT_COMMON_INCLUDE}/plank.h"
+      "${PLANK_PROTOCOL_INCLUDE}/plank_protocol_constants.h"
+      "${PLANK_PROTOCOL_INCLUDE}/plank.h"
       "${PLANK_CLIENT_SOURCE}/app/streaming/videopacketlosswindow.h")
     if(NOT EXISTS "${required_client_qualification_file}")
       message(FATAL_ERROR
@@ -328,14 +327,14 @@ if(BUILD_TESTING)
   target_compile_options(wacom-hid-v2-test PRIVATE
     -Wall -Wextra -Wpedantic -Werror)
   target_include_directories(wacom-hid-v2-test PRIVATE
-    "${PLANK_CLIENT_COMMON_INCLUDE}")
+    "${PLANK_PROTOCOL_INCLUDE}")
   add_test(NAME wacom-hid-v2 COMMAND wacom-hid-v2-test)
 
   add_executable(local-cursor-v1-test tests/protocol/local-cursor-v1.c)
   target_compile_options(local-cursor-v1-test PRIVATE
     -Wall -Wextra -Wpedantic -Werror)
   target_include_directories(local-cursor-v1-test PRIVATE
-    "${PLANK_CLIENT_COMMON_INCLUDE}")
+    "${PLANK_PROTOCOL_INCLUDE}")
   add_test(NAME local-cursor-v1 COMMAND local-cursor-v1-test)
 
   add_executable(plank_transport-control-v1-test

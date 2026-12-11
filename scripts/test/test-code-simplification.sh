@@ -19,10 +19,10 @@ c++ -std=c++17 -Wall -Wextra -Werror "${flags[@]}" -I"$root/apps/client/app/stre
     "$root/tests/session/session-lifecycle.cpp" -pthread -o "$output/session-lifecycle"
 "$output/session-lifecycle"
 cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter "${flags[@]}" \
-    -ffunction-sections -fdata-sections -I"$root/apps/client/moonlight-common-c/moonlight-common-c/src" \
+    -ffunction-sections -fdata-sections -I"$root/apps/client/streaming-core/src" -I"$root/protocol/plank-transport/include" \
     "$root/tests/session/native-video-recovery.c" \
-    "$root/apps/client/moonlight-common-c/moonlight-common-c/src/Platform.c" \
-    "$root/apps/client/moonlight-common-c/moonlight-common-c/src/LinkedBlockingQueue.c" \
+    "$root/apps/client/streaming-core/src/Platform.c" \
+    "$root/apps/client/streaming-core/src/LinkedBlockingQueue.c" \
     -Wl,--gc-sections -pthread -o "$output/native-video-recovery"
 "$output/native-video-recovery"
 

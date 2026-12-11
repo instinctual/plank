@@ -90,7 +90,7 @@ xcrun clang++ -std=c++17 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
 DYLD_LIBRARY_PATH="$PLANK_MAC_CLIENT_DEPS/install/lib" "$build/tests/decode-pump"
 xcrun clang++ -std=c++17 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
     -Wall -Wextra -Werror -I"$client/app/streaming" \
-    -I"$client/moonlight-common-c/moonlight-common-c/src" \
+    -I"$client/streaming-core/src" -I"$source_root/protocol/plank-transport/include" \
     "$source_root/tests/session/decode-packet.cpp" \
     $(pkg-config --cflags --libs libavcodec libavutil) -o "$build/tests/decode-packet"
 DYLD_LIBRARY_PATH="$PLANK_MAC_CLIENT_DEPS/install/lib" "$build/tests/decode-packet"
@@ -112,7 +112,7 @@ xcrun clang++ -std=c++17 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
 DYLD_LIBRARY_PATH="$PLANK_MAC_CLIENT_DEPS/install/lib" "$build/tests/client-hardware-formats"
 xcrun clang++ -std=c++17 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
     -Wall -Wextra -Werror -I"$client/app/streaming" \
-    -I"$client/moonlight-common-c/moonlight-common-c/src" \
+    -I"$client/streaming-core/src" \
     -I"$source_root/protocol/plank-transport/include" \
     "$source_root/tests/video/decoder-policy.cpp" -o "$build/tests/decoder-policy"
 "$build/tests/decoder-policy"
@@ -155,32 +155,32 @@ done
 # Exercise the actual input worker with a queued drag, without a host or UI.
 cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
     -arch arm64 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
-    -I"$client/moonlight-common-c/moonlight-common-c/src" \
+    -I"$client/streaming-core/src" \
     -I"$source_root/protocol/plank-transport/include" \
     "$source_root/tests/session/native-input-wire.c" \
-    "$build/moonlight-common-c/libmoonlight-common-c.a" \
+    "$build/streaming-core/libstreaming-core.a" \
     -o "$build/tests/native-input-wire"
 "$build/tests/native-input-wire"
 cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
     -arch arm64 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
-    -I"$client/moonlight-common-c/moonlight-common-c/src" \
+    -I"$client/streaming-core/src" \
     -I"$source_root/protocol/plank-transport/include" \
-    "$client/moonlight-common-c/moonlight-common-c/tests/native-input-bounds.c" \
-    "$build/moonlight-common-c/libmoonlight-common-c.a" \
+    "$client/streaming-core/tests/native-input-bounds.c" \
+    "$build/streaming-core/libstreaming-core.a" \
     -o "$build/tests/native-input-bounds"
 "$build/tests/native-input-bounds"
 for fixture in native-input-wire queue-ownership; do
     xcrun clang -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
         -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
-        -I"$client/moonlight-common-c/moonlight-common-c/src" \
+        -I"$client/streaming-core/src" \
         -I"$source_root/protocol/plank-transport/include" \
-        "$client/moonlight-common-c/moonlight-common-c/tests/$fixture.c" \
-        "$build/moonlight-common-c/libmoonlight-common-c.a" \
+        "$client/streaming-core/tests/$fixture.c" \
+        "$build/streaming-core/libstreaming-core.a" \
         -lpthread -lm -o "$build/tests/common-$fixture"
     "$build/tests/common-$fixture"
 done
 bash "$source_root/scripts/test/test-audio-timestamps.sh" "$client" \
-    "$build/tests/audio-timestamps" "$build/moonlight-common-c/libmoonlight-common-c.a"
+    "$build/tests/audio-timestamps" "$build/streaming-core/libstreaming-core.a"
 plist="$build/app/plank-client.app/Contents/Info.plist"
 # Install the approved Client icon in the base bundle, before any development
 # or distribution signing. All packaging paths inherit this exact artwork.

@@ -57,9 +57,9 @@ mkdir -p "$build/relative-rate"
 libraries=()
 if [[ $(uname -s) == Linux ]]; then libraries=(-lcrypto -lpthread -lm); fi
 "${CC:-cc}" -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter \
-    -I"$client/moonlight-common-c/moonlight-common-c/src" \
+    -I"$client/streaming-core/src" \
     -I"$root/protocol/plank-transport/include" \
-    "$client/moonlight-common-c/moonlight-common-c/tests/audio-timestamps.c" \
+    "$client/streaming-core/tests/audio-timestamps.c" \
     "$common_library" ${libraries[@]+"${libraries[@]}"} -o "$build/audio-timestamp-callback"
 "$build/audio-timestamp-callback"
 python3 "$root/tests/audio/test-source-audio-timing.py"

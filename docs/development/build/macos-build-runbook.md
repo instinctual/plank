@@ -571,7 +571,7 @@ or macOS-specific transport replacement is implied. Passing this build is not
 proof of an authenticated Client connection or media playback.
 
 Use a canonical Git clone and clean worktree, not an archive or copied prepared
-source tree. Only initialize `third_party/kyber-kymux` for this gate; neither the
+source tree. The parent checkout supplies `third_party/kyber-kymux` for this gate; neither the
 Linux Host nor Client submodule is a transport build input. Seed private commits
 using SHA-256-verified Git bundles; do not copy repository credentials to the Mac.
 Keep the qualification script outside the clean worktree if it is not committed
@@ -952,8 +952,7 @@ playback. See `docs/architecture/macos-control-plane.md` for next integration st
 ## Existing Client discovery parser qualification
 
 Run this only on linux-client-builder with Qt 6.10.2, not on the Mac or linux-host-builder. Reuse a
-verified clean Client worktree at the root gitlink and its exact common-c
-checkout. This is a small uninstalled parser harness, not a Client DEB build;
+verified clean Client worktree at the root gitlink with its included streaming core. This is a small uninstalled parser harness, not a Client DEB build;
 neither FFmpeg compilation nor a GUI/test session is required. The harness
 compiles the real `NvHTTP`/`NvComputer` implementation and discards unrelated
 unused operations at link time; it contains no replacement discovery parser.
@@ -962,18 +961,17 @@ unused operations at link time; it contains no replacement discovery parser.
 source ~/.config/plank-builder/paths.env
 # Set these to verified exact-commit worktrees, not inferred old candidates:
 test -f "$PLANK_CLIENT_SOURCE/app/backend/nvhttp.cpp"
-test -f "$PLANK_COMMON_SOURCE/src/Limelight.h"
+test -f "$PLANK_CLIENT_SOURCE/streaming-core/src/plank_client_stream.h"
 discovery_build=$(mktemp -d "$PLANK_WORK_ROOT/macos-client-discovery.XXXXXX")
 cd "$discovery_build"
 qmake6 "$PLANK_SOURCE_ROOT/tests/protocol/macos-client-discovery.pro" \
-  PLANK_CLIENT_SOURCE="$PLANK_CLIENT_SOURCE" \
-  PLANK_COMMON_SOURCE="$PLANK_COMMON_SOURCE"
+  PLANK_CLIENT_SOURCE="$PLANK_CLIENT_SOURCE"
 make -j4
 QT_QPA_PLATFORM=offscreen ./macos-client-discovery \
   "$PLANK_SOURCE_ROOT/tests/protocol/macos-server-information.xml"
 ```
 
-Record Client/common-c commits, harness/fixture hashes and output binary hash.
+Record the parent and Client commits, harness/fixture hashes and output binary hash.
 For unpublished qualification files, copy only the three test files into the
 temporary test build directory and SHA-256-check them; use its `.pro` and XML
 paths instead of pretending they belong to the clean source commit. The native
@@ -1018,13 +1016,12 @@ not a topology or compiler regression.
 
 ### Native optional services and typed preview launch
 
-On linux-client-builder, import a verified unpublished **common-c bundle before Client,
-then Client before root**, always using `--recurse-submodules=no`. Create clean
+On linux-client-builder, import the verified Client bundle before the parent, always using `--recurse-submodules=no`. Create clean
 detached worktrees and run:
 
 ```bash
 bash "$root_worktree/scripts/test/test-client-native-services.sh" \
-  "$root_worktree" "$client_worktree" "$common_worktree" \
+  "$root_worktree" "$client_worktree" "$client_worktree/streaming-core" \
   "$PLANK_WORK_ROOT/native-services-candidate"
 ```
 

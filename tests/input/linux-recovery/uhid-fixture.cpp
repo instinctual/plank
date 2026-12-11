@@ -16,7 +16,7 @@
 #include "src/platform/virtualhid_input.h"
 #include "src/process.h"
 #include "src/raw_hid_tablet.h"
-#include <moonlight-common-c/src/plank.h>
+#include <plank.h>
 
 using namespace std::chrono_literals;
 extern "C" int __real_open(const char *, int, ...);

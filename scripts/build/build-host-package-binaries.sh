@@ -180,7 +180,7 @@ for removed_host_transport_dependency_token in \
 done
 echo "host_plank_transport_legacy_dependency_absence_gate=pass"
 python3 "$repo_dir/scripts/test/check-host-protocol-headers.py" \
-  "$source_dir/third-party/moonlight-common-c"
+  "$repo_dir/protocol/plank-transport/include"
 python3 "$repo_dir/tests/packaging/test-host-protocol-headers.py"
 
 # KyProto encrypts native media, input, event, and runtime session negotiation
@@ -564,7 +564,7 @@ echo "host_touchscreen_absence_gate=pass"
 # Losing client-window focus suspends raw-HID transport without destroying the
 # host UHID/XInput endpoints. Stable endpoint identity prevents applications
 # such as Flame from retaining a stale stylus/eraser device ID after refocus.
-host_common_dir="${source_dir}/third-party/moonlight-common-c/src"
+host_common_dir="$repo_dir/protocol/plank-transport/include"
 for retired_network_path in \
   ConnectionTester.c \
   SimpleStun.c; do
@@ -590,7 +590,7 @@ for required_raw_hid_token in \
   }
 done
 rg -q '#define[[:space:]]+LI_FF_RAW_HID_FOCUS_SUSPEND[[:space:]]+0x20' \
-  "$host_common_dir/Limelight.h" || {
+  "$host_common_dir/plank_protocol_constants.h" || {
   echo "host raw-HID focus-suspend feature bit is missing" >&2
   exit 1
 }

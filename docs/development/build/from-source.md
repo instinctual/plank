@@ -33,7 +33,7 @@ product and shared transport before bootstrapping. For example:
 ```bash
 git clone --recurse-submodules=no YOUR_FORK_URL plank
 cd plank
-git submodule update --init --recursive apps/client third_party/kyber-kymux
+git submodule update --init --recursive apps/client
 ```
 
 The submodule section names intentionally differ from their working paths.

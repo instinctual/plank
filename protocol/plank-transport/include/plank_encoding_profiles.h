@@ -2,6 +2,7 @@
 #ifndef PLANK_ENCODING_PROFILES_H
 #define PLANK_ENCODING_PROFILES_H
 
+#include "plank_protocol_constants.h"
 #include <stddef.h>
 #include <string.h>
 
@@ -32,11 +33,11 @@ typedef struct PlankEncodingProfile {
 #define PLANK_PROFILE_CONST const
 #endif
 static PLANK_PROFILE_CONST PlankEncodingProfile plank_encoding_profiles[] = {
-    {4, "h264-8-444-nvenc", "nvenc-direct", "h264", "high444", "4:4:4", "identity", PLANK_ENCODER_NVENC, 8, 0x0004, 1, 1, 4096, 2160, 1, 80000},
-    {5, "hevc-8-444-nvenc", "nvenc-direct", "hevc", "rext", "4:4:4", "identity", PLANK_ENCODER_NVENC, 8, 0x0400, 1, 1, 0, 0, 1, 50000},
-    {6, "hevc-10-444-nvenc", "nvenc-direct", "hevc", "rext", "4:4:4", "identity", PLANK_ENCODER_NVENC, 10, 0x0800, 3, 1, 0, 0, 1, 50000},
-    {7, "hevc-10-420-videotoolbox", "videotoolbox", "hevc", "main10", "4:2:0", "bt709", PLANK_ENCODER_APPLE, 10, 0x0200, 4, 0, 5120, 2160, 2, 50000},
-    {8, "hevc-10-444-videotoolbox", "videotoolbox", "hevc", "rext", "4:4:4", "bt709", PLANK_ENCODER_APPLE, 10, 0x0800, 4, 0, 5120, 2160, 2, 50000},
+    {4, "h264-8-444-nvenc", "nvenc-direct", "h264", "high444", "4:4:4", "identity", PLANK_ENCODER_NVENC, 8, VIDEO_FORMAT_H264_HIGH8_444, 1, 1, 4096, 2160, 1, 80000},
+    {5, "hevc-8-444-nvenc", "nvenc-direct", "hevc", "rext", "4:4:4", "identity", PLANK_ENCODER_NVENC, 8, VIDEO_FORMAT_H265_REXT8_444, 1, 1, 0, 0, 1, 50000},
+    {6, "hevc-10-444-nvenc", "nvenc-direct", "hevc", "rext", "4:4:4", "identity", PLANK_ENCODER_NVENC, 10, VIDEO_FORMAT_H265_REXT10_444, 3, 1, 0, 0, 1, 50000},
+    {7, "hevc-10-420-videotoolbox", "videotoolbox", "hevc", "main10", "4:2:0", "bt709", PLANK_ENCODER_APPLE, 10, VIDEO_FORMAT_H265_MAIN10, 4, 0, 5120, 2160, 2, 50000},
+    {8, "hevc-10-444-videotoolbox", "videotoolbox", "hevc", "rext", "4:4:4", "bt709", PLANK_ENCODER_APPLE, 10, VIDEO_FORMAT_H265_REXT10_444, 4, 0, 5120, 2160, 2, 50000},
 };
 #undef PLANK_PROFILE_CONST
 

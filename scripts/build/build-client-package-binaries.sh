@@ -210,7 +210,7 @@ for required_audio_transport_token in \
   'LiSubmitPlankAudioPacket' \
   'PLANK_VIDEO_FRAME_FLAG_KEY'; do
   rg -Fq "$required_audio_transport_token" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src" || {
+    "$source_dir/streaming-core/src" || {
     echo "client native media transport invariant is missing: ${required_audio_transport_token}" >&2
     exit 1
   }
@@ -226,18 +226,18 @@ for removed_legacy_media_token in \
   'RtpvAddPacket' \
   'RtpaAddPacket'; do
   if rg -Fq "$removed_legacy_media_token" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src/VideoStream.c" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src/AudioStream.c" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src/Connection.c" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src/Limelight.h" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src/Limelight-internal.h"; then
+    "$source_dir/streaming-core/src/VideoStream.c" \
+    "$source_dir/streaming-core/src/AudioStream.c" \
+    "$source_dir/streaming-core/src/Connection.c" \
+    "$source_dir/streaming-core/src/plank_client_stream.h" \
+    "$source_dir/streaming-core/src/client_stream_internal.h"; then
     echo "obsolete client media transport remains: ${removed_legacy_media_token}" >&2
     exit 1
   fi
 done
 echo "client_plank_transport_legacy_media_absence_gate=pass"
 if rg -n '^#define STREAM_CFG_(LOCAL|REMOTE|AUTO)|^[[:space:]]*int (packetSize|streamingRemotely);' \
-  "$source_dir/moonlight-common-c/moonlight-common-c/src/Limelight.h"; then
+  "$source_dir/streaming-core/src/plank_client_stream.h"; then
   echo "obsolete GameStream route and packet-size policy remains in client common-c" >&2
   exit 1
 fi
@@ -246,7 +246,7 @@ for removed_media_bridge_token in \
   'PlankVideoPacketReceiver' \
   'PlankAudioPacketReceiver'; do
   if rg -Fq "$removed_media_bridge_token" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src" \
+    "$source_dir/streaming-core/src" \
     "$source_dir/app/streaming"; then
     echo "obsolete tunneled media bridge remains: ${removed_media_bridge_token}" >&2
     exit 1
@@ -259,7 +259,7 @@ for required_control_transport_token in \
   'LI_SC_NATIVE_CONTROL_INVALIDATE_REFERENCE_FRAMES' \
   'LI_SC_NATIVE_CONTROL_SET_VIDEO_BITRATE'; do
   rg -Fq "$required_control_transport_token" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src" || {
+    "$source_dir/streaming-core/src" || {
     echo "client external control transport invariant is missing: ${required_control_transport_token}" >&2
     exit 1
   }
@@ -272,7 +272,7 @@ for required_input_transport_token in \
   'plank_transport_native_input_send' \
   'PLANK_TRANSPORT_INPUT_RAW_HID_WACOM'; do
   rg -Fq "$required_input_transport_token" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src" \
+    "$source_dir/streaming-core/src" \
     "$source_dir/app/streaming" \
     "$plank_transport_dir/include" || {
     echo "client native input transport invariant is missing: ${required_input_transport_token}" >&2
@@ -286,7 +286,7 @@ for required_event_transport_token in \
   'LiNotifyPlankRawHidControl' \
   'LiNotifyPlankCursorPosition'; do
   rg -Fq "$required_event_transport_token" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src" \
+    "$source_dir/streaming-core/src" \
     "$source_dir/app/streaming" \
     "$plank_transport_dir/include" || {
     echo "client native event transport invariant is missing: ${required_event_transport_token}" >&2
@@ -301,7 +301,7 @@ for required_control_receiver_token in \
   'plank_transport_native_data_receive' \
   'plankTransportDataReceiveLoop'; do
   if ! rg -Fq "$required_control_receiver_token" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src" \
+    "$source_dir/streaming-core/src" \
     "$source_dir/app/streaming"; then
     echo "client external control receiver invariant is missing: ${required_control_receiver_token}" >&2
     exit 1
@@ -316,7 +316,7 @@ for removed_control_bridge_token in \
   'plank_transportControlPacketSender' \
   'plank_transportControlPacketReceiver'; do
   if rg -Fq "$removed_control_bridge_token" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/src" \
+    "$source_dir/streaming-core/src" \
     "$source_dir/app/streaming"; then
     echo "obsolete encrypted control bridge remains: ${removed_control_bridge_token}" >&2
     exit 1
@@ -452,23 +452,23 @@ echo "client_remote_host_control_absence_gate=pass"
 
 # Focus and USB I/O loss must stop local raw-Wacom forwarding without sending the
 # destructive detach that removes and recreates host UHID/XInput endpoints.
-client_common_dir="${source_dir}/moonlight-common-c/moonlight-common-c/src"
-printf '#include "Limelight.h"\nint main() { return 0; }\n' |
-  c++ -std=c++17 -fsyntax-only -I"$client_common_dir" -x c++ - || {
-    echo "Limelight.h is not a self-contained public C++ header" >&2
+client_common_dir="${source_dir}/streaming-core/src"
+printf '#include "plank_client_stream.h"\nint main() { return 0; }\n' |
+  c++ -std=c++17 -fsyntax-only -I"$client_common_dir" -I"$plank_transport_dir/include" -x c++ - || {
+    echo "plank_client_stream.h is not a self-contained public C++ header" >&2
     exit 1
   }
-echo "client_limelight_header_gate=pass"
+echo "client_stream_header_gate=pass"
 for required_raw_hid_token in \
   '#define PLANK_RAW_HID_WIRE_VERSION 2U' \
   'PLANK_RAW_HID_SUSPEND = 13'; do
-  rg -Fq "$required_raw_hid_token" "$client_common_dir" || {
+  rg -Fq "$required_raw_hid_token" "$plank_transport_dir/include/plank.h" || {
     echo "client raw-HID focus-suspend protocol invariant is missing: ${required_raw_hid_token}" >&2
     exit 1
   }
 done
 rg -q '#define[[:space:]]+LI_FF_RAW_HID_FOCUS_SUSPEND[[:space:]]+0x20' \
-  "$client_common_dir/Limelight.h" || {
+  "$plank_transport_dir/include/plank_protocol_constants.h" || {
   echo "client raw-HID focus-suspend feature bit is missing" >&2
   exit 1
 }
@@ -548,7 +548,7 @@ for required_cursor_token in \
   'LiNotifyPlankCursorChunk' \
   'ML_FF_LOCAL_CURSOR' \
   'LI_FF_LOCAL_CURSOR'; do
-  rg -Fq "$required_cursor_token" "$client_common_dir" || {
+  rg -Fq "$required_cursor_token" "$plank_transport_dir/include" "$client_common_dir" || {
     echo "client local-cursor protocol invariant is missing: ${required_cursor_token}" >&2
     exit 1
   }
@@ -571,7 +571,7 @@ echo "client_local_cursor_gate=pass"
 # Native KyProto reconstructs video and audio before common-c submission.
 # Retired GameStream RTP queues and their second Reed-Solomon implementation
 # must not remain compiled into the native-only client.
-client_common_root="${source_dir}/moonlight-common-c/moonlight-common-c"
+client_common_root="${source_dir}/streaming-core"
 for retired_fec_path in \
   nanors \
   src/RtpAudioQueue.c \
@@ -584,7 +584,7 @@ for retired_fec_path in \
   }
 done
 if rg -n 'nanors|Rtp(Audio|Video)Queue|reed_solomon_' \
-  "${source_dir}/moonlight-common-c/moonlight-common-c.pro" \
+  "${source_dir}/streaming-core/streaming-core.pro" \
   "$client_common_root/CMakeLists.txt" \
   "$client_common_root/src"; then
   echo "retired client RTP/Reed-Solomon integration is present" >&2
@@ -610,7 +610,7 @@ for retired_video_path in \
   }
 done
 if rg -n 'queueRtpPacket|notifyFrameLost|NV_VIDEO_PACKET|RTP_PACKET|VideoDepacketizer|LegacyRtpVideoPacket|ByteBuffer' \
-  "${source_dir}/moonlight-common-c/moonlight-common-c.pro" \
+  "${source_dir}/streaming-core/streaming-core.pro" \
   "$client_common_root/CMakeLists.txt" \
   "$client_common_root/src"; then
   echo "retired client RTP depacketizer integration is present" >&2
@@ -650,7 +650,7 @@ for retired_rtsp_path in \
 done
 if rg -n 'performRtspHandshake|rtspSessionUrl|sessionUrl0|rikeyid|remoteInputAes|ENCRYPTED_RTSP_BIT|rtspenc://' \
   "$source_dir/app" "$client_common_root/src" \
-  "${source_dir}/moonlight-common-c/moonlight-common-c.pro"; then
+  "${source_dir}/streaming-core/streaming-core.pro"; then
   echo "retired client RTSP setup integration is present" >&2
   exit 1
 fi
@@ -698,7 +698,7 @@ for retired_network_path in \
 done
 if rg -n 'LiFindExternalAddressIP4|LiTestClientConnectivity|LiGetPortFlagsFromStage|LiStringifyPortFlags|ML_PORT_FLAG_' \
     "$source_dir/app" "$client_common_root/src" \
-    "${source_dir}/moonlight-common-c/moonlight-common-c.pro"; then
+    "${source_dir}/streaming-core/streaming-core.pro"; then
   echo "retired client STUN or connectivity-test API remains" >&2
   exit 1
 fi
@@ -716,7 +716,7 @@ for retired_enet_path in \
   }
 done
 if rg -n -i '\benet\b|useReliableUdp|useControlChannel' \
-  "${source_dir}/moonlight-common-c/moonlight-common-c.pro" \
+  "${source_dir}/streaming-core/streaming-core.pro" \
   "$client_common_root/CMakeLists.txt" \
   "$client_common_root/src"; then
   echo "retired client ENet integration is present" >&2
@@ -1653,7 +1653,6 @@ done
 mkdir "$bookmark_test_build/persistence"
 qmake6 "$repo_dir/tests/protocol/macos-client-discovery.pro" \
   "PLANK_CLIENT_SOURCE=$source_dir" \
-  "PLANK_COMMON_SOURCE=$source_dir/moonlight-common-c/moonlight-common-c" \
   -o "$bookmark_test_build/persistence/Makefile"
 make -C "$bookmark_test_build/persistence" -j"$(nproc)"
 "$bookmark_test_build/persistence/macos-client-discovery" \
@@ -1661,7 +1660,6 @@ make -C "$bookmark_test_build/persistence" -j"$(nproc)"
 mkdir "$bookmark_test_build/tls-launch"
 qmake6 "$repo_dir/tests/protocol/macos-client-launch.pro" \
   "PLANK_CLIENT_SOURCE=$source_dir" \
-  "PLANK_COMMON_SOURCE=$source_dir/moonlight-common-c/moonlight-common-c" \
   -o "$bookmark_test_build/tls-launch/Makefile"
 make -C "$bookmark_test_build/tls-launch" -j"$(nproc)"
 python3 "$repo_dir/tests/auth/macos-client-launch.py" \
@@ -1686,7 +1684,7 @@ c++ -std=c++17 -Wall -Wextra -Werror -I"$source_dir/app/streaming" \
   "$repo_dir/tests/auth/client-reconnect-policy.cpp" -o "$build_dir/tests/client-reconnect-policy"
 "$build_dir/tests/client-reconnect-policy"
 c++ -std=c++17 -Wall -Wextra -Werror -I"$source_dir/app/streaming" \
-  -I"$source_dir/moonlight-common-c/moonlight-common-c/src" \
+  -I"$source_dir/streaming-core/src" \
   -I"$repo_dir/protocol/plank-transport/include" \
   "$repo_dir/tests/video/decoder-policy.cpp" -o "$build_dir/tests/decoder-policy"
 "$build_dir/tests/decoder-policy"
@@ -1738,38 +1736,38 @@ client_binary="${build_dir}/app/${client_package}"
 # queued input library linked into this candidate, without a desktop or host.
 mkdir -p "$build_dir/tests"
 cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-  -I"$source_dir/moonlight-common-c/moonlight-common-c/src" \
+  -I"$source_dir/streaming-core/src" \
   -I"$plank_transport_dir/include" \
-  "$source_dir/moonlight-common-c/moonlight-common-c/tests/native-input-bounds.c" \
-  "$build_dir/moonlight-common-c/libmoonlight-common-c.a" \
+  "$source_dir/streaming-core/tests/native-input-bounds.c" \
+  "$build_dir/streaming-core/libstreaming-core.a" \
   -lcrypto -lpthread -lm -o "$build_dir/tests/native-input-bounds"
 "$build_dir/tests/native-input-bounds"
 cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-  -I"$source_dir/moonlight-common-c/moonlight-common-c/src" \
+  -I"$source_dir/streaming-core/src" \
   -I"$plank_transport_dir/include" \
-  "$source_dir/moonlight-common-c/moonlight-common-c/tests/native-input-backpressure.c" \
-  "$build_dir/moonlight-common-c/libmoonlight-common-c.a" \
+  "$source_dir/streaming-core/tests/native-input-backpressure.c" \
+  "$build_dir/streaming-core/libstreaming-core.a" \
   -lcrypto -lpthread -lm -o "$build_dir/tests/native-input-backpressure"
 timeout 30 "$build_dir/tests/native-input-backpressure"
 for fixture in native-input-wire queue-ownership; do
   cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-    -I"$source_dir/moonlight-common-c/moonlight-common-c/src" \
+    -I"$source_dir/streaming-core/src" \
     -I"$plank_transport_dir/include" \
-    "$source_dir/moonlight-common-c/moonlight-common-c/tests/$fixture.c" \
-    "$build_dir/moonlight-common-c/libmoonlight-common-c.a" \
+    "$source_dir/streaming-core/tests/$fixture.c" \
+    "$build_dir/streaming-core/libstreaming-core.a" \
     -lpthread -lm -o "$build_dir/tests/$fixture"
   timeout 30 "$build_dir/tests/$fixture"
 done
 cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-  -I"$source_dir/moonlight-common-c/moonlight-common-c/src" \
+  -I"$source_dir/streaming-core/src" \
   -I"$plank_transport_dir/include" \
-  "$source_dir/moonlight-common-c/moonlight-common-c/tests/native-input-replacement.c" \
-  "$build_dir/moonlight-common-c/libmoonlight-common-c.a" \
+  "$source_dir/streaming-core/tests/native-input-replacement.c" \
+  "$build_dir/streaming-core/libstreaming-core.a" \
   -Wl,--wrap=LbqPollQueueElementIf -lpthread -lm -o "$build_dir/tests/native-input-replacement"
 timeout 30 "$build_dir/tests/native-input-replacement"
 bash "$repo_dir/scripts/test/test-linux-wacom.sh" "$source_dir" "$build_dir/tests/wacom-recovery"
 bash "$repo_dir/scripts/test/test-audio-timestamps.sh" "$source_dir" \
-  "$build_dir/tests/audio-timestamps" "$build_dir/moonlight-common-c/libmoonlight-common-c.a"
+  "$build_dir/tests/audio-timestamps" "$build_dir/streaming-core/libstreaming-core.a"
 # Require the actual Qt surface validator, EGL importer and shared packed
 # identity/BT.709 blitter, not messages from the retired SDL renderer. Their
 # format, range and shader behavior is exercised by the Qt component gates.

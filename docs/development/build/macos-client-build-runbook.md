@@ -87,7 +87,7 @@ workflow.
 
 ## Build and package
 
-Initialize Client, common-c, qmdnsengine and Kymux at their exact gitlinks from
+Initialize the Client and qmdnsengine at their exact gitlinks from
 verified local Git bundles/mirrors. Do not initialize the Linux Host to build
 this Client. Import Client bundles before root bundles and always fetch with
 `--recurse-submodules=no`. The Mac canonical origin may still be an old

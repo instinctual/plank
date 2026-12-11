@@ -85,6 +85,7 @@ fi
 echo 'You must reboot this workstation to complete the PLANK Host installation.'
 
 %files
+%license /usr/share/licenses/plank-host/LICENSE-libvirtualhid
 %license /usr/share/licenses/plank-host/LICENSE-Sunshine
 %license /usr/share/licenses/plank-host/LICENSE-Kyber-AGPLv3
 %license /usr/share/licenses/plank-host/LICENSE-Kyber-Notice

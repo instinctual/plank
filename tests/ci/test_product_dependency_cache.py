@@ -23,7 +23,7 @@ class ProductDependencyCacheTests(unittest.TestCase):
         self.assertEqual(commands, [
             ['git', '-C', str(root), 'submodule', 'update', '--init', '--depth', '1', 'apps/host/linux'],
             ['git', '-C', str(root / cache.HOST_DEPS.removesuffix('/third-party/build-deps')),
-             'submodule', 'update', '--init', '--recursive', '--depth', '1', 'third-party/build-deps'],
+             'submodule', 'update', '--init', '--recursive', '--depth', '1', '--', 'third-party/build-deps/third-party/FFmpeg'],
         ])
         self.assertTrue(all(call.kwargs['check'] for call in run.call_args_list))
 
@@ -49,7 +49,7 @@ class ProductDependencyCacheTests(unittest.TestCase):
             self.write(self.root / name, 'fixture')
         self.host_deps = self.root / cache.HOST_DEPS
         self.write(self.host_deps / 'CMakeLists.txt', 'fixture')
-        subprocess.run(['git', 'init', '-q', str(self.host_deps)], check=True)
+        subprocess.run(['git', 'init', '-q', str(self.root / 'apps/host/linux')], check=True)
         subprocess.run(['git', '-C', str(self.host_deps), 'add', '.'], check=True)
         subprocess.run(['git', '-C', str(self.host_deps), '-c', 'user.name=CI fixture',
                         '-c', 'user.email=ci@example.org', 'commit', '-qm', 'Fixture'], check=True)

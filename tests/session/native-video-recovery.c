@@ -1,6 +1,6 @@
 // Exercise the production assembler with synthetic Annex-B framing, no decoder,
 // display, network or input devices. Keep recovery requests observable.
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 #include <stdio.h>
 static unsigned liveBuffers, allocations;
 static void* countedAllocate(size_t size) {

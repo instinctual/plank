@@ -13,7 +13,6 @@ case $role in
   macos-client) product=apps/client; target=aarch64-apple-darwin ;;
   *) exit 2 ;;
 esac
-git -C "$PLANK_SOURCE_ROOT" submodule update --init third_party/kyber-kymux
 if [[ -n $product ]]; then
   # Host packaging supplies exact version/commit metadata; build inputs do not
   # need the forks' complete histories on every disposable runner.

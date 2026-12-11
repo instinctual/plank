@@ -23,6 +23,7 @@ updates:
   - package-ecosystem: cargo
     directories:
       - /protocol/plank-transport
+      - /third_party/kyber-kymux
     schedule:
       interval: weekly
       day: monday

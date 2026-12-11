@@ -15,7 +15,6 @@ ffmpeg_work_dir=$(realpath -- "$2")
 output_dir=$(realpath -m -- "${3:-${PLANK_WORK_ROOT:-${repo_dir}/build}/package-client-output}")
 moonlight_source_dir=$(realpath -- "${4:-${repo_dir}/apps/client}")
 plank_client_require_session_runtime "$moonlight_source_dir" --binary "$moonlight_binary"
-common_source_dir="${moonlight_source_dir}/moonlight-common-c/moonlight-common-c"
 kyber_source_dir="${repo_dir}/third_party/kyber-kymux"
 approved_client_logo="${repo_dir}/branding/assets/plank-logo.png"
 runtime_client_logo="${moonlight_source_dir}/app/res/plank-logo.png"
@@ -110,8 +109,8 @@ else
 fi
 
 moonlight_commit=$(git -C "$moonlight_source_dir" rev-parse HEAD)
-common_commit=$(git -C "$common_source_dir" rev-parse HEAD)
-kyber_commit=$(git -C "$kyber_source_dir" rev-parse HEAD)
+common_tree=$(git -C "$moonlight_source_dir" rev-parse HEAD:streaming-core)
+kyber_tree=$(git -C "$repo_dir" rev-parse HEAD:third_party/kyber-kymux)
 source_epoch=$(git -C "$moonlight_source_dir" log -1 --format=%ct)
 work_dir=$(mktemp -d --tmpdir plank-client-deb.XXXXXX)
 cleanup() {
@@ -225,8 +224,8 @@ depends=$(sed -n 's/^shlibs:Depends=//p' "$work_dir/shlibdeps")
 
 cat >"$stage_dir/usr/share/doc/$client_package/BUILD-INFO" <<EOF
 Moonlight-Qt commit: ${moonlight_commit}
-moonlight-common-c commit: ${common_commit}
-Kyber kymux commit: ${kyber_commit}
+PLANK Client streaming core tree: ${common_tree}
+Kyber Kymux tree: ${kyber_tree}
 FFmpeg version: ${ffmpeg_version}
 FFmpeg source SHA-256: ${ffmpeg_sha256}
 Session frontend: Qt

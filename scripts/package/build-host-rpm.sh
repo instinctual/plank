@@ -125,6 +125,8 @@ install -D -m 0644 "$repo_dir/packaging/host/linux/firewalld/plank.xml" \
   "$payload_dir/usr/lib/firewalld/services/plank.xml"
 python3 "$repo_dir/packaging/host/linux/display/generate-virtual-edids.py" \
   "$payload_dir/usr/share/plank/display"
+install -D -m 0644 "$repo_dir/apps/host/linux/third-party/libvirtualhid/LICENSES/MIT.md" \
+  "$payload_dir/usr/share/licenses/plank-host/LICENSE-libvirtualhid"
 install -D -m 0644 "$repo_dir/apps/host/linux/LICENSE" \
   "$payload_dir/usr/share/licenses/plank-host/LICENSE-Sunshine"
 install -D -m 0644 "$repo_dir/third_party/kyber-kymux/COPYING.AGPLv3" \

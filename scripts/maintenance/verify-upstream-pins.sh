@@ -43,20 +43,24 @@ check_submodule_url() {
 
 check_baseline apps/host/linux 7bf3d2510d49748d191d7bc4c6b5bba38b9a0046
 check_baseline apps/client 71cf78468e0a956129e06ff8b127e89d0cd4b54a
-check_baseline \
-  apps/host/linux/third-party/moonlight-common-c \
-  d4e10b2f6ce197845101d0ac5089b0f5e77ccb72
-check_baseline \
-  apps/client/moonlight-common-c/moonlight-common-c \
-  a375aecb1dda17324ed58aee0d274d0c8e072c03
-
 check_submodule_url "$repo_root" host/sunshine-fork https://github.com/instinctual/plank-host-linux.git
 check_submodule_url "$repo_root" client/moonlight-qt-fork https://github.com/instinctual/plank-client.git
-check_submodule_url "$repo_root/apps/host/linux" third-party/moonlight-common-c https://github.com/instinctual/plank-common-c.git
-check_submodule_url "$repo_root/apps/host/linux" third-party/build-deps https://github.com/instinctual/plank-build-deps.git
-check_submodule_url "$repo_root/apps/client" moonlight-common-c/moonlight-common-c https://github.com/instinctual/plank-common-c.git
 
-if git -C "$repo_root" submodule status --recursive | grep -q '^[+-]'; then
+check_tree() {
+  local repository=$1 path=$2
+  [[ $(git -C "$repository" cat-file -t "HEAD:$path") == tree ]]
+  [[ ! -e "$repository/$path/.git" ]]
+  git -C "$repository" diff --quiet HEAD -- "$path"
+}
+
+check_tree "$repo_root" third_party/kyber-kymux
+check_tree "$repo_root/apps/host/linux" third-party/libvirtualhid
+check_tree "$repo_root/apps/host/linux" third-party/build-deps
+check_tree "$repo_root/apps/client" streaming-core
+python3 "$repo_root/scripts/test/check-host-protocol-headers.py" "$repo_root/protocol/plank-transport/include"
+
+submodules=$(git -C "$repo_root" submodule status --recursive)
+if grep -Eq '^[+U-]' <<< "$submodules"; then
   echo "One or more nested submodules are not at their recorded commit" >&2
   exit 1
 fi

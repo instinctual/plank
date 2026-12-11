@@ -14,7 +14,9 @@ class HostSourceGateTests(unittest.TestCase):
         self.assertIn('"$fixture_build/input-recovery"', build)
         self.assertIn('"${HOST}/src/process.cpp"', fixture)
         self.assertIn('-Wl,--wrap=open', fixture)
-        self.assertIn('foreach(dependency libvirtualhid googletest)', fixture)
+        self.assertIn('HEAD:third-party/googletest', fixture)
+        self.assertIn('diff --quiet HEAD -- third-party/libvirtualhid', fixture)
+        self.assertIn('virtualhid-linux-tests', build)
         self.assertNotIn('libdisplaydevice', fixture)
 
     def test_host_input_fixture_links_header_only_boost_dependencies(self):

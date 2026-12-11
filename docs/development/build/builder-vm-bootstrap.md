@@ -100,12 +100,12 @@ git clone --recurse-submodules=no \
   https://github.com/instinctual/plank.git "$PLANK_CANONICAL_ROOT"
 git -C "$PLANK_CANONICAL_ROOT" checkout main
 git -C "$PLANK_CANONICAL_ROOT" submodule update --init \
-  third_party/kyber-kymux apps/host/linux apps/client
+  apps/host/linux apps/client
 git -C "$PLANK_CANONICAL_ROOT/apps/host/linux" \
   submodule update --init --recursive
 git -C "$PLANK_CANONICAL_ROOT/apps/client" \
   submodule update --init \
-  moonlight-common-c/moonlight-common-c qmdnsengine/qmdnsengine
+  qmdnsengine/qmdnsengine
 
 git -C "$PLANK_CANONICAL_ROOT" status --short
 git -C "$PLANK_CANONICAL_ROOT" submodule status
@@ -236,18 +236,7 @@ their VA-API formats. This prepared tree is reusable but reproducible; recreate
 it from the pinned archive and tracked patch rather than copying it from
 another machine.
 
-Create the persistent local Kyber mirror used to seed clean root candidates.
-The initialized qmdnsengine and common-c repositories inside the canonical
-Client clone are the local sources for those two Client submodules:
-
-```bash
-mkdir -p "$PLANK_CLIENT_SUBMODULE_CACHE"
-git clone --mirror "$PLANK_CANONICAL_ROOT/third_party/kyber-kymux" \
-  "$PLANK_CLIENT_SUBMODULE_CACHE/kyber-kymux.git"
-```
-
-Update mirror refs explicitly after dependency-first pushes. Never replace a
-mirror with an ad hoc source copy.
+The parent checkout contains Kymux. The Client checkout contains its streaming core and pins qmdnsengine.
 
 ## Host build inputs
 
@@ -305,15 +294,12 @@ rg -Fxq 'project(Boost VERSION 1.92.0 LANGUAGES CXX)' \
   "$PLANK_HOST_BOOST_ROOT/CMakeLists.txt"
 ```
 
-Recreate static Host FFmpeg from the exact recursive gitlinks in the PLANK
-`instinctual/plank-build-deps` fork. Do not use the Client FFmpeg tree:
+Build static Host FFmpeg from the Host's media recipe and its recorded upstream gitlinks.
 
 ```bash
-host_build_deps="$PLANK_CANONICAL_ROOT/apps/host/linux/third-party/build-deps"
-expected_build_deps=$(git -C "$PLANK_CANONICAL_ROOT/apps/host/linux" \
-  rev-parse HEAD:third-party/build-deps)
-test "$(git -C "$host_build_deps" rev-parse HEAD)" = "$expected_build_deps"
-git -C "$host_build_deps" submodule update --init --recursive
+host_source="$PLANK_CANONICAL_ROOT/apps/host/linux"
+host_build_deps="$host_source/third-party/build-deps"
+git -C "$host_source" submodule update --init --recursive -- third-party/build-deps/third-party/FFmpeg
 cmake -S "$host_build_deps" -B "$PLANK_HOST_FFMPEG_BUILD" \
   -DBUILD_ALL=OFF -DBUILD_FFMPEG=ON \
   -DBUILD_FFMPEG_SVT_AV1=OFF -DBUILD_FFMPEG_AMF=OFF \

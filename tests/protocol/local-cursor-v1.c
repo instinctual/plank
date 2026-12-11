@@ -1,7 +1,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include "Limelight.h"
+#include "plank_protocol_constants.h"
 #include "plank.h"
 
 int main(void) {

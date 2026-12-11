@@ -1,6 +1,6 @@
 // Actual common-c input worker, with an in-memory native sender only.
 // No host, socket, input device, desktop or upstream application version.
-#include "Limelight-internal.h"
+#include "client_stream_internal.h"
 #include "plank_transport_input.h"
 #include <stdatomic.h>
 #include <stdio.h>

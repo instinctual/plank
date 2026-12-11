@@ -23,6 +23,7 @@ if rg -l --glob '*.o.d' '/usr/(local/)?include/boost/' \
   echo 'Host input fixture used system Boost headers instead of the pinned source' >&2
   exit 1
 fi
+ctest --test-dir "$fixture_build" --output-on-failure -R "^virtualhid-linux-tests$"
 "$fixture_build/input-recovery" --gtest_color=no \
   --gtest_repeat=25 --gtest_shuffle --gtest_random_seed=837
 "$fixture_build/host-core-tests" --gtest_color=no \

@@ -8,13 +8,24 @@ the source of truth, not a dependency repository's newest branch tip.
 
 | Repository | Version-update target | Inputs |
 | --- | --- | --- |
-| `instinctual/plank` | `main` | GitHub Actions, three product submodules, transport and probe Cargo manifests/locks |
-| `instinctual/plank-host-linux` | `main` | Allowlisted build/runtime submodules; no inherited Windows/gamepad/Flatpak updates |
-| `instinctual/plank-client` | `main` | Common-C and qmdnsengine submodules |
-| `instinctual/plank-kymux` | `main` | Cargo workspace |
-| `instinctual/plank-build-deps` | `plank/main` | FFmpeg release/9.0, x264, NV headers, AMF, paired Vulkan Headers/Loader |
-| `instinctual/plank-libvirtualhid` | `plank/main` | Build/documentation submodules |
-| `instinctual/plank-common-c` | `plank/client`, `plank/host` | Source review only: no dependency manifests/recursive dependencies on either maintained branch |
+| `instinctual/plank` | `main` | GitHub Actions, the Host and Client gitlinks, and Rust manifests for PLANK transport and Kymux |
+| `instinctual/plank-host-linux` | `main` | Upstream FFmpeg, NV codec headers, AMF, paired Vulkan Headers/Loader and the Host's other allowlisted submodules |
+| `instinctual/plank-client` | `main` | qmdnsengine |
+
+### Integrated source origins
+
+| Maintained location | Public source at import |
+| --- | --- |
+| `third_party/kyber-kymux` in PLANK | [Kymux e4542d4](https://github.com/instinctual/plank-kymux/commit/e4542d4f0eef0f11fa98da9efccffff85514da91) |
+| `third-party/build-deps` in the Linux Host | [Build recipes 45a2606](https://github.com/instinctual/plank-build-deps/commit/45a2606cb2b03f6e5a93dfbc9cd018d2a305d795) |
+| `third-party/libvirtualhid` in the Linux Host | [Linux backend and fixtures b793fa2](https://github.com/instinctual/plank-libvirtualhid/commit/b793fa2f5369218c43e09c58d5b96a0cc638bf05) |
+| `streaming-core` in the Client | [Client common-C c7d1b83](https://github.com/instinctual/plank-common-c/commit/c7d1b83143be1511735526ae8ce75a6d5c25f63c) |
+| `protocol/plank-transport/include/plank.h` and `plank_protocol_constants.h` in PLANK | [Host header baseline 209604a](https://github.com/instinctual/plank-common-c/commit/209604aa2406592fe97523b580261277b43d90d6) and the Client revision above |
+
+Use the original repositories for attribution and historical checkouts. Direct source changes,
+tests and dependency proposals go to the owning repository. The Apple-native and Vision
+builds have their own pinned input manifests. Qualify changes to those manifests independently.
+Keep existing public refs available while contributor or release builds reference them.
 
 Version checks run weekly on Monday, with at most three open version PRs per
 update entry. Vulkan Headers and Loader are grouped for coordinated review.
@@ -22,21 +33,10 @@ GitHub Actions updates are grouped; retain full commit-SHA pins. Other runtime
 updates remain individual proposals. Security updates have GitHub's separate
 limits and are not delayed until the weekly version check.
 
-GitHub loads `.github/dependabot.yml` from the default branch. Build-deps and
-libvirtualhid retain `master` as their inherited default; their configuration
-is present on both `master` and `plank/main`, with `target-branch: plank/main`.
-Common-C's inherited `atomics` default is not a PLANK build input. Do not schedule
-its old ENet/nanors dependencies. Host and Client `.gitmodules` explicitly track
-`plank/host` and `plank/client`, respectively. Root submodules track `main`.
-These branch hints affect update proposals; ordinary checkouts stay at exact
-committed gitlinks. Do not use `git submodule update --remote` for releases.
-
-Repository security alerts and automatic security-fix PRs are enabled for all
-seven repositories. They cover supported, recognized manifests, not arbitrary
-vendored C/C++ sources, shell downloads or everything in a submodule. GitHub
-security-update PRs target the default branch; `target-branch` is for version
-updates only. Consequently the maintained non-default branches need manual
-advisory review too. No security-alert finding is automatically accepted.
+The Host and Client submodules on the parent default branch track their respective
+`main` branches. Clean builds check out the recorded commits. Set dependency update
+policy in the owning repository's default branch. CI verifies upstream dependency pins
+and the corresponding sources and patches.
 
 Companion repositories' inherited Actions build workflows remain disabled.
 Dependabot does not require re-enabling those obsolete product builds. Use the
@@ -67,8 +67,8 @@ together; do not treat this table as another build manifest.
 
 ### Quinn and Vulkan exceptions
 
-Quinn/Quinn-proto automatic PRs are intentionally excluded from the root and
-Kymux schedules, including automatic security fixes. Security alerts remain
+Quinn/Quinn-proto automatic PRs are intentionally excluded from the transport and
+Kymux manifest directories, including automatic security fixes. Security alerts remain
 enabled; these dependencies require manual advisory triage and repairs.
 Production and probes share the repaired
 `third_party/quinn-proto-0.11.19` source via Cargo patches. Review upstream

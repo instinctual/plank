@@ -316,7 +316,7 @@ source/repair equivalence, reliable recovery and C ABI checks with
 continues to run the full suite, including performance.
 
 The credential-free `dependency-tests / transport-macos` job exports
-`macos-transport-qualification-<run-id>`. Verify its source commit, Kymux pin,
+`macos-transport-qualification-<run-id>`. Verify its source commit, Kymux tree,
 SHA-256 and `sender-timing` feature selection against the Mac Host candidate.
 Copy only that prebuilt test executable, `probes/macos/loopback-cert.cnf` and
 `scripts/test/run-prebuilt-native-loss.sh` to a private scratch directory on the
@@ -381,15 +381,10 @@ import the Moonlight bundle into the canonical client repository first; then
 import the root bundle into the canonical root repository with recursive
 submodule fetching disabled. Create detached worktrees after both imports:
 
-The standard release defaults below assume common-c, qmdnsengine, Kymux, Host,
-and Client dependency commits are already pushed and present in the builder's
-canonical repositories/mirror. If any nested commit is unpublished, stop and
-import its verified bundle before its parent: common-c or qmdnsengine before
-Client; Kymux, Host, and Client before root. Update the retained Kymux mirror
-from its verified bundle before initializing the root worktree. Set
-`client_ref` and `root_ref` to the actual candidate refs for a feature build;
-the `main` defaults are only for a mainline release. The sanitized Host,
-Client and Kymux companion repositories each use `main`.
+Push any changed upstream gitlinks first, then the Host or Client, then the parent.
+Kymux and the shared wire headers travel with the parent. The Client's streaming core
+travels with its owning repository. Set `client_ref` and `root_ref` to the candidate
+refs for feature builds.
 
 A canonical submodule may intentionally fetch from a retained local repository.
 Before publishing, check `git remote get-url --push origin`: a successful push
@@ -687,17 +682,9 @@ has populated it. A focused test pass does not make that occupied directory a
 valid package build tree; keep the test result and start packaging with a
 separate new path.
 
-Initialize every current client submodule before invoking the build. The
-current Linux client has two top-level submodules: qmdnsengine and common-c;
-common-c has no recursive Linux dependencies. The unused h264bitstream/SPS rewriter is removed;
-libsoundio has been removed, and the Windows/macOS prebuilts repository is not
-a Linux candidate input. Do not restore the old submodule list from a previous
-Moonlight base. `linux-client-builder` retains canonical local repositories for
-the current dependencies. Point the candidate worktree at those local
-repositories *before* the first submodule update. Import an unpublished
-common-c bundle into the canonical common-c repository first. The build
-preflight rejects uninitialized or wrong-revision submodules before
-qmake starts.
+Initialize qmdnsengine from the Client builder's verified canonical copy before the
+first build. The Client, its streaming core and the parent protocol headers must
+come from the same candidate checkout.
 
 ```bash
 root_worktree="$PLANK_WORK_ROOT/root-candidate"
@@ -706,23 +693,8 @@ client_build="$PLANK_WORK_ROOT/client-build-candidate"
 client_artifacts="$PLANK_WORK_ROOT/client-artifacts-candidate"
 ffmpeg_work="$PLANK_CLIENT_FFMPEG_WORK"
 canonical_client="$PLANK_CANONICAL_ROOT/apps/client"
-kyber_cache="$PLANK_CLIENT_SUBMODULE_CACHE/kyber-kymux.git"
-
-test "$(git -C "$kyber_cache" rev-parse --is-bare-repository)" = true
-git -C "$root_worktree" config submodule.third_party/kyber-kymux.url "$kyber_cache"
-git -c protocol.file.allow=always -C "$root_worktree" \
-  submodule update --init third_party/kyber-kymux
-test "$(git -C "$root_worktree/third_party/kyber-kymux" rev-parse HEAD)" = \
-  "$(git -C "$root_worktree" rev-parse HEAD:third_party/kyber-kymux)"
-for submodule_path in \
-  moonlight-common-c/moonlight-common-c \
-  qmdnsengine/qmdnsengine; do
-  test "$(git -C "$canonical_client/$submodule_path" \
-    rev-parse --is-inside-work-tree)" = true
-  git -C "$client_worktree" config \
-    "submodule.${submodule_path}.url" \
-    "$canonical_client/$submodule_path"
-done
+git -C "$client_worktree" config submodule.qmdnsengine/qmdnsengine.url \
+  "$canonical_client/qmdnsengine/qmdnsengine"
 git -c protocol.file.allow=always -C "$client_worktree" \
   submodule update --init
 
@@ -819,10 +791,9 @@ broad home-directory target for cleanup.
 client_worktree="$PLANK_WORK_ROOT/client-candidate"
 root_worktree="$PLANK_WORK_ROOT/root-candidate"
 git -C "$client_worktree" submodule deinit -f -- \
-  moonlight-common-c/moonlight-common-c qmdnsengine/qmdnsengine
+  qmdnsengine/qmdnsengine
 git -C "$PLANK_CANONICAL_ROOT/apps/client" \
   worktree remove --force "$client_worktree"
-git -C "$root_worktree" submodule deinit -f -- third_party/kyber-kymux
 git -C "$PLANK_CANONICAL_ROOT" worktree remove --force "$root_worktree"
 git -C "$PLANK_CANONICAL_ROOT/apps/client" worktree prune
 git -C "$PLANK_CANONICAL_ROOT" worktree prune
@@ -1041,12 +1012,6 @@ sha256sum "$host_bundle"
 git -C "$source_root/apps/host/linux" bundle verify "$host_bundle"
 
 git -C "$source_root" worktree add --detach "$root_worktree" "$root_commit"
-git -C "$root_worktree" config submodule.third_party/kyber-kymux.url \
-  "$source_root/third_party/kyber-kymux"
-git -c protocol.file.allow=always -C "$root_worktree" \
-  submodule update --init third_party/kyber-kymux
-test "$(git -C "$root_worktree/third_party/kyber-kymux" rev-parse HEAD)" = \
-  "$(git -C "$root_worktree" rev-parse HEAD:third_party/kyber-kymux)"
 git init "$root_worktree/apps/host/linux"
 git -C "$root_worktree/apps/host/linux" fetch \
   --recurse-submodules=no "$host_bundle" \
@@ -1228,21 +1193,11 @@ paths, and the host ELF linkage. Routing and firewall policy are
 administrator-managed; do not restore the dormant Sunshine implementation or
 merely hide its preference.
 
-The build also prints `host_legacy_network_probe_absence_gate=pass`. The
-Host-specific common-c header remains an active source of protocol constants
-and input structures, but its inherited `SimpleStun.c`,
-`ConnectionTester.c`, WAN-address lookup, GameStream port tables, and generic
-connectivity-test APIs are not PLANK capabilities. The gate requires
-those sources and declarations to remain absent. Do not confuse this cleanup
-with removal of the active `Limelight.h` protocol types.
-
-`host_protocol_headers_only_gate=pass` additionally requires that the Host's
-common-C dependency contain only `Limelight.h` and `plank.h` under
-`src/`, with a header-only CMake target. It has no recursive dependencies,
-compiled library, ENet or nanors. Initialize this exact Host header branch,
-not the Client implementation branch or an old upstream library checkout.
-The preflight tests reject restored dependencies and compile the retained
-headers as both C and C++. Historical builds are not a maintenance requirement.
+The Host consumes the parent wire constants and input structures. The
+`host_protocol_headers_only_gate` checks their license and declarations and compiles
+them as C and C++. Client media lifecycle and decoder APIs belong to the Client's
+`streaming-core/src/plank_client_stream.h`. The Host checks still reject retired
+GameStream networking and ENet dependencies.
 
 The build also prints `host_auth_group_absence_gate=pass`. The branded PAM
 service is `/etc/pam.d/plank-host`; the broker defaults
@@ -1406,8 +1361,7 @@ that worktree: despite its historical name, that script also asserts client
 session and input source. Use the host build/RPM gates and focused host binary
 tests there. Run mixed-tree and hardware tests on `hardware-test-host` from a complete,
 clean checkout at the exact root commit used by `linux-host-builder`.
-The cross-tree protocol tests validate the client's exact
-`Limelight.h`, `plank.h`, and packet-loss window implementation.
+The cross-tree protocol tests validate the shared protocol constants, wire structures, and Client packet-loss window.
 Pull a pushed commit or seed verified dependency-first bundles; do not copy a
 source archive and do not compile the RPM on `hardware-test-host`. Keep the qualification
 build directory on `hardware-test-host` local storage:
@@ -1463,7 +1417,7 @@ has no worktree configuration to remove:
 ```bash
 root_worktree="$PLANK_WORK_ROOT/root-candidate"
 git -C "$root_worktree" submodule deinit -f -- \
-  third_party/kyber-kymux apps/host/linux
+  apps/host/linux
 git -C "$PLANK_CANONICAL_ROOT" worktree remove --force "$root_worktree"
 git -C "$PLANK_CANONICAL_ROOT" worktree prune
 

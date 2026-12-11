@@ -29,7 +29,7 @@ shutil.copyfile(source, binary)
 binary.chmod(0o755)
 metadata = {
     "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=root, text=True).strip(),
-    "kymux_commit": subprocess.check_output(["git", "rev-parse", "HEAD:third_party/kyber-kymux"], cwd=root, text=True).strip(),
+    "kymux_tree": subprocess.check_output(["git", "rev-parse", "HEAD:third_party/kyber-kymux"], cwd=root, text=True).strip(),
     "sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
     "role": "loopback qualification only; not an installable Host or Client",
     "features": ["sender-timing"],
