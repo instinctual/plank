@@ -15,25 +15,32 @@ services and headset Setup app retain their own identities and releases.
 Native builds prohibit first-party Git fetches after checkout. The private
 network relay and Wake Agent remain separate products.
 
-At `237e3cce6f6e1075cd3bd81276057d51eedf6909` a fresh shallow checkout
-passed 178 repository tests with external PLANK Git fetches blocked. The
-[five native Apple builds](https://github.com/instinctual/plank/actions/runs/48833209600)
-passed. The native Mac bridge negotiated a launch with a loopback Host and
-received video using the same transport library as the app. The
-[Setup harness, device archive and simulator build](https://github.com/instinctual/plank/actions/runs/48830663792)
-also passed. Both desktop Hosts and both desktop Clients passed their
-[hosted build and package checks](https://github.com/instinctual/plank/actions/runs/48833209473).
+Apple reports both builds from `e37647bd89ad09af9bd4086e40ae927cadc29187`
+as `VALID` and `IN_BETA_TESTING` in their respective internal groups.
+[PLANK Vision 0.1.0 (30.1)](https://github.com/instinctual/plank/actions/runs/48848081923)
+passed all five native builds. The native Mac bridge negotiated a session with a
+loopback Host and received video. [Relay Setup 0.6.9 (49.1)](https://github.com/instinctual/plank/actions/runs/48848066255)
+passed its Mac harness, device archive and simulator checks. Its workflow
+reported HTTP 404 after upload. A separate read from Apple confirmed group
+membership and availability for both builds. Commit `f758f820c` verifies the
+group's build list before assigning and tolerates temporary missing records.
+The [delivery checks](https://github.com/instinctual/plank/actions/runs/48855277345)
+pass all 182 CI policy tests. Only `main` is authorized in the TestFlight
+environment. See the [internal delivery guide](docs/development/build/apple-native-builds.md).
 
-Use the [native build and internal delivery guide](docs/development/build/apple-native-builds.md).
-Both App Store records use their own internal group and a manual main-only
-delivery. The [relay installation guide](apps/avp-relay/docs/complete-relay-installation.md)
-covers the Ubuntu amd64 and Debian arm64 packages. The standalone relay 0.6.8
-and Setup build 41 are the upgrade baselines. A clean Ubuntu install of the
-released 0.6.8 package upgraded to 0.6.9 with its two service identities,
-client approvals and custom tablet binding intact. Both Linux architectures
-passed the [package and upgrade tests](https://github.com/instinctual/plank/actions/runs/48833209069).
-When paired hardware is available, check drawing over Bluetooth and the network,
-reconnect, and crossing the seam between Vision displays.
+The Ubuntu amd64 and Debian arm64 relay packages in
+`artifacts/packages/releases/0.6.9/` were built from main at
+`94ef912de98a300c2ed1c850192895726b12f18e` and verified by SHA-256.
+Both passed clean installs. An Ubuntu upgrade from the archived 0.6.8 release
+preserved both service identities, client approvals, permissions and the custom
+binding. A fresh clone passed with external PLANK Git fetches blocked.
+[Relay packages](https://github.com/instinctual/plank/actions/runs/48839226350) ·
+[Desktop product checks](https://github.com/instinctual/plank/actions/runs/48848043923) ·
+[Relay installation](apps/avp-relay/docs/complete-relay-installation.md)
+
+When paired hardware is available, check that Setup recognizes the existing
+enrollment, draw with pressure over Bluetooth and the network, reconnect, and
+cross the seam between the two Vision displays.
 
 ## Unified product repository
 
