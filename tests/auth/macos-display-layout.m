@@ -31,6 +31,7 @@ CGDirectDisplayID CGMainDisplayID(void) { return mainID; }
 CGDirectDisplayID CGDisplayMirrorsDisplay(CGDirectDisplayID d) { return [screens[@(d)][@"mirror"] unsignedIntValue]; }
 boolean_t CGDisplayIsAlwaysInMirrorSet(CGDirectDisplayID d) { (void)d; return false; }
 boolean_t CGDisplayIsOnline(CGDirectDisplayID d) { return screens[@(d)] != nil; }
+boolean_t CGDisplayIsActive(CGDirectDisplayID d) { return screens[@(d)] && !CGDisplayMirrorsDisplay(d); }
 CGRect CGDisplayBounds(CGDirectDisplayID d) { return CGRectMake([screens[@(d)][@"x"] intValue],[screens[@(d)][@"y"] intValue],1920,1200); }
 CGDisplayModeRef CGDisplayCopyDisplayMode(CGDirectDisplayID d) { return (CGDisplayModeRef)CFRetain((__bridge CFTypeRef)screens[@(d)][@"mode"]); }
 int32_t CGDisplayModeGetIODisplayModeID(CGDisplayModeRef mode) { return [(__bridge NSNumber *)mode intValue]; }
@@ -63,11 +64,12 @@ CGError CGCompleteDisplayConfiguration(CGDisplayConfigRef config,CGConfigureOpti
 }
 int main(void) { @autoreleasepool {
     reset(); PLANKMacDisplayLayout *layout = [PLANKMacDisplayLayout new];
-    CHECK([layout restore] && commits == 0);
+    CHECK([layout restore] && commits == 0 && !layout.restoredLocalDisplay);
     CHECK([layout beginExcludingDisplay:7]); CHECK(![layout beginExcludingDisplay:7]);
     CHECK([layout activateDisplay:7]); CHECK([layout matchesDisplay:7]);
     CHECK(CGDisplayMirrorsDisplay(1) == 7 && CGDisplayMirrorsDisplay(2) == 7);
     CHECK([layout restore] && !layout.pending);
+    CHECK(layout.restoredLocalDisplay);
     CHECK(CGMainDisplayID() == 1 && CGDisplayMirrorsDisplay(1) == 0 && CGDisplayMirrorsDisplay(2) == 0);
     CHECK([screens[@2][@"x"] intValue] == 2560 && [screens[@1][@"mode"] intValue] == 11);
     CHECK(CGDisplayMirrorsDisplay(7) == 1); // No stranded idle workspace.
@@ -102,5 +104,18 @@ int main(void) { @autoreleasepool {
     CHECK(![layout beginExcludingDisplay:7]); // Never reuse a stale owned output ID.
     reset(); layout = [PLANKMacDisplayLayout new]; failInventory = YES;
     CHECK(![layout beginExcludingDisplay:7] && !layout.pending && commits == 0);
+    // Sole virtual output, including after the last physical monitor vanishes.
+    reset(); [screens removeObjectForKey:@1]; [screens removeObjectForKey:@2]; mainID = 7;
+    layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
+    CHECK([layout activateDisplay:7] && [layout restore] && !layout.restoredLocalDisplay);
+    CHECK([layout beginExcludingDisplay:7] && [layout activateDisplay:7]);
+    CHECK([layout restore] && !layout.restoredLocalDisplay);
+    reset(); layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
+    CHECK([layout activateDisplay:7]); [screens removeObjectForKey:@1]; [screens removeObjectForKey:@2];
+    CHECK([layout restore] && !layout.restoredLocalDisplay);
+    // A remembered local ID cannot authorize retirement after unplug/reuse.
+    reset(); layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
+    CHECK([layout restore] && layout.restoredLocalDisplay);
+    screens[@1][@"identity"] = @900; CHECK(!layout.restoredLocalDisplay);
     printf("display_layout=PASS checks=%u synthetic_quartz=1 physical_acceptance=0\n", checks);
 } }

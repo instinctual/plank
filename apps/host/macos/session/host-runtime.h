@@ -20,8 +20,11 @@
 // a physical display. Configured before start; same bounded auth lane.
 @property(copy) BOOL (^recoverDisplay)(BOOL (^valid)(void));
 // Paired with prepareDisplay only for the opt-in display mirroring policy.
-// Called after drain or abandoned preparation, on a worker queue; bounded.
-@property(copy) BOOL (^releaseDisplay)(void);
+// Called after drain or preparation. Complete exactly once, even after the
+// caller's seven-second wait expires. The reservation stays held until then.
+// The second result requires a restored, identity-checked local display; a
+// headless owner must remain available for topology-before-display reconnects.
+@property(copy) void (^releaseDisplay)(void (^completion)(BOOL restored, BOOL localDisplay));
 // A mirrored virtual output is process-owned on supported macOS versions.
 // Once its final display lease is restored, close admission before asking the
 // graphical owner to drain and exit. Not called for an active/replacement lease.

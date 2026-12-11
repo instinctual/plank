@@ -181,6 +181,7 @@ static void step(unsigned index) {
         [display prepareWidth:1920 height:1200 valid:valid completion:^(BOOL ok) {
             CHECK(ok && creations==1 && activations==1 && mainID==7);
             CHECK([display restoreLayout] && mainID==1 && CGDisplayMirrorsDisplay(7)==1);
+            CHECK(display.restoredLocalDisplay);
             // Reconnect reuses the same owned output and original local layout.
             [display prepareWidth:2560 height:1440 valid:valid completion:^(BOOL again) {
                 CHECK(again && creations==1 && activations==2);
@@ -217,7 +218,7 @@ static void step(unsigned index) {
         [display prepareWidth:3840 height:2160 valid:valid completion:^(BOOL ok) {
             CHECK(ok && createdSerial==1 && creations==1 && screens.count==1 && mainID==7);
             CHECK(!virtualIdentityQueries && !commits && !activations && !CGDisplayMirrorsDisplay(7));
-            CHECK([display restoreLayout] && screens.count==1);
+            CHECK([display restoreLayout] && screens.count==1 && !display.restoredLocalDisplay);
             [display prepareWidth:5120 height:2160 valid:valid completion:^(BOOL again) {
                 CHECK(again && creations==1 && screens.count==1 && mainID==7);
                 CHECK(CGDisplayBounds(7).size.width==5120 && !virtualIdentityQueries && !commits);
@@ -233,11 +234,11 @@ static void step(unsigned index) {
         [display prepareWidth:2560 height:1440 valid:valid completion:^(BOOL ok) {
             CHECK(ok && creations==1 && screens.count==1 && mainID==7 && commits==1);
             CHECK(!activations && !CGDisplayMirrorsDisplay(7));
-            CHECK([display restoreLayout] && commits==2 && screens.count==1 && mainID==7);
+            CHECK([display restoreLayout] && commits==2 && screens.count==1 && mainID==7 && !display.restoredLocalDisplay);
             [display prepareWidth:5120 height:2160 valid:valid completion:^(BOOL again) {
                 CHECK(again && creations==1 && screens.count==1 && mainID==7 && commits==3);
                 CHECK(CGDisplayBounds(7).size.width==5120 && !CGDisplayMirrorsDisplay(7));
-                CHECK([display restoreLayout] && commits==4 && screens.count==1);next();
+                CHECK([display restoreLayout] && commits==4 && screens.count==1 && !display.restoredLocalDisplay);next();
             }];
         }];
     } else if (index==6) {

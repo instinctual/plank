@@ -13,6 +13,8 @@
     PLANKMacAgentConnectionState _state;
     uint64_t _generation, _sequence, _pending, _sentAt, _ackAt;
     BOOL _started, _retireRequested;
+    BOOL _plannedDisplayRetirement;
+    void (^_retirementCompletion)(void);
     // Admission view for authentication/media queues. Access only under the
     // short self lock; never call outward or dispatch while holding that lock.
     uint64_t _admissionGeneration, _admissionDeadline;
@@ -70,6 +72,11 @@ static BOOL number(xpc_object_t message, const char *key, uint64_t *value) {
         xpc_connection_cancel(_peer);
     }
     _event(state, _generation);
+    if (state == PLANKMacAgentFinished || state == PLANKMacAgentDisconnected) {
+        void (^completion)(void) = _retirementCompletion;
+        _retirementCompletion = nil;
+        if (completion) completion();
+    }
 }
 - (BOOL)start {
     dispatch_assert_queue(_queue);
@@ -114,7 +121,7 @@ static BOOL number(xpc_object_t message, const char *key, uint64_t *value) {
         !number(reply, "status", &status) || xpc_dictionary_get_count(reply) != (status ? 2u : 3u) ||
         (!status && (!number(reply, "generation", &generation) || !generation))) { [self stop]; return; }
     _pending = 0;
-    if (operation == 3) {
+    if (operation == 3 || operation == 6) {
         if (status != 2 || _state != PLANKMacAgentRetiring) { [self stop]; return; }
         [self transition:PLANKMacAgentFinished]; return;
     }
@@ -139,7 +146,7 @@ static BOOL number(xpc_object_t message, const char *key, uint64_t *value) {
         if (_state == PLANKMacAgentConnecting) [self transition:PLANKMacAgentReady];
     }
     // A previously revoked connection can never be revived by a late OK reply.
-    if (_retireRequested && _state == PLANKMacAgentRetiring) [self send:3];
+    if (_retireRequested && _state == PLANKMacAgentRetiring) [self send:_plannedDisplayRetirement ? 6 : 3];
 }
 - (void)receive:(xpc_object_t)message {
     if (_state == PLANKMacAgentFinished || _state == PLANKMacAgentDisconnected) return;
@@ -189,7 +196,18 @@ static BOOL number(xpc_object_t message, const char *key, uint64_t *value) {
     [self revoke];
     if (_state != PLANKMacAgentRetiring) return;
     _retireRequested = YES;
-    if (!_pending) [self send:3];
+    if (!_pending) [self send:_plannedDisplayRetirement ? 6 : 3];
+}
+- (void)retireDisplayOwnerWithCompletion:(void (^)(void))completion {
+    dispatch_assert_queue(_queue);
+    if (_state == PLANKMacAgentFinished || _state == PLANKMacAgentDisconnected) {
+        if (completion) completion();
+        return;
+    }
+    NSAssert(!_retirementCompletion && !_retireRequested, @"retirement is one-shot");
+    _retirementCompletion = [completion copy];
+    _plannedDisplayRetirement = _phase == PLANKMacAgentDesktop;
+    [self retire];
 }
 - (void)stop { dispatch_assert_queue(_queue); [self transition:PLANKMacAgentDisconnected]; }
 - (void)dealloc {

@@ -199,7 +199,7 @@ static void connectionTests(NSString *requirement) {
         CHECK(unstarted != nil); unstarted = nil;
         [f close];
     } // Includes actual XPC release, not just assertions before a deferred trap.
-    for (unsigned scenario = 0; scenario < 11; ++scenario) {
+    for (unsigned scenario = 0; scenario < 13; ++scenario) {
         Fixture *f = [[Fixture alloc] initWithNative:NO requirement:requirement];
         f.stall = scenario == 6;
         __block BOOL localValid = scenario != 4;
@@ -228,7 +228,23 @@ static void connectionTests(NSString *requirement) {
             CHECK(bound.active && bound.generation == generation && bound.account.uid == 123);
             // Exercise an ordinary asynchronous health check before retirement.
             usleep(800000);
-            if (scenario >= 7) {
+            if (scenario == 11) {
+                __block unsigned completed = 0;
+                dispatch_sync(f.queue, ^{ [agent retireDisplayOwnerWithCompletion:^{ completed++; }]; });
+                CHECK(until(f, ^BOOL { return completed == 1 && retired == 1 && f.retired == 1; }));
+                dispatch_sync(f.queue, ^{ CHECK(f.lease.plannedDisplayRetirement && !f.lease.active); });
+                xpc_connection_t contender = [f client];
+                CHECK(status(request(contender, message(1, 0, 0)), 1)); // ACK is not process-exit proof.
+                dispatch_sync(f.queue, ^{ CHECK([f.registry completeRetirement:f.lease]); });
+                CHECK(status(request(contender, message(1, 0, 0)), 0));
+                xpc_connection_cancel(contender);
+            } else if (scenario == 12) {
+                dispatch_sync(f.queue, ^{ [f.registry stop]; });
+                CHECK(until(f, ^BOOL { return state == PLANKMacAgentDisconnected; }));
+                __block unsigned completed = 0;
+                dispatch_sync(f.queue, ^{ [agent retireDisplayOwnerWithCompletion:^{ completed++; }]; });
+                CHECK(completed == 1 && retired == 0 && !f.lease.plannedDisplayRetirement);
+            } else if (scenario >= 7) {
                 if (scenario < 9) {
                     PLANKMacGraphicalIdentity changed = localScope;
                     if (scenario == 7) changed.generation++;
@@ -382,7 +398,7 @@ int main(int argc, const char **argv) {
         dispatch_sync(f.queue, ^{ completed = [f.registry completeRetirement:old]; }); CHECK(!completed);
         [f close]; xpc_connection_cancel(peer); xpc_connection_cancel(contender);
 
-        for (unsigned scenario = 0; scenario < 12; ++scenario) {
+        for (unsigned scenario = 0; scenario < 15; ++scenario) {
             f = [[Fixture alloc] initWithNative:NO requirement:requirement]; CHECK(f != nil);
             peer = [f client]; xpc_object_t bad = message(1, 0, 0);
             switch (scenario) {
@@ -403,11 +419,18 @@ int main(int argc, const char **argv) {
                     if (scenario == 9) xpc_dictionary_set_uint64(bad, "operation", 99);
                     if (scenario == 10) bad = message(1, 0, 0);
                     if (scenario == 11) CHECK(status(request(peer, bad), 0)); // Replay.
+                    if (scenario >= 12) {
+                        bad = message(6, generation, 1);
+                        if (scenario == 12) xpc_dictionary_set_uint64(bad, "generation", generation ^ 1);
+                        if (scenario == 13) xpc_dictionary_set_uint64(bad, "sequence", 2);
+                        if (scenario == 14) dispatch_sync(f.queue, ^{ f.allowed = NO; });
+                    }
                 }
             }
             CHECK(!status(request(peer, bad), 0));
             if (scenario >= 6) {
                 CHECK(until(f, ^BOOL { return f.revoked == 1 && f.lost == 1 && !f.lease.active; }));
+                CHECK(!f.lease.plannedDisplayRetirement);
                 contender = [f client]; CHECK(status(request(contender, message(1, 0, 0)), 1));
                 xpc_connection_cancel(contender);
             } else CHECK(until(f, ^BOOL { return f.attached == 0; }));

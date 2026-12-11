@@ -91,17 +91,17 @@ static void exercise(void) {
     CHECK([starter start] && tasks.count == 1);
     [tasks.lastObject complete:0];
     NSUInteger pending = delayed.count;
-    [starter desktopProcessExitedForUID:901 audit:100009];
+    [starter desktopProcessExitedForUID:901 audit:100009 planned:NO];
     CHECK(delayed.count == pending + 1);
     dispatch_block_t retry = delayed.lastObject;
-    [starter desktopProcessExitedForUID:901 audit:100009];
+    [starter desktopProcessExitedForUID:901 audit:100009 planned:NO];
     [starter refresh]; [starter retry];
     CHECK(delayed.count == pending + 1 && tasks.count == 1);
     retry();
     CHECK(tasks.count == 2);
 
     // Exit beats kickstart completion; the late success cannot lose recovery.
-    [starter desktopProcessExitedForUID:901 audit:100009];
+    [starter desktopProcessExitedForUID:901 audit:100009 planned:NO];
     pending = delayed.count;
     [tasks.lastObject complete:0];
     CHECK(delayed.count == pending + 1);
@@ -112,11 +112,11 @@ static void exercise(void) {
     [tasks.lastObject complete:0];
     pending = delayed.count;
     retry();
-    [starter desktopProcessExitedForUID:901 audit:100009];
+    [starter desktopProcessExitedForUID:901 audit:100009 planned:NO];
     CHECK(tasks.count == 3 && delayed.count == pending);
 
     // Same UID's new audit session also invalidates old delayed work.
-    [starter desktopProcessExitedForUID:902 audit:100010];
+    [starter desktopProcessExitedForUID:902 audit:100010 planned:NO];
     retry = delayed.lastObject;
     consoleRecord = console(902, 100011);
     [starter refresh];
@@ -150,14 +150,14 @@ static void exercise(void) {
         CHECK(tasks.count == attempt);
         [tasks.lastObject complete:0];
         pending = delayed.count;
-        [starter desktopProcessExitedForUID:903 audit:100012];
+        [starter desktopProcessExitedForUID:903 audit:100012 planned:NO];
         CHECK(delayed.count == pending + (attempt < 10));
         if (attempt < 10) { retry = delayed.lastObject; retry(); }
     }
     [starter refresh]; [starter retry];
     CHECK(tasks.count == 10);
     consoleRecord = nil; [starter refresh];
-    [starter desktopProcessExitedForUID:903 audit:100012];
+    [starter desktopProcessExitedForUID:903 audit:100012 planned:NO];
     CHECK(tasks.count == 10);
     consoleRecord = console(904, 100013); [starter refresh];
     CHECK(tasks.count == 11);
@@ -177,6 +177,21 @@ static void exercise(void) {
     retry = delayed.lastObject; failLaunch = NO; retry();
     CHECK(tasks.count == 2);
     [tasks.lastObject complete:0];
+    [starter stop];
+    // More than ten routine disconnects, followed by a real worker failure.
+    tasks = [NSMutableArray array]; delayed = [NSMutableArray array];
+    consoleRecord = console(905, 100016);
+    starter = [PLANKMacDesktopStart new]; CHECK([starter start]);
+    [tasks.lastObject complete:0];
+    for (unsigned cycle = 0; cycle < 12; ++cycle) {
+        [starter desktopProcessExitedForUID:905 audit:100016 planned:YES];
+        retry = delayed.lastObject; retry();
+        CHECK(tasks.count == cycle + 2);
+        [tasks.lastObject complete:0];
+    }
+    [starter desktopProcessExitedForUID:905 audit:100016 planned:NO];
+    retry = delayed.lastObject; retry();
+    CHECK(tasks.count == 14); [tasks.lastObject complete:0];
     [starter stop];
     printf("macos_desktop_start_scheduling=pass checks=%u synthetic_os=1 real_launchd_changes=0\n", checks);
 }

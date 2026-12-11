@@ -42,6 +42,7 @@ NSString *PLANKMacOwnSigningRequirement(void) {
 @property(readwrite) PLANKMacAgentPhase phase;
 @property(readwrite) uint64_t generation;
 @property(readwrite) BOOL active;
+@property(readwrite) BOOL plannedDisplayRetirement;
 @end
 @implementation PLANKMacAgentLease
 @end
@@ -212,7 +213,10 @@ static BOOL word(xpc_object_t message, const char *key, uint64_t *value) {
     if (operation == 2) { // Health/authority check; cannot revive retired leases.
         [self refresh];
         [self reply:response status:link.lease.active ? 0 : 2 link:link];
-    } else if (operation == 3 && !link.retired) {
+    } else if ((operation == 3 || operation == 6) && !link.retired) {
+        if (operation == 6 && (link.lease.phase != PLANKMacAgentDesktop ||
+                _scope(link.lease.peer) != PLANKMacAgentDesktop)) { [self close:link]; return; }
+        link.lease.plannedDisplayRetirement = operation == 6;
         [self revoke]; link.retired = YES;
         [self reply:response status:2 link:link];
         _event(link.lease, PLANKMacAgentRetired);

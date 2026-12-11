@@ -12,7 +12,7 @@ int main(void) {
         PLANKMacDesktopStartState state = {0};
         assert(!PLANKMacDesktopStartObserve(&state, nil));
         assert(!PLANKMacDesktopStartNext(&state));
-        assert(!PLANKMacDesktopStartExited(&state, 901, 100009));
+        assert(!PLANKMacDesktopStartExited(&state, 901, 100009, NO));
         assert(PLANKMacDesktopStartRetrySeconds(&state) == 0);
         assert(PLANKMacDesktopStartObserve(&state, console(901, 100009)));
         assert(PLANKMacDesktopStartNext(&state));
@@ -24,7 +24,7 @@ int main(void) {
         assert(PLANKMacDesktopStartRetrySeconds(&state) == 0);
         // Regression: launchctl returned success, but the admitted worker
         // subsequently failed to bind. A deferred KeepAlive must not strand it.
-        assert(PLANKMacDesktopStartExited(&state, 901, 100009));
+        assert(PLANKMacDesktopStartExited(&state, 901, 100009, NO));
         assert(!state.finished && state.workerExited && state.attempts == 1);
         assert(PLANKMacDesktopStartRetrySeconds(&state) == 1);
         // A late launchctl success must not erase that observed worker exit.
@@ -35,9 +35,9 @@ int main(void) {
         PLANKMacDesktopStartComplete(&state, 901, 100009, YES);
         assert(state.finished);
         // Neither a different user nor an old audit session may re-arm it.
-        assert(!PLANKMacDesktopStartExited(&state, 902, 100009));
-        assert(!PLANKMacDesktopStartExited(&state, 901, 100008));
-        assert(!PLANKMacDesktopStartExited(&state, 0, 100009));
+        assert(!PLANKMacDesktopStartExited(&state, 902, 100009, NO));
+        assert(!PLANKMacDesktopStartExited(&state, 901, 100008, NO));
+        assert(!PLANKMacDesktopStartExited(&state, 0, 100009, NO));
         PLANKMacDesktopStartComplete(&state, 902, 100009, NO);
         PLANKMacDesktopStartComplete(&state, 901, 100008, NO);
         assert(state.finished && state.attempts == 2);
@@ -48,22 +48,47 @@ int main(void) {
         for (unsigned i = 0; i < 10; ++i) {
             assert(PLANKMacDesktopStartNext(&state));
             PLANKMacDesktopStartComplete(&state, 901, 100010, YES);
-            assert(PLANKMacDesktopStartExited(&state, 901, 100010));
+            assert(PLANKMacDesktopStartExited(&state, 901, 100010, NO));
             assert(PLANKMacDesktopStartRetrySeconds(&state) == delays[i]);
             totalDelay += delays[i];
             // Duplicate exits/unchanged notifications never replenish budget.
-            assert(PLANKMacDesktopStartExited(&state, 901, 100010));
+            assert(PLANKMacDesktopStartExited(&state, 901, 100010, NO));
             assert(!PLANKMacDesktopStartObserve(&state, console(901, 100010)));
             assert(state.attempts == i + 1);
         }
         assert(totalDelay == 95);
         assert(!PLANKMacDesktopStartNext(&state));
+        // Planned display retirement gets one replacement, not a replenished
+        // crash budget. Twelve normal sessions leave recovery available.
+        PLANKMacDesktopStartState normal = {0};
+        assert(PLANKMacDesktopStartObserve(&normal, console(901, 100020)));
+        assert(PLANKMacDesktopStartNext(&normal));
+        PLANKMacDesktopStartComplete(&normal, 901, 100020, YES);
+        for (unsigned cycle = 0; cycle < 12; ++cycle) {
+            assert(PLANKMacDesktopStartExited(&normal, 901, 100020, YES));
+            assert(PLANKMacDesktopStartRetrySeconds(&normal) == 1);
+            assert(PLANKMacDesktopStartExited(&normal, 901, 100020, YES));
+            PLANKMacDesktopStartComplete(&normal, 901, 100020, YES);
+            assert(!normal.finished && normal.attempts == 1);
+            assert(PLANKMacDesktopStartNext(&normal));
+            PLANKMacDesktopStartComplete(&normal, 901, 100020, YES);
+        }
+        assert(PLANKMacDesktopStartExited(&normal, 901, 100020, NO));
+        assert(normal.attempts == 2 && PLANKMacDesktopStartRetrySeconds(&normal));
+        // A duplicate relabelled exit must not create planned-restart credit.
+        assert(PLANKMacDesktopStartExited(&normal, 901, 100020, YES));
+        assert(!normal.plannedRestart && PLANKMacDesktopStartNext(&normal));
+        assert(normal.attempts == 3);
+        assert(PLANKMacDesktopStartExited(&normal, 901, 100020, YES));
+        assert(PLANKMacDesktopStartNext(&normal));
+        PLANKMacDesktopStartComplete(&normal, 901, 100020, NO);
+        assert(normal.attempts == 4 && !normal.finished);
         assert(!PLANKMacDesktopStartObserve(&state, console(901, 100010)));
         assert(!PLANKMacDesktopStartNext(&state));
         assert(PLANKMacDesktopStartObserve(&state, console(902, 100011)));
         assert(state.attempts == 0 && !state.finished);
         // The old user's process-exit notification may arrive after handoff.
-        assert(!PLANKMacDesktopStartExited(&state, 901, 100010));
+        assert(!PLANKMacDesktopStartExited(&state, 901, 100010, NO));
         PLANKMacDesktopStartComplete(&state, 901, 100010, YES);
         assert(PLANKMacDesktopStartNext(&state));
         PLANKMacDesktopStartComplete(&state, 902, 100011, NO);

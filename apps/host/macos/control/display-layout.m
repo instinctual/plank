@@ -21,8 +21,15 @@ static NSString *displayIdentity(CGDirectDisplayID display) {
     NSArray<NSDictionary *> *_saved;
     CGDirectDisplayID _target;
     NSString *_targetIdentity;
+    CGDirectDisplayID _restoredPrimary;
+    NSString *_restoredIdentity;
 }
 - (BOOL)pending { return _saved != nil; }
+- (BOOL)restoredLocalDisplay {
+    return !_saved && _restoredPrimary && CGDisplayIsActive(_restoredPrimary) &&
+        [_restoredIdentity isEqual:displayIdentity(_restoredPrimary)] &&
+        CGDisplayMirrorsDisplay(_restoredPrimary) != _target;
+}
 - (BOOL)adoptDisplay:(CGDirectDisplayID)display {
     NSString *identity = displayIdentity(display);
     if (!display || !identity || (_target == display && _targetIdentity && ![_targetIdentity isEqual:identity])) return NO;
@@ -31,6 +38,7 @@ static NSString *displayIdentity(CGDirectDisplayID display) {
 - (BOOL)beginExcludingDisplay:(CGDirectDisplayID)display {
     NSAssert(NSThread.isMainThread, @"Display layout belongs to the graphical main queue");
     if (_saved) return NO; // Never replace the original restoration snapshot.
+    _restoredPrimary = 0; _restoredIdentity = nil;
     if (display && ![self adoptDisplay:display]) return NO;
     NSArray *online = onlineDisplays();
     if (!online) return NO;
@@ -149,6 +157,8 @@ static NSString *displayIdentity(CGDirectDisplayID display) {
         if (!matches) return NO;
     }
     if (primary && ownTarget && CGDisplayMirrorsDisplay(_target) != primary) return NO;
+    _restoredPrimary = primary;
+    _restoredIdentity = primary ? displayIdentity(primary) : nil;
     _saved = nil; return YES;
 }
 @end

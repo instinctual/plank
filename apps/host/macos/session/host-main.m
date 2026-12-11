@@ -138,7 +138,8 @@ static int machine(const char *service) {
                 dispatch_source_cancel(exitWatch); exitWatch = nil;
                 NSLog(@"PLANK Host graphical process exited; ownership released=%d", removed);
                 if (removed && lease.phase == PLANKMacAgentDesktop)
-                    [desktopStart desktopProcessExitedForUID:lease.peer.uid audit:lease.peer.auditSession];
+                    [desktopStart desktopProcessExitedForUID:lease.peer.uid audit:lease.peer.auditSession
+                        planned:lease.plannedDisplayRetirement];
             });
             dispatch_resume(exitWatch);
         }];
@@ -244,16 +245,18 @@ static int graphical(const char *service, NSString *role, NSString *directory, B
     __block PLANKMacHostRuntime *runtime;
     __block __weak PLANKMacAgentConnection *weakAgent;
     __block BOOL stopping = NO;
+    __block BOOL plannedDisplayRetirement = NO;
     void (^stop)(void) = ^{
         if (stopping) return;
         stopping = YES;
         [runtime stopWithCompletion:^{
             dispatch_async(dispatch_get_main_queue(), ^{
-                [weakAgent retire];
                 // Retirement acknowledgement can be unavailable if the machine
                 // service died. Drained process exit is still the cleanup proof.
                 NSLog(@"PLANK Host control, video, audio and input drained");
-                exit(0);
+                if (plannedDisplayRetirement && weakAgent)
+                    [weakAgent retireDisplayOwnerWithCompletion:^{ exit(0); }];
+                else { [weakAgent retire]; exit(0); }
             });
         }];
     };
@@ -319,24 +322,20 @@ static int graphical(const char *service, NSString *role, NSString *directory, B
     if (desktopDisplay.mirrorHostDisplays) runtime.retireDisplayOwner = ^{
         dispatch_async(dispatch_get_main_queue(), ^{
             NSLog(@"PLANK mirrored display lease ended; retiring virtual display owner");
+            if (!stopping) plannedDisplayRetirement = YES;
             stop();
         });
     };
-    if (desktopDisplay.mirrorHostDisplays) runtime.releaseDisplay = ^BOOL {
-        dispatch_semaphore_t finished = dispatch_semaphore_create(0);
-        __block atomic_bool restored = false;
+    if (desktopDisplay.mirrorHostDisplays) runtime.releaseDisplay = ^(void (^completion)(BOOL, BOOL)) {
         dispatch_async(dispatch_get_main_queue(), ^{
             BOOL sameScope = plank_macos_same_graphical_scope(initial, [authority snapshot]);
             BOOL ok = sameScope && [desktopDisplay restoreLayout];
             if (ok) capture.selectedDisplay = 0;
-            atomic_store(&restored, ok);
-            dispatch_semaphore_signal(finished);
+            completion(ok, ok && desktopDisplay.restoredLocalDisplay);
             // Never modify the replacement user's desktop. App-lifetime Quartz
             // settings and the owned virtual output retire with this process.
             if (!ok) stop();
         });
-        return dispatch_semaphore_wait(finished, dispatch_time(DISPATCH_TIME_NOW, 7*NSEC_PER_SEC)) == 0 &&
-            atomic_load(&restored);
     };
     runtime.prepareDisplay = ^BOOL(unsigned width, unsigned height, unsigned scale, NSString *encodingMode, BOOL (^valid)(void)) {
         if (!PLANKMacDesktopModeSupported(width, height)) return NO;

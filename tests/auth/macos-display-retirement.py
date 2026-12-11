@@ -22,14 +22,14 @@ spec.loader.exec_module(fixture)
 
 
 class Host:
-    def __init__(self, binary, directory):
+    def __init__(self, binary, directory, mode='lock'):
         self.directory = Path(directory)
         self.cert = self.directory / 'cert.pem'
         self.marker = self.directory / 'display-retiring'
         self.marker.unlink(missing_ok=True)
         self.errors = tempfile.TemporaryFile(mode='w+')
         self.process = subprocess.Popen([binary, directory, 'display-lease'],
-            env={**os.environ, 'PLANK_TEST_DISPLAY_TRANSACTION': 'lock', 'PLANK_TEST_DISPLAY_RETIREMENT': '1'},
+            env={**os.environ, 'PLANK_TEST_DISPLAY_TRANSACTION': mode, 'PLANK_TEST_DISPLAY_RETIREMENT': '1'},
             stdout=subprocess.PIPE, stderr=self.errors, text=True)
         assert select.select([self.process.stdout], [], [], 7)[0], 'synthetic Host did not start'
         line = self.process.stdout.readline()
@@ -58,6 +58,15 @@ class Host:
     def alive(self):
         assert self.process.poll() is None and not self.marker.exists(), 'retired a surviving/replacement lease'
 
+    def denied_after_retirement(self, request):
+        try:
+            status, _ = request()
+        except AssertionError as error:
+            # Normal immediate drain may close TLS before an HTTP response.
+            assert str(error) == 'TLS response ended before its complete Content-Length body', error
+        else:
+            assert status != 200, 'retiring owner admitted another lease'
+
     def retired(self):
         try:
             assert self.process.wait(timeout=5) == 0, 'Host retirement did not drain normally'
@@ -78,8 +87,8 @@ class Host:
 
 
 @contextmanager
-def host(binary, directory):
-    owner = Host(binary, directory)
+def host(binary, directory, mode='lock'):
+    owner = Host(binary, directory, mode)
     try:
         yield owner
     except BaseException:
@@ -112,10 +121,8 @@ def disconnect_and_new_owner(server, receiver):
             while not owner.marker.exists():
                 assert time.monotonic() < deadline, 'ended display lease left its owner alive'
                 time.sleep(.01)
-            # The fixture delays process shutdown by one second. The real
-            # runtime must reject new work before invoking that callback.
-            assert owner.prepare(stale_token)[0] != 200
-            assert owner.post(fixture.media_launch(topology), stale_token, '/plank/launch')[0] != 200
+            owner.denied_after_retirement(lambda: owner.prepare(stale_token))
+            owner.denied_after_retirement(lambda: owner.post(fixture.media_launch(topology), stale_token, '/plank/launch'))
             owner.retired()
         # Same certificate/identity, entirely new worker and auth registry.
         with host(server, directory) as owner:
@@ -128,14 +135,74 @@ def disconnect_and_new_owner(server, receiver):
     print('display_retirement_disconnect_admission_and_fresh_auth=PASS', flush=True)
 
 
-def failed_setup(server):
+def failed_setup(server, receiver):
     with tempfile.TemporaryDirectory(prefix='plank-display-retirement-failed-') as directory:
         fixture.create_identity(directory, ROOT / 'probes/macos/https-cert.cnf')
-        with host(server, directory) as owner:
+        with host(server, directory, 'retry') as owner:
             token, _ = owner.auth()
-            assert owner.prepare(token, 100, 100)[0] == 503
+            assert owner.prepare(token)[0] == 503
+            owner.alive()
+            # No second credentials or artificial retirement delay: retry the
+            # exact request with the original setup token, then stream normally.
+            status, topology = owner.prepare(token)
+            assert status == 200
+            receive(receiver, directory, owner.launch(token, topology))
             owner.retired()
-    print('display_retirement_failed_setup=PASS', flush=True)
+    print('display_retirement_failed_setup_same_auth_retry=PASS', flush=True)
+
+
+def headless_reconnect(server, receiver):
+    with tempfile.TemporaryDirectory(prefix='plank-display-headless-') as directory:
+        fixture.create_identity(directory, ROOT / 'probes/macos/https-cert.cnf')
+        with host(server, directory, 'headless') as owner:
+            for _ in range(2):
+                # authenticate explicitly reads topology before /display, as
+                # the Desktop Client does. The sole output survives disconnect.
+                token, _ = owner.auth()
+                status, topology = owner.prepare(token)
+                assert status == 200
+                receive(receiver, directory, owner.launch(token, topology))
+                time.sleep(.5)
+                owner.alive()
+    print('display_retirement_headless_topology_first_reconnect=PASS', flush=True)
+
+
+def late_restoration(server, receiver):
+    with tempfile.TemporaryDirectory(prefix='plank-display-late-') as directory:
+        fixture.create_identity(directory, ROOT / 'probes/macos/https-cert.cnf')
+        with host(server, directory, 'late') as owner:
+            token, _ = owner.auth()
+            status, topology = owner.prepare(token)
+            assert status == 200
+            stream = owner.launch(token, topology)
+            setup_token, _ = owner.auth()
+            receive(receiver, directory, stream)
+            marker = Path(directory, 'display-restoring')
+            deadline = time.monotonic() + 3
+            while not marker.exists():
+                assert time.monotonic() < deadline
+                time.sleep(.01)
+            # The production wait times out at seven seconds. Until the late
+            # success at nine seconds, no new request can replace its ownership.
+            time.sleep(7.25)
+            owner.alive()
+            assert owner.prepare(setup_token)[0] == 503
+            assert owner.post(fixture.media_launch(topology), setup_token, '/plank/launch')[0] != 200
+            owner.retired()
+    print('display_retirement_late_success_excludes_new_request_and_retires_once=PASS', flush=True)
+
+
+def abandoned_failure(server):
+    with tempfile.TemporaryDirectory(prefix='plank-display-abandoned-failure-') as directory:
+        fixture.create_identity(directory, ROOT / 'probes/macos/https-cert.cnf')
+        with host(server, directory, 'retry') as owner:
+            token, _ = owner.auth()
+            assert owner.prepare(token)[0] == 503
+            owner.alive()
+            time.sleep(58)
+            owner.alive()
+            owner.retired()
+    print('display_retirement_failed_setup_abandoned_60_seconds=PASS', flush=True)
 
 
 def abandoned_replacement(server):
@@ -209,10 +276,13 @@ def main():
     args = parser.parse_args()
     disconnect_and_new_owner(args.server, args.receiver)
     if not args.disconnect_only:
-        failed_setup(args.server)
-        with ThreadPoolExecutor(max_workers=2) as executor:
+        failed_setup(args.server, args.receiver)
+        headless_reconnect(args.server, args.receiver)
+        late_restoration(args.server, args.receiver)
+        with ThreadPoolExecutor(max_workers=3) as executor:
             pending = [executor.submit(abandoned_replacement, args.server),
-                executor.submit(active_and_takeover, args.server, args.receiver)]
+                executor.submit(active_and_takeover, args.server, args.receiver),
+                executor.submit(abandoned_failure, args.server)]
             for result in pending:
                 result.result()
     print('display_retirement=PASS actual_runtime=1 real_tls_quic=1 physical_display=0', flush=True)

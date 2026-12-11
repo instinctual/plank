@@ -149,15 +149,29 @@ int main(int argc, const char *argv[]) {
             });
             return dispatch_semaphore_wait(acquired, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC)) == 0;
         };
-        runtime.releaseDisplay = ^BOOL {
-            if (!lockAvailable()) { puts("display_lock_held_during_restore=1"); fflush(stdout); return NO; }
-            desktopWidth = 1920; desktopHeight = 1080; desktopScale = 1;
-            puts("macos_display_released"); fflush(stdout); return YES;
+        __block unsigned restorationCount = 0, preparationCount = 0;
+        runtime.releaseDisplay = ^(void (^completion)(BOOL, BOOL)) {
+            if (!lockAvailable()) {
+                puts("display_lock_held_during_restore=1"); fflush(stdout); completion(NO, NO); return;
+            }
+            restorationCount++;
+            void (^restore)(void) = ^{
+                BOOL headless = [displayProbe isEqual:@"headless"];
+                if (!headless) { desktopWidth = 1920; desktopHeight = 1080; desktopScale = 1; }
+                puts("macos_display_released"); fflush(stdout); completion(YES, !headless);
+            };
+            if ([displayProbe isEqual:@"late"] && restorationCount == 1) {
+                [[NSData data] writeToFile:[directory stringByAppendingPathComponent:@"display-restoring"] atomically:YES];
+                // Real seven-second runtime timeout, then a late main-queue
+                // success. No accelerated clock or alternate runtime path.
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 9*NSEC_PER_SEC), dispatch_get_main_queue(), restore);
+            } else restore();
         };
         runtime.prepareDisplay = ^BOOL(unsigned width, unsigned height, unsigned scale, NSString *mode, BOOL (^valid)(void)) {
             if (!valid() || !((width == 1920 && height == 1080) || (width == 3840 && height == 2160) ||
                               (width == 3420 && height == 2214))) return NO;
             if (!lockAvailable()) return NO;
+            if ([displayProbe isEqual:@"retry"] && preparationCount++ == 0) return NO;
             if ([displayProbe isEqual:@"cancel"]) {
                 [[NSData data] writeToFile:[directory stringByAppendingPathComponent:@"display-entered"] atomically:YES];
                 while (valid()) usleep(10000);
@@ -223,9 +237,9 @@ int main(int argc, const char *argv[]) {
                 if (!lockAvailable()) { puts("display_lock_held_during_retirement=1"); fflush(stdout); exit(3); }
                 puts("macos_display_owner_retiring=1"); fflush(stdout);
                 [[NSData data] writeToFile:[directory stringByAppendingPathComponent:@"display-retiring"] atomically:YES];
-                // Leave a bounded window to prove admission is already closed
-                // before the graphical owner's asynchronous shutdown runs.
-                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), stop);
+                // Match production: enqueue normal drain immediately. Retry
+                // tests cannot rely on an artificial shutdown grace period.
+                dispatch_async(dispatch_get_main_queue(), stop);
             };
         }
 #endif

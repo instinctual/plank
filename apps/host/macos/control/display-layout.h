@@ -12,4 +12,7 @@
 - (BOOL)matchesDisplay:(CGDirectDisplayID)display;
 - (BOOL)restore;
 @property(nonatomic, readonly) BOOL pending;
+// True only while an identity-checked saved local output survives restoration.
+// A headless lease (or unplugged/reidentified local screens) must keep its owner.
+@property(nonatomic, readonly) BOOL restoredLocalDisplay;
 @end
