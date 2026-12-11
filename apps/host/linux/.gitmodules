@@ -2,10 +2,6 @@
 	path = third-party/doxyconfig
 	url = https://github.com/LizardByte/doxyconfig.git
 	branch = master
-[submodule "third-party/libvirtualhid"]
-	path = third-party/libvirtualhid
-	url = https://github.com/instinctual/plank-libvirtualhid.git
-	branch = plank/main
 [submodule "third-party/lizardbyte-common"]
 	path = third-party/lizardbyte-common
 	url = https://github.com/LizardByte/lizardbyte-common.git
