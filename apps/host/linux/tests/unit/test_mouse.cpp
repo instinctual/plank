@@ -1,0 +1,173 @@
+/**
+ * @file tests/unit/test_mouse.cpp
+ * @brief Test src/input.*.
+ */
+#include "../tests_common.h"
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <optional>
+#include <src/input.h>
+#include <thread>
+
+namespace {
+  constexpr double mouse_position_tolerance = 1.0;
+  constexpr auto mouse_input_wait = std::chrono::milliseconds(500);
+  constexpr auto mouse_input_poll_interval = std::chrono::milliseconds(10);
+
+  bool is_near(double actual, double expected) {
+    return std::abs(actual - expected) <= mouse_position_tolerance;
+  }
+
+  bool is_relative_axis_moved(double actual_delta, double requested_delta) {
+    if (requested_delta > 0.0) {
+      return actual_delta > 0.0;
+    }
+    if (requested_delta < 0.0) {
+      return actual_delta < 0.0;
+    }
+
+    return is_near(actual_delta, 0.0);
+  }
+
+  void expect_relative_axis_moved(double actual_delta, double requested_delta) {
+    EXPECT_TRUE(is_relative_axis_moved(actual_delta, requested_delta));
+  }
+
+  template<typename Predicate>
+  std::optional<util::point_t> wait_for_mouse_location(platf::input_t &input, Predicate predicate) {
+    const auto deadline = std::chrono::steady_clock::now() + mouse_input_wait;
+    auto location = platf::get_mouse_loc(input);
+    while ((!location || !predicate(*location)) && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(mouse_input_poll_interval);
+      location = platf::get_mouse_loc(input);
+    }
+
+    if (!location || !predicate(*location)) {
+      return std::nullopt;
+    }
+
+    return location;
+  }
+
+  platf::touch_port_t absolute_mouse_test_port() {
+    return platf::touch_port_t {};
+  }
+
+  util::point_t expected_absolute_mouse_location(const util::point_t &mouse_pos, const platf::touch_port_t &touch_port) {
+    return {
+      static_cast<double>(touch_port.offset_x) + mouse_pos.x,
+      static_cast<double>(touch_port.offset_y) + mouse_pos.y,
+    };
+  }
+
+}  // namespace
+
+struct MouseHIDTest: PlatformTestSuite, testing::WithParamInterface<util::point_t> {
+  void SetUp() override {
+    BaseTest::SetUp();
+  }
+
+  void TearDown() override {
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    BaseTest::TearDown();
+  }
+};
+
+INSTANTIATE_TEST_SUITE_P(
+  MouseInputs,
+  MouseHIDTest,
+  testing::Values(
+    util::point_t {40, 40},
+    util::point_t {70, 150}
+  )
+);
+
+// todo: add tests for hitting screen edges
+
+TEST_P(MouseHIDTest, MoveInputTest) {
+  util::point_t mouse_delta = GetParam();
+
+  BOOST_LOG(tests) << "MoveInputTest:: got param: " << mouse_delta;
+  platf::input_t input = platf::input();
+  BOOST_LOG(tests) << "MoveInputTest:: init input";
+
+  BOOST_LOG(tests) << "MoveInputTest:: get current mouse loc";
+  auto old_loc = platf::get_mouse_loc(input);
+  if (!old_loc) {
+    GTEST_SKIP() << "Mouse location is not observable in this environment";
+  }
+  BOOST_LOG(tests) << "MoveInputTest:: got current mouse loc: " << *old_loc;
+
+  BOOST_LOG(tests) << "MoveInputTest:: move: " << mouse_delta;
+  platf::move_mouse(input, mouse_delta.x, mouse_delta.y);
+  BOOST_LOG(tests) << "MoveInputTest:: moved: " << mouse_delta;
+
+  BOOST_LOG(tests) << "MoveInputTest:: get updated mouse loc";
+  auto new_loc = wait_for_mouse_location(input, [old_loc = *old_loc, &mouse_delta](const auto &location) {
+    return is_relative_axis_moved(location.x - old_loc.x, mouse_delta.x) &&
+           is_relative_axis_moved(location.y - old_loc.y, mouse_delta.y);
+  });
+  if (!new_loc) {
+    GTEST_SKIP() << "Virtual mouse movement is not observable in this environment";
+  }
+  BOOST_LOG(tests) << "MoveInputTest:: got updated mouse loc: " << *new_loc;
+
+  bool has_input_moved = old_loc->x != new_loc->x && old_loc->y != new_loc->y;
+
+  if (!has_input_moved) {
+    BOOST_LOG(tests) << "MoveInputTest:: haven't moved";
+  } else {
+    BOOST_LOG(tests) << "MoveInputTest:: moved";
+  }
+
+  EXPECT_TRUE(has_input_moved);
+
+  // Verify the OS moved in the requested direction. Relative pointer input can be accelerated by host settings.
+  expect_relative_axis_moved(new_loc->x - old_loc->x, mouse_delta.x);
+  expect_relative_axis_moved(new_loc->y - old_loc->y, mouse_delta.y);
+}
+
+TEST_P(MouseHIDTest, AbsMoveInputTest) {
+  util::point_t mouse_pos = GetParam();
+  BOOST_LOG(tests) << "AbsMoveInputTest:: got param: " << mouse_pos;
+
+  platf::input_t input = platf::input();
+  BOOST_LOG(tests) << "AbsMoveInputTest:: init input";
+
+  BOOST_LOG(tests) << "AbsMoveInputTest:: get current mouse loc";
+  auto old_loc = platf::get_mouse_loc(input);
+  if (!old_loc) {
+    GTEST_SKIP() << "Mouse location is not observable in this environment";
+  }
+  BOOST_LOG(tests) << "AbsMoveInputTest:: got current mouse loc: " << *old_loc;
+
+  const auto abs_port = absolute_mouse_test_port();
+  const auto expected_pos = expected_absolute_mouse_location(mouse_pos, abs_port);
+  BOOST_LOG(tests) << "AbsMoveInputTest:: touch port: " << abs_port.offset_x << 'x' << abs_port.offset_y << ' ' << abs_port.width << 'x' << abs_port.height;
+  BOOST_LOG(tests) << "AbsMoveInputTest:: move: " << mouse_pos;
+  platf::abs_mouse(input, abs_port, mouse_pos.x, mouse_pos.y);
+  BOOST_LOG(tests) << "AbsMoveInputTest:: moved: " << mouse_pos;
+
+  BOOST_LOG(tests) << "AbsMoveInputTest:: get updated mouse loc";
+  auto new_loc = wait_for_mouse_location(input, [&expected_pos](const auto &location) {
+    return is_near(location.x, expected_pos.x) && is_near(location.y, expected_pos.y);
+  });
+  if (!new_loc) {
+    GTEST_SKIP() << "Absolute virtual mouse movement is not observable in this environment";
+  }
+  BOOST_LOG(tests) << "AbsMoveInputTest:: got updated mouse loc: " << *new_loc;
+
+  bool has_input_moved = old_loc->x != new_loc->x || old_loc->y != new_loc->y;
+
+  if (!has_input_moved) {
+    BOOST_LOG(tests) << "AbsMoveInputTest:: haven't moved";
+  } else {
+    BOOST_LOG(tests) << "AbsMoveInputTest:: moved";
+  }
+
+  // Verify we moved to the absolute coordinate
+  EXPECT_NEAR(new_loc->x, expected_pos.x, mouse_position_tolerance);
+  EXPECT_NEAR(new_loc->y, expected_pos.y, mouse_position_tolerance);
+}

@@ -1,0 +1,1255 @@
+/**
+ * @file src/platform/linux/misc.cpp
+ * @brief Miscellaneous definitions for Linux.
+ */
+
+// Required for in6_pktinfo with glibc headers
+#ifndef _GNU_SOURCE
+  /**
+   * @def _GNU_SOURCE
+   * @brief Macro for GNU SOURCE.
+   */
+  #define _GNU_SOURCE 1
+#endif
+
+// standard includes
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <sstream>
+
+// platform includes
+#include <arpa/inet.h>
+#include <dlfcn.h>
+#include <gio/gio.h>  // For RTKit
+#include <ifaddrs.h>
+#include <netinet/in.h>
+#include <netinet/udp.h>
+#include <pwd.h>
+#include <sys/resource.h>  // For setpriority
+#include <sys/socket.h>
+
+#if !defined(__FreeBSD__)
+  #include <sys/capability.h>
+  #include <sys/prctl.h>
+#endif
+#ifdef __FreeBSD__
+  #include <sys/syscall.h>  // For syscall: SYS_thr_self
+  #include <sys/thr.h>  // For thr_self
+#endif
+
+// lib includes
+#include <boost/asio/ip/address.hpp>
+#include <boost/asio/ip/host_name.hpp>
+#include <fcntl.h>
+#include <lizardbyte/common/env.h>
+#include <unistd.h>
+
+#ifdef SUNSHINE_BUILD_DRM
+  #include <dirent.h>
+  #include <xf86drm.h>
+  #include <xf86drmMode.h>
+#endif
+
+// local includes
+#include "misc.h"
+#include "src/config.h"
+#include "src/entry_handler.h"
+#include "src/logging.h"
+#include "src/platform/common.h"
+#include "src/video.h"
+#include "src/session/session_context.h"
+#include "native10/selection.h"
+
+#ifdef __GNUC__
+  #define SUNSHINE_GNUC_EXTENSION __extension__
+#else
+  /**
+   * @def SUNSHINE_GNUC_EXTENSION
+   * @brief Macro for SUNSHINE GNUC EXTENSION.
+   */
+  #define SUNSHINE_GNUC_EXTENSION
+#endif
+
+#ifndef SOL_IP
+  /**
+   * @def SOL_IP
+   * @brief Macro for SOL IP.
+   */
+  #define SOL_IP IPPROTO_IP
+#endif
+#ifndef SOL_IPV6
+  /**
+   * @def SOL_IPV6
+   * @brief Macro for SOL IPv6.
+   */
+  #define SOL_IPV6 IPPROTO_IPV6
+#endif
+#ifndef SOL_UDP
+  /**
+   * @def SOL_UDP
+   * @brief Macro for SOL UDP.
+   */
+  #define SOL_UDP IPPROTO_UDP
+#endif
+
+using namespace std::literals;
+namespace fs = std::filesystem;
+
+window_system_e window_system;  ///< Window system.
+
+namespace dyn {
+  /**
+   * @brief Return the native handle owned by the wrapper.
+   */
+  void *handle(const std::vector<const char *> &libs) {
+    void *handle;
+
+    for (auto lib : libs) {
+      handle = dlopen(lib, RTLD_LAZY | RTLD_LOCAL);
+      if (handle) {
+        return handle;
+      }
+    }
+
+    std::stringstream ss;
+    ss << "Couldn't find any of the following libraries: ["sv << libs.front();
+    std::for_each(std::begin(libs) + 1, std::end(libs), [&](auto lib) {
+      ss << ", "sv << lib;
+    });
+
+    ss << ']';
+
+    BOOST_LOG(error) << ss.str();
+
+    return nullptr;
+  }
+
+  /**
+   * @brief Load persisted state from its backing store.
+   */
+  int load(void *handle, const std::vector<std::tuple<apiproc *, const char *>> &funcs, bool strict) {
+    int err = 0;
+    for (auto &func : funcs) {
+      TUPLE_2D_REF(fn, name, func);
+
+      *fn = SUNSHINE_GNUC_EXTENSION(apiproc) dlsym(handle, name);
+
+      if (!*fn && strict) {
+        BOOST_LOG(error) << "Couldn't find function: "sv << name;
+
+        err = -1;
+      }
+    }
+
+    return err;
+  }
+}  // namespace dyn
+
+namespace platf {
+  /**
+   * @brief Owning pointer for `getifaddrs` results.
+   */
+  using ifaddr_t = util::safe_ptr<ifaddrs, freeifaddrs>;
+
+  /**
+   * @brief Open a DRM card node, dropping implicit DRM master when possible.
+   *
+   * See `misc.h` for full documentation. Master check/drop failures are logged
+   * as warnings but do not fail the call.
+   */
+  int open_drm_card_fd(const std::filesystem::path &path, int flags) {
+#ifdef SUNSHINE_BUILD_DRM
+    int fd = open(path.c_str(), flags | O_CLOEXEC);
+    if (fd < 0) {
+      BOOST_LOG(error) << "Couldn't open: "sv << path.string() << ": "sv << strerror(errno);
+      return -1;
+    }
+
+    auto is_master = [&]() -> int {
+      drm_auth_t auth {};
+      auth.magic = 0;
+
+      errno = 0;
+      if (drmIoctl(fd, DRM_IOCTL_AUTH_MAGIC, &auth) == 0) {
+        return 1;  ///< AUTH_MAGIC succeeded, so we are master.
+      }
+
+      auto err = errno;
+      if (err == EACCES) {
+        return 0;  ///< Kernel rejected the ioctl because we are not master.
+      }
+
+      if (err == EINVAL || err == ENOENT) {
+        return 1;  ///< Ioctl reached the master path but the magic (0) was invalid; we are master.
+      }
+
+      BOOST_LOG(warning) << "Couldn't determine DRM master state for "sv << path.string() << ": "sv << strerror(err);
+      return -1;
+    };
+
+    auto master = is_master();
+    if (master < 0) {
+      BOOST_LOG(warning) << "Proceeding without dropping DRM master for "sv << path.string()
+                         << "; compositor VT switches may fail."sv;
+      return fd;
+    }
+
+    if (master) {
+      if (drmDropMaster(fd)) {
+        auto err = errno;
+        BOOST_LOG(warning) << "Couldn't drop DRM master for "sv << path.string() << ": "sv << strerror(err)
+                           << ", Compositor VT switches may fail."sv;
+        return fd;
+      }
+
+      BOOST_LOG(info) << "Dropped DRM master for "sv << path.string();
+
+      master = is_master();
+      if (master < 0) {
+        BOOST_LOG(warning) << "Could not re-verify DRM master state after drop for "sv << path.string() << "."sv;
+        return fd;
+      }
+
+      if (master) {
+        BOOST_LOG(warning) << "Still DRM master after drop for "sv << path.string() << "."sv;
+        return fd;
+      }
+    }
+
+    return fd;
+#else
+  #ifndef __FreeBSD__
+    BOOST_LOG(info) << "PLANK Host compiled without DRM support. Cannot control Linux DRM master state for "sv << path.string();
+  #endif
+    return open(path.c_str(), flags | O_CLOEXEC);
+#endif
+  }
+
+  /**
+   * @brief Read the local interface address list.
+   *
+   * @return Owning pointer to the interface address list, or nullptr on failure.
+   */
+  ifaddr_t get_ifaddrs() {
+    ifaddrs *p {nullptr};
+
+    getifaddrs(&p);
+
+    return ifaddr_t {p};
+  }
+
+  /**
+   * @brief Convert a socket address to a printable IP address.
+   */
+  std::string from_sockaddr(const sockaddr *const ip_addr) {
+    char data[INET6_ADDRSTRLEN] = {};
+
+    auto family = ip_addr->sa_family;
+    if (family == AF_INET6) {
+      inet_ntop(AF_INET6, &((sockaddr_in6 *) ip_addr)->sin6_addr, data, INET6_ADDRSTRLEN);
+    } else if (family == AF_INET) {
+      inet_ntop(AF_INET, &((sockaddr_in *) ip_addr)->sin_addr, data, INET_ADDRSTRLEN);
+    }
+
+    return std::string {data};
+  }
+
+  /**
+   * @brief Convert a socket address to a port and printable IP address.
+   */
+  std::pair<std::uint16_t, std::string> from_sockaddr_ex(const sockaddr *const ip_addr) {
+    char data[INET6_ADDRSTRLEN] = {};
+
+    auto family = ip_addr->sa_family;
+    std::uint16_t port = 0;
+    if (family == AF_INET6) {
+      inet_ntop(AF_INET6, &((sockaddr_in6 *) ip_addr)->sin6_addr, data, INET6_ADDRSTRLEN);
+      port = ((sockaddr_in6 *) ip_addr)->sin6_port;
+    } else if (family == AF_INET) {
+      inet_ntop(AF_INET, &((sockaddr_in *) ip_addr)->sin_addr, data, INET_ADDRSTRLEN);
+      port = ((sockaddr_in *) ip_addr)->sin_port;
+    }
+
+    return {port, std::string {data}};
+  }
+
+  /**
+   * @brief Apply the requested scheduling priority to the current thread.
+   */
+  void adjust_thread_priority(thread_priority_e priority) {
+#if defined(__FreeBSD__)
+    pid_t tid = syscall(SYS_thr_self);
+#else
+    pid_t tid = syscall(SYS_gettid);
+#endif
+    bool success = false;
+    int32_t linux_nice;
+
+    using enum thread_priority_e;
+    switch (priority) {
+      case low:
+        linux_nice = 10;
+        break;
+      case normal:
+        linux_nice = 0;
+        break;
+      case high:
+        linux_nice = -10;
+        break;
+      case critical:
+        linux_nice = -15;
+        break;
+      default:
+        BOOST_LOG(debug) << "Unknown thread priority: "sv << std::to_underlying(priority);
+        return;
+    }
+
+    g_autoptr(GError) err = nullptr;
+    GDBusConnection *conn = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, &err);
+
+    if (conn) {
+      g_dbus_connection_call_sync(
+        conn,
+        "org.freedesktop.RealtimeKit1",
+        "/org/freedesktop/RealtimeKit1",
+        "org.freedesktop.RealtimeKit1",
+        "MakeThreadHighPriority",
+        g_variant_new("(ti)", (guint64) tid, linux_nice),
+        nullptr,
+        G_DBUS_CALL_FLAGS_NONE,
+        -1,
+        nullptr,
+        &err
+      );
+
+      if (!err) {
+        success = true;
+        BOOST_LOG(debug) << "RTKit: Successfully set priority to "sv << linux_nice;
+      } else {
+        BOOST_LOG(debug) << "RTKit: Could not set priority: "sv << err->message;
+        g_clear_error(&err);
+      }
+    }
+
+    if (!success) {
+      // This will run on FreeBSD OR Linux if RTKit failed/was missing
+      if (setpriority(PRIO_PROCESS, 0, linux_nice) == -1) {
+        BOOST_LOG(warning) << "setpriority failed for nice "sv << linux_nice << ": "sv << strerror(errno);
+      } else {
+        BOOST_LOG(debug) << "setpriority success for nice "sv << linux_nice;
+      }
+    }
+  }
+
+  void set_thread_name(const std::string &name) {
+    pthread_setname_np(pthread_self(), name.c_str());
+  }
+
+  /**
+   * @brief Enable or disable X11 mouse keys for the current session.
+   */
+  void enable_mouse_keys() {
+    // Unimplemented
+  }
+
+  /**
+   * @brief Apply Linux platform state before streaming starts.
+   */
+  void streaming_will_start() {
+    // Nothing to do
+  }
+
+  /**
+   * @brief Restore Linux platform state after streaming stops.
+   */
+  void streaming_will_stop() {
+    // Nothing to do
+  }
+
+  /**
+   * @brief Request a Sunshine process restart on exit.
+   */
+  void restart_on_exit() {
+    char executable[PATH_MAX];
+    ssize_t len = readlink("/proc/self/exe", executable, PATH_MAX - 1);
+    if (len == -1) {
+      BOOST_LOG(fatal) << "readlink() failed: "sv << errno;
+      return;
+    }
+    executable[len] = '\0';
+
+    // ASIO doesn't use O_CLOEXEC, so we have to close all fds ourselves
+    int openmax = (int) sysconf(_SC_OPEN_MAX);
+    for (int fd = STDERR_FILENO + 1; fd < openmax; fd++) {
+      close(fd);
+    }
+
+    // Re-exec ourselves with the same arguments
+    if (execv(executable, lifetime::get_argv()) < 0) {
+      BOOST_LOG(fatal) << "execv() failed: "sv << errno;
+      return;
+    }
+  }
+
+  /**
+   * @brief Restart the Sunshine process through the platform launcher.
+   */
+  void restart() {
+    // Gracefully clean up and restart ourselves instead of exiting
+    atexit(restart_on_exit);
+    lifetime::exit_sunshine(0, true);
+  }
+
+  /**
+   * @brief Convert to sockaddr.
+   *
+   * @param address Network address being parsed or filtered.
+   * @param port TCP or UDP port number.
+   * @return Value converted to sockaddr.
+   */
+  struct sockaddr_in to_sockaddr(boost::asio::ip::address_v4 address, uint16_t port) {
+    struct sockaddr_in saddr_v4 = {};
+
+    saddr_v4.sin_family = AF_INET;
+    saddr_v4.sin_port = htons(port);
+
+    auto addr_bytes = address.to_bytes();
+    memcpy(&saddr_v4.sin_addr, addr_bytes.data(), sizeof(saddr_v4.sin_addr));
+
+    return saddr_v4;
+  }
+
+  /**
+   * @brief Convert to sockaddr.
+   *
+   * @param address Network address being parsed or filtered.
+   * @param port TCP or UDP port number.
+   * @return Value converted to sockaddr.
+   */
+  struct sockaddr_in6 to_sockaddr(boost::asio::ip::address_v6 address, uint16_t port) {
+    struct sockaddr_in6 saddr_v6 = {};
+
+    saddr_v6.sin6_family = AF_INET6;
+    saddr_v6.sin6_port = htons(port);
+    saddr_v6.sin6_scope_id = address.scope_id();
+
+    auto addr_bytes = address.to_bytes();
+    memcpy(&saddr_v6.sin6_addr, addr_bytes.data(), sizeof(saddr_v6.sin6_addr));
+
+    return saddr_v6;
+  }
+
+  /**
+   * @brief Send multiple fixed-size UDP payload blocks using the platform backend.
+   */
+  bool send_batch(batched_send_info_t &send_info) {
+    auto sockfd = (int) send_info.native_socket;
+    struct msghdr msg = {};
+
+    // Convert the target address into a sockaddr
+    struct sockaddr_in taddr_v4 = {};
+    struct sockaddr_in6 taddr_v6 = {};
+    if (send_info.target_address.is_v6()) {
+      taddr_v6 = to_sockaddr(send_info.target_address.to_v6(), send_info.target_port);
+
+      msg.msg_name = (struct sockaddr *) &taddr_v6;
+      msg.msg_namelen = sizeof(taddr_v6);
+    } else {
+      taddr_v4 = to_sockaddr(send_info.target_address.to_v4(), send_info.target_port);
+
+      msg.msg_name = (struct sockaddr *) &taddr_v4;
+      msg.msg_namelen = sizeof(taddr_v4);
+    }
+
+    union {
+#ifdef IP_PKTINFO
+      char buf[CMSG_SPACE(sizeof(uint16_t)) + std::max(CMSG_SPACE(sizeof(struct in_pktinfo)), CMSG_SPACE(sizeof(struct in6_pktinfo)))];
+#elif defined(IP_SENDSRCADDR)
+      // FreeBSD uses IP_SENDSRCADDR with struct in_addr instead of IP_PKTINFO with struct in_pktinfo
+      char buf[CMSG_SPACE(sizeof(uint16_t)) + std::max(CMSG_SPACE(sizeof(struct in_addr)), CMSG_SPACE(sizeof(struct in6_pktinfo)))];
+#endif
+      struct cmsghdr alignment;
+    } cmbuf = {};  // Must be zeroed for CMSG_NXTHDR()
+
+    socklen_t cmbuflen = 0;
+
+    msg.msg_control = cmbuf.buf;
+    msg.msg_controllen = sizeof(cmbuf.buf);
+
+    // The PKTINFO option will always be first, then we will conditionally
+    // append the UDP_SEGMENT option next if applicable.
+    auto pktinfo_cm = CMSG_FIRSTHDR(&msg);
+    if (send_info.source_address.is_v6()) {
+      struct in6_pktinfo pktInfo;
+
+      struct sockaddr_in6 saddr_v6 = to_sockaddr(send_info.source_address.to_v6(), 0);
+      pktInfo.ipi6_addr = saddr_v6.sin6_addr;
+      pktInfo.ipi6_ifindex = 0;
+
+      cmbuflen += CMSG_SPACE(sizeof(pktInfo));
+
+      pktinfo_cm->cmsg_level = IPPROTO_IPV6;
+      pktinfo_cm->cmsg_type = IPV6_PKTINFO;
+      pktinfo_cm->cmsg_len = CMSG_LEN(sizeof(pktInfo));
+      memcpy(CMSG_DATA(pktinfo_cm), &pktInfo, sizeof(pktInfo));
+    } else {
+#ifdef IP_PKTINFO
+      struct in_pktinfo pktInfo;
+
+      struct sockaddr_in saddr_v4 = to_sockaddr(send_info.source_address.to_v4(), 0);
+      pktInfo.ipi_spec_dst = saddr_v4.sin_addr;
+      pktInfo.ipi_ifindex = 0;
+
+      cmbuflen += CMSG_SPACE(sizeof(pktInfo));
+
+      pktinfo_cm->cmsg_level = IPPROTO_IP;
+      pktinfo_cm->cmsg_type = IP_PKTINFO;
+      pktinfo_cm->cmsg_len = CMSG_LEN(sizeof(pktInfo));
+      memcpy(CMSG_DATA(pktinfo_cm), &pktInfo, sizeof(pktInfo));
+#elif defined(IP_SENDSRCADDR)
+      // FreeBSD uses IP_SENDSRCADDR with struct in_addr instead of IP_PKTINFO
+      struct sockaddr_in saddr_v4 = to_sockaddr(send_info.source_address.to_v4(), 0);
+      struct in_addr src_addr = saddr_v4.sin_addr;
+
+      cmbuflen += CMSG_SPACE(sizeof(src_addr));
+
+      pktinfo_cm->cmsg_level = IPPROTO_IP;
+      pktinfo_cm->cmsg_type = IP_SENDSRCADDR;
+      pktinfo_cm->cmsg_len = CMSG_LEN(sizeof(src_addr));
+      memcpy(CMSG_DATA(pktinfo_cm), &src_addr, sizeof(src_addr));
+#endif
+    }
+
+    auto const max_iovs_per_msg = send_info.payload_buffers.size() + (send_info.headers ? 1 : 0);
+
+#ifdef UDP_SEGMENT
+    static const bool qualification_disable_udp_gso = []() {
+      const char *value = std::getenv("SUNSHINE_QUALIFICATION_DISABLE_UDP_GSO");
+      const bool disabled = value != nullptr && std::strcmp(value, "1") == 0;
+      if (disabled) {
+        BOOST_LOG(warning) << "UDP GSO disabled by qualification environment; using sendmmsg()"sv;
+      }
+      return disabled;
+    }();
+
+    if (!qualification_disable_udp_gso) {
+      // UDP GSO on Linux currently only supports sending 64K or 64 segments at a time
+      size_t seg_index = 0;
+      const size_t seg_max = 65536 / 1500;
+      struct iovec iovs[(send_info.headers ? std::min(seg_max, send_info.block_count) : 1) * max_iovs_per_msg];
+      auto msg_size = send_info.header_size + send_info.payload_size;
+      while (seg_index < send_info.block_count) {
+        int iovlen = 0;
+        auto segs_in_batch = std::min(send_info.block_count - seg_index, seg_max);
+        if (send_info.headers) {
+          // Interleave iovs for headers and payloads
+          for (auto i = 0; i < segs_in_batch; i++) {
+            iovs[iovlen].iov_base = (void *) &send_info.headers[(send_info.block_offset + seg_index + i) * send_info.header_size];
+            iovs[iovlen].iov_len = send_info.header_size;
+            iovlen++;
+            auto payload_desc = send_info.buffer_for_payload_offset((send_info.block_offset + seg_index + i) * send_info.payload_size);
+            iovs[iovlen].iov_base = (void *) payload_desc.buffer;
+            iovs[iovlen].iov_len = send_info.payload_size;
+            iovlen++;
+          }
+        } else {
+          // Translate buffer descriptors into iovs
+          auto payload_offset = (send_info.block_offset + seg_index) * send_info.payload_size;
+          auto payload_length = payload_offset + (segs_in_batch * send_info.payload_size);
+          while (payload_offset < payload_length) {
+            auto payload_desc = send_info.buffer_for_payload_offset(payload_offset);
+            iovs[iovlen].iov_base = (void *) payload_desc.buffer;
+            iovs[iovlen].iov_len = std::min(payload_desc.size, payload_length - payload_offset);
+            payload_offset += iovs[iovlen].iov_len;
+            iovlen++;
+          }
+        }
+
+        msg.msg_iov = iovs;
+        msg.msg_iovlen = iovlen;
+
+        // We should not use GSO if the data is <= one full block size
+        if (segs_in_batch > 1) {
+          msg.msg_controllen = cmbuflen + CMSG_SPACE(sizeof(uint16_t));
+
+          // Enable GSO to perform segmentation of our buffer for us
+          auto cm = CMSG_NXTHDR(&msg, pktinfo_cm);
+          cm->cmsg_level = SOL_UDP;
+          cm->cmsg_type = UDP_SEGMENT;
+          cm->cmsg_len = CMSG_LEN(sizeof(uint16_t));
+          *((uint16_t *) CMSG_DATA(cm)) = msg_size;
+        } else {
+          msg.msg_controllen = cmbuflen;
+        }
+
+        // This will fail if GSO is not available, so we will fall back to non-GSO if
+        // it's the first sendmsg() call. On subsequent calls, we will treat errors as
+        // actual failures and return to the caller.
+        auto bytes_sent = sendmsg(sockfd, &msg, 0);
+        if (bytes_sent < 0) {
+          // If there's no send buffer space, wait for some to be available
+          if (errno == EAGAIN) {
+            struct pollfd pfd;
+
+            pfd.fd = sockfd;
+            pfd.events = POLLOUT;
+
+            if (poll(&pfd, 1, -1) != 1) {
+              BOOST_LOG(warning) << "poll() failed: "sv << errno;
+              break;
+            }
+
+            // Try to send again
+            continue;
+          }
+
+          BOOST_LOG(verbose) << "sendmsg() failed: "sv << errno;
+          break;
+        }
+
+        seg_index += bytes_sent / msg_size;
+      }
+
+      // If we sent something, return the status and don't fall back to the non-GSO path.
+      if (seg_index != 0) {
+        return seg_index >= send_info.block_count;
+      }
+    }
+#endif
+
+    {
+      // If GSO is not supported, use sendmmsg() instead.
+      std::vector<struct mmsghdr> msgs(send_info.block_count);
+      std::vector<struct iovec> iovs(send_info.block_count * (send_info.headers ? 2 : 1));
+      int iov_idx = 0;
+      for (size_t i = 0; i < send_info.block_count; i++) {
+        msgs[i].msg_len = 0;
+        msgs[i].msg_hdr.msg_iov = &iovs[iov_idx];
+        msgs[i].msg_hdr.msg_iovlen = send_info.headers ? 2 : 1;
+
+        if (send_info.headers) {
+          iovs[iov_idx].iov_base = (void *) &send_info.headers[(send_info.block_offset + i) * send_info.header_size];
+          iovs[iov_idx].iov_len = send_info.header_size;
+          iov_idx++;
+        }
+        auto payload_desc = send_info.buffer_for_payload_offset((send_info.block_offset + i) * send_info.payload_size);
+        iovs[iov_idx].iov_base = (void *) payload_desc.buffer;
+        iovs[iov_idx].iov_len = send_info.payload_size;
+        iov_idx++;
+
+        msgs[i].msg_hdr.msg_name = msg.msg_name;
+        msgs[i].msg_hdr.msg_namelen = msg.msg_namelen;
+        msgs[i].msg_hdr.msg_control = cmbuf.buf;
+        msgs[i].msg_hdr.msg_controllen = cmbuflen;
+        msgs[i].msg_hdr.msg_flags = 0;
+      }
+
+      // Call sendmmsg() until all messages are sent
+      size_t blocks_sent = 0;
+      while (blocks_sent < send_info.block_count) {
+        int msgs_sent = sendmmsg(sockfd, &msgs[blocks_sent], send_info.block_count - blocks_sent, 0);
+        if (msgs_sent < 0) {
+          // If there's no send buffer space, wait for some to be available
+          if (errno == EAGAIN) {
+            struct pollfd pfd;
+
+            pfd.fd = sockfd;
+            pfd.events = POLLOUT;
+
+            if (poll(&pfd, 1, -1) != 1) {
+              BOOST_LOG(warning) << "poll() failed: "sv << errno;
+              break;
+            }
+
+            // Try to send again
+            continue;
+          }
+
+          BOOST_LOG(warning) << "sendmmsg() failed: "sv << errno;
+          return false;
+        }
+
+        blocks_sent += msgs_sent;
+      }
+
+      return true;
+    }
+  }
+
+  /**
+   * @brief Send the serialized response over the active socket.
+   */
+  bool send(send_info_t &send_info) {
+    auto sockfd = (int) send_info.native_socket;
+    struct msghdr msg = {};
+
+    // Convert the target address into a sockaddr
+    struct sockaddr_in taddr_v4 = {};
+    struct sockaddr_in6 taddr_v6 = {};
+    if (send_info.target_address.is_v6()) {
+      taddr_v6 = to_sockaddr(send_info.target_address.to_v6(), send_info.target_port);
+
+      msg.msg_name = (struct sockaddr *) &taddr_v6;
+      msg.msg_namelen = sizeof(taddr_v6);
+    } else {
+      taddr_v4 = to_sockaddr(send_info.target_address.to_v4(), send_info.target_port);
+
+      msg.msg_name = (struct sockaddr *) &taddr_v4;
+      msg.msg_namelen = sizeof(taddr_v4);
+    }
+
+    union {
+#ifdef IP_PKTINFO
+      char buf[std::max(CMSG_SPACE(sizeof(struct in_pktinfo)), CMSG_SPACE(sizeof(struct in6_pktinfo)))];
+#elif defined(IP_SENDSRCADDR)
+      // FreeBSD uses IP_SENDSRCADDR with struct in_addr instead of IP_PKTINFO with struct in_pktinfo
+      char buf[std::max(CMSG_SPACE(sizeof(struct in_addr)), CMSG_SPACE(sizeof(struct in6_pktinfo)))];
+#endif
+      struct cmsghdr alignment;
+    } cmbuf;
+
+    socklen_t cmbuflen = 0;
+
+    msg.msg_control = cmbuf.buf;
+    msg.msg_controllen = sizeof(cmbuf.buf);
+
+    auto pktinfo_cm = CMSG_FIRSTHDR(&msg);
+    if (send_info.source_address.is_v6()) {
+      struct in6_pktinfo pktInfo;
+
+      struct sockaddr_in6 saddr_v6 = to_sockaddr(send_info.source_address.to_v6(), 0);
+      pktInfo.ipi6_addr = saddr_v6.sin6_addr;
+      pktInfo.ipi6_ifindex = 0;
+
+      cmbuflen += CMSG_SPACE(sizeof(pktInfo));
+
+      pktinfo_cm->cmsg_level = IPPROTO_IPV6;
+      pktinfo_cm->cmsg_type = IPV6_PKTINFO;
+      pktinfo_cm->cmsg_len = CMSG_LEN(sizeof(pktInfo));
+      memcpy(CMSG_DATA(pktinfo_cm), &pktInfo, sizeof(pktInfo));
+    } else {
+#ifdef IP_PKTINFO
+      struct in_pktinfo pktInfo;
+
+      struct sockaddr_in saddr_v4 = to_sockaddr(send_info.source_address.to_v4(), 0);
+      pktInfo.ipi_spec_dst = saddr_v4.sin_addr;
+      pktInfo.ipi_ifindex = 0;
+
+      cmbuflen += CMSG_SPACE(sizeof(pktInfo));
+
+      pktinfo_cm->cmsg_level = IPPROTO_IP;
+      pktinfo_cm->cmsg_type = IP_PKTINFO;
+      pktinfo_cm->cmsg_len = CMSG_LEN(sizeof(pktInfo));
+      memcpy(CMSG_DATA(pktinfo_cm), &pktInfo, sizeof(pktInfo));
+#elif defined(IP_SENDSRCADDR)
+      // FreeBSD uses IP_SENDSRCADDR with struct in_addr instead of IP_PKTINFO
+      struct sockaddr_in saddr_v4 = to_sockaddr(send_info.source_address.to_v4(), 0);
+      struct in_addr src_addr = saddr_v4.sin_addr;
+
+      cmbuflen += CMSG_SPACE(sizeof(src_addr));
+
+      pktinfo_cm->cmsg_level = IPPROTO_IP;
+      pktinfo_cm->cmsg_type = IP_SENDSRCADDR;
+      pktinfo_cm->cmsg_len = CMSG_LEN(sizeof(src_addr));
+      memcpy(CMSG_DATA(pktinfo_cm), &src_addr, sizeof(src_addr));
+#endif
+    }
+
+    struct iovec iovs[2];
+    int iovlen = 0;
+    if (send_info.header) {
+      iovs[iovlen].iov_base = (void *) send_info.header;
+      iovs[iovlen].iov_len = send_info.header_size;
+      iovlen++;
+    }
+    iovs[iovlen].iov_base = (void *) send_info.payload;
+    iovs[iovlen].iov_len = send_info.payload_size;
+    iovlen++;
+
+    msg.msg_iov = iovs;
+    msg.msg_iovlen = iovlen;
+
+    msg.msg_controllen = cmbuflen;
+
+    auto bytes_sent = sendmsg(sockfd, &msg, 0);
+
+    // If there's no send buffer space, wait for some to be available
+    while (bytes_sent < 0 && errno == EAGAIN) {
+      struct pollfd pfd;
+
+      pfd.fd = sockfd;
+      pfd.events = POLLOUT;
+
+      if (poll(&pfd, 1, -1) != 1) {
+        BOOST_LOG(warning) << "poll() failed: "sv << errno;
+        break;
+      }
+
+      // Try to send again
+      bytes_sent = sendmsg(sockfd, &msg, 0);
+    }
+
+    if (bytes_sent < 0) {
+      BOOST_LOG(warning) << "sendmsg() failed: "sv << errno;
+      return false;
+    }
+
+    return true;
+  }
+
+  // We can't track QoS state separately for each destination on this OS,
+  // so we keep a ref count to only disable QoS options when all clients
+  // are disconnected.
+  static std::atomic<int> qos_ref_count = 0;
+
+  /**
+   * @brief Linux QoS state used to tune socket priority while streaming.
+   */
+  class qos_t: public deinit_t {
+  public:
+    /**
+     * @brief Apply Linux socket priority and DSCP QoS settings for scoped cleanup.
+     *
+     * @param sockfd Native socket descriptor whose options are updated.
+     * @param options Request options or socket options to apply.
+     */
+    qos_t(int sockfd, std::vector<std::tuple<int, int, int>> options):
+        sockfd(sockfd),
+        options(options) {
+      qos_ref_count++;
+    }
+
+    virtual ~qos_t() {
+      if (--qos_ref_count == 0) {
+        for (const auto &tuple : options) {
+          auto reset_val = std::get<2>(tuple);
+          if (setsockopt(sockfd, std::get<0>(tuple), std::get<1>(tuple), &reset_val, sizeof(reset_val)) < 0) {
+            BOOST_LOG(warning) << "Failed to reset option: "sv << errno;
+          }
+        }
+      }
+    }
+
+  private:
+    int sockfd;
+    std::vector<std::tuple<int, int, int>> options;
+  };
+
+  /**
+   * @brief Enables QoS on the given socket for traffic to the specified destination.
+   */
+  std::unique_ptr<deinit_t> enable_socket_qos(uintptr_t native_socket, boost::asio::ip::address &address, uint16_t port, qos_data_type_e data_type, bool dscp_tagging) {
+    int sockfd = (int) native_socket;
+    std::vector<std::tuple<int, int, int>> reset_options;
+
+    if (dscp_tagging) {
+      int level;
+      int option;
+
+      // With dual-stack sockets, Linux uses IPV6_TCLASS for IPv6 traffic
+      // and IP_TOS for IPv4 traffic.
+      if (address.is_v6() && !address.to_v6().is_v4_mapped()) {
+        level = SOL_IPV6;
+        option = IPV6_TCLASS;
+      } else {
+        level = SOL_IP;
+        option = IP_TOS;
+      }
+
+      // The specific DSCP values here are chosen to be consistent with Windows,
+      // except that we use CS6 instead of CS7 for audio traffic.
+      int dscp = 0;
+      switch (data_type) {
+        case qos_data_type_e::video:
+          dscp = 40;
+          break;
+        case qos_data_type_e::audio:
+          dscp = 48;
+          break;
+        default:
+          BOOST_LOG(error) << "Unknown traffic type: "sv << (int) data_type;
+          break;
+      }
+
+      if (dscp) {
+        // Shift to put the DSCP value in the correct position in the TOS field
+        dscp <<= 2;
+
+        if (setsockopt(sockfd, level, option, &dscp, sizeof(dscp)) == 0) {
+          // Reset TOS to -1 when QoS is disabled
+          reset_options.emplace_back(std::make_tuple(level, option, -1));
+        } else {
+          BOOST_LOG(error) << "Failed to set TOS/TCLASS: "sv << errno;
+        }
+      }
+    }
+
+    // We can use SO_PRIORITY to set outgoing traffic priority without DSCP tagging.
+    //
+    // NB: We set this after IP_TOS/IPV6_TCLASS since setting TOS value seems to
+    // reset SO_PRIORITY back to 0.
+    //
+    // 6 is the highest priority that can be used without SYS_CAP_ADMIN.
+#ifndef SO_PRIORITY
+    // FreeBSD doesn't support SO_PRIORITY, so we skip this
+    BOOST_LOG(debug) << "SO_PRIORITY not supported on this platform, skipping traffic priority setting";
+#else
+    int priority = data_type == qos_data_type_e::audio ? 6 : 5;
+    if (setsockopt(sockfd, SOL_SOCKET, SO_PRIORITY, &priority, sizeof(priority)) == 0) {
+      // Reset SO_PRIORITY to 0 when QoS is disabled
+      reset_options.emplace_back(std::make_tuple(SOL_SOCKET, SO_PRIORITY, 0));
+    } else {
+      BOOST_LOG(error) << "Failed to set SO_PRIORITY: "sv << errno;
+    }
+#endif
+
+    return std::make_unique<qos_t>(sockfd, reset_options);
+  }
+
+  std::string get_host_name() {
+    try {
+      return boost::asio::ip::host_name();
+    } catch (boost::system::system_error &err) {
+      BOOST_LOG(error) << "Failed to get hostname: "sv << err.what();
+      return "PLANK"s;
+    }
+  }
+
+  namespace source {
+    /**
+     * @brief Enumerates supported source options.
+     */
+    enum source_e : std::size_t {
+#ifdef SUNSHINE_BUILD_CUDA
+      NVFBC,  ///< NvFBC
+#endif
+#ifdef SUNSHINE_BUILD_X11
+      X11,  ///< X11
+#endif
+      MAX_FLAGS  ///< The maximum number of flags
+    };
+  }  // namespace source
+
+  static std::bitset<source::MAX_FLAGS> sources;
+
+  bool plank_capture_source_available(std::string_view source_name) {
+#ifdef SUNSHINE_BUILD_CUDA
+    if (source_name == "nvfbc"sv) {
+      return sources[source::NVFBC];
+    }
+#endif
+#ifdef SUNSHINE_BUILD_X11
+    if (source_name == "x11-native10"sv) {
+      return sources[source::X11];
+    }
+#endif
+    return false;
+  }
+
+#ifdef SUNSHINE_BUILD_CUDA
+  std::vector<std::string> nvfbc_display_names();
+  std::shared_ptr<display_t> nvfbc_display(mem_type_e hwdevice_type, const std::string &display_name, const video::config_t &config);
+
+  bool verify_nvfbc() {
+    return !nvfbc_display_names().empty();
+  }
+#endif
+
+#ifdef SUNSHINE_BUILD_X11
+  std::vector<std::string> x11_display_names();
+  std::vector<display_info_t> x11_display_infos();
+  std::shared_ptr<display_t> x11_display(mem_type_e hwdevice_type, const std::string &display_name, const video::config_t &config);
+
+  bool verify_x11() {
+    return window_system == window_system_e::X11 && !x11_display_infos().empty();
+  }
+#endif
+
+  /**
+   * @brief List display names accepted by the selected capture backend.
+   */
+  std::vector<std::string> display_names(mem_type_e hwdevice_type) {
+#ifdef SUNSHINE_BUILD_CUDA
+    // display using NvFBC only supports mem_type_e::cuda
+    if (sources[source::NVFBC] && hwdevice_type == mem_type_e::cuda) {
+      return nvfbc_display_names();
+    }
+#endif
+#ifdef SUNSHINE_BUILD_X11
+    if (sources[source::X11]) {
+      return x11_display_names();
+    }
+#endif
+    return {};
+  }
+
+  std::vector<display_info_t> display_infos(mem_type_e hwdevice_type) {
+#ifdef SUNSHINE_BUILD_X11
+    if (window_system == window_system_e::X11) {
+      auto outputs = x11_display_infos();
+      if (!outputs.empty()) {
+        return outputs;
+      }
+    }
+#endif
+    std::vector<display_info_t> outputs;
+    for (const auto &name : display_names(hwdevice_type)) {
+      outputs.push_back(display_info_t {
+        .id = "capture:"s + name,
+        .name = name,
+        .capture_name = name,
+      });
+    }
+    return outputs;
+  }
+
+  /**
+   * @brief Report whether encoder backends should be probed again before streaming.
+   *
+   * @return Always `true` because Linux GPU changes are not tracked by this backend.
+   */
+  bool needs_encoder_reenumeration() {
+    // Only re-probe if the GPU render device changed (hotplug, driver reload).
+    // Full re-probing on every reconnect leaks ~20 MB due to FFmpeg CBS
+    // allocations during HEVC/AV1 codec validation.
+    static std::string last_render_device;
+    auto current = platf::resolve_render_device();
+    if (current == last_render_device) {
+      return false;
+    }
+    last_render_device = current;
+    return true;
+  }
+
+  std::shared_ptr<display_t> display(mem_type_e hwdevice_type, const std::string &display_name, const video::config_t &config) {
+    const auto session = config.encoder_backend.empty() ? std::string {} : plank::session::confirmed_desktop_stage();
+    const auto stage = session == "greeter" ? PLANK_STAGE_GREETER : session == "user" ? PLANK_STAGE_DESKTOP : PLANK_STAGE_UNKNOWN;
+    // Only an opted-in Client can display an 8-bit greeter under a Native10 bookmark.
+    const bool greeter_nvfbc = native10::prefer_greeter_nvfbc(
+      config.capture_source == video::capture_source_e::x11_native10, config.details_profile >= 0,
+      stage == PLANK_STAGE_GREETER, hwdevice_type == mem_type_e::cuda);
+    if (config.capture_source == video::capture_source_e::nvfbc_8bit || (greeter_nvfbc && !config.greeter_nvfbc_failed)) {
+#ifdef SUNSHINE_BUILD_CUDA
+      if (sources[source::NVFBC] && hwdevice_type == mem_type_e::cuda) {
+        BOOST_LOG(info) << "Screencasting with NvFBC"sv;
+        if (auto capture = nvfbc_display(hwdevice_type, display_name, config)) {
+          capture->actual_source = PLANK_VIDEO_NVFBC;
+          capture->desktop_stage = stage;
+          return capture;
+        }
+      }
+#endif
+      if (!greeter_nvfbc) {
+        BOOST_LOG(error) << "NvFBC capture was requested but is unavailable"sv;
+        return nullptr;
+      }
+      BOOST_LOG(info) << "NvFBC unavailable at sign-in; trying verified XShm capture"sv;
+    }
+
+    if (config.capture_source == video::capture_source_e::x11_native10) {
+#ifdef SUNSHINE_BUILD_X11
+      if (sources[source::X11]) {
+        auto capture = x11_display(hwdevice_type, display_name, config);
+        if (capture) {
+          // A verified Mutter frame belongs to an attached desktop even if
+          // the greeter handed off while the fallback display was opening.
+          capture->desktop_stage = capture->actual_source == PLANK_VIDEO_MUTTER ? PLANK_STAGE_DESKTOP : stage;
+          if (greeter_nvfbc && capture->actual_source == PLANK_VIDEO_XSHM)
+            capture->fallback_reason = PLANK_FALLBACK_NVFBC;
+        }
+        return capture;
+      }
+#endif
+      BOOST_LOG(error) << "Native X11 10-bit capture was requested but is unavailable"sv;
+      return nullptr;
+    }
+
+    return nullptr;
+  }
+
+  /**
+   * @brief Rediscover the worker's capture sources before qualifying encoders.
+   */
+  std::unique_ptr<deinit_t> init() {
+    sources.reset();
+    window_system = window_system_e::NONE;
+#if defined(SUNSHINE_BUILD_X11) || defined(SUNSHINE_BUILD_CUDA)
+    if (std::string v; lizardbyte::common::get_env("DISPLAY", v)) {
+      if (lizardbyte::common::get_env("WAYLAND_DISPLAY", v)) {
+        BOOST_LOG(warning) << "Wayland detected, yet sunshine will use X11 for screencasting, screencasting will only work on XWayland applications"sv;
+      }
+
+      window_system = window_system_e::X11;
+    }
+#endif
+
+#ifdef SUNSHINE_BUILD_CUDA
+    // PLANK bookmarks select NvFBC per session. Discover it
+    // independently instead of allowing a host-global selector to hide it.
+    if (verify_nvfbc()) {
+      sources[source::NVFBC] = true;
+    }
+#endif
+#ifdef SUNSHINE_BUILD_X11
+    // Native X11 can feed NVENC independently of NvFBC.
+    if (verify_x11()) {
+      sources[source::X11] = true;
+    }
+#endif
+
+    if (sources.none()) {
+      BOOST_LOG(error) << "Unable to initialize capture method"sv;
+      return nullptr;
+    }
+
+    return std::make_unique<deinit_t>();
+  }
+
+  /**
+   * @brief Linux high-precision timer implementation backed by `timerfd`.
+   */
+  class linux_high_precision_timer: public high_precision_timer {
+  public:
+    void sleep_for(const std::chrono::nanoseconds &duration) override {
+      std::this_thread::sleep_for(duration);
+    }
+
+    operator bool() override {
+      return true;
+    }
+  };
+
+  std::unique_ptr<high_precision_timer> create_high_precision_timer() {
+    return std::make_unique<linux_high_precision_timer>();
+  }
+
+  /**
+   * @brief Find the DRM render node associated with the active display.
+   *
+   * @return Render-node path, or an empty string when no matching node is found.
+   */
+  std::string find_render_node_with_display() {
+#ifdef SUNSHINE_BUILD_DRM
+    auto *dir = opendir("/dev/dri");
+    if (!dir) {
+      return {};
+    }
+
+    std::string result;
+    while (auto *entry = readdir(dir)) {
+      if (strncmp(entry->d_name, "card", 4) != 0 || !isdigit(entry->d_name[4])) {
+        continue;
+      }
+
+      std::string path = std::string("/dev/dri/") + entry->d_name;
+      int fd = open(path.c_str(), O_RDWR);
+      if (fd < 0) {
+        continue;
+      }
+
+      auto *res = drmModeGetResources(fd);
+      if (res) {
+        for (int i = 0; i < res->count_connectors && result.empty(); i++) {
+          auto *conn = drmModeGetConnector(fd, res->connectors[i]);
+          if (conn) {
+            if (conn->connection == DRM_MODE_CONNECTED) {
+              char *render = drmGetRenderDeviceNameFromFd(fd);
+              if (render) {
+                result = render;
+                free(render);
+              }
+            }
+            drmModeFreeConnector(conn);
+          }
+        }
+        drmModeFreeResources(res);
+      }
+      close(fd);
+      if (!result.empty()) {
+        break;
+      }
+    }
+    closedir(dir);
+    return result;
+#else
+    return {};
+#endif
+  }
+
+  std::string resolve_render_device() {
+    if (!config::video.adapter_name.empty()) {
+      return config::video.adapter_name;
+    }
+    auto detected = find_render_node_with_display();
+    return detected.empty() ? "/dev/dri/renderD128" : detected;
+  }
+
+#if !defined(__FreeBSD__)
+  static constexpr cap_value_t FULL_CAPS[] = {CAP_SYS_ADMIN, CAP_SYS_NICE};
+  static constexpr cap_value_t ADMIN_CAPS[] = {CAP_SYS_ADMIN};
+
+  constexpr std::span<const cap_value_t> ELEVATED_PRIVILEGES_FULL {FULL_CAPS};  ///< Protocol or platform constant for elevated privileges full.
+  constexpr std::span<const cap_value_t> ELEVATED_PRIVILEGES_ADMIN {ADMIN_CAPS};  ///< Protocol or platform constant for elevated privileges admin.
+#endif
+
+  bool has_elevated_privileges(bool all_caps) {
+#if !defined(__FreeBSD__)
+    const auto caps_to_check = all_caps ? ELEVATED_PRIVILEGES_FULL : ELEVATED_PRIVILEGES_ADMIN;
+    const cap_t caps = cap_get_proc();
+    if (!caps) {
+      BOOST_LOG(error) << "[misc] has_elevated_privileges failed to get process capabilities."sv;
+      return false;
+    }
+    for (const auto c : caps_to_check) {
+      cap_flag_value_t cap_flags_value;
+      cap_get_flag(caps, c, CAP_EFFECTIVE, &cap_flags_value);
+      if (cap_flags_value == CAP_SET) {
+        BOOST_LOG(debug) << "[misc] has_elevated_privileges found effective cap:"sv << c;
+        return true;
+      }
+    }
+    for (const auto c : caps_to_check) {
+      cap_flag_value_t cap_flags_value;
+      cap_get_flag(caps, c, CAP_PERMITTED, &cap_flags_value);
+      if (cap_flags_value == CAP_SET) {
+        BOOST_LOG(debug) << "[misc] has_elevated_privileges found permitted cap:"sv << c;
+        return true;
+      }
+    }
+    cap_free(caps);
+#endif
+    return false;
+  }
+
+  void drop_elevated_privileges(bool all_caps) {
+#if !defined(__FreeBSD__)
+    bool failed = false;
+    const auto caps_to_drop = all_caps ? ELEVATED_PRIVILEGES_FULL : ELEVATED_PRIVILEGES_ADMIN;
+    const cap_t caps = cap_get_proc();
+    if (!caps) {
+      BOOST_LOG(error) << "[misc] drop_elevated_privileges failed to get process capabilities"sv;
+      return;
+    }
+
+    cap_set_flag(caps, CAP_EFFECTIVE, caps_to_drop.size(), caps_to_drop.data(), CAP_CLEAR);
+    cap_set_flag(caps, CAP_PERMITTED, caps_to_drop.size(), caps_to_drop.data(), CAP_CLEAR);
+
+    if (cap_set_proc(caps) != 0) {
+      BOOST_LOG(error) << "[misc] drop_elevated_privileges failed to prune capabilities: "sv << std::strerror(errno);
+      failed = true;
+    }
+    cap_free(caps);
+
+    // Reset dumpable AFTER the caps have been pruned to ensure /proc/pid/root is accessible.
+    if (prctl(PR_SET_DUMPABLE, 1) != 0) {
+      BOOST_LOG(error) << "[misc] drop_elevated_privileges failed to set PR_SET_DUMPABLE: "sv << std::strerror(errno);
+      failed = true;
+    }
+    if (!failed) {
+      BOOST_LOG(info) << "[misc] drop_elevated_privileges succeeded in dropping capabilities"sv;
+    }
+#endif
+  }
+}  // namespace platf

@@ -1,0 +1,178 @@
+# common compile definitions
+# this file will also load platform specific definitions
+
+list(APPEND SUNSHINE_COMPILE_OPTIONS -Wall -Wno-sign-compare)
+# Wall - enable all warnings
+# Werror - treat warnings as errors
+# Wno-maybe-uninitialized/Wno-uninitialized - disable warnings for maybe uninitialized variables
+# Wno-sign-compare - disable warnings for signed/unsigned comparisons
+# Wno-restrict - disable warnings for memory overlap
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # GCC specific compile options
+
+    # GCC 12 and higher will complain about maybe-uninitialized
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 12)
+        list(APPEND SUNSHINE_COMPILE_OPTIONS -Wno-maybe-uninitialized)
+
+        # Disable the bogus warning that may prevent compilation (only for GCC 12).
+        # See https://gcc.gnu.org/bugzilla/show_bug.cgi?id=105651.
+        if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 13)
+            list(APPEND SUNSHINE_COMPILE_OPTIONS -Wno-restrict)
+        endif()
+    endif()
+
+    # GCC 15 will complain about uninitialized variables in some cases (Simple-Web-Server)
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 15)
+        list(APPEND SUNSHINE_COMPILE_OPTIONS -Wno-uninitialized)
+    endif()
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "^(Apple)?Clang$")
+    # Clang specific compile options
+
+    # Clang doesn't actually complain about this this, so disabling for now
+    # list(APPEND SUNSHINE_COMPILE_OPTIONS -Wno-uninitialized)
+
+endif()
+if(BUILD_WERROR)
+    list(APPEND SUNSHINE_COMPILE_OPTIONS -Werror)
+endif()
+
+# platform specific compile definitions
+include(${CMAKE_MODULE_PATH}/compile_definitions/linux.cmake)
+
+include_directories("${PLANK_TRANSPORT_DIR}/include")
+
+# libvirtualhid
+add_subdirectory("${CMAKE_SOURCE_DIR}/third-party/libvirtualhid")
+list(APPEND SUNSHINE_EXTERNAL_LIBRARIES libvirtualhid::libvirtualhid)
+list(APPEND PLATFORM_TARGET_FILES
+        "${CMAKE_SOURCE_DIR}/src/platform/virtualhid_input.h"
+        "${CMAKE_SOURCE_DIR}/src/platform/virtualhid_input.cpp")
+
+# build libevdev before the libvirtualhid target when using the ExternalProject fallback
+if(EXTERNAL_PROJECT_LIBEVDEV_USED AND TARGET libvirtualhid)
+    add_dependencies(libvirtualhid libevdev)
+endif()
+
+set(NV_CODEC_HEADERS_13_INCLUDE_DIR "${CMAKE_SOURCE_DIR}/third-party/build-deps/third-party/FFmpeg/nv-codec-headers/include")
+
+set(NVENC_PUBLIC_SOURCES
+        "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_config.h"
+        "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_cuda_factory.h"
+        "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_encoded_frame.h"
+        "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_encoder.h"
+)
+set(NVENC_SOURCES ${NVENC_PUBLIC_SOURCES})
+
+if(CUDA_FOUND)
+    # Linux currently consumes the prepared API 13 headers used by the
+    # qualified NVIDIA driver baseline. Build the platform-neutral standalone
+    # NVENC core here so the CUDA input adapter can use reference-picture
+    # invalidation without routing through FFmpeg's private NVENC state.
+    add_library(nvenc_sdk_1300 OBJECT
+            "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_base.cpp"
+            "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_cuda.cpp"
+            "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_cuda_factory.cpp"
+            "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_utils.cpp"
+    )
+    target_include_directories(nvenc_sdk_1300 BEFORE PRIVATE "${NV_CODEC_HEADERS_13_INCLUDE_DIR}")
+    target_compile_definitions(nvenc_sdk_1300 PRIVATE
+            NVENC_NAMESPACE=nvenc_1300
+            NVENC_SDK_VERSION=1300
+    )
+    target_link_libraries(nvenc_sdk_1300 PRIVATE ${Boost_LIBRARIES})
+    target_compile_options(nvenc_sdk_1300 PRIVATE ${SUNSHINE_COMPILE_OPTIONS})
+    list(APPEND NVENC_SOURCES $<TARGET_OBJECTS:nvenc_sdk_1300>)
+endif()
+
+list(APPEND PLATFORM_TARGET_FILES ${NVENC_SOURCES})
+
+set(SUNSHINE_TARGET_FILES
+        "${CMAKE_SOURCE_DIR}/src/auth/pam_broker_protocol.h"
+        "${CMAKE_SOURCE_DIR}/src/auth/pam_client.cpp"
+        "${CMAKE_SOURCE_DIR}/src/auth/pam_client.h"
+        "${CMAKE_SOURCE_DIR}/src/auth/web_auth.cpp"
+        "${CMAKE_SOURCE_DIR}/src/auth/web_auth.h"
+        "${CMAKE_SOURCE_DIR}/src/session/session_context.cpp"
+        "${CMAKE_SOURCE_DIR}/src/session/session_context.h"
+        "${PLANK_TRANSPORT_DIR}/include/plank_protocol_constants.h"
+        "${PLANK_TRANSPORT_DIR}/include/plank.h"
+        "${CMAKE_SOURCE_DIR}/src/cbs.cpp"
+        "${CMAKE_SOURCE_DIR}/src/utility.h"
+        "${CMAKE_SOURCE_DIR}/src/uuid.h"
+        "${CMAKE_SOURCE_DIR}/src/config.h"
+        "${CMAKE_SOURCE_DIR}/src/config.cpp"
+        "${CMAKE_SOURCE_DIR}/src/entry_handler.cpp"
+        "${CMAKE_SOURCE_DIR}/src/entry_handler.h"
+        "${CMAKE_SOURCE_DIR}/src/file_handler.cpp"
+        "${CMAKE_SOURCE_DIR}/src/file_handler.h"
+        "${CMAKE_SOURCE_DIR}/src/globals.cpp"
+        "${CMAKE_SOURCE_DIR}/src/globals.h"
+        "${CMAKE_SOURCE_DIR}/src/logging.cpp"
+        "${CMAKE_SOURCE_DIR}/src/logging.h"
+        "${CMAKE_SOURCE_DIR}/src/main.cpp"
+        "${CMAKE_SOURCE_DIR}/src/main.h"
+        "${CMAKE_SOURCE_DIR}/src/crypto.cpp"
+        "${CMAKE_SOURCE_DIR}/src/crypto.h"
+        "${CMAKE_SOURCE_DIR}/src/nvhttp.cpp"
+        "${CMAKE_SOURCE_DIR}/src/nvhttp.h"
+        "${CMAKE_SOURCE_DIR}/src/httpcommon.cpp"
+        "${CMAKE_SOURCE_DIR}/src/httpcommon.h"
+        "${CMAKE_SOURCE_DIR}/src/session_stream.cpp"
+        "${CMAKE_SOURCE_DIR}/src/session_stream.h"
+        "${CMAKE_SOURCE_DIR}/src/stream.cpp"
+        "${CMAKE_SOURCE_DIR}/src/stream.h"
+        "${CMAKE_SOURCE_DIR}/src/plank_topology.h"
+        "${CMAKE_SOURCE_DIR}/src/video.cpp"
+        "${CMAKE_SOURCE_DIR}/src/video.h"
+        "${CMAKE_SOURCE_DIR}/src/video_colorspace.cpp"
+        "${CMAKE_SOURCE_DIR}/src/video_colorspace.h"
+        "${CMAKE_SOURCE_DIR}/src/input.cpp"
+        "${CMAKE_SOURCE_DIR}/src/input.h"
+        "${CMAKE_SOURCE_DIR}/src/raw_hid_tablet.cpp"
+        "${CMAKE_SOURCE_DIR}/src/raw_hid_tablet.h"
+        "${CMAKE_SOURCE_DIR}/src/raw_hid_contact.cpp"
+        "${CMAKE_SOURCE_DIR}/src/raw_hid_contact.h"
+        "${CMAKE_SOURCE_DIR}/src/audio.cpp"
+        "${CMAKE_SOURCE_DIR}/src/audio.h"
+        "${CMAKE_SOURCE_DIR}/src/platform/common.h"
+        "${CMAKE_SOURCE_DIR}/src/process.cpp"
+        "${CMAKE_SOURCE_DIR}/src/process.h"
+        "${CMAKE_SOURCE_DIR}/src/network.cpp"
+        "${CMAKE_SOURCE_DIR}/src/network.h"
+        "${CMAKE_SOURCE_DIR}/src/move_by_copy.h"
+        "${CMAKE_SOURCE_DIR}/src/task_pool.h"
+        "${CMAKE_SOURCE_DIR}/src/thread_pool.h"
+        "${CMAKE_SOURCE_DIR}/src/thread_safe.h"
+        "${CMAKE_SOURCE_DIR}/src/sync.h"
+        "${CMAKE_SOURCE_DIR}/src/stat_trackers.h"
+        "${CMAKE_SOURCE_DIR}/src/stat_trackers.cpp"
+        ${PLATFORM_TARGET_FILES})
+
+# Publisher metadata
+list(APPEND SUNSHINE_DEFINITIONS SUNSHINE_PUBLISHER_NAME="${SUNSHINE_PUBLISHER_NAME}")
+list(APPEND SUNSHINE_DEFINITIONS SUNSHINE_PUBLISHER_WEBSITE="${SUNSHINE_PUBLISHER_WEBSITE}")
+list(APPEND SUNSHINE_DEFINITIONS SUNSHINE_PUBLISHER_ISSUE_URL="${SUNSHINE_PUBLISHER_ISSUE_URL}")
+
+include_directories(BEFORE "${CMAKE_SOURCE_DIR}")
+
+include_directories(
+        BEFORE
+        SYSTEM
+        "${CMAKE_SOURCE_DIR}/third-party"
+        ${OPENSSL_INCLUDE_DIR}
+        ${Opus_INCLUDE_DIR}
+        ${FFMPEG_INCLUDE_DIRS}
+        ${Boost_INCLUDE_DIRS}
+)
+
+include_directories(BEFORE SYSTEM "${NV_CODEC_HEADERS_13_INCLUDE_DIR}")
+
+list(APPEND SUNSHINE_EXTERNAL_LIBRARIES
+        ${CMAKE_THREAD_LIBS_INIT}
+        lizardbyte::common
+        nlohmann_json::nlohmann_json
+        ${Opus_LIBRARY}
+        ${FFMPEG_LIBRARIES}
+        ${Boost_LIBRARIES}
+        ${OPENSSL_LIBRARIES}
+        ${PLATFORM_LIBRARIES})

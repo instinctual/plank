@@ -1,0 +1,7 @@
+.idea/
+.vscode/
+Build/
+cmake-*/
+**/xcuserdata/
+*.sdf
+*.suo

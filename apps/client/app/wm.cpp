@@ -1,0 +1,198 @@
+#include <QtGlobal>
+
+#include "utils.h"
+
+#include <atomic>
+#include <cstring>
+
+#ifdef HAS_X11
+#include <X11/Xlib.h>
+#endif
+
+#ifdef HAS_WAYLAND
+#include <wayland-client.h>
+#endif
+
+#ifdef HAVE_EGL
+#include <EGL/egl.h>
+
+#ifndef EGL_PLATFORM_X11_KHR
+#define EGL_PLATFORM_X11_KHR 0x31D5
+#endif
+
+#ifndef EGL_PLATFORM_GBM_KHR
+#define EGL_PLATFORM_GBM_KHR 0x31D7
+#endif
+#endif
+
+#define VALUE_SET 0x01
+#define VALUE_TRUE 0x02
+
+bool WMUtils::isRunningX11()
+{
+#ifdef HAS_X11
+    static std::atomic_int isRunningOnX11{0};
+
+    // If the value is not set yet, populate it now.
+    int val = isRunningOnX11.load();
+    if (!(val & VALUE_SET)) {
+        Display* display = XOpenDisplay(nullptr);
+        if (display != nullptr) {
+            XCloseDisplay(display);
+        }
+
+        // Populate the value to return and have for next time.
+        // This can race with another thread populating the same data,
+        // but that's no big deal.
+        val = VALUE_SET | ((display != nullptr) ? VALUE_TRUE : 0);
+        isRunningOnX11.store(val);
+    }
+
+    return !!(val & VALUE_TRUE);
+#else
+    return false;
+#endif
+}
+
+bool WMUtils::isRunningNvidiaProprietaryDriverX11()
+{
+#ifdef HAVE_EGL
+    static std::atomic_int isRunningOnNvidiaDriver{0};
+
+    // If the value is not set yet, populate it now.
+    int val = isRunningOnNvidiaDriver.load();
+    if (!(val & VALUE_SET)) {
+        bool nvidiaDriver = false;
+
+        // Open the default X11 display. This is critical for accurate detection of the
+        // Nvidia driver under XWayland because eglGetDisplay(EGL_DEFAULT_DISPLAY) will
+        // return the Wayland display but Qt will use the X11 display.
+        EGLDisplay display = eglGetPlatformDisplay(EGL_PLATFORM_X11_KHR, EGL_DEFAULT_DISPLAY, nullptr);
+        if (display != EGL_NO_DISPLAY && eglInitialize(display, nullptr, nullptr)) {
+            const char* vendorString = eglQueryString(display, EGL_VENDOR);
+            nvidiaDriver = vendorString && strstr(vendorString, "NVIDIA") != NULL;
+            eglTerminate(display);
+        }
+
+        // Populate the value to return and have for next time.
+        // This can race with another thread populating the same data,
+        // but that's no big deal.
+        val = VALUE_SET | (nvidiaDriver ? VALUE_TRUE : 0);
+        isRunningOnNvidiaDriver.store(val);
+    }
+
+    return !!(val & VALUE_TRUE);
+#else
+    return false;
+#endif
+}
+
+bool WMUtils::supportsDesktopGLWithEGL()
+{
+#ifdef HAVE_EGL
+    static std::atomic_int supportsDesktopGL{0};
+
+    // If the value is not set yet, populate it now.
+    int val = supportsDesktopGL.load();
+    if (!(val & VALUE_SET)) {
+        // Assume it does if we can't confirm
+        bool desktopGL = true;
+
+        // Prefer GBM as some drivers (pvr) use swrast/llvmpipe for X11/XWayland,
+        // so we'll get a different (and incorrect) result if we query X11.
+        EGLDisplay display = eglGetPlatformDisplay(EGL_PLATFORM_GBM_KHR, EGL_DEFAULT_DISPLAY, nullptr);
+        if (display == EGL_NO_DISPLAY) {
+            display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+        }
+        if (display != EGL_NO_DISPLAY && eglInitialize(display, nullptr, nullptr)) {
+            EGLint matchingConfigs = 0;
+            EGLint const attribs[] =
+            {
+                EGL_SURFACE_TYPE, EGL_WINDOW_BIT,
+                EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT,
+                EGL_NONE
+            };
+
+            desktopGL = eglChooseConfig(display, attribs, nullptr, 0, &matchingConfigs) == EGL_TRUE &&
+                        matchingConfigs > 0;
+            eglTerminate(display);
+        }
+
+        // Populate the value to return and have for next time.
+        // This can race with another thread populating the same data,
+        // but that's no big deal.
+        val = VALUE_SET | (desktopGL ? VALUE_TRUE : 0);
+        supportsDesktopGL.store(val);
+    }
+
+    return !!(val & VALUE_TRUE);
+#else
+    // Assume it does if we can't check ourselves
+    return true;
+#endif
+}
+
+bool WMUtils::isRunningWayland()
+{
+#ifdef HAS_WAYLAND
+    static std::atomic_int isRunningOnWayland{0};
+
+    // If the value is not set yet, populate it now.
+    int val = isRunningOnWayland.load();
+    if (!(val & VALUE_SET)) {
+        struct wl_display* display = nullptr;
+
+        // We need to avoid the default fallback to wayland-0 that wl_display_connect()
+        // will try for cases where we might be running from a TTY with a Wayland
+        // compositor running in another VT that happens to use the wayland-0 name.
+        if (!qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") ||
+            !qEnvironmentVariableIsEmpty("WAYLAND_SOCKET") ||
+            qgetenv("XDG_SESSION_TYPE") == "wayland") {
+
+            // This looks like it might be a Wayland environment, so give it a shot
+            display = wl_display_connect(nullptr);
+            if (display != nullptr) {
+                wl_display_disconnect(display);
+            }
+        }
+
+        // Populate the value to return and have for next time.
+        // This can race with another thread populating the same data,
+        // but that's no big deal.
+        val = VALUE_SET | ((display != nullptr) ? VALUE_TRUE : 0);
+        isRunningOnWayland.store(val);
+    }
+
+    return !!(val & VALUE_TRUE);
+#else
+    return false;
+#endif
+}
+
+bool WMUtils::isRunningWindowManager()
+{
+#if defined(Q_OS_WIN) || defined(Q_OS_DARWIN)
+    // Windows and macOS are always running a window manager
+    return true;
+#else
+    // On Unix OSes, look for Wayland or X
+    return WMUtils::isRunningWayland() || WMUtils::isRunningX11();
+#endif
+}
+
+bool WMUtils::isRunningDesktopEnvironment()
+{
+    bool value;
+    if (Utils::getEnvironmentVariableOverride("HAS_DESKTOP_ENVIRONMENT", &value)) {
+        return value;
+    }
+
+#if defined(Q_OS_WIN) || defined(Q_OS_DARWIN)
+    // Windows and macOS are always running a desktop environment
+    return true;
+#else
+    // On non-embedded systems, assume we have a desktop environment
+    // if we have a WM running.
+    return isRunningWindowManager();
+#endif
+}

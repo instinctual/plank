@@ -1,8 +1,48 @@
-[submodule "host/sunshine-fork"]
-	path = apps/host/linux
-	url = https://github.com/instinctual/plank-host-linux.git
+[submodule "apps/host/linux/third-party/doxyconfig"]
+	path = apps/host/linux/third-party/doxyconfig
+	url = https://github.com/LizardByte/doxyconfig.git
+	branch = master
+[submodule "apps/host/linux/third-party/lizardbyte-common"]
+	path = apps/host/linux/third-party/lizardbyte-common
+	url = https://github.com/LizardByte/lizardbyte-common.git
+	branch = master
+[submodule "apps/host/linux/third-party/Simple-Web-Server"]
+	path = apps/host/linux/third-party/Simple-Web-Server
+	url = https://github.com/LizardByte-infrastructure/Simple-Web-Server.git
+	branch = master
+[submodule "apps/host/linux/third-party/googletest"]
+	path = apps/host/linux/third-party/googletest
+	url = https://github.com/google/googletest.git
+[submodule "apps/host/linux/third-party/build-deps/third-party/FFmpeg/AMF"]
+	path = apps/host/linux/third-party/build-deps/third-party/FFmpeg/AMF
+	url = https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git
+	branch = master
+	shallow = true
+[submodule "apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers"]
+	path = apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers
+	url = https://github.com/FFmpeg/nv-codec-headers.git
+	branch = master
+	shallow = true
+[submodule "apps/host/linux/third-party/build-deps/third-party/FFmpeg/FFmpeg"]
+	path = apps/host/linux/third-party/build-deps/third-party/FFmpeg/FFmpeg
+	url = https://github.com/FFmpeg/FFmpeg.git
+	branch = release/9.0
+	shallow = true
+[submodule "apps/host/linux/third-party/build-deps/third-party/FFmpeg/SVT-AV1"]
+	path = apps/host/linux/third-party/build-deps/third-party/FFmpeg/SVT-AV1
+	url = https://github.com/LizardByte-infrastructure/SVT-AV1.git
+	branch = master
+	shallow = true
+[submodule "apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Headers"]
+	path = apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
+	url = https://github.com/KhronosGroup/Vulkan-Headers.git
 	branch = main
-[submodule "client/moonlight-qt-fork"]
-	path = apps/client
-	url = https://github.com/instinctual/plank-client.git
+	shallow = true
+[submodule "apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Loader"]
+	path = apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Loader
+	url = https://github.com/KhronosGroup/Vulkan-Loader.git
 	branch = main
+	shallow = true
+[submodule "apps/client/qmdnsengine/qmdnsengine"]
+	path = apps/client/qmdnsengine/qmdnsengine
+	url = https://github.com/cgutman/qmdnsengine.git

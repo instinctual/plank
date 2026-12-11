@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "Sunshine"
+version = "0.0.0"
+description = "Python tooling for Sunshine"
+requires-python = ">=3.14"
+license = {text = "GPL-3.0-only"}
+authors = [
+    {name = "LizardByte", email = "lizardbyte@users.noreply.github.com"}
+]
+
+dependencies = [
+    "lizardbyte-common[c]",
+]
+
+[project.urls]
+Homepage = "https://app.lizardbyte.dev/Sunshine"
+Repository = "https://github.com/LizardByte/Sunshine"
+Issues = "https://github.com/LizardByte/Sunshine/issues"
+
+[tool.setuptools]
+py-modules = []
+
+[tool.uv.sources]
+lizardbyte-common = { path = "third-party/lizardbyte-common" }

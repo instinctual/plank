@@ -1,0 +1,13 @@
+include(../../streaming-core/headers.pri)
+QT += core testlib
+QT -= gui
+CONFIG += console testcase c++17 link_pkgconfig
+TEMPLATE = app
+# Keep libdbus loaded until the standalone test releases its internal caches.
+# The real GUI already has a long-lived D-Bus user; this QCoreApplication does not.
+PKGCONFIG += libpipewire-0.3 libavutil libswresample dbus-1
+INCLUDEPATH += ../../app
+SOURCES += test_pipewireaudio.cpp ../../app/streaming/audio/renderers/pipewire.cpp ../../app/streaming/avsynccontroller.cpp
+HEADERS += ../../app/streaming/audio/renderers/pipewire.h ../../app/streaming/audio/renderers/pipewirebuffer.h
+QMAKE_RPATHDIR += $$system(pkg-config --variable=libdir libavutil) $$system(pkg-config --variable=libdir libswresample)
+QMAKE_LFLAGS += -Wl,--disable-new-dtags

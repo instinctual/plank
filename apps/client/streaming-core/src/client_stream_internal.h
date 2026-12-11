@@ -1,0 +1,84 @@
+#pragma once
+
+#include "Platform.h"
+#include "plank_client_stream.h"
+#include "PlatformThreads.h"
+#include "Video.h"
+
+// Common globals
+extern STREAM_CONFIGURATION StreamConfig;
+extern CONNECTION_LISTENER_CALLBACKS ListenerCallbacks;
+extern DECODER_RENDERER_CALLBACKS VideoCallbacks;
+extern AUDIO_RENDERER_CALLBACKS AudioCallbacks;
+extern int NegotiatedVideoFormat;
+extern bool HighQualitySurroundSupported;
+extern bool HighQualitySurroundEnabled;
+extern OPUS_MULTISTREAM_CONFIGURATION NormalQualityOpusConfig;
+extern OPUS_MULTISTREAM_CONFIGURATION HighQualityOpusConfig;
+extern int AudioPacketDuration;
+extern bool ReferenceFrameInvalidationSupported;
+
+extern uint32_t SunshineFeatureFlags;
+
+#ifndef UINT24_MAX
+#define UINT24_MAX 0xFFFFFF
+#endif
+
+#define U16(x) ((unsigned short) ((x) & UINT16_MAX))
+#define U24(x) ((unsigned int) ((x) & UINT24_MAX))
+#define U32(x) ((unsigned int) ((x) & UINT32_MAX))
+
+#define isBefore16(x, y) (U16((x) - (y)) > (UINT16_MAX/2))
+#define isBefore24(x, y) (U24((x) - (y)) > (UINT24_MAX/2))
+#define isBefore32(x, y) (U32((x) - (y)) > (UINT32_MAX/2))
+
+// Client feature flags negotiated by PLANK native setup.
+#define ML_FF_IDENTITY_GBR_444 0x04 // Client requests full-range identity G,B,R plane mapping
+#define ML_FF_LOCAL_CURSOR PLANK_CURSOR_CLIENT_FEATURE_FLAG // Client presents host cursor shapes through its local compositor cursor
+
+// At this value or above, we will request high quality audio unless CAPABILITY_SLOW_OPUS_DECODER
+// is set on the audio renderer.
+#define HIGH_AUDIO_BITRATE_THRESHOLD 15000
+
+// Below this value, we will request 20 ms audio frames to reduce bandwidth if the audio
+// renderer sets CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION.
+#define LOW_AUDIO_BITRATE_TRESHOLD 5000
+
+// Internal macro for checking the magic byte of the audio configuration value
+#define MAGIC_BYTE_FROM_AUDIO_CONFIG(x) ((x) & 0xFF)
+
+int extractVersionQuadFromString(const char* string, int* quad);
+bool isReferenceFrameInvalidationSupportedByDecoder(void);
+bool isReferenceFrameInvalidationEnabled(void);
+void* extendBuffer(void* ptr, size_t newSize);
+
+void fixupMissingCallbacks(PDECODER_RENDERER_CALLBACKS* drCallbacks, PAUDIO_RENDERER_CALLBACKS* arCallbacks,
+    PCONNECTION_LISTENER_CALLBACKS* clCallbacks);
+
+int initializeControlStream(void);
+int startControlStream(void);
+int stopControlStream(void);
+void destroyControlStream(void);
+void connectionDetectedFrameLoss(uint32_t startFrame, uint32_t endFrame);
+void connectionReceivedCompleteFrame(uint32_t frameIndex, bool frameIsLTR);
+
+void initializeVideoFrameAssembler(void);
+void destroyVideoFrameAssembler(void);
+void stopVideoFrameAssembler(void);
+void requestDecoderRefresh(void);
+
+void initializeVideoStream(void);
+void destroyVideoStream(void);
+void notifyKeyFrameReceived(void);
+int startVideoStream(void* rendererContext, int drFlags);
+void stopVideoStream(void);
+
+int initializeAudioStream(void);
+void destroyAudioStream(void);
+int startAudioStream(void* audioContext, int arFlags);
+void stopAudioStream(void);
+
+int initializeInputStream(void);
+void destroyInputStream(void);
+int startInputStream(void);
+int stopInputStream(void);

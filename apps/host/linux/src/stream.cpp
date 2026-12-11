@@ -1,0 +1,1483 @@
+/**
+ * @file src/stream.cpp
+ * @brief Definitions for the streaming protocols.
+ */
+
+// standard includes
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <limits>
+
+// lib includes
+extern "C" {
+  // clang-format off
+#include <plank.h>
+  // clang-format on
+}
+
+// local includes
+#include "clipboard_protocol.h"
+#include "config.h"
+#include "globals.h"
+#include "input.h"
+#include "logging.h"
+#include "plank_bitrate.h"
+#include "plank_topology.h"
+#include "platform/common.h"
+#include "process.h"
+#include "raw_hid_tablet.h"
+#include "session/session_context.h"
+#include "session_stream.h"
+#include "stream.h"
+#include "sync.h"
+#include "thread_safe.h"
+#include "utility.h"
+
+#ifdef PLANK_TRANSPORT
+  #include "raw_hid_feedback.h"
+
+  #include <plank_transport.h>
+  #include <plank_transport_control.h>
+  #include <plank_transport_event.h>
+  #include <plank_transport_input.h>
+#endif
+
+#if defined(__linux__) && defined(SUNSHINE_BUILD_X11)
+  #include "platform/linux/cursor_image.h"
+  #include "platform/linux/x11_clipboard.h"
+  #include "platform/linux/x11grab.h"
+#endif
+
+#ifdef PLANK_TRANSPORT
+constexpr int PLANK_TRANSPORT_CONTROL_DRAIN_LIMIT = 16;
+#endif
+
+using namespace std::literals;
+
+namespace stream {
+
+  static inline void while_starting_do_nothing(std::atomic<session::state_e> &state) {
+    while (state.load(std::memory_order_acquire) == session::state_e::STARTING) {
+      std::this_thread::sleep_for(1ms);
+    }
+  }
+
+  /**
+   * @brief Process-wide native media/control worker state.
+   */
+  struct broadcast_ctx_t {
+    std::jthread video_thread;  ///< Thread that sends encoded video packets.
+    std::jthread audio_thread;  ///< Thread that sends encoded audio packets.
+    std::jthread control_thread;  ///< Thread that runs native control and event delivery.
+    sync_util::sync_t<std::vector<session_t *>> sessions;  ///< Active native sessions.
+  };
+
+  /**
+   * @brief Runtime state for one audio/video streaming session.
+   */
+  struct session_t {
+    config_t config;  ///< Stream or encoder configuration captured for the worker.
+
+    safe::mail_t mail;  ///< Mailbox used to distribute packets and lifecycle events.
+
+    std::shared_ptr<input::input_t> input;  ///< Platform input device state for this stream.
+    std::uint64_t input_connection_id = 0;  ///< Lease preventing an older disconnect from resetting resumed input.
+
+    std::jthread audioThread;  ///< Audio thread.
+    std::jthread videoThread;  ///< Video thread.
+    std::jthread cursorThread;  ///< XFixes cursor-shape monitor for local-cursor clients.
+    std::jthread clipboardThread;  ///< X11 CLIPBOARD monitor for clipboard-sync clients.
+    std::jthread inputThread;  ///< Native KyProto input receiver for PLANK sessions.
+    std::uint32_t plank_feature_flags {};  ///< Client-supported PLANK feature bits for this session.
+    clipboard::receiver_t client_clipboard_receiver;
+    std::uint64_t outbound_clipboard_generation = 0;
+    clipboard::inbox_t client_clipboard_inbox;
+#if defined(__linux__) && defined(SUNSHINE_BUILD_X11)
+    std::shared_ptr<platf::x11::clipboard_t> clipboard;  ///< Shared X11 clipboard bridge for this session.
+#endif
+
+    safe::shared_t<broadcast_ctx_t>::ptr_t broadcast_ref;  ///< Shared broadcast context retained while the session is active.
+
+    struct {
+      safe::mail_raw_t::event_t<bool> idr_events;
+      safe::mail_raw_t::event_t<std::pair<int64_t, int64_t>> invalidate_ref_frames_events;
+    } video;  ///< Video worker thread state for the active stream.
+
+    struct {
+      std::uint32_t timestamp;
+    } audio;  ///< Native audio timestamp state for the stream.
+
+    struct {
+      raw_hid::feedback_queue_t raw_hid_feedback_queue;
+      std::optional<std::vector<std::uint8_t>> raw_hid_pending;  ///< Unsent reliable tablet request, retained across transport backpressure.
+      safe::mail_raw_t::queue_t<std::vector<std::vector<std::uint8_t>>> cursor_shape_queue;
+      safe::mail_raw_t::event_t<PLANK_CURSOR_POSITION_WIRE_MESSAGE> cursor_position_event;
+      safe::mail_raw_t::event_t<PlankVideoDetails> video_details;
+      safe::mail_raw_t::event_t<int> bitrate_requests;  ///< Keep the latest target across capture initialization.
+      safe::mail_raw_t::event_t<plank::bitrate::applied_target> bitrate_results;  ///< Encoder's latest decision.
+      std::optional<plank::bitrate::applied_target> pending_bitrate;  ///< Reliable reply waiting for queue space.
+      std::optional<PlankVideoDetails> pending_details;
+      std::atomic_bool details_ready {false};  ///< Set only after the reliable setup response is queued.
+      safe::mail_raw_t::event_t<std::vector<std::vector<std::uint8_t>>> clipboard_offer_queue;  ///< Latest local offer only.
+      std::vector<std::vector<std::uint8_t>> clipboard_pending;  ///< Control-thread-owned in-flight offer.
+      std::size_t clipboard_next = 0;  ///< First chunk not yet accepted by transport.
+    } control;  ///< Native Host-to-Client event queues.
+
+    std::string input_session_id;  ///< Internal desktop key retaining input devices across resume.
+    bool plank_display_lease {};  ///< Whether this stream owns the temporary physical-display layout.
+    uid_t plank_display_lease_uid {};  ///< PAM account that owns the display lease.
+    std::shared_ptr<void> authentication_session;  ///< PAM lifetime retained until this stream is destroyed.
+    std::shared_ptr<void> plank_transport_endpoint;  ///< Native QUIC data-plane lifetime.
+
+    safe::mail_raw_t::event_t<bool> shutdown_event;  ///< Event raised when the stream should shut down.
+    safe::signal_t controlEnd;  ///< Signal raised when the control channel exits.
+
+    std::atomic<session::state_e> state;  ///< Current lifecycle state observed by stream workers.
+  };
+
+  /**
+   * @brief Start process-wide native media and control workers.
+   *
+   * @param ctx Native context object used by the operation or callback.
+   * @return 0 on success; nonzero when broadcast setup fails.
+   */
+  int start_broadcast(broadcast_ctx_t &ctx);
+  /**
+   * @brief Stop broadcast processing.
+   *
+   * @param ctx Native context object used by the operation or callback.
+   */
+  void end_broadcast(broadcast_ctx_t &ctx);
+
+  static auto broadcast = safe::make_shared<broadcast_ctx_t>(start_broadcast, end_broadcast);
+
+
+
+  /**
+   * @brief Send a native event to the connected Client.
+   *
+   * @param session Active streaming or pairing session for the request.
+   * @param type Native event type.
+   * @param payload Event bytes.
+   * @param payload_size Number of event bytes.
+   * @return 0 when the control message is queued; nonzero when no control peer is ready.
+   */
+#ifdef PLANK_TRANSPORT
+  int send_plank_transport_event(session_t *session, std::uint16_t type, const std::uint8_t *payload, std::size_t payload_size) {
+    if (!session->plank_transport_endpoint || !payload || payload_size == 0 ||
+        payload_size > UINT16_MAX) {
+      return -1;
+    }
+    std::vector<std::uint8_t> packet(
+      PLANK_TRANSPORT_EVENT_HEADER_SIZE + payload_size
+    );
+    std::size_t packet_size = 0;
+    if (plank_transport_event_encode(
+          type,
+          payload,
+          payload_size,
+          packet.data(),
+          packet.size(),
+          &packet_size
+        ) != 0) {
+      return -1;
+    }
+    auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(
+      session->plank_transport_endpoint.get()
+    );
+    return plank_transport_native_data_send(
+      endpoint,
+      packet.data(),
+      packet_size
+    );
+  }
+
+  /** @brief Coalesce snapshots until the negotiated session can queue its latest one. */
+  static void send_pending_video_details(session_t *session) {
+    auto &control = session->control;
+    if (!control.details_ready.load(std::memory_order_acquire)) return;
+    if (auto latest = control.video_details->try_pop()) control.pending_details = *latest;
+    if (!control.pending_details) return;
+
+    std::array<std::uint8_t, PLANK_VIDEO_DETAILS_SIZE> payload {};
+    if (!plank_video_details_encode(&*control.pending_details, payload.data()) ||
+        send_plank_transport_event(session, PLANK_TRANSPORT_EVENT_VIDEO_DETAILS, payload.data(),
+                                   payload.size()) != PLANK_TRANSPORT_TIMEOUT) {
+      control.pending_details.reset();
+    }
+  }
+
+
+  int send_host_termination(session_t *session, const std::uint32_t reason) {
+    if (!session || !session->plank_transport_endpoint) {
+      return -1;
+    }
+    const std::uint32_t values[] {reason};
+    std::array<std::uint8_t, PLANK_TRANSPORT_CONTROL_MAX_PACKET_SIZE> packet {};
+    std::size_t packet_size = 0;
+    if (plank_transport_control_encode(
+          PLANK_TRANSPORT_CONTROL_HOST_TERMINATE,
+          values,
+          std::size(values),
+          packet.data(),
+          packet.size(),
+          &packet_size
+        ) != 0) {
+      return -1;
+    }
+    auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(
+      session->plank_transport_endpoint.get()
+    );
+    return plank_transport_native_data_send(
+             endpoint,
+             packet.data(),
+             packet_size
+           ) == PLANK_TRANSPORT_OK ?
+             0 :
+             -1;
+  }
+#endif
+
+  /**
+   * @brief Send one raw HID control frame over the encrypted reliable control stream.
+   *
+   * @param session Active stream session.
+   * @param frame Complete PLANK raw HID wire frame.
+   * @return Zero when sent, otherwise a transport error.
+   */
+  int send_raw_hid_control(session_t *session, const std::vector<std::uint8_t> &frame) {
+    if (frame.size() < sizeof(PLANK_RAW_HID_WIRE_HEADER) ||
+        frame.size() > sizeof(PLANK_RAW_HID_WIRE_HEADER) + PLANK_RAW_HID_MAX_PAYLOAD_SIZE) {
+      return -1;
+    }
+#ifdef PLANK_TRANSPORT
+    if (!session->plank_transport_endpoint) {
+      return -1;
+    }
+    return send_plank_transport_event(
+      session,
+      PLANK_TRANSPORT_EVENT_RAW_HID_WACOM,
+      frame.data(),
+      frame.size()
+    );
+#else
+    (void) session;
+    return -1;
+#endif
+  }
+
+  int send_cursor_shape_control(session_t *session, const std::vector<std::uint8_t> &frame) {
+    if (frame.size() < sizeof(PLANK_CURSOR_WIRE_HEADER) ||
+        frame.size() > sizeof(PLANK_CURSOR_WIRE_HEADER) + PLANK_CURSOR_MAX_CHUNK_SIZE) {
+      return -1;
+    }
+#ifdef PLANK_TRANSPORT
+    if (!session->plank_transport_endpoint) {
+      return -1;
+    }
+    return send_plank_transport_event(
+      session,
+      PLANK_TRANSPORT_EVENT_CURSOR_SHAPE,
+      frame.data(),
+      frame.size()
+    );
+#else
+    (void) session;
+    return -1;
+#endif
+  }
+
+  int send_cursor_position_control(
+    session_t *session,
+    const PLANK_CURSOR_POSITION_WIRE_MESSAGE &position
+  ) {
+#ifdef PLANK_TRANSPORT
+    if (!session->plank_transport_endpoint) {
+      return -1;
+    }
+    return send_plank_transport_event(
+      session,
+      PLANK_TRANSPORT_EVENT_CURSOR_POSITION,
+      reinterpret_cast<const std::uint8_t *>(&position),
+      sizeof(position)
+    );
+#else
+    (void) session;
+    (void) position;
+    return -1;
+#endif
+  }
+
+  bool clipboard_sync_enabled(const session_t *session) {
+    return session != nullptr &&
+           (session->plank_feature_flags & plank::topology::feature_clipboard_sync) != 0;
+  }
+
+  bool clipboard_backend_available(const session_t *session) {
+#if defined(__linux__) && defined(SUNSHINE_BUILD_X11)
+    return session != nullptr && session->clipboard != nullptr;
+#else
+    (void) session;
+    return false;
+#endif
+  }
+
+  template<typename T>
+  void write_cursor_little(T &destination, T value) {
+    value = util::endian::little(value);
+    std::memcpy(&destination, &value, sizeof(value));
+  }
+
+  int send_clipboard_offer_control(session_t *session, const std::vector<std::uint8_t> &frame) {
+    if (frame.size() < sizeof(PLANK_CLIPBOARD_WIRE_HEADER) ||
+        frame.size() > sizeof(PLANK_CLIPBOARD_WIRE_HEADER) + PLANK_CLIPBOARD_MAX_EVENT_CHUNK_SIZE) {
+      return -1;
+    }
+#ifdef PLANK_TRANSPORT
+    if (!session->plank_transport_endpoint) {
+      return -1;
+    }
+    return send_plank_transport_event(
+      session,
+      PLANK_TRANSPORT_EVENT_CLIPBOARD_OFFER,
+      frame.data(),
+      frame.size()
+    );
+#else
+    (void) session;
+    return -1;
+#endif
+  }
+
+  bool queue_clipboard_offer(session_t *session, const std::string &text) {
+    if (text.empty() || text.size() > PLANK_CLIPBOARD_MAX_TEXT_SIZE ||
+        !clipboard::valid_utf8(
+          reinterpret_cast<const std::uint8_t *>(text.data()),
+          text.size()
+        )) {
+      return false;
+    }
+    const auto total_size = static_cast<std::uint32_t>(text.size());
+    const auto generation = ++session->outbound_clipboard_generation;
+    std::vector<std::vector<std::uint8_t>> frames;
+    for (std::uint32_t offset = 0; offset < total_size;) {
+      const auto chunk_size = std::min<std::uint32_t>(
+        PLANK_CLIPBOARD_MAX_EVENT_CHUNK_SIZE,
+        total_size - offset
+      );
+      std::vector<std::uint8_t> frame(sizeof(PLANK_CLIPBOARD_WIRE_HEADER) + chunk_size);
+      PLANK_CLIPBOARD_WIRE_HEADER header {};
+      write_cursor_little(header.magic, static_cast<std::uint32_t>(PLANK_CLIPBOARD_WIRE_MAGIC));
+      write_cursor_little(header.version, static_cast<std::uint16_t>(PLANK_CLIPBOARD_WIRE_VERSION));
+      header.reserved = 0;
+      std::uint32_t flags = 0;
+      if (offset == 0) {
+        flags |= PLANK_CLIPBOARD_FLAG_FIRST_CHUNK;
+      }
+      if (offset + chunk_size == total_size) {
+        flags |= PLANK_CLIPBOARD_FLAG_LAST_CHUNK;
+      }
+      write_cursor_little(header.flags, flags);
+      write_cursor_little(header.generation, generation);
+      write_cursor_little(header.totalSize, total_size);
+      write_cursor_little(header.chunkOffset, offset);
+      write_cursor_little(header.chunkSize, chunk_size);
+      std::memcpy(frame.data(), &header, sizeof(header));
+      std::memcpy(frame.data() + sizeof(header), text.data() + offset, chunk_size);
+      frames.push_back(std::move(frame));
+      offset += chunk_size;
+    }
+    session->control.clipboard_offer_queue->raise(std::move(frames));
+    BOOST_LOG(info) << "Queued PLANK clipboard offer generation "sv << generation
+                    << " ("sv << text.size() << " bytes)"sv;
+    return true;
+  }
+
+  bool queue_client_clipboard_offer(session_t *session, std::vector<std::uint8_t> text) {
+    if (!clipboard::valid_utf8(text.data(), text.size())) {
+      return false;
+    }
+    const auto text_size = text.size();
+    session->client_clipboard_inbox.store(std::move(text));
+    BOOST_LOG(info) << "Queued PLANK clipboard offer from client ("sv
+                    << text_size << " bytes)"sv;
+    return true;
+  }
+
+  bool handle_client_clipboard_offer(session_t *session, const std::uint8_t *payload, std::size_t payload_size) {
+    if (!clipboard_sync_enabled(session) || !clipboard_backend_available(session) ||
+        payload == nullptr ||
+        payload_size < sizeof(PLANK_CLIPBOARD_WIRE_HEADER) ||
+        payload_size > sizeof(PLANK_CLIPBOARD_WIRE_HEADER) + PLANK_CLIPBOARD_MAX_INPUT_CHUNK_SIZE) {
+      return false;
+    }
+
+    auto result = session->client_clipboard_receiver.append(
+      payload,
+      payload_size,
+      PLANK_CLIPBOARD_MAX_INPUT_CHUNK_SIZE
+    );
+    switch (result.status) {
+      case clipboard::receive_status_e::ignored:
+      case clipboard::receive_status_e::incomplete:
+        return true;
+      case clipboard::receive_status_e::complete:
+        return queue_client_clipboard_offer(session, std::move(result.text));
+      case clipboard::receive_status_e::rejected:
+        return false;
+    }
+    return false;
+  }
+
+  bool queue_cursor_shape(session_t *session, platf::cursor_image_t &image, unsigned long &queued_serial) {
+    if (image.serial == queued_serial) {
+      return true;
+    }
+
+    const auto width = static_cast<std::uint32_t>(image.width);
+    const auto height = static_cast<std::uint32_t>(image.height);
+    const auto image_size_64 = static_cast<std::uint64_t>(width) * height * 4U;
+    // Xorg represents the hidden pointer as a transparent 1x1 image whose
+    // nominal hotspot may sit just outside that placeholder. The hotspot is
+    // irrelevant while invisible, so normalize it instead of rejecting it.
+    if (!image.visible && width != 0 && height != 0) {
+      image.hotspot_x = std::clamp(image.hotspot_x, 0, image.width - 1);
+      image.hotspot_y = std::clamp(image.hotspot_y, 0, image.height - 1);
+    }
+    if (width == 0 || height == 0 ||
+        width > PLANK_CURSOR_MAX_DIMENSION || height > PLANK_CURSOR_MAX_DIMENSION ||
+        image_size_64 > PLANK_CURSOR_MAX_IMAGE_SIZE ||
+        image.hotspot_x < 0 || image.hotspot_y < 0 ||
+        image.hotspot_x >= image.width || image.hotspot_y >= image.height) {
+      BOOST_LOG(error) << "Invalid X11 cursor geometry for PLANK local cursor transport: "sv
+                       << image.width << 'x' << image.height << " hotspot="sv
+                       << image.hotspot_x << ',' << image.hotspot_y;
+      return false;
+    }
+
+    const auto image_size = static_cast<std::uint32_t>(image_size_64);
+    std::vector<std::vector<std::uint8_t>> frames;
+    for (std::uint32_t offset = 0; offset < image_size;) {
+      const auto chunk_size = std::min<std::uint32_t>(
+        PLANK_CURSOR_MAX_CHUNK_SIZE,
+        image_size - offset
+      );
+      std::vector<std::uint8_t> frame(sizeof(PLANK_CURSOR_WIRE_HEADER) + chunk_size);
+      PLANK_CURSOR_WIRE_HEADER header {};
+      write_cursor_little(header.magic, static_cast<std::uint32_t>(PLANK_CURSOR_WIRE_MAGIC));
+      write_cursor_little(header.version, static_cast<std::uint16_t>(PLANK_CURSOR_WIRE_VERSION));
+      write_cursor_little(header.pixelFormat, static_cast<std::uint16_t>(PLANK_CURSOR_PIXEL_FORMAT_ARGB8888));
+      std::uint32_t flags = image.visible ? PLANK_CURSOR_FLAG_VISIBLE : 0U;
+      if (offset == 0) {
+        flags |= PLANK_CURSOR_FLAG_FIRST_CHUNK;
+      }
+      if (offset + chunk_size == image_size) {
+        flags |= PLANK_CURSOR_FLAG_LAST_CHUNK;
+      }
+      write_cursor_little(header.flags, flags);
+      write_cursor_little(header.generation, static_cast<std::uint64_t>(image.serial));
+      write_cursor_little(header.width, width);
+      write_cursor_little(header.height, height);
+      write_cursor_little(header.hotspotX, static_cast<std::uint32_t>(image.hotspot_x));
+      write_cursor_little(header.hotspotY, static_cast<std::uint32_t>(image.hotspot_y));
+      write_cursor_little(header.imageSize, image_size);
+      write_cursor_little(header.chunkOffset, offset);
+      write_cursor_little(header.chunkSize, chunk_size);
+      std::memcpy(frame.data(), &header, sizeof(header));
+      std::memcpy(frame.data() + sizeof(header), image.data + offset, chunk_size);
+      frames.emplace_back(std::move(frame));
+      offset += chunk_size;
+    }
+    session->control.cursor_shape_queue->raise(std::move(frames));
+
+    queued_serial = image.serial;
+    BOOST_LOG(debug) << "Queued PLANK local cursor generation "sv
+                     << static_cast<std::uint64_t>(image.serial) << " ("sv
+                     << image.width << 'x' << image.height << ", hotspot "sv
+                     << image.hotspot_x << ',' << image.hotspot_y << ")"sv;
+    return true;
+  }
+
+  bool queue_cursor_position(session_t *session, const platf::x11::cursor_position_t &root_position, std::uint64_t &position_sequence) {
+    if (root_position.desktop_width <= 0 || root_position.desktop_height <= 0 ||
+        session->config.monitor.width <= 0 || session->config.monitor.height <= 0) {
+      BOOST_LOG(error) << "Invalid desktop/video geometry for PLANK cursor position transport"sv;
+      return false;
+    }
+
+    const auto frame_width = session->config.monitor.width;
+    const auto frame_height = session->config.monitor.height;
+    const auto scale = std::min(
+      frame_width / static_cast<double>(root_position.desktop_width),
+      frame_height / static_cast<double>(root_position.desktop_height)
+    );
+    const auto content_width = std::max(
+      1,
+      static_cast<int>(root_position.desktop_width * scale)
+    );
+    const auto content_height = std::max(
+      1,
+      static_cast<int>(root_position.desktop_height * scale)
+    );
+    const auto content_x = (frame_width - content_width) / 2;
+    const auto content_y = (frame_height - content_height) / 2;
+    const auto root_x = std::clamp(
+      root_position.x,
+      0,
+      root_position.desktop_width - 1
+    );
+    const auto root_y = std::clamp(
+      root_position.y,
+      0,
+      root_position.desktop_height - 1
+    );
+    const auto frame_x = std::clamp(
+      content_x + static_cast<int>(std::lround(root_x * scale)),
+      0,
+      frame_width - 1
+    );
+    const auto frame_y = std::clamp(
+      content_y + static_cast<int>(std::lround(root_y * scale)),
+      0,
+      frame_height - 1
+    );
+
+    PLANK_CURSOR_POSITION_WIRE_MESSAGE position {};
+    write_cursor_little(position.magic, static_cast<std::uint32_t>(PLANK_CURSOR_POSITION_WIRE_MAGIC));
+    write_cursor_little(position.version, static_cast<std::uint16_t>(PLANK_CURSOR_POSITION_WIRE_VERSION));
+    write_cursor_little(position.sequence, ++position_sequence);
+    write_cursor_little(position.x, static_cast<std::uint32_t>(frame_x));
+    write_cursor_little(position.y, static_cast<std::uint32_t>(frame_y));
+    write_cursor_little(position.frameWidth, static_cast<std::uint32_t>(frame_width));
+    write_cursor_little(position.frameHeight, static_cast<std::uint32_t>(frame_height));
+    session->control.cursor_position_event->raise(position);
+    return true;
+  }
+
+  void localCursorThread(std::stop_token stop_token, session_t *session) {
+    platf::set_thread_name("sc::cursor");
+
+#if defined(__linux__) && defined(SUNSHINE_BUILD_X11)
+    auto cursor = platf::x11::cursor_t::make();
+    if (!cursor || !cursor->subscribe_shape_events()) {
+      BOOST_LOG(error) << "Unable to initialize X11 cursor monitoring for PLANK"sv;
+      session::stop(*session);
+      return;
+    }
+
+    platf::cursor_image_t image {};
+    unsigned long queued_serial = std::numeric_limits<unsigned long>::max();
+    if (!cursor->capture(image) ||
+        !queue_cursor_shape(session, image, queued_serial)) {
+      BOOST_LOG(error) << "Unable to capture the initial X11 cursor through XFixes"sv;
+      session::stop(*session);
+      return;
+    }
+
+    BOOST_LOG(info) << "PLANK cursor position uses fixed-deadline XQueryPointer sampling; cursor shape uses XFixes notifications"sv;
+    std::uint64_t position_sequence = 0;
+    constexpr auto cursor_sample_period = 16'666'667ns;
+    static_assert(cursor_sample_period.count() > 0);
+    auto next_cursor_sample = std::chrono::steady_clock::now();
+
+    while (!stop_token.stop_requested() && !session->shutdown_event->peek()) {
+      platf::x11::cursor_position_t root_position {};
+      if (!cursor->query_position(root_position) ||
+          !queue_cursor_position(session, root_position, position_sequence)) {
+        BOOST_LOG(error) << "Unable to query the active X11 pointer position"sv;
+        session::stop(*session);
+        return;
+      }
+
+      const int shape_status = cursor->consume_shape_change();
+      if (shape_status < 0) {
+        BOOST_LOG(error) << "Unable to monitor XFixes cursor-shape changes"sv;
+        session::stop(*session);
+        return;
+      }
+      if (shape_status > 0 &&
+          (!cursor->capture(image) ||
+           !queue_cursor_shape(session, image, queued_serial))) {
+        BOOST_LOG(error) << "Unable to refresh the active X11 cursor through XFixes"sv;
+        session::stop(*session);
+        return;
+      }
+
+      next_cursor_sample += cursor_sample_period;
+      const auto now = std::chrono::steady_clock::now();
+      if (next_cursor_sample <= now) {
+        const auto missed_samples =
+          (now - next_cursor_sample) / cursor_sample_period + 1;
+        next_cursor_sample += cursor_sample_period * missed_samples;
+      }
+      std::this_thread::sleep_until(next_cursor_sample);
+    }
+#else
+    BOOST_LOG(error) << "PLANK local cursor transport requires the Linux X11 host backend"sv;
+    session::stop(*session);
+#endif
+  }
+
+  void localClipboardThread(std::stop_token stop_token, session_t *session) {
+    platf::set_thread_name("sc::clipboard");
+
+#if defined(__linux__) && defined(SUNSHINE_BUILD_X11)
+    if (!clipboard_sync_enabled(session) || !session->clipboard) {
+      return;
+    }
+
+    BOOST_LOG(info) << "PLANK clipboard sync watching X11 CLIPBOARD"sv;
+    while (!stop_token.stop_requested() && !session->shutdown_event->peek()) {
+      if (auto pending = session->client_clipboard_inbox.take()) {
+        if (!session->clipboard->set_text(*pending)) {
+          BOOST_LOG(error) << "Unable to apply a PLANK clipboard offer to X11"sv;
+          session::stop(*session);
+          return;
+        }
+        BOOST_LOG(info) << "Applied PLANK clipboard offer from client ("sv
+                        << pending->size() << " bytes)"sv;
+      }
+      std::string text;
+      if (session->clipboard->poll_change(text)) {
+        if (!queue_clipboard_offer(session, text)) {
+          BOOST_LOG(warning) << "Unable to queue a PLANK clipboard offer"sv;
+        }
+      }
+      if (!session->clipboard->wait_for_activity()) {
+        BOOST_LOG(error) << "Lost the X11 clipboard connection"sv;
+        session::stop(*session);
+        return;
+      }
+    }
+#else
+    (void) session;
+#endif
+  }
+
+#ifdef PLANK_TRANSPORT
+  /** @brief Report the encode thread's decision and retain the newest reply if QUIC is busy. */
+  static void send_pending_bitrate(session_t *session) {
+    auto &control = session->control;
+    const auto latest = control.bitrate_results->try_pop();
+    if (latest) control.pending_bitrate = *latest;
+    if (!control.pending_bitrate) return;
+
+    const auto [requested_kbps, applied_kbps] = *control.pending_bitrate;
+    const auto rate = plank::bitrate::transport_for(applied_kbps, config::stream.transport_peak_percentage);
+    auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(session->plank_transport_endpoint.get());
+    if (latest && plank_transport_native_set_video_bitrate(endpoint, rate.target_kbps, rate.peak_kbps) != PLANK_TRANSPORT_OK) {
+      BOOST_LOG(error) << "PLANK transport could not apply the encoder's confirmed rate"sv;
+      session::stop(*session);
+      return;
+    }
+    const std::uint32_t values[] {
+      static_cast<std::uint32_t>(requested_kbps),
+      static_cast<std::uint32_t>(applied_kbps),
+      static_cast<std::uint32_t>(rate.peak_kbps),
+    };
+    std::array<std::uint8_t, PLANK_TRANSPORT_CONTROL_MAX_PACKET_SIZE> packet {};
+    std::size_t packet_size = 0;
+    const auto encode_result = plank_transport_control_encode(
+      PLANK_TRANSPORT_CONTROL_VIDEO_BITRATE_APPLIED,
+      values,
+      std::size(values),
+      packet.data(),
+      packet.size(),
+      &packet_size
+    );
+    const auto result = encode_result != 0 ? PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT :
+                                             plank_transport_native_data_send(endpoint, packet.data(), packet_size);
+    if (result == PLANK_TRANSPORT_TIMEOUT) return;
+    control.pending_bitrate.reset();
+    if (result != PLANK_TRANSPORT_OK) {
+      BOOST_LOG(error) << "PlankTransport bitrate acknowledgement failed with result "sv
+                       << result;
+      session::stop(*session);
+      return;
+    }
+    BOOST_LOG(info) << "Confirmed PLANK encoder target over PlankTransport: requested="sv
+                    << requested_kbps << " Kbps, applied="sv << applied_kbps
+                    << " Kbps, peak="sv << rate.peak_kbps << " Kbps"sv;
+  }
+
+  void drain_plank_transport_control(session_t *session, std::array<std::uint8_t, PLANK_TRANSPORT_CONTROL_MAX_PACKET_SIZE> &packet) {
+    if (!session->plank_transport_endpoint) {
+      return;
+    }
+
+    auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(session->plank_transport_endpoint.get());
+    for (int drained = 0; drained < PLANK_TRANSPORT_CONTROL_DRAIN_LIMIT; ++drained) {
+      std::size_t packet_size = 0;
+      const auto result = plank_transport_native_data_receive(
+        endpoint,
+        packet.data(),
+        packet.size(),
+        &packet_size,
+        0
+      );
+      if (result == PLANK_TRANSPORT_TIMEOUT) {
+        return;
+      }
+      if (result != PLANK_TRANSPORT_OK || packet_size > packet.size()) {
+        const auto state = plank_transport_native_endpoint_state(endpoint);
+        if (result == PLANK_TRANSPORT_ERROR_INVALID_STATE || state != PLANK_TRANSPORT_STATE_READY) {
+          BOOST_LOG(info) << "PlankTransport peer closed its native control channel"sv;
+        } else {
+          BOOST_LOG(error) << "PlankTransport control receive failed: result="sv << result
+                           << ", packet_size="sv << packet_size;
+        }
+        session::stop(*session);
+        return;
+      }
+
+      PlankTransportControlPacket control {};
+      if (plank_transport_control_decode(packet.data(), packet_size, &control)) {
+        BOOST_LOG(error) << "Rejected malformed PlankTransport control packet"sv;
+        session::stop(*session);
+        return;
+      }
+      switch (control.type) {
+        case PLANK_TRANSPORT_CONTROL_CLIENT_DISCONNECT:
+          if (control.payload_size != 0) {
+            BOOST_LOG(error) << "Rejected malformed PlankTransport disconnect"sv;
+          } else {
+            BOOST_LOG(info) << "PlankTransport client requested a clean disconnect"sv;
+          }
+          session::stop(*session);
+          return;
+        case PLANK_TRANSPORT_CONTROL_REQUEST_IDR:
+          if (control.payload_size != 0) {
+            BOOST_LOG(error) << "Rejected malformed PlankTransport IDR request"sv;
+            session::stop(*session);
+            return;
+          }
+          session->video.idr_events->raise(true);
+          break;
+        case PLANK_TRANSPORT_CONTROL_INVALIDATE_REFERENCE_FRAMES:
+          if (control.payload_size != 2 * sizeof(std::uint32_t) ||
+              plank_transport_control_read_u32(control.payload) >
+                plank_transport_control_read_u32(control.payload + 4)) {
+            BOOST_LOG(error) << "Rejected malformed PlankTransport reference-frame request"sv;
+            session::stop(*session);
+            return;
+          }
+          session->video.invalidate_ref_frames_events->raise(
+            std::make_pair(plank_transport_control_read_u32(control.payload), plank_transport_control_read_u32(control.payload + 4))
+          );
+          break;
+        case PLANK_TRANSPORT_CONTROL_SET_VIDEO_BITRATE:
+          {
+            const auto bitrate = control.payload_size == sizeof(std::uint32_t) ?
+                                   plank::bitrate::validate_target(
+                                     plank_transport_control_read_u32(control.payload)
+                                   ) :
+                                   std::nullopt;
+            if (!bitrate) {
+              BOOST_LOG(error) << "Rejected malformed PlankTransport bitrate request"sv;
+              session::stop(*session);
+              return;
+            }
+            session->control.bitrate_requests->raise(*bitrate);
+            break;
+          }
+        default:
+          BOOST_LOG(error) << "Rejected unexpected client PlankTransport control type "sv
+                           << control.type;
+          session::stop(*session);
+          return;
+      }
+      if (session->state.load(std::memory_order_acquire) == session::state_e::STOPPING) {
+        return;
+      }
+    }
+  }
+#endif
+
+  /**
+   * @brief Run native control reception and Host-to-Client event delivery.
+   *
+   * @param ctx Process-wide native worker state.
+   */
+  void controlBroadcastThread(broadcast_ctx_t *ctx) {
+    platf::set_thread_name("stream::nativeControl");
+    platf::adjust_thread_priority(platf::thread_priority_e::critical);
+
+    auto shutdown_event = mail::man->event<bool>(mail::shutdown);
+    auto broadcast_shutdown_event = mail::man->event<bool>(mail::broadcast_shutdown);
+#ifdef PLANK_TRANSPORT
+    std::array<std::uint8_t, PLANK_TRANSPORT_CONTROL_MAX_PACKET_SIZE> control_packet;
+#endif
+
+    while (!shutdown_event->peek() && !broadcast_shutdown_event->peek()) {
+      {
+        auto sessions = ctx->sessions.lock();
+        KITTY_WHILE_LOOP(auto pos = std::begin(*ctx->sessions), pos != std::end(*ctx->sessions), {
+          if (shutdown_event->peek() || broadcast_shutdown_event->peek()) {
+            break;
+          }
+
+          auto session = *pos;
+#ifdef PLANK_TRANSPORT
+          drain_plank_transport_control(session, control_packet);
+#endif
+          if (session->state.load(std::memory_order_acquire) == session::state_e::STOPPING) {
+            pos = ctx->sessions->erase(pos);
+            session->controlEnd.raise(true);
+            continue;
+          }
+
+          if (!session->cursorThread.joinable()) {
+            session->cursorThread = std::jthread(localCursorThread, session);
+          }
+
+          auto &raw_hid_feedback_queue = session->control.raw_hid_feedback_queue;
+          auto &raw_hid_pending = session->control.raw_hid_pending;
+          const auto raw_hid_result = raw_hid::drain_feedback(raw_hid_feedback_queue, raw_hid_pending, [&](const auto &frame) {
+            return send_raw_hid_control(session, frame);
+          });
+          if (raw_hid_result != PLANK_TRANSPORT_OK && raw_hid_result != PLANK_TRANSPORT_TIMEOUT) {
+            BOOST_LOG(warning) << "Unable to retain reliable raw HID control; releasing session input"sv;
+            session::stop(*session);
+          }
+
+          auto &cursor_shape_queue = session->control.cursor_shape_queue;
+          while (cursor_shape_queue->peek()) {
+            const auto frames = cursor_shape_queue->pop();
+            for (const auto &frame : *frames) {
+              if (send_cursor_shape_control(session, frame)) {
+                BOOST_LOG(warning) << "Unable to send a PLANK local cursor chunk"sv;
+                session::stop(*session);
+                break;
+              }
+            }
+          }
+
+          if (const auto position = session->control.cursor_position_event->try_pop()) {
+            if (send_cursor_position_control(session, *position)) {
+              BOOST_LOG(debug) << "Unable to send a PLANK cursor position sample"sv;
+            }
+          }
+
+          auto &control = session->control;
+          send_pending_bitrate(session);
+          send_pending_video_details(session);
+          if (auto frames = control.clipboard_offer_queue->try_pop()) {
+            control.clipboard_pending = std::move(*frames);
+            control.clipboard_next = 0;
+          }
+          // Bounded fair drain. Queue pressure is not a disconnected peer;
+          // retain precisely the unsent chunk instead of restarting a copy.
+          for (unsigned count = 0; count < 2 && control.clipboard_next < control.clipboard_pending.size(); ++count) {
+            const auto result = send_clipboard_offer_control(session, control.clipboard_pending[control.clipboard_next]);
+            if (result == PLANK_TRANSPORT_TIMEOUT)
+              break;
+            if (result != PLANK_TRANSPORT_OK) {
+              BOOST_LOG(warning) << "Unable to send a PLANK clipboard offer chunk"sv;
+              session::stop(*session);
+              break;
+            }
+            ++control.clipboard_next;
+          }
+          if (control.clipboard_next == control.clipboard_pending.size()) {
+            control.clipboard_pending.clear();
+            control.clipboard_next = 0;
+          }
+
+          ++pos;
+        })
+      }
+
+      if (proc::proc.running() == 0) {
+        BOOST_LOG(info) << "Process terminated"sv;
+        break;
+      }
+
+      // Cursor position is a locally rendered 60 Hz interaction path. Keep
+      // native control draining below one frame without polling in a busy loop.
+      std::this_thread::sleep_for(8ms);
+    }
+
+    auto sessions = ctx->sessions.lock();
+    for (auto *session : *ctx->sessions) {
+#ifdef PLANK_TRANSPORT
+      if (send_host_termination(
+            session,
+            PLANK_TRANSPORT_TERMINATION_GRACEFUL
+          ) != 0) {
+        BOOST_LOG(warning) << "Couldn't send PlankTransport termination code"sv;
+      }
+#endif
+      session->shutdown_event->raise(true);
+      session->controlEnd.raise(true);
+    }
+  }
+
+  /**
+   * @brief Submit complete encoded video frames to the native transport.
+   */
+  void videoBroadcastThread() {
+    auto shutdown_event = mail::man->event<bool>(mail::broadcast_shutdown);
+    auto packets = mail::man->queue<video::packet_t>(mail::video_packets);
+#ifdef PLANK_TRANSPORT
+    const auto video_epoch = std::chrono::steady_clock::now();
+#endif
+
+    platf::set_thread_name("stream::videoBroadcast");
+    platf::adjust_thread_priority(platf::thread_priority_e::high);
+
+    logging::min_max_avg_periodic_logger<double> frame_processing_latency_logger(
+      debug,
+      "Frame processing latency",
+      "ms"
+    );
+    logging::time_delta_periodic_logger frame_transport_latency_logger(
+      debug,
+      "Native transport: video submission latency"
+    );
+
+    while (auto packet = packets->pop()) {
+      if (shutdown_event->peek()) {
+        break;
+      }
+
+      auto *session = static_cast<session_t *>(packet->channel_data);
+      std::string_view payload {
+        reinterpret_cast<const char *>(packet->data.data()),
+        packet->data.size()
+      };
+#ifdef PLANK_TRANSPORT
+      if (!session->plank_transport_endpoint) {
+        BOOST_LOG(error) << "Native video frame has no PlankTransport endpoint"sv;
+        session::stop(*session);
+        continue;
+      }
+
+      PlankTransportNativeVideoFrameInfo frame_info {};
+      frame_info.struct_size = sizeof(frame_info);
+      if (session->config.monitor.videoFormat == 0) {
+        frame_info.codec = PLANK_TRANSPORT_NATIVE_VIDEO_CODEC_H264;
+      } else if (session->config.monitor.videoFormat == 1) {
+        frame_info.codec = PLANK_TRANSPORT_NATIVE_VIDEO_CODEC_HEVC;
+      } else {
+        BOOST_LOG(error) << "PlankTransport native transport cannot carry video format "sv
+                         << session->config.monitor.videoFormat;
+        session::stop(*session);
+        continue;
+      }
+
+      frame_info.flags = packet->idr ? PLANK_TRANSPORT_NATIVE_VIDEO_FLAG_KEY : 0;
+      frame_info.frame_number = static_cast<std::uint64_t>(packet->frame_index);
+      const auto frame_time = packet->frame_timestamp.value_or(
+        std::chrono::steady_clock::now()
+      );
+      using native_video_tick =
+        std::chrono::duration<std::uint64_t, std::ratio<1, 90000>>;
+      frame_info.pts = std::chrono::duration_cast<native_video_tick>(
+                         frame_time - video_epoch
+      )
+                         .count();
+
+      if (packet->frame_timestamp) {
+        const auto latency_us = std::chrono::duration_cast<std::chrono::microseconds>(
+                                  std::chrono::steady_clock::now() - *packet->frame_timestamp
+        )
+                                  .count();
+        const auto latency_tenths_ms = static_cast<std::uint16_t>(
+          std::clamp<decltype(latency_us)>(
+            (latency_us + 50) / 100,
+            0,
+            std::numeric_limits<std::uint16_t>::max()
+          )
+        );
+        frame_info.host_processing_latency = latency_tenths_ms;
+        frame_processing_latency_logger.collect_and_log(latency_tenths_ms / 10.0);
+      }
+
+      auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(
+        session->plank_transport_endpoint.get()
+      );
+      frame_transport_latency_logger.first_point_now();
+      const auto result = plank_transport_native_video_send(
+        endpoint,
+        &frame_info,
+        reinterpret_cast<const std::uint8_t *>(payload.data()),
+        payload.size()
+      );
+      frame_transport_latency_logger.second_point_now_and_log();
+      if (result < PLANK_TRANSPORT_OK) {
+        const auto state = plank_transport_native_endpoint_state(endpoint);
+        if (result == PLANK_TRANSPORT_ERROR_INVALID_STATE ||
+            state != PLANK_TRANSPORT_STATE_READY) {
+          BOOST_LOG(info) << "PlankTransport native video peer has closed"sv;
+        } else {
+          BOOST_LOG(error) << "PlankTransport native video submission failed with result "sv
+                           << result;
+        }
+        session::stop(*session);
+      } else if (result == PLANK_TRANSPORT_DROPPED) {
+        BOOST_LOG(warning) << "PlankTransport native video queue replaced an old frame"sv;
+      }
+#else
+      BOOST_LOG(error) << "PLANK Host was built without native video transport"sv;
+      session::stop(*session);
+#endif
+    }
+
+    shutdown_event->raise(true);
+  }
+
+  /**
+   * @brief Submit raw Opus packets to the native transport.
+   */
+  void audioBroadcastThread() {
+    auto shutdown_event = mail::man->event<bool>(mail::broadcast_shutdown);
+    auto packets = mail::man->queue<audio::packet_t>(mail::audio_packets);
+
+    platf::set_thread_name("stream::audioBroadcast");
+    platf::adjust_thread_priority(platf::thread_priority_e::high);
+
+    while (auto packet = packets->pop()) {
+      if (shutdown_event->peek()) {
+        break;
+      }
+
+      auto &channel_data = std::get<0>(*packet);
+      auto *session = static_cast<session_t *>(channel_data);
+
+#ifdef PLANK_TRANSPORT
+      auto &packet_data = std::get<1>(*packet);
+      if (!session->plank_transport_endpoint) {
+        BOOST_LOG(error) << "Native audio packet has no PlankTransport endpoint"sv;
+        session::stop(*session);
+        continue;
+      }
+
+      PlankTransportNativeAudioPacketInfo packet_info {};
+      packet_info.struct_size = sizeof(packet_info);
+      packet_info.frame_samples = static_cast<std::uint16_t>(
+        session->config.audio.packetDuration * 48
+      );
+      packet_info.pts = session->audio.timestamp;
+      auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(
+        session->plank_transport_endpoint.get()
+      );
+      const auto result = plank_transport_native_audio_send(
+        endpoint,
+        &packet_info,
+        packet_data.begin(),
+        packet_data.size()
+      );
+      if (result < PLANK_TRANSPORT_OK) {
+        const auto state = plank_transport_native_endpoint_state(endpoint);
+        if (result == PLANK_TRANSPORT_ERROR_INVALID_STATE ||
+            state != PLANK_TRANSPORT_STATE_READY) {
+          BOOST_LOG(info) << "PlankTransport native audio peer has closed"sv;
+        } else {
+          BOOST_LOG(error) << "PlankTransport native audio submission failed with result "sv
+                           << result;
+        }
+        session::stop(*session);
+      } else if (result == PLANK_TRANSPORT_DROPPED) {
+        BOOST_LOG(warning) << "PlankTransport native audio queue replaced an old packet"sv;
+      }
+#else
+      BOOST_LOG(error) << "PLANK Host was built without native audio transport"sv;
+      session::stop(*session);
+#endif
+      session->audio.timestamp += session->config.audio.packetDuration;
+    }
+
+    shutdown_event->raise(true);
+  }
+
+  /**
+   * @brief Start the native PLANK media and control workers.
+   */
+  int start_broadcast(broadcast_ctx_t &ctx) {
+    // PlankTransport owns the only active data-plane socket. These workers retain
+    // the capture/encode and client-callback contracts without binding the
+    // superseded GameStream control, video, or audio ports.
+    ctx.video_thread = std::jthread {videoBroadcastThread};
+    ctx.audio_thread = std::jthread {audioBroadcastThread};
+    ctx.control_thread = std::jthread {controlBroadcastThread, &ctx};
+    return 0;
+  }
+
+  /**
+   * @brief Stop broadcast processing.
+   */
+  void end_broadcast(broadcast_ctx_t &ctx) {
+    auto broadcast_shutdown_event = mail::man->event<bool>(mail::broadcast_shutdown);
+
+    broadcast_shutdown_event->raise(true);
+
+    auto video_packets = mail::man->queue<video::packet_t>(mail::video_packets);
+    auto audio_packets = mail::man->queue<audio::packet_t>(mail::audio_packets);
+
+    // Minimize delay stopping video/audio threads
+    video_packets->stop();
+    audio_packets->stop();
+
+    video_packets.reset();
+    audio_packets.reset();
+
+    BOOST_LOG(debug) << "Waiting for main video thread to end..."sv;
+    ctx.video_thread.join();
+    BOOST_LOG(debug) << "Waiting for main audio thread to end..."sv;
+    ctx.audio_thread.join();
+    BOOST_LOG(debug) << "Waiting for main control thread to end..."sv;
+    ctx.control_thread.join();
+    BOOST_LOG(debug) << "All broadcasting threads ended"sv;
+
+    broadcast_shutdown_event->reset();
+  }
+
+  /**
+   * @brief Run the session video capture and encode thread.
+   *
+   * @param session Active streaming or pairing session for the request.
+   */
+  void videoThread(session_t *session) {
+    platf::set_thread_name("session::video");
+    auto fg = util::fail_guard([&]() {
+      session::stop(*session);
+    });
+
+    while_starting_do_nothing(session->state);
+
+    BOOST_LOG(debug) << "Start capturing Video"sv;
+    video::capture(session->mail, session->config.monitor, session);
+  }
+
+  /**
+   * @brief Run the session audio capture and encode thread.
+   *
+   * @param session Active streaming or pairing session for the request.
+   */
+  void audioThread(session_t *session) {
+    platf::set_thread_name("session::audio");
+    auto fg = util::fail_guard([&]() {
+      session::stop(*session);
+    });
+
+    while_starting_do_nothing(session->state);
+
+    BOOST_LOG(debug) << "Start capturing Audio"sv;
+    audio::capture(session->mail, session->config.audio, session);
+  }
+
+#ifdef PLANK_TRANSPORT
+  void nativeInputThread(std::stop_token stop_token, session_t *session) {
+    platf::set_thread_name("session::input");
+    platf::adjust_thread_priority(platf::thread_priority_e::critical);
+    auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(session->plank_transport_endpoint.get());
+    std::array<std::uint8_t, PLANK_TRANSPORT_INPUT_MAX_PAYLOAD_SIZE> payload {};
+
+    while_starting_do_nothing(session->state);
+    while (!stop_token.stop_requested() && !session->shutdown_event->peek()) {
+      std::uint8_t type = 0;
+      std::size_t payload_size = 0;
+      const auto result = plank_transport_native_input_receive(
+        endpoint,
+        &type,
+        payload.data(),
+        payload.size(),
+        &payload_size,
+        50
+      );
+      if (result == PLANK_TRANSPORT_TIMEOUT) {
+        continue;
+      }
+      if (result != PLANK_TRANSPORT_OK) {
+        const auto state = plank_transport_native_endpoint_state(endpoint);
+        if (!stop_token.stop_requested() && !session->shutdown_event->peek()) {
+          if (result == PLANK_TRANSPORT_ERROR_INVALID_STATE || state != PLANK_TRANSPORT_STATE_READY) {
+            BOOST_LOG(info) << "KyProto native input peer closed"sv;
+          } else {
+            BOOST_LOG(error) << "KyProto native input receive failed: result="sv << result;
+          }
+          session::stop(*session);
+        }
+        return;
+      }
+      if (payload_size > payload.size()) {
+        BOOST_LOG(error) << "Rejected oversized KyProto native input message: type="sv
+                         << static_cast<unsigned>(type) << ", size="sv << payload_size;
+        session::stop(*session);
+        return;
+      }
+      if (type == PLANK_TRANSPORT_INPUT_CLIPBOARD_OFFER) {
+        if (!handle_client_clipboard_offer(
+              session,
+              payload.data(),
+              payload_size
+            )) {
+          BOOST_LOG(error) << "Rejected malformed PLANK clipboard offer from client"sv;
+          session::stop(*session);
+          return;
+        }
+        continue;
+      }
+      if (!input::native(session->input, type, payload.data(), payload_size)) {
+        BOOST_LOG(error) << "Rejected malformed KyProto native input message: type="sv
+                         << static_cast<unsigned>(type) << ", size="sv << payload_size;
+        session::stop(*session);
+        return;
+      }
+    }
+  }
+#endif
+
+  namespace session {
+    std::atomic_uint running_sessions;  ///< Running sessions.
+
+    /**
+     * @brief Platform handle returned from stream setup.
+     */
+    state_e state(session_t &session) {
+      return session.state.load(std::memory_order_relaxed);
+    }
+
+    /**
+     * @brief Stop the active streaming session and prevent new packets from being queued.
+     */
+    void stop(session_t &session) {
+      while_starting_do_nothing(session.state);
+      auto expected = state_e::RUNNING;
+      auto already_stopping = !session.state.compare_exchange_strong(expected, state_e::STOPPING);
+      if (already_stopping) {
+        return;
+      }
+
+      session.shutdown_event->raise(true);
+      session.cursorThread.request_stop();
+      session.clipboardThread.request_stop();
+      session.inputThread.request_stop();
+    }
+
+    void stop(session_t &session, const std::uint32_t termination_reason) {
+      stop(session);
+#ifdef PLANK_TRANSPORT
+      if (send_host_termination(&session, termination_reason) != 0) {
+        BOOST_LOG(warning) << "Couldn't send PlankTransport termination code"sv;
+      }
+#else
+      (void) termination_reason;
+#endif
+    }
+
+    void enable_video_details(session_t &session) {
+      session.control.details_ready.store(true, std::memory_order_release);
+    }
+
+    void notify_desktop_handoff(session_t &session) {
+#ifdef PLANK_TRANSPORT
+      if (state(session) != state_e::RUNNING || !session.plank_transport_endpoint) {
+        return;
+      }
+      std::array<std::uint8_t, PLANK_TRANSPORT_CONTROL_HEADER_SIZE> packet {};
+      std::size_t size = 0;
+      if (plank_transport_control_encode(PLANK_TRANSPORT_CONTROL_HOST_DESKTOP_HANDOFF, nullptr, 0, packet.data(), packet.size(), &size) != 0) {
+        return;
+      }
+      auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(session.plank_transport_endpoint.get());
+      if (plank_transport_native_data_send(endpoint, packet.data(), size) != PLANK_TRANSPORT_OK) {
+        BOOST_LOG(warning) << "Couldn't announce desktop handoff; client will use ordinary reconnect status"sv;
+      }
+#endif
+    }
+
+    /**
+     * @brief Wait for worker threads owned by the session to exit.
+     */
+    void join(session_t &session) {
+      // Current Nvidia drivers have a bug where NVENC can deadlock the encoder thread with hardware-accelerated
+      // GPU scheduling enabled. If this happens, we will terminate ourselves and the service can restart.
+      // The alternative is that Sunshine can never start another session until it's manually restarted.
+      auto task = []() {
+        BOOST_LOG(fatal) << "Hang detected! Session failed to terminate in 10 seconds."sv;
+        logging::log_flush();
+        lifetime::debug_trap();
+      };
+      auto force_kill = task_pool.pushDelayed(task, 10s).task_id;
+      auto fg = util::fail_guard([&force_kill]() {
+        // Cancel the kill task if we manage to return from this function
+        task_pool.cancel(force_kill);
+      });
+
+      BOOST_LOG(debug) << "Waiting for video to end..."sv;
+      session.videoThread.join();
+      BOOST_LOG(debug) << "Waiting for audio to end..."sv;
+      session.audioThread.join();
+      BOOST_LOG(debug) << "Waiting for local cursor monitor to end..."sv;
+      if (session.cursorThread.joinable()) {
+        session.cursorThread.join();
+      }
+      BOOST_LOG(debug) << "Waiting for clipboard monitor to end..."sv;
+      if (session.clipboardThread.joinable()) {
+        session.clipboardThread.join();
+      }
+      BOOST_LOG(debug) << "Waiting for native input to end..."sv;
+      if (session.inputThread.joinable()) {
+        session.inputThread.join();
+      }
+      BOOST_LOG(debug) << "Waiting for control to end..."sv;
+      session.controlEnd.view();
+      // Release held input, but retain desktop-owned device identities for
+      // later connections even when no stream reservation remains.
+      BOOST_LOG(debug) << "Resetting Input..."sv;
+      input::reset(session.input, session.input_connection_id);
+
+#ifdef PLANK_TRANSPORT
+      if (session.plank_transport_endpoint) {
+        PlankTransportNativeStats stats {};
+        stats.struct_size = sizeof(stats);
+        auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(session.plank_transport_endpoint.get());
+        std::array<char, 1024> endpoint_error {};
+        const auto endpoint_error_size = plank_transport_native_endpoint_last_error(
+          endpoint,
+          endpoint_error.data(),
+          endpoint_error.size()
+        );
+        if (endpoint_error_size != 0) {
+          BOOST_LOG(error) << "PlankTransport native endpoint ended: "sv
+                           << endpoint_error.data();
+        }
+        if (plank_transport_native_endpoint_stats(endpoint, &stats) == PLANK_TRANSPORT_OK) {
+          BOOST_LOG(info) << "PlankTransport native transport: video_sent="sv
+                          << stats.video_frames_sent << " frames/"sv
+                          << stats.video_bytes_sent << " bytes, send_queue_drops="sv
+                          << stats.video_send_drops << "; audio_sent="sv
+                          << stats.audio_packets_sent << " packets/"sv
+                          << stats.audio_bytes_sent << " bytes, send_queue_drops="sv
+                          << stats.audio_send_drops << "; input_received="sv
+                          << stats.input_packets_received << "; data_sent="sv
+                          << stats.data_packets_sent << " packets, data_received="sv
+                          << stats.data_packets_received << " packets, QUIC_packets_lost="sv
+                          << stats.quic_packets_lost << ", RTT="sv
+                          << stats.quic_rtt_us << " us, KyProto_drops="sv
+                          << stats.kyproto_packets_dropped;
+        }
+      }
+#endif
+
+      // If this is the last session, invoke the platform callbacks
+      if (--running_sessions == 0) {
+        platf::streaming_will_stop();
+        if (session.plank_display_lease) {
+          const auto released = plank::session::release_display_lease(
+            session.plank_display_lease_uid
+          );
+          if (released != plank::session::display_request_status::submitted) {
+            BOOST_LOG(error) << "Unable to submit the temporary PLANK display-lease release"sv;
+          }
+        }
+      }
+
+      BOOST_LOG(debug) << "Session ended"sv;
+    }
+
+    /**
+     * @brief Start the audio, video, and control workers for a streaming session.
+     */
+    int start(session_t &session, const std::string &addr_string) {
+      (void) addr_string;
+      if (!session.plank_transport_endpoint) {
+        BOOST_LOG(error) << "Refusing to start a session without the required PlankTransport endpoint"sv;
+        return -1;
+      }
+
+      session.input = input::alloc(session.mail, session.input_session_id, session.input_connection_id);
+
+      session.broadcast_ref = broadcast.ref();
+      if (!session.broadcast_ref) {
+        return -1;
+      }
+
+#if defined(__linux__) && defined(SUNSHINE_BUILD_X11)
+      if (clipboard_sync_enabled(&session) && session.clipboard) {
+        session.clipboardThread = std::jthread {localClipboardThread, &session};
+      }
+#endif
+
+      {
+        auto sessions = session.broadcast_ref->sessions.lock();
+        session.broadcast_ref->sessions->push_back(&session);
+      }
+
+      session.audioThread = std::jthread {audioThread, &session};
+      session.videoThread = std::jthread {videoThread, &session};
+#ifdef PLANK_TRANSPORT
+      session.inputThread = std::jthread {nativeInputThread, &session};
+#endif
+
+      session.state.store(state_e::RUNNING, std::memory_order_relaxed);
+
+      // If this is the first session, invoke the platform callbacks
+      if (++running_sessions == 1) {
+        platf::streaming_will_start();
+      }
+
+      return 0;
+    }
+
+    /**
+     * @brief Allocate and initialize platform input state for a stream.
+     */
+    std::shared_ptr<session_t> alloc(config_t &config, session_stream::launch_session_t &launch_session) {
+      auto session = std::make_shared<session_t>();
+
+      auto mail = std::make_shared<safe::mail_raw_t>();
+
+      session->shutdown_event = mail->event<bool>(mail::shutdown);
+      // One controlling stream per graphical worker. Retain its input devices
+      // across reconnect/takeover without a caller-controlled client identifier.
+      session->input_session_id = "plank-desktop";
+      session->plank_display_lease = launch_session.plank_display_lease;
+      session->plank_display_lease_uid =
+        launch_session.plank_display_lease_uid;
+      session->authentication_session = launch_session.authentication_session;
+      session->plank_transport_endpoint = launch_session.plank_transport_endpoint;
+      session->plank_feature_flags = launch_session.plank_feature_flags;
+
+      if (session->plank_display_lease &&
+          plank::session::activate_display_lease(
+            session->plank_display_lease_uid
+          ) != plank::session::display_request_status::submitted) {
+        BOOST_LOG(error) << "Unable to activate the temporary PLANK display lease"sv;
+      }
+
+      session->config = config;
+
+      session->control.raw_hid_feedback_queue = mail->queue<std::vector<std::uint8_t>>(mail::raw_hid_feedback);
+      session->control.cursor_shape_queue =
+        mail->queue<std::vector<std::vector<std::uint8_t>>>(mail::cursor_shape);
+      session->control.video_details = mail->event<PlankVideoDetails>(mail::video_details);
+      session->control.bitrate_requests = mail->event<int>(mail::video_bitrate);
+      session->control.bitrate_results = mail->event<plank::bitrate::applied_target>(mail::video_bitrate_applied);
+      session->control.cursor_position_event =
+        mail->event<PLANK_CURSOR_POSITION_WIRE_MESSAGE>(mail::cursor_position);
+      session->control.clipboard_offer_queue =
+        mail->event<std::vector<std::vector<std::uint8_t>>>(mail::clipboard_offer);
+#if defined(__linux__) && defined(SUNSHINE_BUILD_X11)
+      if ((launch_session.plank_feature_flags & plank::topology::feature_clipboard_sync) != 0) {
+        if (auto clipboard = platf::x11::clipboard_t::make()) {
+          session->clipboard = std::make_shared<platf::x11::clipboard_t>(std::move(*clipboard));
+        } else {
+          BOOST_LOG(error) << "Unable to initialize X11 clipboard bridge for PLANK sync"sv;
+        }
+      }
+#endif
+      session->video.idr_events = mail->event<bool>(mail::idr);
+      session->video.invalidate_ref_frames_events = mail->event<std::pair<int64_t, int64_t>>(mail::invalidate_ref_frames);
+      session->audio.timestamp = 0;
+
+      session->state.store(state_e::STOPPED, std::memory_order_relaxed);
+
+      session->mail = std::move(mail);
+
+      return session;
+    }
+  }  // namespace session
+}  // namespace stream
