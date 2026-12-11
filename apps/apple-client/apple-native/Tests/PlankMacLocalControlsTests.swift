@@ -184,7 +184,11 @@ final class PlankMacMetalView: NSView {
             if full { delegate.windowDidEnterFullScreen(event) }
             else { delegate.windowDidExitFullScreen(event) }
             NotificationCenter.default.post(event)
-            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            // The coordinator enqueues its transition when it receives this notification.
+            // Wait for that main-queue turn before posting the next simulated acknowledgement.
+            var delivered = false
+            DispatchQueue.main.async { delivered = true }
+            check(waitFor { delivered }, "fullscreen notification callbacks ran")
         }
         let left = makeWindow(), right = makeWindow()
         let leftPresentation = PlankMacWindowPresentation(window: left)
@@ -225,8 +229,7 @@ final class PlankMacMetalView: NSView {
         group.toggle(windows: [left, right])
         let failing = left.exitRequests > leftCount + 2 ? left : right
         (failing.delegate as! PlankMacWindowPresentation).windowDidFailToEnterFullScreen(failing)
-        RunLoop.main.run(until: Date().addingTimeInterval(0.02))
-        check(!group.busy, "AppKit failure releases coordinator for retry")
+        check(waitFor { !group.busy }, "AppKit failure releases coordinator for retry")
         left.simulatedFullScreen = true; right.simulatedFullScreen = true
         let groupClient = PlankCoreClient(), leftID = UUID(), rightID = UUID()
         PlankMacSessionWindows.attach(client: groupClient, surface: leftID, window: left)
