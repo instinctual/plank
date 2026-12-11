@@ -325,6 +325,36 @@ class ProductDependencyCacheTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cache.verify_restored(self.root, self.deps, product, keys, {'rust': keys['rust']})
 
+    @unittest.skipUnless(cache.platform.system() == 'Linux', 'Rocky prepared source check')
+    def test_restored_host_media_uses_the_recorded_ffmpeg_object_database(self):
+        script = ROOT / 'scripts/build/bind-prepared-host-ffmpeg.sh'
+        relative = cache.HOST_DEPS + '/third-party/FFmpeg/FFmpeg'
+        upstream = self.root / relative
+        upstream.mkdir(parents=True)
+        subprocess.run(['git', 'init', '-q', str(upstream)], check=True)
+        git = ['git', '-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.org']
+        subprocess.run([*git, '-C', str(upstream), 'commit', '-qm', 'FFmpeg fixture',
+                        '--allow-empty'], check=True)
+        pin = subprocess.check_output([*git, '-C', str(upstream), 'rev-parse', 'HEAD'],
+                                      text=True).strip()
+        subprocess.run([*git, '-C', str(self.root), 'update-index', '--add', '--cacheinfo',
+                        '160000,' + pin + ',' + relative], check=True)
+        subprocess.run([*git, '-C', str(self.root), 'commit', '-qm', 'Pin FFmpeg'], check=True)
+        build = self.deps / 'build'
+        prepared = build / 'FFmpeg/FFmpeg'
+        self.write(prepared / '.git', 'gitdir: ../former-location\n')
+        self.write(prepared / 'payload', 'original')
+        command = ['bash', str(script), str(self.root), str(build)]
+        subprocess.run(command, check=True)
+        rebound = (prepared / '.git').read_text()
+        self.assertEqual(subprocess.check_output([*git, '-C', str(prepared), 'rev-parse', 'HEAD'],
+                         text=True).strip(), pin)
+        subprocess.run([*git, '-C', str(upstream), 'commit', '-qm', 'Unpinned revision',
+                        '--allow-empty'], check=True)
+        self.assertNotEqual(subprocess.run(command, capture_output=True).returncode, 0)
+        self.assertEqual((prepared / '.git').read_text(), rebound)
+        self.assertEqual((prepared / 'payload').read_text(), 'original')
+
     def test_prepared_source_patch_checks_remain_mandatory(self):
         for product, component, names in (
             ('linux-host', 'ffmpeg', ['host-ffmpeg/lib/libavcodec.a', 'host-ffmpeg/lib/libavutil.a']),
