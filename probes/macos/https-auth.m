@@ -155,6 +155,15 @@ int main(int argc, const char *argv[]) {
                 puts("display_lock_held_during_restore=1"); fflush(stdout); completion(NO, NO); return;
             }
             restorationCount++;
+            if ([displayProbe isEqual:@"stalled"]) {
+                // Simulate WindowServer blocking the graphical queue. Drop
+                // the callback too, so only the runtime can enforce its deadline.
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    [[NSData data] writeToFile:[directory stringByAppendingPathComponent:@"display-restoring"] atomically:YES];
+                    [NSThread sleepForTimeInterval:60];
+                });
+                return;
+            }
             void (^restore)(void) = ^{
                 BOOL headless = [displayProbe isEqual:@"headless"];
                 if (!headless) { desktopWidth = 1920; desktopHeight = 1080; desktopScale = 1; }

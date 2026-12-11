@@ -22,14 +22,15 @@ spec.loader.exec_module(fixture)
 
 
 class Host:
-    def __init__(self, binary, directory, mode='lock'):
+    def __init__(self, binary, directory, mode, port):
         self.directory = Path(directory)
         self.cert = self.directory / 'cert.pem'
         self.marker = self.directory / 'display-retiring'
         self.marker.unlink(missing_ok=True)
         self.errors = tempfile.TemporaryFile(mode='w+')
         self.process = subprocess.Popen([binary, directory, 'display-lease'],
-            env={**os.environ, 'PLANK_TEST_DISPLAY_TRANSACTION': mode, 'PLANK_TEST_DISPLAY_RETIREMENT': '1'},
+            env={**os.environ, 'PLANK_TEST_DISPLAY_TRANSACTION': mode, 'PLANK_TEST_DISPLAY_RETIREMENT': '1',
+                 'PLANK_TEST_LISTEN_PORT': str(port)},
             stdout=subprocess.PIPE, stderr=self.errors, text=True)
         assert select.select([self.process.stdout], [], [], 7)[0], 'synthetic Host did not start'
         line = self.process.stdout.readline()
@@ -57,6 +58,13 @@ class Host:
 
     def alive(self):
         assert self.process.poll() is None and not self.marker.exists(), 'retired a surviving/replacement lease'
+
+    def wait_for_restoration(self):
+        marker = self.directory / 'display-restoring'
+        deadline = time.monotonic() + 3
+        while not marker.exists():
+            assert time.monotonic() < deadline, 'worker never entered display restoration'
+            time.sleep(.01)
 
     def denied_after_retirement(self, request):
         try:
@@ -87,11 +95,14 @@ class Host:
 
 
 @contextmanager
-def host(binary, directory, mode='lock'):
-    owner = Host(binary, directory, mode)
+def host(binary, directory, mode='lock', port=0):
+    owner = Host(binary, directory, mode, port)
     try:
         yield owner
     except BaseException:
+        # A deliberately stalled graphical queue cannot process SIGTERM.
+        owner.process.kill()
+        owner.process.wait(timeout=5)
         owner.errors.seek(0)
         print(owner.errors.read()[-8000:], flush=True)
         raise
@@ -177,11 +188,7 @@ def late_restoration(server, receiver):
             stream = owner.launch(token, topology)
             setup_token, _ = owner.auth()
             receive(receiver, directory, stream)
-            marker = Path(directory, 'display-restoring')
-            deadline = time.monotonic() + 3
-            while not marker.exists():
-                assert time.monotonic() < deadline
-                time.sleep(.01)
+            owner.wait_for_restoration()
             # The production wait times out at seven seconds. Until the late
             # success at nine seconds, no new request can replace its ownership.
             time.sleep(7.25)
@@ -190,6 +197,36 @@ def late_restoration(server, receiver):
             assert owner.post(fixture.media_launch(topology), setup_token, '/plank/launch')[0] != 200
             owner.retired()
     print('display_retirement_late_success_excludes_new_request_and_retires_once=PASS', flush=True)
+
+
+def stalled_restoration(server, receiver):
+    with tempfile.TemporaryDirectory(prefix='plank-display-stalled-') as directory:
+        fixture.create_identity(directory, ROOT / 'probes/macos/https-cert.cnf')
+        with host(server, directory, 'stalled') as owner:
+            token, _ = owner.auth()
+            status, topology = owner.prepare(token)
+            assert status == 200
+            stream = owner.launch(token, topology)
+            setup_token, _ = owner.auth()
+            receive(receiver, directory, stream)
+            owner.wait_for_restoration()
+            time.sleep(7.25)
+            owner.alive()
+            assert owner.prepare(setup_token)[0] == 503
+            assert owner.process.wait(timeout=30) == os.EX_TEMPFAIL, 'stalled owner must exit as a failure'
+            assert not owner.marker.exists(), 'stalled owner reported planned retirement'
+            port = owner.port
+        # Reuse the same listener address and machine identity after the old
+        # process exits. Its unused setup token cannot authorize the new worker.
+        with host(server, directory, port=port) as replacement:
+            assert replacement.port == port
+            assert replacement.prepare(setup_token)[0] == 401
+            token, _ = replacement.auth()
+            status, topology = replacement.prepare(token)
+            assert status == 200
+            receive(receiver, directory, replacement.launch(token, topology))
+            replacement.retired()
+    print('display_retirement_stalled_graphical_queue_exits_and_same_port_reconnects=PASS', flush=True)
 
 
 def abandoned_failure(server):
@@ -279,10 +316,11 @@ def main():
         failed_setup(args.server, args.receiver)
         headless_reconnect(args.server, args.receiver)
         late_restoration(args.server, args.receiver)
-        with ThreadPoolExecutor(max_workers=3) as executor:
+        with ThreadPoolExecutor(max_workers=4) as executor:
             pending = [executor.submit(abandoned_replacement, args.server),
                 executor.submit(active_and_takeover, args.server, args.receiver),
-                executor.submit(abandoned_failure, args.server)]
+                executor.submit(abandoned_failure, args.server),
+                executor.submit(stalled_restoration, args.server, args.receiver)]
             for result in pending:
                 result.result()
     print('display_retirement=PASS actual_runtime=1 real_tls_quic=1 physical_display=0', flush=True)

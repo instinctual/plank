@@ -21,8 +21,10 @@ Administrator settings are installed as root-owned, mode0644 files in
   local screen is restored, the graphical Host worker drains and exits so its
   virtual output is removed. The service supplies a fresh worker for the next
   connection. A headless Mac keeps its sole virtual output, allowing Clients to
-  read topology before preparing the next desktop. A late restoration keeps
-  new display requests blocked until it finishes. Temporary preparation failures
+  read topology before preparing the next desktop. While macOS restores the
+  layout, the worker holds new display requests. If macOS takes more than
+  30 seconds, the worker exits and the service uses its usual crash recovery.
+  Open Mac applications stay running. Temporary preparation failures
   can be retried with the same authentication; an abandoned attempt is cleaned
   up after 60 seconds. Normal display retirements preserve the bounded crash
   recovery budget. A surviving stream or authenticated replacement session keeps its display.

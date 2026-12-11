@@ -21,7 +21,8 @@
 @property(copy) BOOL (^recoverDisplay)(BOOL (^valid)(void));
 // Paired with prepareDisplay only for the opt-in display mirroring policy.
 // Called after drain or preparation. Complete exactly once, even after the
-// caller's seven-second wait expires. The reservation stays held until then.
+// caller's seven-second wait expires. After 30 seconds without completion,
+// the graphical worker exits with the reservation held for process cleanup.
 // The second result requires a restored, identity-checked local display; a
 // headless owner must remain available for topology-before-display reconnects.
 @property(copy) void (^releaseDisplay)(void (^completion)(BOOL restored, BOOL localDisplay));

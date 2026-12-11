@@ -5,7 +5,9 @@
 #include "host-network-policy.h"
 #include <arpa/inet.h>
 #include <stdatomic.h>
+#include <sysexits.h>
 #include <time.h>
+#include <unistd.h>
 
 @implementation PLANKMacHostRuntime {
     PLANKMacAuthenticationSession *_sessions;
@@ -17,9 +19,10 @@
     id<PLANKMacInputDevice> (^_input)(void);
     NSString *_address, *_certificate, *_privateKey;
     BOOL _started, _displayPrepared, _displayRestorationFailed, _displayLifetimeStarted;
-    BOOL _displayRestorationPending, _displayOperationFinishing;
+    BOOL _displayOperationFinishing;
     BOOL _displayRetirementRequested, _displayRetirementEligible;
     dispatch_group_t _displayOperation;
+    dispatch_source_t _displayRestoreTimer;
     uint64_t _displayGeneration;
     atomic_bool _stopping;
     NSString *_takeoverToken;
@@ -92,7 +95,7 @@
     void (^retire)(void) = nil;
     @synchronized(self) {
         NSAssert(_displayOperation == operation, @"display operation ownership changed");
-        if (_displayRestorationPending) {
+        if (_displayRestoreTimer) {
             _displayOperationFinishing = YES;
             return; // Late restoration still owns this reservation.
         }
@@ -117,24 +120,38 @@
 - (BOOL)restoreReservedDisplay {
     BOOL prepared;
     dispatch_group_t operation;
+    dispatch_source_t timer;
     @synchronized(self) {
-        NSAssert(!_displayRestorationPending, @"restoration must remain exclusive");
+        NSAssert(!_displayRestoreTimer, @"restoration must remain exclusive");
         ++_displayGeneration; prepared = _displayPrepared || _displayLifetimeStarted; operation = _displayOperation;
         if (!prepared || !self.releaseDisplay) return !_displayRestorationFailed;
-        _displayRestorationPending = YES;
+        timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0,
+            dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+        _displayRestoreTimer = timer;
     }
     dispatch_semaphore_t finished = dispatch_semaphore_create(0);
-    __block BOOL completed = NO, restored = NO;
+    __block BOOL restored = NO;
+    __block atomic_bool completed = false;
+    // WindowServer can stall the main queue. Keep the reservation until the
+    // callback wins or the coordinator observes this worker's actual exit.
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC), DISPATCH_TIME_FOREVER, 0);
+    dispatch_source_set_event_handler(timer, ^{
+        if (atomic_exchange(&completed, true)) return;
+        NSLog(@"PLANK display restoration timed out after 30 seconds. Exiting graphical worker");
+        _exit(EX_TEMPFAIL);
+    });
+    dispatch_resume(timer);
     self.releaseDisplay(^(BOOL ok, BOOL localDisplay) {
+        if (atomic_exchange(&completed, true)) return;
+        dispatch_source_cancel(timer);
         BOOL finishOperation;
         @synchronized(self) {
-            if (completed) return;
-            completed = YES; restored = ok;
+            restored = ok;
             NSAssert(self->_displayOperation == operation, @"late restoration lost its reservation");
             self->_displayRestorationFailed = !ok;
             self->_displayRetirementEligible = ok && localDisplay;
             if (ok) self->_displayPrepared = NO;
-            self->_displayRestorationPending = NO;
+            self->_displayRestoreTimer = nil;
             finishOperation = self->_displayOperationFinishing;
         }
         dispatch_semaphore_signal(finished);
