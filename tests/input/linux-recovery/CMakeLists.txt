@@ -5,6 +5,7 @@ project(plank_linux_input_recovery LANGUAGES CXX)
 # Dependency sources must already exist at the Host's pinned revisions.
 get_filename_component(PLANK_ROOT "${CMAKE_CURRENT_LIST_DIR}/../../.." ABSOLUTE)
 set(HOST "${PLANK_ROOT}/apps/host/linux")
+set(PLANK_PROTOCOL_INCLUDE "${PLANK_ROOT}/protocol/plank-transport/include")
 set(PLANK_LIBVIRTUALHID_SOURCE "${HOST}/third-party/libvirtualhid")
 set(PLANK_GTEST_SOURCE "${HOST}/third-party/googletest" CACHE PATH "Pinned GoogleTest source")
 set(PLANK_FFMPEG_INCLUDE "" CACHE PATH "Prepared FFmpeg include directory")
@@ -54,7 +55,8 @@ add_test(NAME virtualhid-linux-tests COMMAND virtualhid-linux-tests)
 set_tests_properties(virtualhid-linux-tests PROPERTIES TIMEOUT 60)
 add_executable(audio-recovery pulse-recovery.cpp logging.cpp
   "${HOST}/src/platform/linux/audio.cpp")
-target_include_directories(audio-recovery PRIVATE "${HOST}" "${PLANK_FFMPEG_INCLUDE}" "${HOST}/third-party")
+target_include_directories(audio-recovery PRIVATE
+  "${HOST}" "${PLANK_FFMPEG_INCLUDE}" "${HOST}/third-party" "${PLANK_PROTOCOL_INCLUDE}")
 target_link_libraries(audio-recovery PRIVATE gtest_main Boost::log Boost::thread Boost::filesystem
   Boost::asio Boost::endian Boost::format Threads::Threads pulse)
 add_test(NAME audio-recovery COMMAND audio-recovery)
@@ -75,7 +77,7 @@ add_executable(input-recovery
   "${HOST}/tests/unit/test_input.cpp"
   "${HOST}/tests/unit/test_reliable_queue.cpp")
 target_include_directories(input-recovery PRIVATE
-  "${HOST}" "${HOST}/third-party" "${PLANK_FFMPEG_INCLUDE}" "${PLANK_ROOT}/protocol/plank-transport/include")
+  "${HOST}" "${HOST}/third-party" "${PLANK_FFMPEG_INCLUDE}" "${PLANK_PROTOCOL_INCLUDE}")
 target_compile_definitions(input-recovery PRIVATE SUNSHINE_TESTS PLANK_TRANSPORT)
 target_link_options(input-recovery PRIVATE -Wl,--wrap=open -Wl,--wrap=write -Wl,--wrap=close)
 # Header-only libraries still need target links to propagate their pinned include

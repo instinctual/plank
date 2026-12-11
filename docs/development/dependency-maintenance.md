@@ -26,6 +26,9 @@ Use the original repositories for attribution and historical checkouts. Direct s
 tests and dependency proposals go to the owning repository. The Apple-native and Vision
 builds have their own pinned input manifests. Qualify changes to those manifests independently.
 Keep existing public refs available while contributor or release builds reference them.
+Three imported commit messages use public examples in place of deployment details.
+The linked original commits identify the source even where those message edits
+or Linux-only history filtering produced different Git hashes.
 
 Version checks run weekly on Monday, with at most three open version PRs per
 update entry. Vulkan Headers and Loader are grouped for coordinated review.
@@ -63,7 +66,7 @@ together; do not treat this table as another build manifest.
 | Qualified OS, compiler, CUDA and Apple SDK | `.github/workflows/build.yml`, `scripts/ci/install-linux-deps.sh`, bootstrap and runbooks; do not silently change the platform support contract |
 | OS libraries and build tools | Distribution installs in `scripts/ci/install-linux-deps.sh` and macOS workflow setup; keep package inventories from builds, and verify runtime dependency closure |
 | Downloaded CI utilities (including Gitleaks) | URLs/checksums and package installs embedded in `.github/workflows/`; Actions monitoring updates `uses:` references, not arbitrary commands inside `run:` blocks |
-| Vendored libraries/headers | Client h264bitstream, Host NvFBC headers and other non-submodule sources; review upstream security/source changes manually |
+| Vendored libraries/headers | Host NvFBC headers and other non-submodule sources; review upstream security/source changes manually |
 
 ### Quinn and Vulkan exceptions
 

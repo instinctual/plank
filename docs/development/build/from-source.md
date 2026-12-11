@@ -27,14 +27,18 @@ Client, not for a Host-only build.
 
 ## Source and dependencies
 
-Clone your fork, select its intended commit, and initialize only the relevant
-product and shared transport before bootstrapping. For example:
+Clone your fork, select its intended commit, and initialize the product you want
+to build. The shared transport sources are already in the parent checkout.
 
 ```bash
 git clone --recurse-submodules=no YOUR_FORK_URL plank
 cd plank
 git submodule update --init --recursive apps/client
 ```
+
+If you previously initialized the four former dependency submodules, start this
+revision in a fresh clone or Git worktree. This keeps nested checkouts and any
+local edits in your original working copy.
 
 The submodule section names intentionally differ from their working paths.
 For a Linux Host build, initialize apps/host/linux instead of apps/client.

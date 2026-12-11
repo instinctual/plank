@@ -5,6 +5,25 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Dependency consolidation branch
+
+On `consolidate-plank-dependencies`, PLANK contains Kymux and the shared wire
+headers. The [Linux Host](https://github.com/instinctual/plank-host-linux/commit/eb051fbb1231f4149d55f4d2d338e7ebd005f50d)
+contains its build recipes and Linux virtual input backend. The
+[desktop Client](https://github.com/instinctual/plank-client/commit/a8393533089b295f222997637cd5d5cd06642eda)
+contains its C streaming core. Both consume the same protocol constants.
+A compiled comparison checked all 71 migrated desktop constants, the 30 used
+by the Rocky Host, and nine live Client structure sizes against the previous
+revisions. The wire values and sizes matched. [Import provenance and maintenance](docs/development/dependency-maintenance.md#integrated-source-origins)
+
+The branch passed the [Vulkan and transport qualification](https://github.com/instinctual/plank/actions/runs/48723958006)
+and [Native10 component checks](https://github.com/instinctual/plank/actions/runs/48724012362).
+A clean Rocky build exposed a missing shared report header, now restored from
+the qualified input backend. The product build workflow checks the final Host
+and Client pins. The independent Apple-native and Vision manifests continue
+to resolve their original sources. Existing package and installed hardware
+acceptance records below apply to the revisions named in each record.
+
 ## Mainline installers for 1.6.15
 
 All four installers were built from `587272c2c23db4016bbba921374df823362d0e20`.

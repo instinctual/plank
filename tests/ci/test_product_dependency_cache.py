@@ -88,6 +88,18 @@ class ProductDependencyCacheTests(unittest.TestCase):
                         '-c', 'user.email=ci@example.org', 'commit', '-qm', 'Document build'], check=True)
         self.assertEqual(before, self.keys())
 
+    def test_only_host_media_inputs_invalidate_the_host_ffmpeg_cache(self):
+        before = self.keys()
+        host = self.root / 'apps/host/linux'
+        self.write(host / 'src/input.cpp', 'unrelated host change')
+        subprocess.run(['git', '-C', str(host), 'add', 'src/input.cpp'], check=True)
+        self.assertEqual(before, self.keys())
+        pin = 'third-party/build-deps/third-party/FFmpeg/nv-codec-headers'
+        subprocess.run(['git', '-C', str(host), 'update-index', '--add', '--cacheinfo',
+                        '160000,' + 'a' * 40 + ',' + pin], check=True)
+        after = self.keys()
+        self.assertEqual({key for key in before if before[key] != after[key]}, {('linux-host', 'ffmpeg')})
+
     def test_rocky_ignores_utilities_but_keeps_headers_and_runtime_libraries(self):
         packages = ['gcc-toolset-14-gcc=14', 'openssl-libs=3', 'libX11-devel=1',
                     'cuda-toolkit=13', 'pulseaudio-libs=16', 'git=2', 'vim-minimal=9']

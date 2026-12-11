@@ -203,11 +203,9 @@ rejection of partial interfaces and missing pen input, permanent versus
 transient I/O errors, stale control generations, and handle cleanup. The
 hosted Qt candidate job runs it normally and under ASan/UBSan before packaging.
 
-The Host fixture also compiles the real Desktop reservation implementation,
-using the pinned `libdisplaydevice` headers and a no-op display-restore boundary.
-`PLANK_LIBDISPLAYDEVICE_SOURCE`, `PLANK_LIBVIRTUALHID_SOURCE` and
-`PLANK_GTEST_SOURCE` may select existing clean dependency checkouts; their
-revisions must match the Host's gitlinks. Link-wrapped UHID tests count actual
+The Host fixture compiles the Rocky Host's integrated Linux input backend and
+the production input reservation implementation. `PLANK_GTEST_SOURCE` can select
+a clean GoogleTest checkout at the Host's pinned revision. Link-wrapped UHID tests count actual
 create/destroy calls through repeated disconnect/fresh-launch cycles, Client
 generation-counter restart, changed tablet identity and final worker cleanup.
 They verify stale-generation rejection and late old-lease reset isolation,

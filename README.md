@@ -153,10 +153,10 @@ Ordinary macOS uninstall retains configuration and user data; it is not a purge.
 
 | Location | Role |
 | --- | --- |
-| [Linux Host](https://github.com/instinctual/plank-host-linux) at `apps/host/linux/` | Maintained Sunshine-derived Host submodule |
-| [Client](https://github.com/instinctual/plank-client) at `apps/client/` | Shared Ubuntu/macOS Client submodule, derived from Moonlight Qt |
+| [Linux Host](https://github.com/instinctual/plank-host-linux) at `apps/host/linux/` | Sunshine-derived Host, Linux virtual input and multimedia build recipes |
+| [Client](https://github.com/instinctual/plank-client) at `apps/client/` | Ubuntu/macOS Client and its C streaming core, derived from Moonlight |
 | [macOS Host](apps/host/macos/) | Native Host source in this repository, not a separate fork |
-| [Transport](protocol/plank-transport/) and [protocols](protocol/) | Shared transport, schemas and negotiation |
+| [Transport](protocol/plank-transport/), [Kymux](third_party/kyber-kymux/) and [protocols](protocol/) | Shared transport, wire constants, schemas and negotiation |
 | [Packaging](packaging/) and [scripts](scripts/) | Platform installers, reproducible builds and validation |
 | [Tests](tests/), [probes](probes/) and [documentation](docs/README.md) | Automated checks, hardware qualification and product contracts |
 

@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later
- * Derived from Moonlight common-C. Preserve published numeric values. */
+/* Derived from Moonlight common-C. See ../licenses/moonlight-common-c.txt.
+ * Preserve the published numeric values when changing Host or Client code. */
 #pragma once
 
 #include "plank.h"

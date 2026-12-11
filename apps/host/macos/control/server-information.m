@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "server-information.h"
+#include "../../../../protocol/plank-transport/include/plank_protocol_constants.h"
 
 static BOOL publicText(NSString *value, NSUInteger maximum) {
     if (!value.length || [value lengthOfBytesUsingEncoding:NSUTF8StringEncoding] > maximum) return NO;
@@ -74,11 +75,12 @@ static NSString *publicSessionUser(NSString *name) {
     // Explicit zero is essential: an omitted codec mask makes the current
     // Client assume H.264. No media capability is advertised until native
     // stream claim, exact format negotiation and lifetime revocation exist.
+    const unsigned codecModes = _streaming ? (SCM_HEVC_MAIN10 | SCM_HEVC_REXT10_444) : 0;
     NSArray *fields = @[
         @[@"hostname", _name], @[@"uniqueid", _uuid.UUIDString.lowercaseString],
         @[@"HttpsPort", [NSString stringWithFormat:@"%u", port]],
         @[@"PlankHostMetadataVersion", @"1"], @[@"PlankHostVersion", _version],
-        @[@"PlankAuth", @"1"], @[@"ServerCodecModeSupport", _streaming ? @"1049088" : @"0"],
+        @[@"PlankAuth", @"1"], @[@"ServerCodecModeSupport", @(codecModes).stringValue],
         @[@"PlankTopologyVersion", _streaming ? @"13" : @"0"],
         @[@"PlankFeatureFlags", _streaming ? @"7897201" : @"0"],
         @[@"PairStatus", authorized ? @"1" : @"0"],

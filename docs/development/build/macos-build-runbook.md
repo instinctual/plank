@@ -1025,13 +1025,9 @@ bash "$root_worktree/scripts/test/test-client-native-services.sh" \
   "$PLANK_WORK_ROOT/native-services-candidate"
 ```
 
-The output must not already exist. This compiles actual common-c Connection.c
-with test-only device/network boundaries and the real Qt typed manifest parser.
-It starts no service, media stream, input device or network listener. Current
-expectation: 291 state-machine checks and 110 manifest checks. Full Client
-link qualification remains separate; these are not hardware acceptance tests.
-Do not run an old Client against a new common-c header/library: service flags
-are an explicit internal struct contract, with no old-ABI inference.
+Use a new output directory. This fixture runs `streaming-core/src/Connection.c`
+with simulated devices and the Qt typed manifest parser against the same Client
+revision. Use the packaged Client for hardware and live-session qualification.
 
 For an uninstalled Client startup diagnostic on a hosted Ubuntu builder, keep
 isolated XDG config/state/cache/runtime directories and use
