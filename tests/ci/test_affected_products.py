@@ -89,6 +89,9 @@ class AffectedProducts(unittest.TestCase):
         self.assertEqual(module.affected([mac]), ['macos-client'])
         self.assertEqual(module.affected([linux]), ['linux-client'])
         self.assertEqual(module.affected([linux, mac]), list(module.CLIENTS))
+        self.assertEqual(module.affected(['apps/client/tests/qtsession/test_qtsession.cpp']),
+                         ['linux-client'])
+        self.assertEqual(module.affected([base + 'qt/qtsession.pri']), list(module.CLIENTS))
         for common in ('qt/sessionwindow.cpp', 'qt/SessionSurface.qml', 'qt/sessionshell.h'):
             self.assertEqual(module.affected([base + common]), list(module.CLIENTS))
 

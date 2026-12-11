@@ -29,6 +29,7 @@ BUILD_INPUTS = {
         'tests/packaging/test-client-policy-upgrade.py', 'tests/protocol/client-navigation-smoke.cpp',
         'scripts/test/smoke-qt-client.py', 'scripts/test/test-native-camera-capture.sh',
         'scripts/test/test-client-camera-session.sh', 'scripts/ci/cached-compiler.sh',
+        'apps/client/tests/qtsession/qtsession.pro', 'apps/client/tests/qtsession/test_qtsession.cpp',
     },
     'macos-host': {
         'scripts/package/build-macos-host-pkg.sh', 'scripts/build/build-macos-host.sh',
