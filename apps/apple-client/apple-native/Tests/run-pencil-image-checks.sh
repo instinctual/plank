@@ -13,7 +13,7 @@ python3 "$repo/scripts/apple-native/build.py" verify --platform macos --work "$w
 mkdir -p "$output"
 output=$(cd -- "$output" && pwd)
 shared="$repo/apple-native/Shared"
-raw="$work/git/raw/src"
+raw="$repo/../avp-relay/drawing/src"
 prefix="$work/install"
 clang=(xcrun --sdk macosx clang -I"$shared" -I"$raw" -I"$prefix/include")
 "${clang[@]}" -fsanitize=address,undefined -fno-omit-frame-pointer \

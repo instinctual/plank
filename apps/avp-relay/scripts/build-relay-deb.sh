@@ -4,7 +4,10 @@
 set -euo pipefail
 relay_root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$relay_root"
-source_status=$(git status --porcelain)
+repo_root=$(git rev-parse --show-toplevel)
+source_path=$(git rev-parse --show-prefix)
+source_path=${source_path%/}
+source_status=$(git status --porcelain -- .)
 if [[ -n $source_status ]]; then
     echo 'Commit the source changes before building a package.' >&2
     exit 1
@@ -42,15 +45,22 @@ fi
 printf '%s  %s\n' adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349 "$archive" | sha256sum -c -
 stage=$(mktemp -d "$build_root/package.XXXXXX")
 mkdir "$stage/source"
-git archive "$source_commit" | tar -x -C "$stage/source"
+# Archive tracked files at one PLANK commit. The drawing sources and shared
+# fixtures are part of this subtree, including on an offline source checkout.
+git -C "$repo_root" archive "$source_commit" -- "$source_path" |
+    tar -x --strip-components=2 -C "$stage/source"
 mkdir -p "$stage/source/debian/vendor"
 cp "$archive" "$stage/source/debian/vendor/"
-drawing_args=()
-if [[ -n ${PLANK_DRAWING_SOURCE_REPOSITORY:-} ]]; then
-    drawing_args+=(--repository "$PLANK_DRAWING_SOURCE_REPOSITORY")
-fi
-python3 "$stage/source/scripts/prepare-drawing-source.py" \
-    "$stage/source/packaging/drawing-source.json" "$stage/source/debian/vendor/drawing-source" "${drawing_args[@]}"
+drawing_archive=$(git -C "$repo_root" archive "$source_commit" -- "$source_path/drawing" | sha256sum)
+python3 - "$stage/source/debian/vendor/drawing-source.json" "$source_commit" "$source_path/drawing" "${drawing_archive%% *}" <<'RECEIPT'
+import json
+from pathlib import Path
+import sys
+
+receipt, commit, path, digest = sys.argv[1:]
+Path(receipt).write_text(json.dumps({"commit": commit, "path": path, "archive_sha256": digest,
+                                    "license": "GPL-3.0-or-later"}, indent=2) + "\n")
+RECEIPT
 (
     cd "$stage/source"
     dpkg-buildpackage --build=binary --no-sign --jobs-force="$jobs"
@@ -68,17 +78,17 @@ destination="$relay_root/artifacts/deb/$package_version/$build_platform"
 mkdir -p "$destination"
 cp "${packages[0]}" "$stage/"*.{buildinfo,changes} "$destination/"
 printf '%s\n' "$source_commit" > "$destination/source-commit.txt"
-python3 - "$destination" "$source_commit" "$architecture" "$package_version" <<'PY'
+python3 - "$destination" "$source_commit" "$architecture" "$package_version" "$stage/source/debian/vendor/drawing-source.json" <<'PY'
 import json
 import platform
 import subprocess
 import sys
 from pathlib import Path
 
-destination, commit, architecture, package_version = sys.argv[1:]
+destination, commit, architecture, package_version, drawing_receipt = sys.argv[1:]
 metadata = {
     "source_commit": commit,
-    "drawing_source": json.loads(Path("packaging/drawing-source.json").read_text()),
+    "drawing_source": json.loads(Path(drawing_receipt).read_text()),
     "architecture": architecture,
     "machine": platform.machine(),
     "os_release": Path("/etc/os-release").read_text(),

@@ -12,7 +12,9 @@ import sys
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
-CLIENT = ROOT / "apps/apple-client"
+sys.path.insert(0, str(ROOT / "apps/apple-client/scripts/apple-native"))
+from source_inputs import CLIENT, RELAY, settings
+
 RECIPE = CLIENT / "scripts/apple-native/build.py"
 TARGETS = {
     "macos": ("macosx", "aarch64-apple-darwin"),
@@ -66,10 +68,6 @@ def runner():
     require(sys.version_info >= (3, 12), "Native recipe requires Python 3.12+")
 
 
-def settings():
-    return json.loads((CLIENT / "scripts/apple-native/inputs.json").read_text())
-
-
 def context(target):
     require(output(["git", "rev-parse", "HEAD"]) == os.environ["EXPECTED_SOURCE_SHA"],
             "Checkout does not match the requested parent SHA")
@@ -95,6 +93,7 @@ def context(target):
     with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
         stream.write(f"inputs={sha(CLIENT / 'scripts/apple-native/inputs.json')}\n")
         stream.write(f"rust={inputs['toolchain']['rust']}\n")
+        stream.write(f"cargo={sha(ROOT / 'protocol/plank-transport/Cargo.lock')}\n")
 
 
 def recipe(stage, target):
@@ -123,8 +122,8 @@ def dependencies(target):
         run(["bash", CLIENT / "apple-native/Tests/run-pencil-image-checks.sh",
              work, work / "image-tests"])
         run(["bash", CLIENT / "scripts/test-macos-native.sh", work / "mac-tests"])
-        env = dict(os.environ, PLANK_RELAY_SOURCE_DIR=str(work / "git/raw"),
-                   PLANK_MANAGED_RELAY_SOURCE_DIR=str(work / "git/managed"),
+        env = dict(os.environ, PLANK_RELAY_SOURCE_DIR=str(RELAY / "drawing"),
+                   PLANK_MANAGED_RELAY_SOURCE_DIR=str(RELAY),
                    PLANK_RELAY_SODIUM_PREFIX=str(work / "install"))
         run(["bash", CLIENT / "scripts/test-macos-relay.sh", work / "relay-tests"], env=env)
         run(["bash", CLIENT / "scripts/test-apple-pencil.sh", work, work / "pencil-tests"])

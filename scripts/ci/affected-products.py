@@ -13,8 +13,9 @@ def affected(paths):
     for path in paths:
         if path.startswith('docs/') or path.endswith(('.md', '.plan')):
             continue
-        if (path.startswith('apps/apple-client/') or
-                path in ('.github/workflows/apple-native.yml', 'scripts/ci/apple-native.py',
+        if (path.startswith(('apps/apple-client/', 'apps/avp-relay/')) or
+                path in ('.github/workflows/apple-native.yml', '.github/workflows/avp-relay.yml',
+                         'scripts/ci/block-external-plank-fetches.sh', 'scripts/ci/apple-native.py',
                          'scripts/ci/apple-native-testflight.py', 'tests/ci/test_apple_native.py')):
             continue
         if path.startswith('apps/client'):

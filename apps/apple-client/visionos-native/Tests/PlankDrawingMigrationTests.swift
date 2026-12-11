@@ -13,7 +13,7 @@ import Foundation
 
 private let fixtureRoot = URL(fileURLWithPath: #filePath)
     .deletingLastPathComponent()
-    .appendingPathComponent("Fixtures/plank-drawing-handoff-v1")
+    .appendingPathComponent("../../../avp-relay/tests/fixtures/plank-drawing-handoff-v1").standardizedFileURL
 
 private let manifestSHA256 =
     "dd1125d8257f11431671fe116335c4e3c798c157207bdd576f3c44e724e95954"

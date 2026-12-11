@@ -14,7 +14,7 @@ mkdir -p "$2"
 out=$(cd -- "$2" && pwd)
 cd "$root"
 shared=apple-native/Shared
-raw="$work/git/raw/src"
+raw="$root/../avp-relay/drawing/src"
 prefix="$work/install"
 queue=visionos-native/Sources/Services/PlankInputQueue.swift
 common=("$queue" "$shared/PlankControlKeyOwnership.swift"

@@ -56,6 +56,7 @@ permissions = (root / 'usr/lib/udev/rules.d/70-plank-tablet-relay.rules').read_t
 assert '056a' in permissions and '0005:056A:*' in permissions
 assert 'GROUP="plank-relay"' in permissions
 pin = json.loads((root / 'usr/share/plank-avp-relay/drawing-source.json').read_text())
+assert pin['path'] == 'apps/avp-relay/drawing'
 assert re.fullmatch(r'[0-9a-f]{40}', pin['commit'])
 assert re.fullmatch(r'[0-9a-f]{64}', pin['archive_sha256'])
 license_file = root / 'usr/share/doc/plank-avp-relay/drawing-LICENSE'

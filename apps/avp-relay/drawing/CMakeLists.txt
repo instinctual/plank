@@ -25,7 +25,7 @@ target_compile_features(plank_relay_drawing_status PUBLIC c_std_11)
 add_executable(drawing_status_test tests/drawing_status_test.c)
 target_link_libraries(drawing_status_test PRIVATE plank_relay_drawing_status)
 target_compile_definitions(drawing_status_test PRIVATE
-    PLANK_HANDOFF_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/plank-drawing-handoff-v1")
+    PLANK_HANDOFF_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../tests/fixtures/plank-drawing-handoff-v1")
 add_test(NAME drawing_status_test COMMAND drawing_status_test)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

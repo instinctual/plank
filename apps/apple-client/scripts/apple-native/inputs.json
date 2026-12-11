@@ -1,32 +1,12 @@
 {
-  "schema": 1,
+  "schema": 2,
   "toolchain": {
-    "rust": "1.96.0",
     "xcode_minimum": "27.0",
     "cmake_minimum": "3.30",
     "architecture": "arm64",
     "macos_deployment": "26.7",
     "visionos_deployment": "26.0",
-    "parent_rust": "1.89.0",
     "ios_deployment": "26.0"
-  },
-  "git": {
-    "root": {
-      "url": "https://github.com/cnoellert/plank.git",
-      "commit": "6c6865562713d265a657dec613f55169ccb379b2"
-    },
-    "kymux": {
-      "url": "https://github.com/cnoellert/plank-kymux.git",
-      "commit": "8654cfece0fe5f3ab35177f520ca9378f6d35c24"
-    },
-    "raw": {
-      "url": "https://github.com/cnoellert/plank-tablet-relay.git",
-      "commit": "029721f9b60833d36aa31f4da558cf8325e111ca"
-    },
-    "managed": {
-      "url": "https://github.com/instinctual/plank-avp-relay.git",
-      "commit": "73a3743e10c8031b7f5f34105d22f207e8783397"
-    }
   },
   "archives": {
     "ffmpeg": {

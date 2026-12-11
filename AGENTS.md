@@ -29,6 +29,7 @@ and next test. The layout is:
 - `apps/host/macos/` — native macOS Host and platform integration.
 - `apps/client/` — shared Linux/macOS client, decoding, presentation, and login UI.
 - `apps/apple-client/` — PLANK Vision and the native Apple pilot sources, tests and pinned build recipe. See [the native build guide](docs/development/build/apple-native-builds.md).
+- `apps/avp-relay/` — public Wacom accessory, Linux management and drawing services, and the headset Setup app.
 - `protocol/` — shared schemas, feature negotiation, and test vectors.
 - `packaging/<product>/<os>/` — platform installation metadata and integration.
 - `tests/` — authentication, color, network, Wacom, and end-to-end suites.
@@ -37,7 +38,7 @@ and next test. The layout is:
 
 Keep host/client protocol changes synchronized. Preserve the upstream history and license notices of both forks.
 
-Only Host and Client products belong here. Do not add private infrastructure
+The public AVP tablet accessory is part of the Client stack. Keep its code and drawing fixtures in this repository. Do not add private infrastructure
 repositories as submodules or require their code or credentials to build.
 Optional wake requests default off and require administrator policy. Do not
 add a user preference or restore Client-side magic packets or MAC storage.

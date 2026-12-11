@@ -37,12 +37,11 @@ administrator-owned; this package changes no router or firewall rules.
 
 ## Reproducible source
 
-`packaging/drawing-source.json` pins raw commit
-`029721f9b60833d36aa31f4da558cf8325e111ca` and the SHA-256 of its Git archive.
-`build-relay-deb.sh` prepares only that commit, checking the archive before
-extraction. `PLANK_DRAWING_SOURCE_REPOSITORY` can name a local Git repository
-for an offline build; working files and other commits are never substituted.
-The public pin must be published before a clean remote build can fetch it.
+The PLANK checkout contains the raw drawing service in `apps/avp-relay/drawing/`.
+The installer builds both services from the same PLANK commit. Its provenance
+records that commit, the drawing source path and its Git archive digest. Both
+Linux package architectures run the shared handoff fixtures. See
+[import provenance](../ORIGINS.md) for the earlier release pin.
 
 The raw build uses the same private, checked libsodium as the managed build.
 Both CTest suites run with assertions enabled. Avahi is a required build input,

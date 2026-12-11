@@ -8,12 +8,19 @@ on:
       - 'apps/client/app/streaming/input/linuxrawwacom.h'
       - 'apps/client/app/streaming/input/linuxwacomreportworker.h'
       - 'apps/client/app/streaming/input/macrawwacomasync.h'
-      - 'protocol/plank-transport/include/plank.h'
+      - 'protocol/plank-transport/**'
+      - 'third_party/kyber-kymux/**'
+      - 'third_party/quinn-*/**'
+      - 'rust-toolchain.toml'
+      - 'apps/avp-relay/src/**'
+      - 'apps/avp-relay/drawing/**'
+      - 'apps/avp-relay/tests/fixtures/**'
       - '.github/workflows/apple-native.yml'
       - 'scripts/ci/apple-native*.py'
+      - 'scripts/ci/block-external-plank-fetches.sh'
       - 'tests/ci/test_apple_native.py'
   pull_request:
-    branches: [main, avp-dual-display]
+    branches: [main]
     paths: *native-inputs
   workflow_dispatch:
     inputs:
@@ -72,6 +79,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Require first-party sources from this checkout
+        run: bash scripts/ci/block-external-plank-fetches.sh
       - name: Check runner, exact source and public dependencies
         id: context
         run: python3 scripts/ci/apple-native.py context
@@ -105,7 +114,7 @@ jobs:
         id: cargo
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: native-apple-cargo-v1-${{ matrix.platform }}-${{ steps.context.outputs.inputs }}
+          key: native-apple-cargo-v2-${{ matrix.platform }}-${{ steps.context.outputs.cargo }}
           path: |
             ${{ env.PLANK_NATIVE_WORK }}/cargo/registry
             ${{ env.PLANK_NATIVE_WORK }}/cargo/git
@@ -115,7 +124,7 @@ jobs:
         if: ${{ github.event_name != 'pull_request' && steps.cargo.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: native-apple-cargo-v1-${{ matrix.platform }}-${{ steps.context.outputs.inputs }}
+          key: native-apple-cargo-v2-${{ matrix.platform }}-${{ steps.context.outputs.cargo }}
           path: |
             ${{ env.PLANK_NATIVE_WORK }}/cargo/registry
             ${{ env.PLANK_NATIVE_WORK }}/cargo/git

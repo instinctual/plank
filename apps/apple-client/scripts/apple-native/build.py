@@ -10,9 +10,7 @@ import re
 import subprocess
 import tarfile
 
-RECIPE = Path(__file__).resolve().parent
-REPOSITORY = RECIPE.parent.parent
-MANIFEST = RECIPE / "inputs.json"
+from source_inputs import CLIENT as REPOSITORY, MANIFEST, RELAY, ROOT, TRANSPORT, settings
 
 
 def digest(path):
@@ -87,27 +85,8 @@ def verify_git(path, commit):
             "Git input is dirty")
 
 
-def checkout(path, pin):
-    require(not path.exists(), "Git destination already exists")
-    path.mkdir(parents=True)
-    run(["git", "init", "--quiet", path])
-    run(["git", "-c", "credential.helper=", "-c", "core.askPass=", "fetch",
-         "--no-recurse-submodules", "--depth=1", pin["url"], pin["commit"]], path,
-        dict(os.environ, GIT_TERMINAL_PROMPT="0"))
-    run(["git", "checkout", "--quiet", "--detach", "FETCH_HEAD"], path)
-    verify_git(path, pin["commit"])
-
-
 def patch_for(inputs, target):
     return inputs["ffmpeg_patches"]["macos" if target in ("macos", "ios-device", "ios-simulator") else "visionos"]
-
-
-def git_paths(work, target):
-    paths = {"root": work / "git/root", "raw": work / "git/raw"}
-    if target == "macos":
-        paths["managed"] = work / "git/managed"
-    paths["kymux"] = paths["root"] / "third_party/kyber-kymux"
-    return paths
 
 
 def prepare(inputs, args):
@@ -115,6 +94,7 @@ def prepare(inputs, args):
     # Verify the recipe patch before any download or mutation.
     patch = patch_for(inputs, args.platform)
     require(digest(REPOSITORY / patch["path"]) == patch["sha256"], "Patch checksum mismatch")
+    verify_git(ROOT, output(["git", "rev-parse", "HEAD"], ROOT))
     args.work.mkdir(parents=True)
     for name, entry in inputs["archives"].items():
         archive = verified_archive(args.cache, entry)
@@ -135,15 +115,9 @@ def prepare(inputs, args):
                 run(["git", "apply", "--check", REPOSITORY / patch["path"]], source)
                 run(["git", "apply", REPOSITORY / patch["path"]], source)
             verify_source(archive, source, entry, patch["modified_files"])
-    for name, path in git_paths(args.work, args.platform).items():
-        # An uninitialized gitlink is an empty directory after checking out the root.
-        if path.is_dir() and not any(path.iterdir()):
-            path.rmdir()
-        checkout(path, inputs["git"][name])
-    run(["git", "submodule", "status", "third_party/kyber-kymux"], args.work / "git/root")
     (args.work / "prepared.json").write_text(json.dumps({
         "manifest_sha256": digest(MANIFEST), "platform": args.platform,
-        "cache": str(args.cache)}, indent=2) + "\n")
+        "source_commit": output(["git", "rev-parse", "HEAD"], ROOT), "cache": str(args.cache)}, indent=2) + "\n")
 
 
 def check_prepared(inputs, args):
@@ -158,14 +132,7 @@ def check_prepared(inputs, args):
         require(digest(archive) == entry["sha256"], "Archive checksum mismatch")
         verify_source(archive, args.work / "source" / entry["directory"], entry,
                       patch["modified_files"] if name == "ffmpeg" else None)
-    for name, path in git_paths(args.work, args.platform).items():
-        verify_git(path, inputs["git"][name]["commit"])
-    root = args.work / "git/root"
-    pin = output(["git", "rev-parse", "HEAD:third_party/kyber-kymux"], root)
-    require(pin == inputs["git"]["kymux"]["commit"], "Root Kymux gitlink mismatch")
-    toolchain = (root / "rust-toolchain.toml").read_text()
-    require(f'channel = "{inputs["toolchain"]["parent_rust"]}"' in toolchain,
-            "Root Rust toolchain mismatch")
+    verify_git(ROOT, receipt["source_commit"])
 
 
 def toolchain(inputs, target):
@@ -214,7 +181,7 @@ def dependencies(inputs, args):
                  "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_TARGET", "CARGO_NET_OFFLINE"):
         env.pop(name, None)
     env["CARGO_HOME"] = str(args.work / "cargo")
-    transport = args.work / "git/root/protocol/plank-transport"
+    transport = TRANSPORT
     # Network acquisition is explicit; the application build below runs Cargo offline.
     run(["cargo", "fetch", "--locked", "--target", rust_target,
          "--manifest-path", transport / "Cargo.toml"], transport, env)
@@ -291,7 +258,7 @@ def application(inputs, args):
     inventory = json.loads(json.dumps(tree_inventory(args.work / "install")))
     require(inventory == receipt["prefix_inventory"], "Installed dependency contents changed")
     require(receipt["toolchain"] == versions, "Dependency/application toolchain changed")
-    client = args.client.resolve()
+    client = REPOSITORY
     commit = output(["git", "rev-parse", "HEAD"], client)
     verify_git(client, commit)
     client_tree = output(["git", "rev-parse", "HEAD:./"], client)
@@ -314,12 +281,12 @@ def application(inputs, args):
     command = ["cmake", "-S", source, "-B", build, "-G", "Xcode",
                f"-DCMAKE_OSX_SYSROOT={sdk}", "-DCMAKE_OSX_ARCHITECTURES=arm64",
                f"-DCMAKE_OSX_DEPLOYMENT_TARGET={minimum}", "-DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO",
-               f"-DPLANK_TRANSPORT_DIR={args.work / 'git/root/protocol/plank-transport'}",
-               f"-DPLANK_RELAY_SOURCE_DIR={args.work / 'git/raw'}",
+               f"-DPLANK_TRANSPORT_DIR={TRANSPORT}",
+               f"-DPLANK_RELAY_SOURCE_DIR={RELAY / 'drawing'}",
                f"-DPLANK_RELAY_SODIUM_PREFIX={prefix}", f"-DPLANK_OPUS_DIR={prefix}",
                f"-DPLANK_FFMPEG_DIR={prefix}"]
     if args.platform == "macos":
-        command += [f"-DPLANK_MANAGED_RELAY_SOURCE_DIR={args.work / 'git/managed'}",
+        command += [f"-DPLANK_MANAGED_RELAY_SOURCE_DIR={RELAY}",
                     f"-DPLANK_APPLE_BUILD_NUMBER={args.build_number}",
                     f"-DPLANK_BUILD_BRANCH={args.branch}"]
     elif args.platform.startswith("ios-"):
@@ -365,7 +332,6 @@ def main():
     parser.add_argument("--platform", required=True, choices=("device", "simulator", "macos", "ios-device", "ios-simulator"))
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--cache", type=Path, help="Reusable checksum-verified release archives")
-    parser.add_argument("--client", type=Path, default=REPOSITORY)
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Debug")
     parser.add_argument("--build-number", default="1")
@@ -381,7 +347,7 @@ def main():
     require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.branch), "Use a lowercase kebab-case branch")
     args.work = args.work.expanduser().resolve()
     args.cache = args.cache.expanduser().resolve() if args.cache else args.work.parent / "downloads"
-    inputs = json.loads(MANIFEST.read_text())
+    inputs = settings()
     {"prepare": prepare, "verify": check_prepared, "deps": dependencies,
      "build": application}[args.stage](inputs, args)
 

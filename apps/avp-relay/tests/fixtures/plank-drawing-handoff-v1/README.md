@@ -21,17 +21,10 @@ Pinned sources for every `file:line` citation:
 | `cnoellert/plank-avp-relay` upstream base | `812bae39bfa54c30f06961962e6ab51845cf3752` |
 | `cnoellert/plank-avp-relay` pre-rebase provenance | `5a915a7cc817b39c150e32975643ae94f9c25e78` (PR #1 head; history only) |
 
-This directory is mirrored byte-for-byte into:
-
-* `cnoellert/plank-client` — `visionos-native/Tests/Fixtures/plank-drawing-handoff-v1`
-* `cnoellert/plank-avp-relay` — `tests/fixtures/plank-drawing-handoff-v1`
-
-Do not edit a mirror. A change to a vector is a contract revision: it is made in
-the canonical repository by Workstream A, which remints the revision string and
-the hashes, and then re-mirrors.
-
-`README.md` is the only file here that `MANIFEST.json` does not hash, because it
-records the manifest's own SHA-256.
+The relay management service, drawing service, Setup app and PLANK Vision run
+against this directory in the PLANK checkout. The manifest and vector bytes
+come from the upstream contract revision recorded above. Change the contract
+and shared fixtures together, and run all consumers when adding a revision.
 
 ## Entry points — read this before writing a parser
 

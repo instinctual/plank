@@ -45,9 +45,10 @@ class NativePolicyTests(unittest.TestCase):
         self.assertTrue((native.CLIENT / "visionos-native/CMakeLists.txt").is_file())
         self.assertTrue((ROOT / "protocol/plank-transport/include/plank.h").is_file())
         inputs = native.settings()
-        managed = inputs["git"]["managed"]
-        self.assertEqual(managed["url"], "https://github.com/instinctual/plank-avp-relay.git")
-        self.assertRegex(managed["commit"], r"^[0-9a-f]{40}$")
+        self.assertNotIn("git", inputs)
+        self.assertTrue((native.RELAY / "drawing/src/client_enrollment.c").is_file())
+        self.assertTrue((native.RELAY / "src/pair_wire.c").is_file())
+        self.assertIn(inputs["toolchain"]["rust"], (ROOT / "rust-toolchain.toml").read_text())
         self.assertEqual(inputs["toolchain"]["macos_deployment"], "26.7")
 
     def test_download_cache_never_contains_products_or_credentials(self):

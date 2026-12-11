@@ -104,7 +104,7 @@ if(PLANK_TRANSPORT_DIR)
         COMMAND "${CMAKE_COMMAND}" -E env
             "CARGO_TARGET_DIR=${PLANK_TRANSPORT_CARGO_TARGET}"
             "XROS_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}"
-            cargo build --locked --release
+            cargo build --locked --offline --release
                 --target "${PLANK_RUST_TARGET}"
                 --manifest-path "${PLANK_TRANSPORT_DIR}/Cargo.toml"
         DEPENDS

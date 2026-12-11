@@ -187,7 +187,6 @@ PlankVisionTransport *plank_vision_transport_connect(
     config.handshake_timeout_ms = 10000;
     config.idle_timeout_ms = 30000;
     config.keep_alive_interval_ms = 5000;
-    config.session_mode = PLANK_TRANSPORT_SESSION_ACTIVE;
     config.max_udp_payload_size = maximum_udp_payload;
     config.remote_address = remote_address;
     config.server_name = "plank";
@@ -869,8 +868,7 @@ void plank_vision_transport_disconnect(PlankVisionTransport *transport) {
                 for (unsigned int attempt = 0; attempt < 150; ++attempt) {
                     const uint32_t state = plank_transport_native_endpoint_state(
                         transport->endpoint);
-                    if (state != PLANK_TRANSPORT_STATE_READY &&
-                            state != PLANK_TRANSPORT_STATE_SETUP_READY) {
+                    if (state != PLANK_TRANSPORT_STATE_READY) {
                         break;
                     }
                     usleep(10000);
