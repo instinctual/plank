@@ -61,7 +61,7 @@ class DependencyCacheTests(unittest.TestCase):
         self.assertLess(action.index('Seal successful dependencies'), action.index('Save rust'))
 
     def test_output_plan_tracks_mixed_hits_per_key_not_whole_product(self):
-        root, deps = Path('/source'), Path('/dependencies')
+        root, deps = ROOT, Path('/dependencies')
         keys = {'rust': 'rust-key', 'cargo': 'cargo-key', 'ffmpeg': 'ffmpeg-key'}
         out = io.StringIO()
         cache.emit_plan(root, deps, 'linux-client', keys,
@@ -95,7 +95,7 @@ class DependencyCacheTests(unittest.TestCase):
 
     def test_empty_or_incomplete_prepared_library_cannot_be_sealed(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root, deps = Path(tmp) / 'source', Path(tmp) / 'deps'
+            root, deps = ROOT, Path(tmp) / 'deps'
             with self.assertRaises(ValueError):
                 cache.seal(root, deps, 'linux-client', {'ffmpeg': 'unused-key'})
             self.assertFalse((deps / 'cache-receipts/linux-client-ffmpeg.json').exists())

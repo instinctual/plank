@@ -3,7 +3,8 @@ set -euo pipefail
 source_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 build_root=${PLANK_QT_SESSION_TEST_BUILD:?Set a dedicated Qt-session test build directory}
 : "${PLANK_CLIENT_FFMPEG_WORK:?Set the retained private Client FFmpeg work directory}"
-ffmpeg_source="$PLANK_CLIENT_FFMPEG_WORK/ffmpeg-9.0.3"
+read -r ffmpeg_version ffmpeg_sha256 ffmpeg_revision < "$source_root/scripts/build/desktop-ffmpeg.lock"
+ffmpeg_source="$PLANK_CLIENT_FFMPEG_WORK/ffmpeg-${ffmpeg_version}"
 patch="$source_root/apps/client/app/deploy/linux/ffmpeg-patches/0001-hevc-enable-hwaccel-for-identity-gbr.patch"
 patch --batch --fuzz=0 --reverse --no-backup-if-mismatch --dry-run -d "$ffmpeg_source" -p1 < "$patch"
 # The release preflight pins the resulting source too: patch-context offsets

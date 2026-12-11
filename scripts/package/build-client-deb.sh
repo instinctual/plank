@@ -18,8 +18,7 @@ plank_client_require_session_runtime "$moonlight_source_dir" --binary "$moonligh
 kyber_source_dir="${repo_dir}/third_party/kyber-kymux"
 approved_client_logo="${repo_dir}/branding/assets/plank-logo.png"
 runtime_client_logo="${moonlight_source_dir}/app/res/plank-logo.png"
-ffmpeg_version=9.0.3
-ffmpeg_sha256=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
+read -r ffmpeg_version ffmpeg_sha256 ffmpeg_revision < "$repo_dir/scripts/build/desktop-ffmpeg.lock"
 ffmpeg_lib_dir="${ffmpeg_work_dir}/install/lib"
 if [[ -f ${ffmpeg_work_dir}/COPYING.LGPLv2.1 ]]; then
   ffmpeg_source_dir="$ffmpeg_work_dir"

@@ -24,10 +24,20 @@ HOST_DEPS = 'apps/host/linux/third-party/build-deps'
 CLIENT_PATCHES = 'apps/client/app/deploy/linux/ffmpeg-patches'
 IDENTITY_PATCH = CLIENT_PATCHES + '/0001-hevc-enable-hwaccel-for-identity-gbr.patch'
 RECIPES = 'scripts/ci/dependencies/'
+FFMPEG_LOCK = 'scripts/build/desktop-ffmpeg.lock'
 
 
 def output(command):
     return subprocess.check_output(command, text=True).strip()
+
+
+def desktop_ffmpeg(root):
+    version, digest, revision = (root / FFMPEG_LOCK).read_text().split()
+    if (not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version)
+            or not re.fullmatch(r'[0-9a-f]{64}', digest)
+            or not re.fullmatch(r'[0-9a-f]{40}', revision)):
+        raise ValueError('Invalid desktop FFmpeg release lock')
+    return 'ffmpeg-' + version
 
 
 def dependency_inputs(root, product, component):
@@ -76,6 +86,8 @@ def dependency_inputs(root, product, component):
                 pins[name] = revision
             else:
                 paths.add(HOST_DEPS + '/' + name)
+    if component in ('ffmpeg', 'native'):
+        paths.add(FFMPEG_LOCK)
     return paths, pins
 
 
@@ -121,8 +133,8 @@ def cache_paths(root, deps, product, component):
     elif product == 'linux-host':
         paths = [deps / 'host-ffmpeg', root / HOST_DEPS / 'build']
     else:
-        paths = [deps / 'client-ffmpeg' / name for name in
-                 ('install', 'ffmpeg-9.0.3', 'ffmpeg-9.0.3.tar.xz')]
+        release = desktop_ffmpeg(root)
+        paths = [deps / 'client-ffmpeg' / name for name in ('install', release, release + '.tar.xz')]
     paths.append(deps / 'cache-receipts' / f'{product}-{component}.json')
     return paths
 
@@ -144,6 +156,7 @@ def verify_receipt(root, deps, product, component, key):
 def check_prepared(root, deps, product, component):
     if component not in COMPONENTS[product]:
         raise ValueError('Dependency does not belong to this product')
+    release = desktop_ffmpeg(root) if component in ('native', 'ffmpeg') else ''
     required = {
         'rust': ['cargo/bin/rustup', 'rustup/settings.toml'],
         'cargo': [],  # Locked fetch always runs; registry/Git sources may be absent.
@@ -154,7 +167,7 @@ def check_prepared(root, deps, product, component):
                     'libssl', 'libcrypto', 'libopus')],
         'ffmpeg': (['host-ffmpeg/lib/libavcodec.a', 'host-ffmpeg/lib/libavutil.a']
                    if product == 'linux-host' else
-                   ['client-ffmpeg/ffmpeg-9.0.3.tar.xz'] +
+                   [f'client-ffmpeg/{release}.tar.xz'] +
                    ['client-ffmpeg/install/lib/' + name + '.so' for name in
                     ('libavcodec', 'libavutil', 'libswscale', 'libswresample')]),
     }[component]
@@ -164,8 +177,8 @@ def check_prepared(root, deps, product, component):
         subprocess.run(['bash', str(root / 'scripts/build/verify-host-dependency-patches.sh'),
                         str(root / HOST_DEPS / 'build')], check=True)
     elif component == 'native' or (component == 'ffmpeg' and product == 'linux-client'):
-        source = ('macos-client/src/ffmpeg-9.0.3' if component == 'native'
-                  else 'client-ffmpeg/ffmpeg-9.0.3')
+        source = (f'macos-client/src/{release}' if component == 'native'
+                  else f'client-ffmpeg/{release}')
         with (root / IDENTITY_PATCH).open('rb') as patch:
             subprocess.run(['patch', '--batch', '--reverse', '--dry-run', '-p1',
                             '-d', str(deps / source)], stdin=patch, check=True)

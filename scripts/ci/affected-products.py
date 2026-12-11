@@ -8,6 +8,27 @@ import subprocess
 PRODUCTS = ('linux-host', 'linux-client', 'macos-host', 'macos-client')
 
 
+# Product-only build scripts outside the product directories. Unlisted changes
+# keep the full matrix, including unknown shared protocol and packaging inputs.
+BUILD_INPUTS = {
+    'linux-host': {
+        'scripts/build/build-host-package-binaries.sh',
+        'scripts/build/verify-host-dependency-patches.sh',
+        'scripts/ci/dependencies/host-ffmpeg.sh',
+    },
+    'linux-client': {
+        'scripts/build/build-client-package-binaries.sh', 'scripts/build/build-client-ffmpeg.sh',
+        'scripts/build/build-vaapi-decode-probe.sh', 'scripts/ci/dependencies/client-ffmpeg.sh',
+        'scripts/package/build-client-deb.sh', 'scripts/test/run-qt-session-tests.sh',
+    },
+    'macos-host': {'scripts/package/build-macos-host-pkg.sh'},
+    'macos-client': {
+        'scripts/build/bootstrap-macos-client-deps.sh', 'scripts/build/build-macos-client.sh',
+        'scripts/package/build-macos-client-pkg.sh', 'scripts/package/stage-macos-client-dev.sh',
+    },
+}
+
+
 def affected(paths):
     result = set()
     for path in paths:
@@ -20,7 +41,11 @@ def affected(paths):
                          'scripts/ci/block-external-plank-fetches.sh', 'scripts/ci/apple-native.py',
                          'scripts/ci/apple-native-testflight.py', 'tests/ci/test_apple_native.py')):
             continue
-        if path.startswith('apps/client'):
+        if path == 'scripts/build/desktop-ffmpeg.lock':
+            result.update(('linux-host', 'linux-client', 'macos-client'))
+        elif owners := {product for product, files in BUILD_INPUTS.items() if path in files}:
+            result.update(owners)
+        elif path.startswith('apps/client'):
             result.update(('linux-client', 'macos-client'))
         elif path.startswith(('apps/host/linux', 'packaging/host/linux/')):
             result.add('linux-host')

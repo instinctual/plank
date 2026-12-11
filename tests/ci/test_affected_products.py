@@ -15,7 +15,8 @@ class AffectedProducts(unittest.TestCase):
 
     def test_native_apple_changes_use_the_dedicated_workflow(self):
         native = ['apps/apple-client/visionos-native/CMakeLists.txt',
-                  '.github/workflows/apple-native.yml', 'scripts/ci/apple-native.py']
+                  '.github/workflows/apple-native.yml', 'scripts/ci/apple-native.py',
+                  'apps/avp-relay/drawing/src/protocol.c', '.github/workflows/avp-relay.yml']
         self.assertEqual(module.affected(native), [])
         self.assertEqual(module.affected(native + ['apps/client/app/example.cpp']),
                          ['linux-client', 'macos-client'])
@@ -26,6 +27,14 @@ class AffectedProducts(unittest.TestCase):
         for path in ['protocol/plank-transport/src/native.rs', 'third_party/kyber-kymux',
                      'packaging/VERSION', '.github/workflows/build.yml', 'unknown-path']:
             self.assertEqual(module.affected([path]), list(module.PRODUCTS))
+
+    def test_product_build_recipes_and_shared_ffmpeg(self):
+        for product, files in module.BUILD_INPUTS.items():
+            for file in files:
+                self.assertTrue((ROOT / file).is_file(), file)
+                self.assertEqual(module.affected([file]), [product], file)
+        self.assertEqual(module.affected(["scripts/build/desktop-ffmpeg.lock"]),
+                         ["linux-client", "linux-host", "macos-client"])
 
     def test_platform_paths_union(self):
         self.assertEqual(module.affected(['apps/host/macos/media/native-video.m',

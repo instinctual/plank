@@ -7,11 +7,10 @@ if (($# < 1 || $# > 2)); then
   exit 2
 fi
 
-ffmpeg_version=9.0.3
-ffmpeg_sha256=ca9648b3add91f598ae8fecdddc18d8e58adc210efff22fd14a3ed39664aa7da
-ffmpeg_url="https://ffmpeg.org/releases/ffmpeg-${ffmpeg_version}.tar.xz"
 runtime_stage_dir=$(realpath -m -- "$1")
 repo_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+read -r ffmpeg_version ffmpeg_sha256 ffmpeg_revision < "$repo_dir/scripts/build/desktop-ffmpeg.lock"
+ffmpeg_url="https://ffmpeg.org/releases/ffmpeg-${ffmpeg_version}.tar.xz"
 work_dir=$(realpath -m -- "${2:-${repo_dir}/build/client-ffmpeg-${ffmpeg_version}}")
 identity_gbr_patch="${repo_dir}/apps/client/app/deploy/linux/ffmpeg-patches/0001-hevc-enable-hwaccel-for-identity-gbr.patch"
 identity_gbr_patch_sha256=eb6ef0c1076f54559b85a6bc4cc89f1c46a980da7b0f1f857258e638475085bb

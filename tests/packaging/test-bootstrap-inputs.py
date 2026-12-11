@@ -19,7 +19,7 @@ class BootstrapInputs(unittest.TestCase):
             script = base / 'source/scripts/build/build-client-ffmpeg.sh'
             script.parent.mkdir(parents=True)
             shutil.copyfile(ROOT / 'scripts/build/build-client-ffmpeg.sh', script)
-            for helper in ('build-paths.sh', 'sanitize-ffmpeg-build-info.py'):
+            for helper in ('build-paths.sh', 'sanitize-ffmpeg-build-info.py', 'desktop-ffmpeg.lock'):
                 shutil.copyfile(ROOT / 'scripts/build' / helper, script.parent / helper)
             if with_patch:
                 destination = base / 'source' / PATCH

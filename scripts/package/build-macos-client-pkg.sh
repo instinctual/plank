@@ -48,7 +48,8 @@ sed "s/@TEAM@/$PLANK_MACOS_TEAM_ID/g" "$source_root/packaging/client/macos/unins
 chmod 0755 "$app/Contents/Resources/uninstall.sh"
 bash -n "$app/Contents/Resources/uninstall.sh"
 cp "$source_root/apps/client/LICENSE" "$app/Contents/Resources/licenses/client.txt"
-for name in opus-1.6.1 openssl-3.5.9 ffmpeg-9.0.3; do
+read -r ffmpeg_version ffmpeg_sha256 ffmpeg_revision < "$source_root/scripts/build/desktop-ffmpeg.lock"
+for name in opus-1.6.1 openssl-3.5.9 "ffmpeg-${ffmpeg_version}"; do
     mkdir "$app/Contents/Resources/licenses/$name"
     find "$PLANK_MAC_CLIENT_DEPS/src/$name" -maxdepth 1 -type f \
         \( -name 'COPYING*' -o -name 'LICENSE*' -o -name 'LICENSE.txt' \) \

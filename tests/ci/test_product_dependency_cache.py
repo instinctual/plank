@@ -32,6 +32,14 @@ class ProductDependencyCacheTests(unittest.TestCase):
                 cache.prepare_sources(Path('/source-fixture'), product)
         run.assert_not_called()
 
+    def test_rocky_ffmpeg_gitlink_matches_the_desktop_release(self):
+        version, digest, commit = (ROOT / cache.FFMPEG_LOCK).read_text().split()
+        self.assertEqual(cache.desktop_ffmpeg(ROOT), "ffmpeg-" + version)
+        path = cache.HOST_DEPS + "/third-party/FFmpeg/FFmpeg"
+        gitlink = subprocess.check_output(["git", "-C", str(ROOT), "ls-files", "--stage", "--", path], text=True)
+        mode, actual, _rest = gitlink.split(maxsplit=2)
+        self.assertEqual((mode, actual), ("160000", commit))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -52,6 +60,7 @@ class ProductDependencyCacheTests(unittest.TestCase):
         for name in (*inputs, *(str(p.relative_to(ROOT)) for p in
                                 (ROOT / cache.RECIPES).glob('*.sh'))):
             self.write(self.root / name, 'fixture')
+        self.write(self.root / cache.FFMPEG_LOCK, (ROOT / cache.FFMPEG_LOCK).read_text())
         self.host_deps = self.root / cache.HOST_DEPS
         self.write(self.host_deps / 'CMakeLists.txt', 'fixture')
         subprocess.run(['git', 'init', '-q', str(self.root)], check=True)
