@@ -7,7 +7,7 @@
 
 static NSMutableDictionary *screens, *pending;
 static unsigned commits, cancels, calls, failAt, checks;
-static BOOL failComplete, failInventory;
+static BOOL failComplete, failInventory, replacePrimaryOnCommit;
 static CGDirectDisplayID mainID;
 #define CHECK(x) do { checks++; assert(x); } while(0)
 static NSMutableDictionary *screen(unsigned mode, int x, int y, unsigned mirror, unsigned identity) {
@@ -15,7 +15,8 @@ static NSMutableDictionary *screen(unsigned mode, int x, int y, unsigned mirror,
 }
 static void reset(void) {
     screens = [@{@1:screen(11,0,0,0,1), @2:screen(22,2560,0,0,2), @7:screen(77,4000,0,0,7)} mutableCopy];
-    pending = nil; mainID = 1; commits = cancels = calls = failAt = 0; failComplete = failInventory = NO;
+    pending = nil; mainID = 1; commits = cancels = calls = failAt = 0;
+    failComplete = failInventory = replacePrimaryOnCommit = NO;
 }
 CGError CGGetOnlineDisplayList(uint32_t capacity, CGDirectDisplayID *list, uint32_t *count) {
     if (failInventory) return kCGErrorFailure;
@@ -59,6 +60,7 @@ CGError CGCompleteDisplayConfiguration(CGDisplayConfigRef config,CGConfigureOpti
     CHECK(config && pending && option == kCGConfigureForAppOnly);
     if (failComplete) { pending = nil; return kCGErrorFailure; }
     screens = pending; pending = nil; commits++;
+    if (replacePrimaryOnCommit) screens[@1][@"identity"] = @900;
     for (NSNumber *key in screens) if (![screens[key][@"mirror"] unsignedIntValue] && ![screens[key][@"x"] intValue] && ![screens[key][@"y"] intValue]) mainID = key.unsignedIntValue;
     return kCGErrorSuccess;
 }
@@ -117,5 +119,8 @@ int main(void) { @autoreleasepool {
     reset(); layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
     CHECK([layout restore] && layout.restoredLocalDisplay);
     screens[@1][@"identity"] = @900; CHECK(!layout.restoredLocalDisplay);
+    reset(); layout = [PLANKMacDisplayLayout new]; CHECK([layout beginExcludingDisplay:7]);
+    replacePrimaryOnCommit = YES;
+    CHECK([layout restore] && !layout.restoredLocalDisplay); // Do not adopt a replacement identity on restore.
     printf("display_layout=PASS checks=%u synthetic_quartz=1 physical_acceptance=0\n", checks);
 } }

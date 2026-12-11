@@ -158,7 +158,9 @@ static NSString *displayIdentity(CGDirectDisplayID display) {
     }
     if (primary && ownTarget && CGDisplayMirrorsDisplay(_target) != primary) return NO;
     _restoredPrimary = primary;
-    _restoredIdentity = primary ? displayIdentity(primary) : nil;
+    _restoredIdentity = nil;
+    for (NSDictionary *entry in present)
+        if ([entry[@"id"] unsignedIntValue] == primary) _restoredIdentity = entry[@"uuid"];
     _saved = nil; return YES;
 }
 @end
