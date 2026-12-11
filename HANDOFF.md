@@ -5,6 +5,26 @@ checkpoint; private deployment data stays outside Git. Earlier detailed results
 are preserved in [the preceding checkpoint](https://github.com/instinctual/plank/blob/af3b5e2d/HANDOFF.md),
 the focused plans and the artifact catalog.
 
+## Consolidated macOS packages for 1.6.16
+
+The Apple Silicon desktop Client and Host were built from the same
+[main commit](https://github.com/instinctual/plank/commit/934352c29d9a5596b80a5eb74c14cf4045ce3be3)
+on the hosted SDK 27+ runners. Both installers specify macOS 26.7 or newer.
+Apple accepted notarization, the stapled tickets validated, and Gatekeeper
+accepted both PKGs. The downloaded installers and their checked manifest are
+in `artifacts/packages/releases/1.6.16/`.
+
+| Installer | Bytes | PKG SHA-256 |
+| --- | ---: | --- |
+| [Host](https://github.com/instinctual/plank/actions/runs/48861026250/artifacts/16562802380) | 6,601,218 | `d66056b0bf4af9278b6998cb89ebf57c3cfaf8c3af53b193d9e8f347bf4a7fc8` |
+| [Client](https://github.com/instinctual/plank/actions/runs/48861045825/artifacts/16564126451) | 71,145,632 | `5764820bd30d351261bdaabd401337e661ad2617be8fb00e131b1a0c853f9ef4` |
+
+The Host includes [PR #39](https://github.com/instinctual/plank/pull/39) and
+the [bounded-restoration correction](https://github.com/instinctual/plank/commit/67d12997c28c1d5bc1cc99d7e9d303e422b30c08).
+The headless reconnect and stalled-restoration tests passed. Installed
+headless reconnect and physical-display disconnect, sleep and wake remain
+for hardware qualification.
+
 ## PLANK Vision and the native Apple clients
 
 [PLANK Vision](apps/apple-client/visionos-native/) owns the two-display,
