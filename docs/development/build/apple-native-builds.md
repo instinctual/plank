@@ -66,8 +66,10 @@ compilation does not claim a simulator runtime or headset was exercised.
 
 PLANK Vision and PLANK AVP Relay Setup have distinct App Store records and
 internal groups. Each publishes independently from `refs/heads/main`, using
-the same protected `vision-testflight` environment. Feature branches build
-unsigned artifacts. The signing job verifies the main commit, archive checksum,
+the same protected `vision-testflight` environment. Each product binds that
+environment directly to its signing job. Both use the same action to verify
+and upload the archive. Feature branches build unsigned artifacts.
+The signing job verifies the main commit, archive checksum,
 bundle identifier, version, build number and internal group before upload.
 
 ```bash

@@ -10,7 +10,7 @@ on:
       - 'apps/avp-relay/tests/**'
       - 'apps/avp-relay/scripts/*avp-relay*'
       - '.github/workflows/avp-relay-setup.yml'
-      - '.github/workflows/apple-internal-testflight.yml'
+      - '.github/actions/apple-internal-testflight/**'
       - 'scripts/ci/apple-native-testflight.py'
       - 'scripts/ci/avp-relay-setup.py'
       - 'scripts/ci/block-external-plank-fetches.sh'
@@ -68,11 +68,26 @@ jobs:
           retention-days: 7
 
   testflight:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight && github.ref == 'refs/heads/main' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight && github.repository == 'instinctual/plank' && github.ref == 'refs/heads/main' && inputs.source_sha == github.sha }}
     needs: build
-    uses: ./.github/workflows/apple-internal-testflight.yml
-    with:
-      product: avp-relay
-      source_sha: ${{ inputs.source_sha }}
-      version: ${{ needs.build.outputs.version }}
-      build_number: ${{ needs.build.outputs.build_number }}
+    environment: vision-testflight
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      PLANK_TESTFLIGHT_PRODUCT: avp-relay
+      PLANK_NATIVE_VERSION: ${{ needs.build.outputs.version }}
+      PLANK_NATIVE_BUILD: ${{ needs.build.outputs.build_number }}
+      PLANK_APPLE_TEAM_ID: ${{ vars.PLANK_APPLE_TEAM_ID }}
+      PLANK_AVP_RELAY_APP_ID: ${{ vars.PLANK_AVP_RELAY_APP_ID }}
+      PLANK_AVP_RELAY_GROUP_ID: ${{ vars.PLANK_AVP_RELAY_GROUP_ID }}
+      PLANK_AVP_RELAY_EXPORT_POLICY: ${{ vars.PLANK_AVP_RELAY_EXPORT_POLICY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/apple-internal-testflight
+        with:
+          archive_name: avp-setup-device-${{ github.run_id }}-${{ github.run_attempt }}
+          asc_key_id: ${{ secrets.PLANK_ASC_KEY_ID }}
+          asc_issuer_id: ${{ secrets.PLANK_ASC_ISSUER_ID }}
+          asc_private_key: ${{ secrets.PLANK_ASC_PRIVATE_KEY }}

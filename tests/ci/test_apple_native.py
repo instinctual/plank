@@ -31,17 +31,26 @@ class NativePolicyTests(unittest.TestCase):
         self.assertNotIn("self-hosted", workflow)
         self.assertNotIn("pull_request_target", workflow)
         self.assertIn("platform: [macos, device, simulator, ios-device, ios-simulator]", workflow)
-        signing = (ROOT / ".github/workflows/apple-internal-testflight.yml").read_text()
+        signing = (ROOT / ".github/actions/apple-internal-testflight/action.yml").read_text()
         setup = (ROOT / ".github/workflows/avp-relay-setup.yml").read_text()
-        for public in (workflow, setup):
-            self.assertIn("github.event_name == 'workflow_dispatch' && inputs.testflight", public)
-            self.assertIn("needs: build", public)
-            self.assertIn("uses: ./.github/workflows/apple-internal-testflight.yml", public)
+        for product in (workflow, setup):
+            public, protected = product.split("\n  testflight:\n")
             self.assertNotIn("secrets.", public)
-        self.assertIn("environment: vision-testflight", signing)
-        self.assertIn("inputs.source_sha == github.sha", signing)
-        self.assertIn("github.ref == 'refs/heads/main'", signing)
+            self.assertNotIn("environment: vision-testflight", public)
+            self.assertIn("github.event_name == 'workflow_dispatch' && inputs.testflight", protected)
+            self.assertIn("github.ref == 'refs/heads/main'", protected)
+            self.assertIn("inputs.source_sha == github.sha", protected)
+            self.assertIn("github.repository == 'instinctual/plank'", protected)
+            self.assertIn("needs: build", protected)
+            self.assertIn("environment: vision-testflight", protected)
+            self.assertIn("uses: ./.github/actions/apple-internal-testflight", protected)
+            self.assertEqual(set(re.findall(r"secrets\.(\w+)", protected)),
+                             {"PLANK_ASC_KEY_ID", "PLANK_ASC_ISSUER_ID", "PLANK_ASC_PRIVATE_KEY"})
+        self.assertIn("using: composite", signing)
         self.assertIn("if: always()", signing)
+        self.assertNotIn("secrets.", signing)
+        for key in ("PLANK_ASC_KEY_ID", "PLANK_ASC_ISSUER_ID", "PLANK_ASC_PRIVATE_KEY"):
+            self.assertEqual(signing.count(key + ":"), 1)
         for yml in (workflow, setup, signing):
             self.assertNotIn("pull_request_target", yml)
             self.assertNotIn("gh release", yml)
@@ -212,9 +221,11 @@ class NativePolicyTests(unittest.TestCase):
         self.assertIn('"testFlightInternalTestingOnly": True', text)
         self.assertIn('"isInternalGroup") is True', text)
         workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
-        signing = (ROOT / ".github/workflows/apple-internal-testflight.yml").read_text()
-        self.assertNotIn("PLANK_VISION_EXPORT_POLICY", workflow)
-        self.assertIn("PLANK_VISION_EXPORT_POLICY: ${{ vars.PLANK_VISION_EXPORT_POLICY }}", signing)
+        setup = (ROOT / ".github/workflows/avp-relay-setup.yml").read_text()
+        for product, name in ((workflow, "PLANK_VISION_EXPORT_POLICY"), (setup, "PLANK_AVP_RELAY_EXPORT_POLICY")):
+            public, protected = product.split("\n  testflight:\n")
+            self.assertNotIn(name, public)
+            self.assertIn(name + ": ${{ vars." + name + " }}", protected)
 
     def compliance_build(self, value=None, **attrs):
         return {"id": "build-fixture", "attributes": {
