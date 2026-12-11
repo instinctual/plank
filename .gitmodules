@@ -13,11 +13,6 @@
 [submodule "apps/host/linux/third-party/googletest"]
 	path = apps/host/linux/third-party/googletest
 	url = https://github.com/google/googletest.git
-[submodule "apps/host/linux/third-party/build-deps/third-party/FFmpeg/AMF"]
-	path = apps/host/linux/third-party/build-deps/third-party/FFmpeg/AMF
-	url = https://github.com/GPUOpen-LibrariesAndSDKs/AMF.git
-	branch = master
-	shallow = true
 [submodule "apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers"]
 	path = apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers
 	url = https://github.com/FFmpeg/nv-codec-headers.git

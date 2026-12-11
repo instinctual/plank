@@ -47,12 +47,6 @@ list(APPEND FFMPEG_EXTRA_CONFIGURE
         --enable-encoder=mpeg2video,h263p
 )
 
-if(BUILD_FFMPEG_AMF)
-    list(APPEND FFMPEG_EXTRA_CONFIGURE
-            --enable-amf
-            --enable-encoder=h264_amf,hevc_amf,av1_amf
-    )
-endif()
 if(BUILD_FFMPEG_MF)
     list(APPEND FFMPEG_EXTRA_CONFIGURE
             --enable-encoder=h264_mf,hevc_mf,av1_mf
@@ -150,9 +144,6 @@ ${FFMPEG_EXTRA_CONFIGURE}"
         USES_TERMINAL
         VERBATIM
 )
-if(BUILD_FFMPEG_AMF)
-    add_dependencies(ffmpeg amf)
-endif()
 if(BUILD_FFMPEG_NV_CODEC_HEADERS)
     add_dependencies(ffmpeg nv-codec-headers)
 endif()

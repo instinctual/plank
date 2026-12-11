@@ -34,6 +34,14 @@ class DependencyPolicyTests(unittest.TestCase):
             self.assertRegex(self.policy, rf'(?m)^      - dependency-name: {dependency}$')
         self.assertNotIn('directory: /third_party/quinn-proto', self.policy)
 
+    def test_webassembly_timer_only_skips_version_updates(self):
+        rule = re.search(r'^      - dependency-name: kywasmtime\n        update-types:\n'
+                         r'((?:          - [^\n]+\n)+)', self.policy, re.MULTILINE)
+        self.assertIsNotNone(rule)
+        self.assertCountEqual(re.findall(r'- (\S+)', rule.group(1)), [
+            'version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch',
+        ])
+
     def test_production_has_one_rustls_identity(self):
         lock = (ROOT / 'protocol/plank-transport/Cargo.lock').read_text()
         packages = [block for block in lock.split('[[package]]')

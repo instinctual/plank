@@ -75,11 +75,18 @@ Apple-native work has moved into [apps/apple-client](apps/apple-client/).
 The prior pilot checkpoints are recorded in the native section above.
 The macOS Host contributor signing registry continues to use its existing refs.
 
-Two proposals were open against the former Rocky repository at cutover. The
-root Dependabot configuration now tracks both upstream pins. Review the
-[AMF proposal](https://github.com/instinctual/plank-host-linux/pull/16) against
-the Rocky recipe. The [NV codec headers proposal](https://github.com/instinctual/plank-host-linux/pull/15)
-remains deferred under the supported NVIDIA driver policy. Neither pin changed.
+The desktop transport and its native probes use Rustls 0.23.48. The four
+desktop builds, QUIC handshake tests and three Rocky 150 Mbps loss runs passed
+on the update. The dependency guide tracks Quinn's handshake API follow-up.
+[Rustls PR](https://github.com/instinctual/plank/pull/40)
+
+The Rocky recipe no longer fetches AMD AMF. GoogleTest stays at 1.17.0 and
+receives future upgrade proposals. Routine updates skip the WebAssembly-only
+`kywasmtime` dependency. Rocky and both desktop Clients use FFmpeg 9.0.3.
+Revisit the next signed 9.0.x release together and repeat hardware codec
+qualification. [Open FFmpeg PR](https://github.com/instinctual/plank/pull/44)
+The [NV codec headers proposal](https://github.com/instinctual/plank-host-linux/pull/15)
+remains deferred under the supported NVIDIA driver policy.
 
 ## Dependency consolidation on main
 

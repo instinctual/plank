@@ -292,8 +292,7 @@ host_build_deps="$host_source/third-party/build-deps"
 git -C "$PLANK_CANONICAL_ROOT" submodule update --init --recursive -- apps/host/linux/third-party/build-deps/third-party/FFmpeg
 cmake -S "$host_build_deps" -B "$PLANK_HOST_FFMPEG_BUILD" \
   -DBUILD_ALL=OFF -DBUILD_FFMPEG=ON \
-  -DBUILD_FFMPEG_SVT_AV1=OFF -DBUILD_FFMPEG_AMF=OFF \
-  -DBUILD_FFMPEG_LIBVA=OFF -DBUILD_FFMPEG_VULKAN=OFF \
+  -DBUILD_FFMPEG_SVT_AV1=OFF -DBUILD_FFMPEG_LIBVA=OFF -DBUILD_FFMPEG_VULKAN=OFF \
   -DCMAKE_C_COMPILER=/opt/rh/gcc-toolset-14/root/usr/bin/gcc \
   -DCMAKE_CXX_COMPILER=/opt/rh/gcc-toolset-14/root/usr/bin/g++ \
   -DCMAKE_INSTALL_LIBDIR=lib \
@@ -308,11 +307,11 @@ test ! -e "$PLANK_HOST_FFMPEG_ROOT/lib/libx264.a"
 rg -Fxq '#define CONFIG_LIBX264_ENCODER 0' "$PLANK_HOST_FFMPEG_BUILD/FFmpeg/FFmpeg/config_components.h"
 ```
 
-PLANK uses direct NVENC on the Linux Host. Keep the four unused
-SVT-AV1, AMF, VA-API and Vulkan encoder switches explicitly off; their upstream
-defaults are on. NV Codec Headers remain required for CUDA interoperability.
-The dependency preflight rejects older prepared trees with those backends
-enabled and verifies the selected CBS patches against their exact sources.
+PLANK uses direct NVENC on the Linux Host. Disable the SVT-AV1, VA-API and
+Vulkan encoders when configuring the build recipe. NV Codec Headers supply
+the CUDA interoperability headers. Dependency preflight checks these selections,
+confirms that FFmpeg itself was built with AMF disabled, and verifies the
+selected CBS patches against their exact sources.
 
 The build directory is intentionally nested at `third-party/build-deps/build`.
 The build-deps project copies recursive Git worktrees whose `.git` files use

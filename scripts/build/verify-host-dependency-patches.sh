@@ -26,12 +26,16 @@ done
 # These are product selections, not opportunistic use of whatever an old
 # builder cache contains. FFmpeg still prepares the complete pinned source
 # tree; only CBS patches belong to the retained Host build.
-for option in SVT_AV1 AMF LIBVA VULKAN; do
+for option in SVT_AV1 LIBVA VULKAN; do
   grep -Fxq "BUILD_FFMPEG_${option}:BOOL=OFF" "${build_dir}/CMakeCache.txt" || {
     echo "prepared Host FFmpeg must disable BUILD_FFMPEG_${option}; rebuild dependencies" >&2
     exit 1
   }
 done
+grep -Fxq '#define CONFIG_AMF 0' "${build_dir}/FFmpeg/FFmpeg/config.h" || {
+  echo "prepared Host FFmpeg must have AMF disabled; rebuild dependencies" >&2
+  exit 1
+}
 patch_count=0
 verify_patch_group() {
   local generated_repo=$1

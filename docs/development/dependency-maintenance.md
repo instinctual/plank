@@ -9,7 +9,7 @@ the source of truth, not a dependency repository's newest branch tip.
 | PLANK manifest | Proposals against `main` |
 | --- | --- |
 | GitHub workflows | Grouped Actions updates |
-| Root `.gitmodules` | qmdnsengine, GoogleTest, LizardByte common, Simple-Web-Server, AMF, FFmpeg, NV codec headers and paired Vulkan Headers/Loader |
+| Root `.gitmodules` | qmdnsengine, GoogleTest, LizardByte common, Simple-Web-Server, FFmpeg, NV codec headers and paired Vulkan Headers/Loader |
 | PLANK transport and Kymux Cargo manifests | Rust dependencies, with the repaired Quinn pair qualified separately |
 
 ### Integrated source origins
@@ -56,6 +56,9 @@ update entry. Vulkan Headers and Loader are grouped for coordinated review.
 GitHub Actions updates are grouped; retain full commit-SHA pins. Other runtime
 updates remain individual proposals. Security updates have GitHub's separate
 limits and are not delayed until the weekly version check.
+Routine version updates skip `kywasmtime`, which KyProto uses only on
+WebAssembly targets. PLANK's native targets use Tokio timers. GoogleTest
+remains eligible for upgrades. Compare upstream tags when reviewing its gitlink.
 
 The root default branch owns the external source revisions, dependency policy,
 and qualification workflows. A fresh fork builds from the recorded revisions.
@@ -94,6 +97,11 @@ callers, both lockfiles and documented repairs together. Never remove that path
 override merely to make a bot PR compile. The vendored crate's own Cargo.lock
 is not the production dependency lockfile.
 
+When updating Quinn, check that its Rustls adapter passes the QUIC packet
+space to `read_hs_in_space`. The vendored 0.11.19 adapter still calls
+`read_hs`. Exercise the handshake and incompatible-peer tests on Linux and
+macOS when adopting the replacement. [Rustls QUIC API change](https://github.com/rustls/rustls/releases/tag/v/0.23.47)
+
 The transport also uses a verified `quinn-udp 0.5.16` backport for source
 address initialization on Unix. Evaluate a compatible upstream release against
 the UDP tests on Linux and macOS and the 150 Mbps loss matrices before retiring
@@ -119,7 +127,7 @@ RaptorQ upgrades require a coordinated Host/Client wire qualification, not just
 a passing Cargo build. The 1.x-to-2.x transition changes repair-symbol IDs;
 mixed versions can reconstruct incorrect bytes. Native generation
 `plank-native/2` rejects the old `kymux` ALPN during TLS, with no compatibility
-fallback. Keep the exact KyProto dependency pin, both product/probe lockfiles,
+fallback. Keep the exact KyProto dependency pin, the shared transport lockfile,
 FEC validator and byte-level vectors synchronized. See the
 [native transport contract](../../protocol/plank-transport/README.md#native-wire-generation-and-raptorq)
 and [RaptorQ qualification record](reviews/raptorq-2-qualification.md).
@@ -130,9 +138,9 @@ and [RaptorQ qualification record](reviews/raptorq-2-qualification.md).
    version and source hashes reproducible; no floating dependency downloads.
 3. Update runtime dependencies in small batches. Preserve required patches,
    codec precision, RGB identity, ABI and supported OS contracts.
-4. Commit upstream pin changes together with the affected integration tests. Refresh both transport
-   and probe locks when the shared Rust graph changes. Verify `cargo ... --locked`
-   succeeds with the qualified compiler; do not accept an implicit MSRV increase.
+4. Commit upstream pin changes together with the affected integration tests.
+   Update `protocol/plank-transport/Cargo.lock` for changes shared by products
+   and native probes. Verify `cargo ... --locked` with the qualified compiler.
 5. Follow the release runbook for clean bootstrap builds of affected products,
    cache invalidation/verification, package dependency closure and patch gates.
    Media/input/network changes also require the matching hardware, color,

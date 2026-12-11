@@ -22,7 +22,6 @@ updates:
       - dependency-name: apps/host/linux/third-party/googletest
       - dependency-name: apps/host/linux/third-party/lizardbyte-common
       - dependency-name: apps/host/linux/third-party/Simple-Web-Server
-      - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/AMF
       - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/FFmpeg
       - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers
       - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
@@ -43,9 +42,15 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 3
-    # Upgrade the repaired Quinn fork and its callers together, with loss tests.
     ignore:
+      # Upgrade the repaired Quinn fork and its callers together, with loss tests.
       - dependency-name: quinn
       - dependency-name: quinn-proto
+      # Native PLANK targets use Tokio. This timer is only used by the WebAssembly target.
+      - dependency-name: kywasmtime
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
     commit-message:
       prefix: deps

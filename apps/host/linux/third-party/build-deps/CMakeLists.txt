@@ -12,8 +12,6 @@ option(BUILD_ALL_SUNSHINE "Build all Sunshine dependencies" OFF)
 # FFmpeg options
 option(BUILD_FFMPEG "Build FFmpeg" OFF)
 option(BUILD_FFMPEG_ALL_PATCHES "Apply FFmpeg patches" ON)
-option(BUILD_FFMPEG_AMF "Build FFmpeg AMF" ON)
-option(BUILD_FFMPEG_AMF_PATCHES "Apply FFmpeg AMF patches" ON)
 option(BUILD_FFMPEG_CBS "Build FFmpeg CBS" ON)
 option(BUILD_FFMPEG_CBS_PATCHES "Apply FFmpeg CBS patches" ON)
 option(BUILD_FFMPEG_MF "Build FFmpeg Media Foundation" ON)
