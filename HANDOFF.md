@@ -24,11 +24,11 @@ receipt matches the device archive SHA-256
 `09aeba0197f5701138ec6fbf57671eebb80c6029f359ebe6a80ae8865141c482`.
 The executable matches [internal-only 59.1](https://github.com/instinctual/plank/actions/runs/48955552831).
 
-Use **64.1** for the external group. Apple reports `READY_FOR_BETA_SUBMISSION`
-and the tester instructions are saved. External assignment and submission
-await confirmation of the review contact, feedback address, reviewer access
-and export scope. Reuse the processed build. Keep review details in App Store
-Connect. Verify group membership and review state after submission.
+**External TestFlight** · Apple received **64.1** for beta review on
+2026-12-12. App Store Connect confirmed the existing external group assignment,
+tester instructions, automatic notifications and `WAITING_FOR_BETA_REVIEW`.
+Check for `IN_BETA_TESTING` on the external build before announcing access.
+Keep review details in App Store Connect. Reuse this submission while pending.
 
 On the headset, check the fitted Settings and
 bookmark sheets, the bottom window bar during streaming, **Show Desktop**
