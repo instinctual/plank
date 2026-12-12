@@ -3,8 +3,10 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import plistlib
+import subprocess
 from types import SimpleNamespace
 import tarfile
 import tempfile
@@ -18,6 +20,35 @@ import plank_archives
 
 
 class TargetIntegrationTests(unittest.TestCase):
+    def test_generated_project_keeps_configured_cargo(self):
+        # Finder launches Xcode without the terminal's developer tool PATH.
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            project = work / "project"
+            (work / "CMakeLists.txt").write_text(f"""cmake_minimum_required(VERSION 3.20)
+project(HostTools C)
+include("{build.REPOSITORY}/shared/Dependencies.cmake")
+add_library(Pilot STATIC pilot.c)
+plank_link_native_transport(Pilot aarch64-apple-visionos XROS_DEPLOYMENT_TARGET)
+""")
+            (work / "pilot.c").touch()
+
+            def path_with_cargo(folder, command):
+                folder.mkdir()
+                cargo = folder / "cargo"
+                cargo.write_text("#!/bin/sh\n" + command + "\n")
+                cargo.chmod(0o700)
+                return dict(os.environ, PATH=str(folder) + os.pathsep + os.environ["PATH"])
+
+            configured = path_with_cargo(work / "developer tools", 'echo "$@" > "$RESULT"')
+            finder = path_with_cargo(work / "other", "exit 17")
+            finder["RESULT"] = str(work / "actual")
+            subprocess.run(["cmake", "-S", work, "-B", project], env=configured,
+                           check=True, stdout=subprocess.DEVNULL)
+            subprocess.run(["cmake", "--build", project, "--target", "PilotTransport"],
+                           env=finder, check=True, stdout=subprocess.DEVNULL)
+            self.assertIn("build --locked --offline", (work / "actual").read_text())
+
     def test_bundle_version_and_build_must_match(self):
         with tempfile.TemporaryDirectory() as directory:
             plist = Path(directory) / "Info.plist"

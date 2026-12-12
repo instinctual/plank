@@ -7,6 +7,9 @@ set(PLANK_RELAY_SOURCE_DIR "${PLANK_MANAGED_RELAY_SOURCE_DIR}/drawing")
 set(PLANK_RELAY_PAIRING_DIR "${PLANK_MANAGED_RELAY_SOURCE_DIR}/shared/pairing")
 
 function(plank_link_native_transport consumer triple deployment_variable)
+    # Xcode opened from Finder has a different PATH from the setup shell.
+    # Keep the configured host tool, including rustup's cargo shim.
+    find_program(PLANK_APPLE_CARGO NAMES cargo REQUIRED NO_CMAKE_FIND_ROOT_PATH)
     set(target_dir "${CMAKE_CURRENT_BINARY_DIR}/transport/${CMAKE_OSX_DEPLOYMENT_TARGET}")
     set(archive "${target_dir}/${triple}/release/libplank_transport.a")
     # Cargo tracks Rust sources, local path dependencies and build scripts.
@@ -14,7 +17,7 @@ function(plank_link_native_transport consumer triple deployment_variable)
     add_custom_target(${consumer}Transport
         COMMAND "${CMAKE_COMMAND}" -E env "CARGO_TARGET_DIR=${target_dir}"
             "${deployment_variable}=${CMAKE_OSX_DEPLOYMENT_TARGET}"
-            cargo build --locked --offline --release --target "${triple}"
+            "${PLANK_APPLE_CARGO}" build --locked --offline --release --target "${triple}"
             --manifest-path "${PLANK_TRANSPORT_DIR}/Cargo.toml"
         WORKING_DIRECTORY "${PLANK_TRANSPORT_DIR}"
         BYPRODUCTS "${archive}" VERBATIM)
