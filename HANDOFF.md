@@ -17,43 +17,32 @@ changelog entry in its temporary source tree and verifies the installed
 version. PLTR stays at v1. Wire compatibility is independent of the product
 release. All 13 external revisions below are unchanged.
 
-**PLANK Vision 1.7.2 (64.1)** passed [TestFlight delivery](https://github.com/instinctual/plank/actions/runs/48958901217)
-from `920ee873a75420fc780756dd87b15f50f9e0885e` on `main`. Apple confirmed
+**PLANK Vision 1.7.2 (76.1)** passed [TestFlight delivery](https://github.com/instinctual/plank/actions/runs/48997455281)
+from `2f5cd0cf8ad8da9bb38d2c5d8e07b11fc4fd32b3` on `main`. Apple confirmed
 `VALID`, internal group membership and `IN_BETA_TESTING`. The delivery
 receipt matches the device archive SHA-256
-`09aeba0197f5701138ec6fbf57671eebb80c6029f359ebe6a80ae8865141c482`.
-The executable matches [internal-only 59.1](https://github.com/instinctual/plank/actions/runs/48955552831).
+`ad47bb044e6d918c5068f6cebb31fe0b2cef5c628f841fdd2e372792138066e5`.
+Test the 60 fps limit, live bookmark status, rendered FPS, tunnel MTU,
+relay enrollment and the message after sleep recovery expires.
 
-**External TestFlight** · Apple received **64.1** for beta review on
-2026-12-12. App Store Connect confirmed the existing external group assignment,
-tester instructions, automatic notifications and `WAITING_FOR_BETA_REVIEW`.
-Check for `IN_BETA_TESTING` on the external build before announcing access.
-Keep review details in App Store Connect. Reuse this submission while pending.
+**External TestFlight** · Apple received [Vision 64.1](https://github.com/instinctual/plank/actions/runs/48958901217)
+for beta review on 2026-12-12. App Store Connect reports
+`WAITING_FOR_BETA_REVIEW`. Vision 76.1 is eligible for a later review.
+Keep the pending submission in place and verify external access separately.
 
-**Unsigned work after Vision 64.1** · The candidate on
-`vision-settings-cleanup` uses `7d32d0c20f38ebf3f2a123d3d63941f6e65bd5a4`.
-All 13 external revisions below are unchanged. The [Linux relay](https://github.com/instinctual/plank/actions/runs/48995864673)
+[Linux relay](https://github.com/instinctual/plank/actions/runs/48997455273)
 passed 34 management and 27 drawing tests per architecture, clean installation,
-reinstallation and removal. Both DEBs and the unsigned [Relay Setup 64.1](https://github.com/instinctual/plank/actions/runs/48995864785)
-archive contain the same verified [libsodium 1.0.22 pin](apps/avp-relay/shared/archives/libsodium.json).
-The native clients use that pin too. The DEBs are in
-`artifacts/packages/candidates/1.7.2-vision-settings-cleanup/linux/`.
-They have the same filenames as the earlier 1.7.2 packages. Check the catalog
-and source revision before testing.
+reinstallation and removal. Both DEBs and [Relay Setup 65.1](https://github.com/instinctual/plank/actions/runs/48997455233)
+contain the same verified [libsodium 1.0.22 pin](apps/avp-relay/shared/archives/libsodium.json).
+The native clients use that pin too. The Linux packages have the same filenames
+as earlier 1.7.2 builds. Get the exact `2f5cd0cf8` builds from the linked run.
 
-On the headset, check the fitted Settings and
-bookmark sheets, the bottom window bar during streaming, **Show Desktop**
-and **FPS → Open in Window**. See the [hardware checks](#hardware-checks-still-open).
+Relay Setup 65.1 passed the device, simulator and Mac jobs. Its archive is
+unsigned. Setup 0.9.0 (59.1) remains the current internal TestFlight build.
 
-[Relay Setup 1.7.2 (63.1)](https://github.com/instinctual/plank/actions/runs/48955553944)
-passed device, simulator and Mac builds including 27 Mac harness tests. Its
-archive remains unsigned. [Setup 0.9.0 (59.1)](https://github.com/instinctual/plank/actions/runs/48947278740)
-remains the current internal build. The [Linux relay](https://github.com/instinctual/plank/actions/runs/48955554129)
-passed 34 management and 27 drawing suites per architecture and clean
-installation, reinstallation and removal on Ubuntu amd64 and Debian arm64.
-The device and simulator artifacts matched their archive and executable
-checksums, version, build number and source commit. The workflows compile
-the simulator apps without launching them.
+On the headset, check the fitted Settings and bookmark sheets, the bottom
+window bar during streaming, **Show Desktop** and **FPS → Open in Window**.
+See the [hardware checks](#hardware-checks-still-open).
 
 ### Tablet relay
 
@@ -95,7 +84,7 @@ form with fixed tabs. Bookmarks group Connection, Displays and Video.
 Both sheets request a fitted 840 × 650 point presentation. Settings groups
 General, Network, Tablet Relay and Apple Pencil. General contains workstation
 audio, keyboard type, **Log video performance** and the version and build.
-After build 64.1, Vision leaves display timing to visionOS at every stream rate.
+Vision leaves display timing to visionOS at every stream rate.
 Vision defaults to 60 fps. Linux bookmarks accept 1–60 fps, and saved rates
 above 60 normalize to 60 on load. Mac Hosts still require 60 fps.
 The visible browser polls public [Host status](protocol/host-version.md)
@@ -131,8 +120,8 @@ the width per bookmark. If visionOS rejects resizing, the move bar and
 Only Vision opts into [sleep recovery](protocol/vision-sleep-resume.md).
 A live stream requests a fresh picture. If it times out, a one-use ticket in
 memory allows up to five minutes for recovery without resubmitting a password.
-After 64.1, expiry asks the user to sign in again. Detailed transport errors
-stay in the log.
+When the ticket expires, Vision asks the user to sign in again. Detailed
+transport errors stay in the log.
 
 - The [toolbar checks](https://github.com/instinctual/plank/actions/runs/48945544302)
   passed the timing, packet loss, idle, pin and focus tests.
@@ -208,8 +197,8 @@ and [NVENC headers](https://github.com/instinctual/plank/pull/45#issuecomment-76
 The [desktop workflow](https://github.com/instinctual/plank/actions/runs/48955553987)
 built the Linux installers and passed unsigned checks for both macOS products.
 The local catalog at `artifacts/packages/releases/1.7.2/` also contains both
-Linux relay installers and the native Mac pilot ZIP from the Vision delivery
-run. The pilot has no Developer ID signature or notarization. The manifest
+original Linux relay installers and the Mac pilot ZIPs from native builds
+59.1 and 75.1. Neither pilot has Developer ID signing or notarization. The manifest
 records source and hashes. All package checksums passed.
 
 | File | Bytes | SHA-256 |
@@ -219,6 +208,7 @@ records source and hashes. All package checksums passed.
 | `linux/plank-client_1.7.2_amd64.deb` | 15,135,552 | `8fe99cabb9c867a7e1a77a4ec99da526d38640ffdef34df0717f116b4f7b4047` |
 | `linux/plank-host-1.7.2-1.el9.x86_64.rpm` | 5,506,024 | `fae42a3e14e40bd5528c232ab7523437291cb50d53d1212797d99fb26a78ee60` |
 | `macos/plank-native-macos-1.7.2-main-59.1-unsigned.zip` | 7,793,165 | `b5ef0319258455076cb276aed04980f7baf525e9627578b7fb7de62d0b1e1ccd` |
+| `macos/plank-native-macos-1.7.2-main-75.1-unsigned.zip` | 7,760,339 | `c5b0da7cbe92bfb96f6962c709ac3e5716ba8dfddc3ea529f25807b54f67f246` |
 
 <details>
 <summary>External Git revisions for these builds, including nested dependencies</summary>
@@ -249,13 +239,13 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Native Apple clients and Setup
 
-[Unsigned 1.7.2 (74.1)](https://github.com/instinctual/plank/actions/runs/48995864855)
-passed for Vision and iPad devices and the Mac pilot at `7d32d0c20`.
+[Unsigned 1.7.2 (75.1)](https://github.com/instinctual/plank/actions/runs/48997455238)
+passed for Vision and iPad devices and the Mac pilot at `2f5cd0cf8`.
 All three application and executable checksums matched the build receipts.
-The Mac ZIP is in the candidate catalog beside the Linux relay packages.
+The Vision executable matches the one in the device archive for delivery 76.1.
 Vision and the Mac pilot had no Swift warnings. The iPad pilot still has
 12 warnings in UIKit gesture handling, keyboard dismissal and orientation.
-These builds have no TestFlight delivery.
+The Mac and iPad pilots have no TestFlight delivery.
 
 Relay Setup grants drawing access. Vision verifies the identity and uses saved
 keys on reconnect. The separate drawing pairing screen is gone. Native tests
