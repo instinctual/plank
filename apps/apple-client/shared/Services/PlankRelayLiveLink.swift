@@ -21,7 +21,7 @@ final class PlankRelayLiveLink: @unchecked Sendable {
     private let bluetooth: Bool
     private let hostFeatures: UInt32
     private let preflight: PlankWacomPreflight
-    private let deliverTabletFrame: @Sendable (Data) -> Void
+    private let deliverTabletFrame: @Sendable (Data) -> Bool
     private let reportState: @Sendable (String) -> Void
     private let onReady: @Sendable () -> Void
     private let onUnexpectedClose: @Sendable (PlankRelayCloseReason) -> Void
@@ -50,7 +50,7 @@ final class PlankRelayLiveLink: @unchecked Sendable {
     init(endpoint: NWEndpoint?, hostFeatures: UInt32, bluetoothIdentifier: UUID? = nil,
          preflight: PlankWacomPreflight,
          clientPrivateKey: Data, relayPublicKey: Data,
-         deliverTabletFrame: @escaping @Sendable (Data) -> Void,
+         deliverTabletFrame: @escaping @Sendable (Data) -> Bool,
          reportState: @escaping @Sendable (String) -> Void,
          onReady: @escaping @Sendable () -> Void,
          onUnexpectedClose: @escaping @Sendable (PlankRelayCloseReason) -> Void,
@@ -296,12 +296,17 @@ final class PlankRelayLiveLink: @unchecked Sendable {
                             closeOnQueue(reason: .generationRejected)
                             return
                         }
-                        attachedGeneration = generation
-                    } else if (type == 9 || type == 13),
-                              attachedGeneration == generation {
+                    }
+                    guard deliverTabletFrame(frame) else {
+                        // Preserve the accepted prefix. Suspend the attached
+                        // generation, then use the normal fresh Relay handshake.
+                        closeOnQueue(reason: .inputBackpressure)
+                        return
+                    }
+                    if type == 1 { attachedGeneration = generation }
+                    else if (type == 9 || type == 13), attachedGeneration == generation {
                         attachedGeneration = nil
                     }
-                    deliverTabletFrame(frame)
                 }
                 else {
                     invalidTabletFrames += 1
@@ -367,7 +372,7 @@ final class PlankRelayLiveLink: @unchecked Sendable {
             if plank_vision_raw_hid_make_suspend(
                 attachedGeneration, &suspend, suspend.count
             ) == 1 {
-                deliverTabletFrame(Data(suspend))
+                _ = deliverTabletFrame(Data(suspend))
             }
         }
         attachedGeneration = nil
@@ -439,6 +444,7 @@ enum PlankRelayCloseReason: String, Sendable {
     case writeFailed
     case invalidHostFrame
     case pendingHostOverflow
+    case inputBackpressure
 }
 
 enum PlankRelayLiveError: Error {
@@ -533,7 +539,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
             preflight: preflight,
             clientPrivateKey: privateKey, relayPublicKey: relayKey,
             deliverTabletFrame: { [weak self] frame in
-                self?.deliverTabletFrame(frame)
+                self?.deliverTabletFrame(frame) ?? false
             }, reportState: reportState,
             onReady: { [weak self] in
                 self?.reportState("Connected to Wacom Relay over \(resolved.routeLabel ?? "Network").")
@@ -584,17 +590,21 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         current?.forwardHostFrame(frame)
     }
 
-    private func deliverTabletFrame(_ frame: Data) {
+    private func deliverTabletFrame(_ frame: Data) -> Bool {
         lock.lock()
         let canDeliver = !ended
         let canForwardReports = active
         lock.unlock()
-        guard canDeliver, frame.count >= 8 else { return }
+        guard canDeliver, frame.count >= 8 else { return false }
         let type = UInt16(frame[6]) | UInt16(frame[7]) << 8
         // Attachment and control messages must pass to make the tablet ready.
         // Pen reports are user input and wait for the Host's attach result.
-        guard type != 3 || (canForwardReports && preflight.snapshot.ready) else { return }
-        inputQueue.append(.rawHid(frame))
+        guard type != 3 || (canForwardReports && preflight.snapshot.ready) else { return true }
+        if type == 9 || type == 13 {
+            inputQueue.append(.rawHid(frame))
+            return !inputQueue.isStopped
+        }
+        return inputQueue.offerRelayFrame(frame)
     }
 
     func setActive(_ next: Bool, reason: PlankRelayCloseReason = .focusChange) {

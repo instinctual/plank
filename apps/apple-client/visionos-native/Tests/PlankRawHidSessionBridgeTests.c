@@ -7,13 +7,18 @@ static unsigned checks;
 
 static uint8_t sent[16][512];
 static size_t sizes[16];
-static unsigned sends, fail_at;
+static unsigned sends, fail_at, blocked, attempts;
 static int32_t failure_code;
 
 int32_t plank_transport_native_input_send(
     PlankTransportNativeEndpoint *endpoint, uint8_t type,
     const uint8_t *payload, size_t size) {
     CHECK(endpoint != NULL && type == PLANK_TRANSPORT_INPUT_RAW_HID_WACOM);
+    ++attempts;
+    if (blocked && sends + 1 == fail_at) {
+        --blocked;
+        return PLANK_TRANSPORT_TIMEOUT;
+    }
     CHECK(sends < 16 && size <= sizeof(sent[0]));
     memcpy(sent[sends], payload, size);
     sizes[sends++] = size;
@@ -38,7 +43,7 @@ static void frame_header(uint8_t *frame, uint16_t type, uint16_t generation, siz
     write32(frame + 16, (uint32_t)payload_size);
 }
 static PlankVisionTransport fresh_transport(void) {
-    sends = 0; fail_at = 0; failure_code = PLANK_TRANSPORT_OK;
+    blocked = attempts = sends = 0; fail_at = 0; failure_code = PLANK_TRANSPORT_OK;
     PlankVisionTransport result = {0};
     result.endpoint = (PlankTransportNativeEndpoint *)1;
     return result;
@@ -85,12 +90,23 @@ int main(void) {
     CHECK(plank_vision_transport_send_raw_hid(&transport, device, sizeof(device)) == PLANK_VISION_TRANSPORT_OK);
     CHECK(sends == 3 && read_le16(sent[1] + 10) == 355);
 
-    // A failure at any point is terminal, carries the native error unchanged,
-    // and cannot emit later sequence frames or allow a partial attach retry.
+    // A short stall at each stage must preserve the exact three-packet order.
+    for (unsigned stage = 1; stage <= 3; ++stage) {
+        transport = fresh_transport(); fail_at = stage; blocked = 2;
+        CHECK(plank_vision_transport_send_raw_hid(&transport, device, sizeof(device)) == PLANK_VISION_TRANSPORT_OK);
+        CHECK(attempts == 5 && sends == 3 && !atomic_load(&transport.first_failure));
+        CHECK(memcmp(sent[0], device, sizeof(device)) == 0 && read_le16(sent[1] + 6) == PLANK_RAW_HID_DETACH);
+        CHECK(memcmp(sent[2], device, sizeof(device)) == 0);
+        plank_vision_transport_stop_input(&transport);
+        CHECK(plank_vision_transport_send_raw_hid(&transport, report, sizeof(report)) == PLANK_VISION_TRANSPORT_ERROR);
+        CHECK(attempts == 5);
+    }
+    // An exhausted retry budget or a terminal error closes this generation.
     const int32_t errors[] = {PLANK_TRANSPORT_TIMEOUT, PLANK_TRANSPORT_ERROR_RUNTIME};
     for (unsigned e = 0; e < 2; ++e) {
         for (unsigned stage = 1; stage <= 3; ++stage) {
             transport = fresh_transport(); fail_at = stage; failure_code = errors[e];
+            if (e == 0) blocked = input_retry_count;
             CHECK(plank_vision_transport_send_raw_hid(&transport, device, sizeof(device)) == PLANK_VISION_TRANSPORT_ERROR);
             CHECK(sends == stage);
             const uint64_t failure = atomic_load(&transport.first_failure);

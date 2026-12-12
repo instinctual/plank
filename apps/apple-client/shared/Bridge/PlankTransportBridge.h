@@ -120,6 +120,9 @@ enum {
     PLANK_VISION_TRANSPORT_UNAVAILABLE = -2,
 };
 
+// Interrupt a blocked submission before joining the input sender.
+void plank_vision_transport_stop_input(PlankVisionTransport *transport);
+
 // Called synchronously on the connecting task, never retained by the bridge.
 typedef int32_t (*PlankVisionCancelled)(void);
 

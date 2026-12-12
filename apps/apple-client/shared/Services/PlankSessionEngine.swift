@@ -412,6 +412,7 @@ struct PlankSessionEngine: Sendable {
                     senderState.recordBatchStarted(count: batch.count, at: DispatchTime.now().uptimeNanoseconds)
                     defer { senderState.recordBatchFinished(at: DispatchTime.now().uptimeNanoseconds) }
                     for event in batch {
+                        guard !inputQueue.isStopped else { return }
                         let sendStart = DispatchTime.now().uptimeNanoseconds
                         let sent = Self.send(
                             event, to: endpoint.pointer,
@@ -443,6 +444,9 @@ struct PlankSessionEngine: Sendable {
                 while !Task.isCancelled {
                     if let failure = controls.snapshot.failure {
                         throw PlankSessionError.transport(failure)
+                    }
+                    if inputQueue.overloaded {
+                        throw PlankSessionError.transport("Input could not keep up. Reconnect to reset the remote input state.")
                     }
                     if senderState.hasFailed {
                         throw PlankSessionError.transport(
@@ -687,6 +691,7 @@ struct PlankSessionEngine: Sendable {
                 }
                 controls.stop()
                 inputQueue.stop()
+                plank_vision_transport_stop_input(transport)
                 await sender.value
                 throw error
             }
@@ -697,6 +702,7 @@ struct PlankSessionEngine: Sendable {
             NSLog("PLANK control summary: session=%@ %@", sessionLabel, controls.snapshot.summary)
             controls.stop()
             inputQueue.stop()
+            plank_vision_transport_stop_input(transport)
             await sender.value
         }
         try await withTaskCancellationHandler {
@@ -827,9 +833,9 @@ struct PlankSessionEngine: Sendable {
         case let .scroll(vertical, horizontal):
             let verticalResult = vertical == 0 ? Int32(PLANK_VISION_TRANSPORT_OK) :
                 plank_vision_transport_send_scroll(transport, vertical, 0)
-            let horizontalResult = horizontal == 0 ? Int32(PLANK_VISION_TRANSPORT_OK) :
+            guard verticalResult == PLANK_VISION_TRANSPORT_OK else { return verticalResult }
+            return horizontal == 0 ? Int32(PLANK_VISION_TRANSPORT_OK) :
                 plank_vision_transport_send_scroll(transport, horizontal, 1)
-            return verticalResult == PLANK_VISION_TRANSPORT_OK ? horizontalResult : verticalResult
         case let .key(code, pressed, modifiers):
             return plank_vision_transport_send_key(
                 transport, code, pressed ? 1 : 0, modifiers

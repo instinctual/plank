@@ -26,7 +26,15 @@ final class PlankInputQueue: @unchecked Sendable {
     private let wakeups: AsyncStream<Void>
     private let wakeupContinuation: AsyncStream<Void>.Continuation
     private var events: [PlankInputEvent] = []
+    // Per pending batch. Keep room for terminal pen/keyboard releases and
+    // a Relay SUSPEND even when accessory input hits its admission limit.
+    static let maximumReports = 256
+    static let maximumDataBytes = 256 * 1024
+    private var dataBytes = 0
     private var stopped = false
+    private var overflow = false
+    var isStopped: Bool { lock.withLock { stopped } }
+    var overloaded: Bool { lock.withLock { overflow } }
 #if PLANK_NATIVE_MAC_WACOM
     // Presentation ownership only. This does not decode or change HID payloads,
     // their ordering, capture, or transport behavior.
@@ -58,25 +66,55 @@ final class PlankInputQueue: @unchecked Sendable {
     var signals: AsyncStream<Void> { wakeups }
 
     func append(_ event: PlankInputEvent) {
+        _ = enqueue(event, accessory: false)
+    }
+
+    // Rejection is handled by the producer, before accepting more reports
+    // from that generation. No arbitrary raw report can be coalesced.
+    func offerRelayFrame(_ frame: Data) -> Bool {
+        enqueue(.rawHid(frame), accessory: true)
+    }
+
+    private func enqueue(_ event: PlankInputEvent, accessory: Bool,
+                         observeSource: Bool = true) -> Bool {
         lock.lock()
-        guard !stopped else {
+        guard !stopped else { lock.unlock(); return false }
+        let bytes: Int
+        switch event {
+        case .text(let data), .rawHid(let data): bytes = data.count
+        default: bytes = 0
+        }
+        if case .pointer = event, case .pointer? = events.last {
+            events[events.count - 1] = event
             lock.unlock()
-            return
+            return true
+        }
+        let eventLimit = Self.maximumReports + (accessory ? 0 : 32)
+        let byteLimit = Self.maximumDataBytes + (accessory ? 0 : 4096)
+        guard events.count < eventLimit, bytes <= byteLimit - dataBytes else {
+            if !accessory {
+                // Losing a terminal edge could leave a key held on the Host.
+                // Halt this generation and let session teardown release input.
+                overflow = true
+                stopped = true
+                events.removeAll()
+                dataBytes = 0
+            }
+            lock.unlock()
+            if !accessory { wakeupContinuation.finish() }
+            return false
         }
 #if PLANK_NATIVE_MAC_WACOM
-        observePointerSource(event)
+        if observeSource { observePointerSource(event) }
 #endif
         let shouldWake = events.isEmpty
         if shouldWake { oldestEnqueueTime = DispatchTime.now().uptimeNanoseconds }
-        if case .pointer = event,
-           case .pointer? = events.last {
-            events[events.count - 1] = event
-        } else {
-            events.append(event)
-        }
+        events.append(event)
+        dataBytes += bytes
         highWaterDepth = max(highWaterDepth, events.count)
         lock.unlock()
         if shouldWake { wakeupContinuation.yield(()) }
+        return true
     }
 
 #if PLANK_NATIVE_MAC_WACOM
@@ -91,15 +129,7 @@ final class PlankInputQueue: @unchecked Sendable {
     // Refuse a congested or stopped sender; the capture worker then releases
     // and retries rather than losing a tip/button transition silently.
     func offerNativeRawHid(_ frame: Data) -> Bool {
-        lock.lock()
-        guard !stopped, events.count < 256 else { lock.unlock(); return false }
-        let shouldWake = events.isEmpty
-        if shouldWake { oldestEnqueueTime = DispatchTime.now().uptimeNanoseconds }
-        events.append(.rawHid(frame))
-        highWaterDepth = max(highWaterDepth, events.count)
-        lock.unlock()
-        if shouldWake { wakeupContinuation.yield(()) }
-        return true
+        enqueue(.rawHid(frame), accessory: true, observeSource: false)
     }
 #endif
 
@@ -180,6 +210,7 @@ final class PlankInputQueue: @unchecked Sendable {
                               DispatchTime.now().uptimeNanoseconds - oldestEnqueueTime)
         }
         events.removeAll(keepingCapacity: true)
+        dataBytes = 0
         lock.unlock()
         return drained
     }
@@ -188,7 +219,7 @@ final class PlankInputQueue: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return PlankInputQueueDiagnostics(
-            depth: events.count,
+            dataBytes: dataBytes, depth: events.count,
             oldestAgeNanos: events.isEmpty ? 0 :
                 DispatchTime.now().uptimeNanoseconds - oldestEnqueueTime,
             highWaterDepth: highWaterDepth,
@@ -200,12 +231,14 @@ final class PlankInputQueue: @unchecked Sendable {
         lock.lock()
         stopped = true
         events.removeAll(keepingCapacity: true)
+        dataBytes = 0
         lock.unlock()
         wakeupContinuation.finish()
     }
 }
 
 struct PlankInputQueueDiagnostics: Sendable {
+    let dataBytes: Int
     let depth: Int
     let oldestAgeNanos: UInt64
     let highWaterDepth: Int

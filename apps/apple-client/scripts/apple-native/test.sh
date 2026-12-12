@@ -66,3 +66,14 @@ xcrun --sdk macosx clang "$shared/Bridge/PlankRawHidFrame.c" \
     "$vision/Tests/test_raw_hid_frame.c" -o "$output/raw-hid-frame"
 "$output/raw-hid-frame"
 printf 'Native pure policy and raw frame checks passed.\n'
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    "$shared/Services/PlankInputQueue.swift" "$shared/Input/PlankControlKeyOwnership.swift" \
+    "$vision/Tests/PlankInputPressureTests.swift" -o "$output/input-pressure"
+"$output/input-pressure"
+for suite in PlankRawHidSessionBridgeTests PlankControlBridgeTests PlankPenBridgeTests; do
+    xcrun --sdk macosx clang -std=c11 -D_DARWIN_C_SOURCE -DPLANK_NATIVE_TRANSPORT=1 \
+        -I "$repo/../../protocol/plank-transport/include" "$vision/Tests/$suite.c" \
+        "$shared/Bridge/PlankRawHidFrame.c" -Wl,-dead_strip,-undefined,dynamic_lookup \
+        -o "$output/$suite"
+    "$output/$suite"
+done

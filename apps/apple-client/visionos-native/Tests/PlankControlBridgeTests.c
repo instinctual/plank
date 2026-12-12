@@ -9,7 +9,7 @@ int32_t plank_transport_native_data_receive(
     size_t *size, uint32_t timeout_ms) {
     (void)endpoint; (void)timeout_ms;
     const uint16_t types[] = {
-        PLANK_TRANSPORT_EVENT_HDR_MODE, PLANK_TRANSPORT_EVENT_CLIPBOARD_OFFER,
+        PLANK_TRANSPORT_EVENT_VIDEO_DETAILS, PLANK_TRANSPORT_EVENT_CLIPBOARD_OFFER,
         PLANK_TRANSPORT_EVENT_CURSOR_POSITION
     };
     if (next_packet >= 3 && next_packet < 6) {

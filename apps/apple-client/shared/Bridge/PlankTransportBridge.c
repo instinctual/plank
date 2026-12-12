@@ -29,6 +29,7 @@ struct PlankVisionTransport {
     // Packed kind | lane << 8 | state << 16 | native result << 32. Zero until
     // the first terminal result; later failures never replace it.
     _Atomic uint64_t first_failure;
+    _Atomic int input_stopped;
     // Owned by the serial input sender: 0 = fresh endpoint, 1 = reset queued,
     // 2 = reset failed. A Relay reconnect does not create a new Host endpoint.
     uint8_t raw_hid_session_state;
@@ -76,14 +77,23 @@ static void record_failure(
     atomic_compare_exchange_strong(&transport->first_failure, &expected, packed);
 }
 
-// Keeps the existing OK/ERROR contract while preserving why a send failed.
-// A full native input queue returns TIMEOUT from the endpoint.
-static int32_t finish_input_send(PlankVisionTransport *transport, int32_t result) {
-    if (result == PLANK_TRANSPORT_OK) return PLANK_VISION_TRANSPORT_OK;
-    record_failure(transport, PLANK_VISION_LANE_INPUT, result,
-                   result == PLANK_TRANSPORT_TIMEOUT ?
-                       PLANK_VISION_FAILURE_QUEUE_FULL : PLANK_VISION_FAILURE_NONE);
-    return PLANK_VISION_TRANSPORT_ERROR;
+// TIMEOUT means Rust did not enqueue this exact packet. Retry here, before
+// advancing a multi-packet Wacom attach or scroll. Never replay accepted data.
+enum { input_retry_count = 25 };
+static int32_t send_input(PlankVisionTransport *transport, uint8_t type,
+                          const uint8_t *bytes, size_t size) {
+    for (unsigned attempt = 0; ; ++attempt) {
+        if (atomic_load(&transport->input_stopped)) return PLANK_VISION_TRANSPORT_ERROR;
+        const int32_t result = plank_transport_native_input_send(transport->endpoint, type, bytes, size);
+        if (result == PLANK_TRANSPORT_OK) return PLANK_VISION_TRANSPORT_OK;
+        if (result != PLANK_TRANSPORT_TIMEOUT || attempt == input_retry_count) {
+            record_failure(transport, PLANK_VISION_LANE_INPUT, result,
+                           result == PLANK_TRANSPORT_TIMEOUT ?
+                               PLANK_VISION_FAILURE_QUEUE_FULL : PLANK_VISION_FAILURE_NONE);
+            return PLANK_VISION_TRANSPORT_ERROR;
+        }
+        usleep(2000);
+    }
 }
 
 static int32_t invalid_data_event(PlankVisionTransport *transport) {
@@ -145,6 +155,10 @@ static int approve_expected_peer_certificate(
     return 0;
 }
 #endif
+
+void plank_vision_transport_stop_input(PlankVisionTransport *transport) {
+    if (transport) atomic_store(&transport->input_stopped, 1);
+}
 
 PlankVisionTransport *plank_vision_transport_connect(
     const char *remote_host,
@@ -540,9 +554,8 @@ int32_t plank_vision_transport_send_mouse_position(
     uint8_t payload[PLANK_TRANSPORT_INPUT_ABSOLUTE_MOUSE_SIZE];
     plank_transport_input_encode_absolute_mouse(
         payload, x, y, maximum_x, maximum_y);
-    return finish_input_send(transport, plank_transport_native_input_send(
-        transport->endpoint, PLANK_TRANSPORT_INPUT_ABSOLUTE_MOUSE,
-        payload, sizeof(payload)));
+    return send_input(transport, PLANK_TRANSPORT_INPUT_ABSOLUTE_MOUSE,
+        payload, sizeof(payload));
 #endif
 }
 
@@ -565,8 +578,7 @@ int32_t plank_vision_transport_send_pen(
     uint8_t payload[PLANK_TRANSPORT_INPUT_PEN_SIZE];
     plank_transport_input_encode_pen(payload, event_type, 1, 0, tilt, rotation,
                                      x, y, pressure_or_distance, 0, 0);
-    return finish_input_send(transport, plank_transport_native_input_send(
-        transport->endpoint, PLANK_TRANSPORT_INPUT_PEN, payload, sizeof(payload)));
+    return send_input(transport, PLANK_TRANSPORT_INPUT_PEN, payload, sizeof(payload));
 #endif
 }
 
@@ -586,9 +598,8 @@ int32_t plank_vision_transport_send_mouse_button(
         pressed ? PLANK_TRANSPORT_INPUT_ACTION_PRESS :
                   PLANK_TRANSPORT_INPUT_ACTION_RELEASE,
     };
-    return finish_input_send(transport, plank_transport_native_input_send(
-        transport->endpoint, PLANK_TRANSPORT_INPUT_MOUSE_BUTTON,
-        payload, sizeof(payload)));
+    return send_input(transport, PLANK_TRANSPORT_INPUT_MOUSE_BUTTON,
+        payload, sizeof(payload));
 #endif
 }
 
@@ -608,8 +619,7 @@ int32_t plank_vision_transport_send_scroll(
     const uint8_t type = horizontal ?
         PLANK_TRANSPORT_INPUT_HORIZONTAL_SCROLL :
         PLANK_TRANSPORT_INPUT_VERTICAL_SCROLL;
-    return finish_input_send(transport, plank_transport_native_input_send(
-        transport->endpoint, type, payload, sizeof(payload)));
+    return send_input(transport, type, payload, sizeof(payload));
 #endif
 }
 
@@ -631,9 +641,8 @@ int32_t plank_vision_transport_send_key(
                            PLANK_TRANSPORT_INPUT_ACTION_RELEASE;
     payload[3] = modifiers;
     payload[4] = 0;
-    return finish_input_send(transport, plank_transport_native_input_send(
-        transport->endpoint, PLANK_TRANSPORT_INPUT_KEYBOARD,
-        payload, sizeof(payload)));
+    return send_input(transport, PLANK_TRANSPORT_INPUT_KEYBOARD,
+        payload, sizeof(payload));
 #endif
 }
 
@@ -649,9 +658,8 @@ int32_t plank_vision_transport_send_utf8(
             text_size == 0 || text_size > PLANK_TRANSPORT_INPUT_MAX_PAYLOAD_SIZE) {
         return PLANK_VISION_TRANSPORT_ERROR;
     }
-    return finish_input_send(transport, plank_transport_native_input_send(
-        transport->endpoint, PLANK_TRANSPORT_INPUT_UTF8_TEXT,
-        text, text_size));
+    return send_input(transport, PLANK_TRANSPORT_INPUT_UTF8_TEXT,
+        text, text_size);
 #endif
 }
 
@@ -704,9 +712,8 @@ int32_t plank_vision_transport_send_raw_hid(
         const uint8_t *frames[] = {frame, detach, frame};
         const size_t sizes[] = {frame_size, sizeof(detach), frame_size};
         for (size_t index = 0; index < 3; ++index) {
-            const int32_t result = finish_input_send(transport, plank_transport_native_input_send(
-                transport->endpoint, PLANK_TRANSPORT_INPUT_RAW_HID_WACOM,
-                frames[index], sizes[index]));
+            const int32_t result = send_input(transport, PLANK_TRANSPORT_INPUT_RAW_HID_WACOM,
+                frames[index], sizes[index]);
             if (result != PLANK_VISION_TRANSPORT_OK) {
                 transport->raw_hid_session_state = 2;
                 return result;
@@ -717,9 +724,8 @@ int32_t plank_vision_transport_send_raw_hid(
                 (unsigned)generation);
         return PLANK_VISION_TRANSPORT_OK;
     }
-    return finish_input_send(transport, plank_transport_native_input_send(
-        transport->endpoint, PLANK_TRANSPORT_INPUT_RAW_HID_WACOM,
-        frame, frame_size));
+    return send_input(transport, PLANK_TRANSPORT_INPUT_RAW_HID_WACOM,
+        frame, frame_size);
 #endif
 }
 
