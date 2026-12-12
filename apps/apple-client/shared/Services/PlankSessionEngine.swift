@@ -144,13 +144,14 @@ private final class PlankInputSenderState: @unchecked Sendable {
 
 enum PlankSessionError: LocalizedError, Sendable {
     case transport(String)
-    case lostTransport(String)
+    case lostTransport
     case invalidNegotiation
     case noVideo
 
     var errorDescription: String? {
         switch self {
-        case let .transport(message), let .lostTransport(message): return message
+        case let .transport(message): return message
+        case .lostTransport: return "The connection to your workstation was lost. Reconnect to continue."
         case .invalidNegotiation: return "The Host returned invalid native session values."
         case .noVideo: return "The Host started the session but sent no video frame."
         }
@@ -625,7 +626,8 @@ struct PlankSessionEngine: Sendable {
                 var failure = PlankVisionTransportFailure()
                 _ = plank_vision_transport_first_failure(transport, &failure, nil, 0)
                 if failure.kind == UInt32(PLANK_VISION_FAILURE_TERMINATED) {
-                    throw PlankSessionError.lostTransport(error.localizedDescription)
+                    // The failure snapshot already recorded the lane, state and reason.
+                    throw PlankSessionError.lostTransport
                 }
 #endif
                 throw error

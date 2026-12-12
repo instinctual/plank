@@ -42,6 +42,19 @@ import Foundation
         sleep.begin(grant)
         sleep.away(background: true, now: now)
         precondition(!sleep.lost(now: now.advanced(by: .seconds(300))))
+        let timeout = "Your session timed out while you were away. Sign in again to reconnect."
+        precondition(sleep.signInMessage(now: now.advanced(by: .seconds(300))) == timeout)
+        // The scene can wake before the receiver reports the loss.
+        precondition(sleep.foreground(now: now.advanced(by: .seconds(350))))
+        precondition(sleep.signInMessage(now: now.advanced(by: .seconds(351))) == timeout)
+        precondition(sleep.signInMessage(now: now.advanced(by: .seconds(370))) != timeout)
+        // Alternatively the transport can expire first and the timer ends recovery.
+        sleep = PlankSleepRecovery()
+        sleep.begin(grant)
+        sleep.away(background: true, now: now)
+        precondition(sleep.lost(now: now.advanced(by: .seconds(10))))
+        precondition(sleep.signInMessage(now: now.advanced(by: .seconds(20))) != timeout)
+        precondition(sleep.signInMessage(now: now.advanced(by: .seconds(300))) == timeout)
         sleep = PlankSleepRecovery()
         sleep.begin(grant)
         sleep.away(background: false, now: now)
@@ -53,6 +66,7 @@ import Foundation
         sleep.begin(nil)
         sleep.away(background: true, now: now)
         precondition(!sleep.lost(now: now.advanced(by: .seconds(10))))
+        precondition(sleep.signInMessage(now: now.advanced(by: .seconds(350))) != timeout)
         sleep = PlankSleepRecovery()
         precondition(sleep.take(now: now) == nil)
         var attempts = 0

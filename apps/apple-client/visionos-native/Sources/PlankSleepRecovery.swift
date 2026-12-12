@@ -51,11 +51,24 @@ struct PlankSleepRecovery {
         return refresh && !waiting
     }
 
-    mutating func lost(now: Instant) -> Bool {
-        guard grant != nil, let deadline, now < deadline, !waiting else { return false }
-        if active {
-            guard let returned, now < returned.advanced(by: .seconds(12)) else { return false }
+    private func duringWake(_ now: Instant) -> Bool {
+        !active || returned.map { now < $0.advanced(by: .seconds(12)) } == true
+    }
+
+    /// A suspended app can learn about a lost connection either before the
+    /// expiry timer fires or after waking up with the deadline already past.
+    func signInMessage(now: Instant) -> String {
+        if issued, let deadline, now >= deadline, waiting || duringWake(now) {
+            return "Your session timed out while you were away. Sign in again to reconnect."
         }
+        if waiting {
+            return "PLANK couldn’t resume your desktop. Sign in again to reconnect."
+        }
+        return "The connection to your workstation was lost. Sign in again to reconnect."
+    }
+
+    mutating func lost(now: Instant) -> Bool {
+        guard grant != nil, let deadline, now < deadline, !waiting, duringWake(now) else { return false }
         waiting = true
         return true
     }

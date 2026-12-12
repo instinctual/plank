@@ -934,8 +934,9 @@ final class PlankCoreClient: ObservableObject {
             hostSupportsTabletRelay = false
             clearPresentation()
 #if os(visionOS)
+            let now = ContinuousClock.now
             if case .streaming(let identity, let active, _) = phase,
-               case PlankSessionError.lostTransport = error, sleepRecovery.lost(now: .now) {
+               case PlankSessionError.lostTransport = error, sleepRecovery.lost(now: now) {
                 phase = .startingSession(identity, active)
                 NSLog("PLANK wake: transport expired during sleep")
                 resumingAfterSleep = true
@@ -943,6 +944,10 @@ final class PlankCoreClient: ObservableObject {
                 return
             }
             if sleepRecovery.issued || httpClient.macHost { lastAuthentication = nil }
+            if case PlankSessionError.lostTransport = error, lastAuthentication == nil {
+                endWake(PlankHTTPError.signInRequired)
+                return
+            }
             cancelWake()
 #endif
             phase = .failed(Self.message(for: error))
@@ -1139,9 +1144,15 @@ final class PlankCoreClient: ObservableObject {
     }
 
     private func endWake(_ error: Error) {
+        let message: String
+        if case PlankHTTPError.signInRequired = error {
+            message = sleepRecovery.signInMessage(now: .now)
+        } else {
+            message = Self.message(for: error)
+        }
         cancelWake()
         lastAuthentication = nil
-        phase = .failed(Self.message(for: error))
+        phase = .failed(message)
     }
 
     private func cancelWake() {
