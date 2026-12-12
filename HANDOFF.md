@@ -30,6 +30,17 @@ tester instructions, automatic notifications and `WAITING_FOR_BETA_REVIEW`.
 Check for `IN_BETA_TESTING` on the external build before announcing access.
 Keep review details in App Store Connect. Reuse this submission while pending.
 
+**Unsigned work after Vision 64.1** · The candidate on
+`vision-settings-cleanup` uses `7d32d0c20f38ebf3f2a123d3d63941f6e65bd5a4`.
+All 13 external revisions below are unchanged. The [Linux relay](https://github.com/instinctual/plank/actions/runs/48995864673)
+passed 34 management and 27 drawing tests per architecture, clean installation,
+reinstallation and removal. Both DEBs and the unsigned [Relay Setup 64.1](https://github.com/instinctual/plank/actions/runs/48995864785)
+archive contain the same verified [libsodium 1.0.22 pin](apps/avp-relay/shared/archives/libsodium.json).
+The native clients use that pin too. The DEBs are in
+`artifacts/packages/candidates/1.7.2-vision-settings-cleanup/linux/`.
+They have the same filenames as the earlier 1.7.2 packages. Check the catalog
+and source revision before testing.
+
 On the headset, check the fitted Settings and
 bookmark sheets, the bottom window bar during streaming, **Show Desktop**
 and **FPS → Open in Window**. See the [hardware checks](#hardware-checks-still-open).
@@ -120,6 +131,8 @@ the width per bookmark. If visionOS rejects resizing, the move bar and
 Only Vision opts into [sleep recovery](protocol/vision-sleep-resume.md).
 A live stream requests a fresh picture. If it times out, a one-use ticket in
 memory allows up to five minutes for recovery without resubmitting a password.
+After 64.1, expiry asks the user to sign in again. Detailed transport errors
+stay in the log.
 
 - The [toolbar checks](https://github.com/instinctual/plank/actions/runs/48945544302)
   passed the timing, packet loss, idle, pin and focus tests.
@@ -236,18 +249,26 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Native Apple clients and Setup
 
-All five [native Apple jobs](https://github.com/instinctual/plank/actions/runs/48955552831)
-passed. The Mac pilot received video from a loopback Host. Vision and iPad
-passed the VideoToolbox linkage, software decoder exclusion and version
-checks. The iPad and native Mac pilots have no TestFlight delivery.
+[Unsigned 1.7.2 (74.1)](https://github.com/instinctual/plank/actions/runs/48995864855)
+passed for Vision and iPad devices and the Mac pilot at `7d32d0c20`.
+All three application and executable checksums matched the build receipts.
+The Mac ZIP is in the candidate catalog beside the Linux relay packages.
+Vision and the Mac pilot had no Swift warnings. The iPad pilot still has
+12 warnings in UIKit gesture handling, keyboard dismissal and orientation.
+These builds have no TestFlight delivery.
+
+Relay Setup grants drawing access. Vision verifies the identity and uses saved
+keys on reconnect. The separate drawing pairing screen is gone. Native tests
+cover migration, approval cancellation, network and Bluetooth selection,
+Pencil packets, shortcut ownership and sleep expiry. The Opus decoder and
+playback queue passed 245 checks with sanitizers.
 
 The [native workflow](docs/development/build/apple-native-builds.md#ordinary-builds)
-now selects a headset archive and shared checks for TestFlight. Use
-`scope=vision` with `testflight=false` for an unsigned check. Keep
-`scope=simulator` for a Vision simulator build or `scope=full` for the five
-native targets. Edits confined to Vision sources and tests skip both pilots
-unless a pilot also compiles a changed file. Shared inputs and ambiguous
-changes retain the broader build.
+builds Vision and iPad for devices plus the Mac pilot when shared code changes.
+Vision-only edits and TestFlight use the headset archive and shared checks.
+Use `scope=vision` with `testflight=false` for an unsigned check,
+`scope=simulator` for the Vision simulator or `scope=full` to also include
+the iPad simulator. Relay Setup runs its own visionOS simulator build.
 
 The [unsigned rehearsal](https://github.com/instinctual/plank/actions/runs/48957420069)
 verified the headset archive and shared tests, including video over loopback.
