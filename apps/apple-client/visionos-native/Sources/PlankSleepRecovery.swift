@@ -4,25 +4,33 @@ import Foundation
 /// after suspension. This state never survives a closed window or app launch.
 struct PlankSleepRecovery {
     typealias Instant = ContinuousClock.Instant
+    static let lifetime: Duration = .seconds(300)
+    private var inactiveSince: Instant?
     private(set) var active = true
     private(set) var deadline: Instant?
     private var returned: Instant?
     private var backgrounded = false
     private var grant: PlankWakeGrant?
     private(set) var waiting = false
+    var issued: Bool { grant != nil || waiting }
 
     mutating func begin(_ value: PlankWakeGrant?) {
         grant = value
-        deadline = nil
+        if active {
+            deadline = nil
+            backgrounded = false
+        }
         returned = nil
         waiting = false
-        backgrounded = false
     }
 
     mutating func away(background: Bool, now: Instant) {
         active = false
-        if deadline == nil || (returned != nil && !waiting) {
-            deadline = now.advanced(by: .seconds(300))
+        // A window may have lost focus much earlier than the actual lock.
+        // Repeated lock or scene notifications never extend a parked session.
+        if deadline == nil || (!waiting && (returned != nil || (background && !backgrounded))) {
+            inactiveSince = now
+            deadline = now.advanced(by: Self.lifetime)
             returned = nil
         }
         backgrounded = backgrounded || background
@@ -33,8 +41,13 @@ struct PlankSleepRecovery {
         guard !active else { return false }
         active = true
         returned = now
-        let refresh = backgrounded || deadline.map { now >= $0.advanced(by: .seconds(-299)) } == true
+        let refresh = backgrounded || inactiveSince.map { $0.duration(to: now) >= .seconds(1) } == true
+        inactiveSince = nil
         backgrounded = false
+        if !refresh && !waiting {
+            deadline = nil
+            returned = nil
+        }
         return refresh && !waiting
     }
 
@@ -57,9 +70,8 @@ struct PlankSleepRecovery {
     /// changed identity or malformed reply ends this attempt immediately.
     @MainActor static func exchange(until deadline: Instant,
                          operation: () async throws -> PlankAuthentication?) async throws -> PlankAuthentication {
-        let end = min(deadline, ContinuousClock.now.advanced(by: .seconds(20)))
         var delay = 250
-        while ContinuousClock.now < end {
+        while ContinuousClock.now < deadline {
             try Task.checkCancellation()
             do {
                 if let authentication = try await operation() {
@@ -74,9 +86,9 @@ struct PlankSleepRecovery {
                                                   .cannotFindHost].contains(error.code) {
                 // Wi-Fi or the overlay route may take a moment to return.
             }
-            try await Task.sleep(until: min(end, ContinuousClock.now.advanced(by: .milliseconds(delay))),
+            try await Task.sleep(until: min(deadline, ContinuousClock.now.advanced(by: .milliseconds(delay))),
                                  clock: .continuous)
-            delay = min(delay * 2, 1000)
+            delay = min(delay * 2, 5000)
         }
         throw PlankHTTPError.signInRequired
     }

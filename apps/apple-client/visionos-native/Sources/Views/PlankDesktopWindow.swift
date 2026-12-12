@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 
@@ -30,13 +31,24 @@ struct PlankDesktopWindow: View {
             if let id { previousBookmark = id.uuidString }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            client.desktopActivity(active: phase == .active, background: phase == .background)
+            updateActivity(phase, unlocked: UIApplication.shared.isProtectedDataAvailable)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataWillBecomeUnavailableNotification)) { _ in
+            updateActivity(scenePhase, unlocked: false)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.protectedDataDidBecomeAvailableNotification)) { _ in
+            updateActivity(scenePhase, unlocked: true)
         }
         .onDisappear {
             // A user closing the window must release the Host. Replacing the
             // live content with the reconnect controls must not close it twice.
             if client.hasActiveDesktopSession { client.disconnectSession() }
         }
+    }
+
+    private func updateActivity(_ phase: ScenePhase, unlocked: Bool) {
+        client.desktopActivity(active: phase == .active && unlocked,
+                               background: phase == .background || !unlocked)
     }
 
     private func desktop(for host: HostBookmark) -> some View {

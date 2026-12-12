@@ -468,7 +468,8 @@ struct PlankSessionEngine: Sendable {
                                 frameGaps: frameGaps,
                                 averageDecodeMilliseconds: decodeCalls == 0 ? 0 :
                                     Double(decodeNanos) / Double(decodeCalls) / 1_000_000,
-                                decoder: "VideoToolbox · HEVC 10-bit 4:4:4"
+                                decoder: launch.macDesktop ? "VideoToolbox · HEVC 10-bit 4:4:4 · BT.709" :
+                                    "VideoToolbox · HEVC 10-bit 4:4:4 · RGB identity"
                             ))
                         }
                         decodeNanos = 0

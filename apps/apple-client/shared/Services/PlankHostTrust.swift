@@ -90,7 +90,9 @@ struct PlankWakeProof: Sendable {
         }
     }
 
-    var challenge: String {
+    var challenge: String { Self.digest(verifier) }
+
+    static func digest(_ verifier: String) -> String {
         SHA256.hash(data: Data(verifier.utf8)).map { String(format: "%02x", $0) }.joined()
     }
 

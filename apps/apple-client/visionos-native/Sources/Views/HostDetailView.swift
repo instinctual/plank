@@ -191,8 +191,8 @@ struct HostDetailView: View {
                 Label("Signed in to \(identity.name)", systemImage: "checkmark.seal.fill")
                     .foregroundStyle(.green)
                 Text(authentication.desktopStage == "greeter" ?
-                     "The Linux desktop is unlocking. Streaming session startup is next." :
-                     "The Host accepted this client. Streaming session startup is next.")
+                     "The workstation is at the sign-in screen." :
+                     "The workstation is ready.")
                     .foregroundStyle(.secondary)
             }
         case let .startingSession(identity, _):

@@ -904,10 +904,12 @@ final class PlankCoreClient: ObservableObject {
             if case .streaming(let identity, let active, _) = phase,
                case PlankSessionError.lostTransport = error, sleepRecovery.lost(now: .now) {
                 phase = .startingSession(identity, active)
+                NSLog("PLANK wake: transport expired during sleep")
                 resumingAfterSleep = true
                 waitForWake()
                 return
             }
+            if sleepRecovery.issued || httpClient.macHost { lastAuthentication = nil }
             cancelWake()
 #endif
             phase = .failed(Self.message(for: error))
@@ -1050,7 +1052,10 @@ final class PlankCoreClient: ObservableObject {
             sleepRecovery.away(background: background, now: .now)
             return
         }
-        if sleepRecovery.foreground(now: .now) { inputQueue.requestPicture() }
+        if sleepRecovery.foreground(now: .now) {
+            NSLog("PLANK wake: requesting a fresh picture")
+            inputQueue.requestPicture()
+        }
         if resumingAfterSleep { resumeWhenReady() }
     }
 
@@ -1075,12 +1080,15 @@ final class PlankCoreClient: ObservableObject {
         let generation = streamGeneration
         wakeTask = Task { [weak self] in
             do {
-                let authentication = try await PlankSleepRecovery.exchange(until: deadline) {
-                    try await client.redeem(grant)
+                let authentication = try await PlankSleepRecovery.exchange(until: deadline) { [weak self] in
+                    guard let self, streamGeneration == generation else { throw CancellationError() }
+                    guard sleepRecovery.active else { return nil }
+                    return try await client.redeem(grant)
                 }
                 guard let self, !Task.isCancelled, client === httpClient, streamGeneration == generation,
                       matchesDestination(host) else { return }
                 guard sleepRecovery.active else { endWake(PlankHTTPError.signInRequired); return }
+                NSLog("PLANK wake: verified the previous session, reopening the desktop")
                 wakeTask = nil
                 lastAuthentication = authentication
                 phase = .authenticated(identity, authentication)
@@ -1112,7 +1120,7 @@ final class PlankCoreClient: ObservableObject {
     func disconnectSession() {
         guard !isClosingSession else { return }
 #if os(visionOS)
-        if resumingAfterSleep { lastAuthentication = nil }
+        if sleepRecovery.issued || httpClient?.macHost == true { lastAuthentication = nil }
         cancelWake()
 #endif
 #if PLANK_NATIVE_MAC_WACOM

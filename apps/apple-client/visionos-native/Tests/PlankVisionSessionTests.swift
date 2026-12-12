@@ -8,6 +8,9 @@ import Foundation
     @MainActor static func main() async throws {
         let now = ContinuousClock.now
         let ticket = String(repeating: "a", count: 64)
+        // Same challenge vector as both Host authentication suites.
+        precondition(PlankWakeProof.digest(String(repeating: "0", count: 64)) ==
+                     "60e05bd1b195af2f94112fa7197a5c88289058840ce7c6df9693756bc6250f55")
         let proof = PlankWakeProof()
         precondition(proof.verifier.count == 64 && proof.challenge.count == 64)
         precondition(proof.challenge != proof.verifier && proof.verifier != PlankWakeProof().verifier)
@@ -22,6 +25,7 @@ import Foundation
         precondition(!sleep.lost(now: now)) // No automatic retry for an ordinary transport error.
         sleep.away(background: false, now: now)
         precondition(!sleep.foreground(now: now.advanced(by: .milliseconds(50))))
+        precondition(!sleep.lost(now: now.advanced(by: .seconds(2))))
         sleep.away(background: true, now: now)
         sleep.away(background: true, now: now.advanced(by: .seconds(10)))
         precondition(sleep.deadline == now.advanced(by: .seconds(300)))
@@ -38,6 +42,14 @@ import Foundation
         sleep.begin(grant)
         sleep.away(background: true, now: now)
         precondition(!sleep.lost(now: now.advanced(by: .seconds(300))))
+        sleep = PlankSleepRecovery()
+        sleep.begin(grant)
+        sleep.away(background: false, now: now)
+        sleep.away(background: true, now: now.advanced(by: .seconds(350)))
+        precondition(sleep.lost(now: now.advanced(by: .seconds(361))))
+        sleep.away(background: true, now: now.advanced(by: .seconds(410)))
+        precondition(sleep.deadline == now.advanced(by: .seconds(650)))
+        sleep = PlankSleepRecovery()
         sleep.begin(nil)
         sleep.away(background: true, now: now)
         precondition(!sleep.lost(now: now.advanced(by: .seconds(10))))
