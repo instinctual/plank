@@ -10,7 +10,11 @@ The [standalone handoff at import](https://github.com/instinctual/plank-avp-rela
 records the previous Linux 0.6.8 release and Setup build 41. The original Git
 history and [attribution](ORIGINS.md) are preserved here.
 
-The 0.9.1 candidate uses one Linux drawing reader and daemon. The CMake
+The relay reads the [shared PLANK version](../../packaging/VERSION).
+The package builder generates its Debian changelog in a clean Git snapshot.
+The management and drawing handshakes report the same software version.
+
+The relay uses one Linux drawing reader and daemon. The CMake
 project here builds the management library and its tests. Build the
 [drawing project](drawing/README.md) as well for the daemon. The package
 workflow does both. Protocol versions and the two service identities are

@@ -10,23 +10,32 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 ## Build status and next work
 
-The **0.9.1 candidate** is on `avp-relay-recovery`. The
-[Linux packages](https://github.com/instinctual/plank/actions/runs/48952468156)
-use `e1c7979ed0ae0bd419ff070c54f2eadbf53a7031`.
-Both architectures passed 34 management and 27 drawing suites and isolated
-install, reinstall and removal. The final Apple-only changes leave those
-Linux inputs and the 13 external pins below unchanged.
+The first shared build is [`cf27b07490755985fd14ceb7021a1570f02d1adb`](https://github.com/instinctual/plank/commit/cf27b07490755985fd14ceb7021a1570f02d1adb)
+on `main`. The version change selected all nine products. Native apps no
+longer have a version override. The relay builder renders the first Debian
+changelog entry in its temporary source tree and verifies the installed
+version. PLTR stays at v1. Wire compatibility is independent of the product
+release. All 13 external revisions below are unchanged.
 
-The candidate directory is
-`artifacts/packages/candidates/0.9.1-avp-relay-recovery/`.
-It contains the manifest, checksums, both relay installers in `linux/`
-and the unsigned native Mac pilot in `macos/`. All three checksums passed.
+**PLANK Vision 1.7.2 (59.1)** is available through [internal TestFlight](https://github.com/instinctual/plank/actions/runs/48955552831).
+Apple confirmed `VALID`, `IN_BETA_TESTING` and membership in the internal
+group. The delivery receipt matches the verified device archive with SHA-256
+`0f6b31ff5d254b3c285cca00b8e83124507837ca86ff21bc616bfdff2f094243`.
+There was no public release. On the headset, check the fitted Settings and
+bookmark sheets, the bottom window bar during streaming, **Show Desktop**
+and **FPS → Open in Window**. See the [hardware checks](#hardware-checks-still-open).
 
-| Candidate | SHA-256 |
-| --- | --- |
-| `plank-avp-relay_0.9.1_amd64.deb` | `1839be5ba318ff9beec291bce83f9caf4fb645d293d24a5330cb5644080ba641` |
-| `plank-avp-relay_0.9.1_arm64.deb` | `294b2dad930dfa3f22bd6d1e574e170b12cc95f22a53e7aaf6149e91949563d6` |
-| `plank-native-macos-0.9.1-avp-relay-recovery-58.1-unsigned.zip` | `cd30973ad1eb6a5032e72648fcdc27302c10275cfe7d8d5e767e76646830cfa1` |
+[Relay Setup 1.7.2 (63.1)](https://github.com/instinctual/plank/actions/runs/48955553944)
+passed device, simulator and Mac builds including 27 Mac harness tests. Its
+archive remains unsigned. [Setup 0.9.0 (59.1)](https://github.com/instinctual/plank/actions/runs/48947278740)
+remains the current internal build. The [Linux relay](https://github.com/instinctual/plank/actions/runs/48955554129)
+passed 34 management and 27 drawing suites per architecture and clean
+installation, reinstallation and removal on Ubuntu amd64 and Debian arm64.
+The device and simulator artifacts matched their archive and executable
+checksums, version, build number and source commit. The workflows compile
+the simulator apps without launching them.
+
+### Tablet relay
 
 The relay uses its shared software version for HELLO and retains PLTR v1.
 The [drawing service](apps/avp-relay/drawing/README.md) suspends a lost
@@ -36,35 +45,24 @@ Bluetooth drawing runs independently of management. Setup can read status
 and cancel a pending registration during drawing. New registration returns
 busy. The management build no longer produces a second drawing executable.
 
-A local one-minute socket test at 240 Hz delivered all 14,400 simulated
-reports and 1,200 reverse packets while 80 status calls timed out.
+A local one-minute socket test at 240 Hz on the earlier candidate delivered
+all 14,400 simulated reports and 1,200 reverse packets while 80 status calls
+timed out.
 Median wait was 0.158 ms and p95 was 0.417 ms. These numbers cover only
 the simulated Linux bridge. All 27 drawing suites passed AddressSanitizer
 and UndefinedBehaviorSanitizer. The five reader, queue, enrollment, TCP
 and Bluetooth tests each passed 100 repetitions.
 
-All five [Vision and pilot builds](https://github.com/instinctual/plank/actions/runs/48953615048)
-and three [Setup builds](https://github.com/instinctual/plank/actions/runs/48953615049)
-passed at `1213ef254d33285b29faa5d727c5747ce2205954`. Vision and both
-pilots are **0.9.1 (58.1)**. Setup is **0.9.1 (62.1)**. The six unsigned
-artifacts matched their source commit, versions, bundle identifiers,
-archive checksums and final executable checksums. The Setup Mac harness
-passed 27 tests. No 0.9.1 build has been submitted to TestFlight.
-
 Setup checks up to four network services at a time, retires outdated probes,
 and limits diagnostic repaints while keeping the full report history for
 the last 256 samples. It closes a management connection once per operation.
 
-### Internal testing baseline
+[Earlier verification](https://github.com/instinctual/plank/blob/a06f4d61b9d1ada222475b1c7697903be74d211e/HANDOFF.md)
+covers the original 0.9.1 candidate, internal 0.9.0 builds and the installed
+1.7.1 test Host. Keep those archives under their original names.
+[Installed desktop keyboard acceptance remains open](https://github.com/instinctual/plank/actions/runs/48925119396).
 
-The last internal TestFlight and desktop build used
-[`18bd41dab8b404abd37216774f419ff0c0a3fa2c`](https://github.com/instinctual/plank/commit/18bd41dab8b404abd37216774f419ff0c0a3fa2c)
-on `main`. It contains all of `avp-development` through
-`4f3035343a37525ca642c86bc8b5deb83f298b94`. The earlier desktop Take Over
-change passed all 18 offscreen authentication tests on both Clients.
-[Installed keyboard acceptance remains open](https://github.com/instinctual/plank/actions/runs/48925119396).
-
-### PLANK Vision candidate behavior
+### PLANK Vision behavior
 
 [Vision](apps/apple-client/visionos-native/README.md) opens the desktop on
 successful **Sign In** or Return. Switching bookmarks cancels a pending
@@ -167,23 +165,22 @@ retired. Deferred dependency PRs are
 [FFmpeg](https://github.com/instinctual/plank/pull/44#issuecomment-7635771861)
 and [NVENC headers](https://github.com/instinctual/plank/pull/45#issuecomment-7635774181).
 
-## Desktop and 0.9.0 relay baseline
+## Shared build catalog
 
-The [Rocky and Ubuntu packages and unsigned macOS Host and Client](https://github.com/instinctual/plank/actions/runs/48947262752)
-passed at the integrated source above. The two [Linux relay packages](https://github.com/instinctual/plank/actions/runs/48947262746)
-passed 37 management tests, 26 drawing tests and clean installation,
-reinstallation and removal. The relay version changed. Its pairing and
-drawing protocols did not change.
+The [desktop workflow](https://github.com/instinctual/plank/actions/runs/48955553987)
+built the Linux installers and passed unsigned checks for both macOS products.
+The local catalog at `artifacts/packages/releases/1.7.2/` also contains both
+Linux relay installers and the native Mac pilot ZIP from the Vision delivery
+run. The pilot has no Developer ID signature or notarization. The manifest
+records source and hashes. All package checksums passed.
 
-The verified installers are in `artifacts/packages/releases/1.7.1/linux/`
-and `artifacts/packages/releases/0.9.0/linux/`. No GitHub release was made.
-
-| Installer | SHA-256 |
-| --- | --- |
-| `plank-client_1.7.1_amd64.deb` | `2e5246f4e0e5827eedcc8b3081a2968c828b2e8e9f77568bd80ef9d5c64a56ec` |
-| `plank-host-1.7.1-1.el9.x86_64.rpm` | `e0d6655087b15dc614b624d73a00f519ee992a3152eaeb0efe5c309a55d843a6` |
-| `plank-avp-relay_0.9.0_amd64.deb` | `bdf37126c5a52812749dc0e6271de70e519d1db79aa6ff2041e727d37f06698b` |
-| `plank-avp-relay_0.9.0_arm64.deb` | `b9c905f2d95eb993a8f276c3b7b0aea85bb14a21cda9a9a630938907e91e5f25` |
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `linux/plank-avp-relay_1.7.2_amd64.deb` | 595,802 | `4d1cdbf949640ae4193acb407276fc30f759319a0ae65494f1df4bc3ee37ed63` |
+| `linux/plank-avp-relay_1.7.2_arm64.deb` | 512,968 | `c847577d9f7d881cca4c2572d7efa0389d90dc14aabb2698b3ba32048480e34d` |
+| `linux/plank-client_1.7.2_amd64.deb` | 15,135,552 | `8fe99cabb9c867a7e1a77a4ec99da526d38640ffdef34df0717f116b4f7b4047` |
+| `linux/plank-host-1.7.2-1.el9.x86_64.rpm` | 5,506,024 | `fae42a3e14e40bd5528c232ab7523437291cb50d53d1212797d99fb26a78ee60` |
+| `macos/plank-native-macos-1.7.2-main-59.1-unsigned.zip` | 7,793,165 | `b5ef0319258455076cb276aed04980f7baf525e9627578b7fb7de62d0b1e1ccd` |
 
 <details>
 <summary>External Git revisions for these builds, including nested dependencies</summary>
@@ -214,11 +211,28 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Native Apple clients and Setup
 
-At the 0.9.0 baseline all five [native targets](https://github.com/instinctual/plank/actions/runs/48947262801)
-and all three [Setup targets](https://github.com/instinctual/plank/actions/runs/48947262740)
-passed. The Mac pilot received Host video over loopback. Both Vision and iPad
-archives passed VideoToolbox linkage, software decoder exclusion and version
+All five [native Apple jobs](https://github.com/instinctual/plank/actions/runs/48955552831)
+passed. The Mac pilot received video from a loopback Host. Vision and iPad
+passed the VideoToolbox linkage, software decoder exclusion and version
 checks. The iPad and native Mac pilots have no TestFlight delivery.
+
+The [native workflow](docs/development/build/apple-native-builds.md#ordinary-builds)
+now selects a headset archive and shared checks for TestFlight. Use
+`scope=vision` with `testflight=false` for an unsigned check. Keep
+`scope=simulator` for a Vision simulator build or `scope=full` for the five
+native targets. Edits confined to Vision sources and tests skip both pilots
+unless a pilot also compiles a changed file. Shared inputs and ambiguous
+changes retain the broader build.
+
+The [unsigned Vision check](https://github.com/instinctual/plank/actions/runs/48957420069)
+at `67ea1777190efb12745a4a9d230163d5392618df` built a device archive and ran
+the shared tests, including video over loopback. The upload job was skipped.
+The two jobs cleared in 8m 29s including runner waits. The earlier five
+targets took 15m 47s before signing. These are individual observations.
+[Automatic selection](https://github.com/instinctual/plank/actions/runs/48958036243)
+at `08fd23a71ee04b524954508d317599ee1aed73a2` selected the wider set for a
+workflow change. Both commits leave the tested application sources unchanged.
+The next internal delivery will be the first signed run of the shorter workflow.
 
 The two relay services share nine pairing and TCP files. The native clients and Setup
 share the Swift registration request and receipt. Management and drawing keep
@@ -242,23 +256,6 @@ with SDK 27 or newer for macOS 26.7+. The installers and verified manifest are i
 The Host includes PR #39 and the bounded display-restoration correction. The prior
 1.6.15 installer hashes, Linux startup recovery results and 150 Mbps
 transport measurements remain in the [archived checkpoint](https://github.com/instinctual/plank/blob/925a514b673a5d862d9184ded21c2f12773374a4/HANDOFF.md).
-
-## Vision, Setup and relay packages
-
-Both **PLANK Vision 0.9.0 (55.1)** and **Relay Setup 0.9.0 (59.1)** are
-available for internal TestFlight testing from the integrated commit above.
-App Store Connect confirmed `VALID`, `IN_BETA_TESTING` and membership in each
-app's configured internal group. No external or App Store submission was made.
-
-- [Vision delivery](https://github.com/instinctual/plank/actions/runs/48947276137)
-  passed. The device archive SHA-256 is
-  `e1c4f17eed2ef88edf2d31eb617b0a560e9a2c9d0f54dcadff2fcd0c180ecbc9`.
-- [Setup delivery](https://github.com/instinctual/plank/actions/runs/48947278740)
-  reported HTTP 422 after upload, processing and compliance. Independent
-  readback verified distribution to its automatic group. Do not re-upload
-  that build. The 0.9.1 verifier waits on automatic groups and requests
-  assignment for manual groups. Both require membership and beta-state
-  readback. [Delivery guide](docs/development/build/apple-native-builds.md)
 
 ## Hardware checks still open
 
