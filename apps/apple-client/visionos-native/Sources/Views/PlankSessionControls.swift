@@ -136,7 +136,7 @@ struct PlankSessionControls: View {
             .buttonStyle(.automatic)
             .lineLimit(nil)
             .padding(24)
-            .frame(width: item == .performance ? 420 : 388)
+            .frame(width: item == .video ? 470 : (item == .performance ? 430 : 388))
             .background(SessionControlWindowMarker(owner: controlWindows))
         }
     }
@@ -144,7 +144,16 @@ struct PlankSessionControls: View {
     @ViewBuilder private func panel(_ item: Panel) -> some View {
         switch item {
         case .performance:
-            performance
+            PlankPerformanceReadings(reading: reading)
+            Button {
+                if toolbar.openPerformanceWindow(sessionActive: client.hasActiveDesktopSession) {
+                    openWindow(id: PlankSessionToolbar.performanceWindowID)
+                }
+            } label: {
+                Label("Open in Window", systemImage: "macwindow.on.rectangle")
+                    .frame(maxWidth: .infinity)
+            }
+            .accessibilityIdentifier("plank.performance.openWindow")
         case .video:
             videoDetails
         case .target:
@@ -158,37 +167,6 @@ struct PlankSessionControls: View {
         }
     }
 
-    @ViewBuilder private var performance: some View {
-        group("Transport", "Video received", reading.videoText, "Round trip", reading.rttText)
-        Divider()
-        group("Video packet loss", "Before FEC", reading.beforeText, "After FEC", reading.afterText,
-              recovered: reading.lossAfter == 0)
-        Divider()
-        group("Playback", "Decoded", reading.decodedText, "Decode time", reading.decodeText)
-    }
-
-    private func group(_ heading: String, _ first: String, _ firstValue: String,
-                       _ second: String, _ secondValue: String, recovered: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text(heading).font(.headline)
-            HStack(spacing: 16) {
-                measurement(first, firstValue, recovered: false)
-                Divider().frame(height: 40)
-                measurement(second, secondValue, recovered: recovered)
-            }
-        }
-    }
-
-    private func measurement(_ label: String, _ value: String, recovered: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(label).font(.callout).foregroundStyle(.secondary)
-            Text(value).font(.title3.monospacedDigit())
-                .foregroundStyle(recovered ? Color.mint : Color.primary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
-    }
-
     @ViewBuilder private var videoDetails: some View {
         if let video = client.activeVideo, let topology = client.sessionTopology {
             LabeledContent("Desktop", value: "\(topology.desktopWidth) × \(topology.desktopHeight)")
@@ -198,8 +176,17 @@ struct PlankSessionControls: View {
             LabeledContent("Profile", value: video.profile.title)
             LabeledContent("Color", value: video.profile.apple ? "Full-range BT.709" : "RGB identity")
             LabeledContent("Decoder", value: "VideoToolbox")
+            if let received = reading.receivedFrames, let decoded = reading.decodedFrames {
+                LabeledContent("Received / decoded", value: "\(received) / \(decoded)")
+            }
+            if let drops = reading.droppedFrames {
+                LabeledContent("Receive drops", value: String(drops))
+            }
             if let mtu = client.activePayload {
                 LabeledContent("QUIC payload", value: "\(mtu) bytes")
+            }
+            if let route = client.activeRoute {
+                Text(route).font(.footnote).foregroundStyle(.secondary)
             }
         } else {
             ProgressView("Waiting for stream details…")
@@ -302,5 +289,77 @@ struct PlankSessionControls: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("plank.open-bookmarks")
+    }
+}
+
+/// Both presentations use the existing one-second toolbar sample. No extra
+/// transport polling, logging, or display callbacks are needed.
+private struct PlankPerformanceReadings: View {
+    let reading: PlankToolbarReadings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            group("Transport", "Video received", reading.videoText, "Round trip", reading.rttText)
+            Divider()
+            group("Video packet loss", "Before FEC", reading.beforeText, "After FEC", reading.afterText,
+                  recovered: reading.lossAfter == 0)
+            Divider()
+            group("Playback", "Presented FPS", reading.fpsText, "Decoded", reading.decodedText)
+            LabeledContent("Decode time", value: reading.decodeText).monospacedDigit()
+        }
+    }
+
+    private func group(_ heading: String, _ first: String, _ firstValue: String,
+                       _ second: String, _ secondValue: String, recovered: Bool = false) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(heading).font(.headline)
+            HStack(spacing: 16) {
+                measurement(first, firstValue, recovered: false)
+                Divider().frame(height: 40)
+                measurement(second, secondValue, recovered: recovered)
+            }
+        }
+    }
+
+    private func measurement(_ label: String, _ value: String, recovered: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.callout).foregroundStyle(.secondary)
+            Text(value).font(.title3.monospacedDigit())
+                .foregroundStyle(recovered ? Color.mint : Color.primary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct PlankPerformanceWindow: View {
+    @ObservedObject var client: PlankCoreClient
+    @ObservedObject var metrics: PlankToolbarMetrics
+    let controlWindows: PlankSessionControlWindows
+    @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            Text("Performance").font(.title2.bold())
+            if client.hasActiveDesktopSession {
+                PlankPerformanceReadings(reading: metrics.readings)
+            } else {
+                // A system can keep the last visible window after dismissal.
+                Button("Show Bookmarks") { openWindow(id: "plank-browser") }
+            }
+        }
+        .padding(30)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+        .background {
+            if scenePhase == .active && client.hasActiveDesktopSession {
+                SessionControlWindowMarker(owner: controlWindows)
+            }
+        }
+        .onChange(of: client.hasActiveDesktopSession, initial: true) { _, active in
+            if !active { dismissWindow(id: PlankSessionToolbar.performanceWindowID) }
+        }
     }
 }

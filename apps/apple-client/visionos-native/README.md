@@ -53,8 +53,11 @@ Vision uses full-range RGB identity for Linux and full-range BT.709 for Mac.
 Vision checks the selected profile with a real test frame before prompting
 for credentials. The headset must decode that exact profile in VideoToolbox
 hardware. If that fails, select a different profile under **Video**.
-**Settings → Diagnostics → Show video decoding statistics** shows the
-decoder and frame counts. The simulator may lack suitable hardware.
+**Video** on the toolbar shows the decoder and frame counts. The simulator
+may lack suitable hardware. For a stutter investigation, enable **Settings →
+General → Log video performance**. Each session writes up to 900 one-second
+summaries of frame delivery, decoding and display to the system log. No
+picture or sound is recorded.
 
 A damaged frame triggers a request for a clean picture. A quiet desktop
 that already has a good image needs no refresh. If the hardware decoder
@@ -67,11 +70,11 @@ A temporary output error clears when the audio device recovers.
 
 ## Settings
 
-**General** covers workstation audio, keyboard type and the app version.
+**General** covers workstation audio, keyboard type, the optional 96 Hz
+timing request for 24/48 fps video, video logging and the version and build.
 **Tablet Relay** shows drawing connection status and links to Relay Setup.
 Expand **Connection details** to investigate an attachment problem.
-**Apple Pencil** connects an iPad. **Diagnostics** contains the statistics
-overlay, timing log and build number. Each section opens separately.
+**Apple Pencil** connects an iPad. Each section opens separately.
 
 ## Network settings
 
@@ -91,7 +94,7 @@ measure downstream links. If the interface MTU is unknown, the Client uses
 For a manual limit, turn off Automatic and enter the UDP payload in bytes,
 excluding IP and UDP headers. Known interface limits still apply. The Client
 rejects a link too small to carry the 1200-byte minimum with overhead.
-**Show video decoding statistics** displays the active size, address family
+**Video** on the toolbar displays the active payload, address family
 and interface MTU. These settings apply to the workstation stream only.
 
 ## Session toolbar
@@ -109,6 +112,10 @@ window, including when you move it. A pinned bar leaves desktop input active.
 | Speaker | Adjusts volume or mutes workstation audio in the headset. |
 | Pen | Shows Wacom Relay status and iPad image sharing. |
 | Sliders | Adjusts mouse speed, shows window controls or opens the bookmark browser. |
+
+Choose **FPS → Open in Window** to keep Performance beside the session.
+Move it with its own window bar. You can close it without interrupting
+the stream. It closes automatically when the session ends.
 
 **FPS** counts pictures presented by Metal on the headset. The simulator
 does not report display timing. **Video** shows the received video payload

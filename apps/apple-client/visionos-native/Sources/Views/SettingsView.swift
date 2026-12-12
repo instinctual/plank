@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var client: PlankCoreClient
-    @AppStorage("plank.vision.showStatistics") private var showStatistics = false
     @AppStorage("plank.vision.debugPrefer96Hz") private var debugPrefer96Hz = false
     @AppStorage("plank.vision.keyboardFunctionKeyMode") private var keyboardFunctionKeyMode = KeyboardFunctionKeyMode.pc.rawValue
     @AppStorage(PlankAudioPreferences.playOnHostKey) private var playAudioOnHost = true
@@ -26,7 +25,6 @@ struct SettingsView: View {
 #if PLANK_PENCIL_RELAY_RECEIVER
         case pencil = "Apple Pencil"
 #endif
-        case diagnostics = "Diagnostics"
     }
     @State private var page: Page = .general
 
@@ -41,7 +39,6 @@ struct SettingsView: View {
 #if PLANK_PENCIL_RELAY_RECEIVER
             case .pencil: PlankPencilRelaySettings(receiver: client.pencilRelay)
 #endif
-            case .diagnostics: diagnostics
             }
         }
         .onChange(of: timingCapture) { _, enabled in
@@ -69,9 +66,20 @@ struct SettingsView: View {
                 "Apple F13 through F24 send their own key codes." :
                 "The top-right keys act as Print Screen, Scroll Lock and Pause.")
         }
+        Section {
+            Toggle("Request 96 Hz for 24/48 fps video (test)", isOn: $debugPrefer96Hz)
+            Toggle("Log video performance", isOn: $timingCapture)
+        } header: { Text("Video") } footer: {
+            Text("Logs frame delivery, decoding and display times once a second for up to 15 minutes. No picture or sound is recorded.")
+        }
         Section("About") {
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
-            LabeledContent("PLANK Vision", value: version)
+            let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
+            LabeledContent("PLANK Vision", value: "\(version) (build \(build))")
+            if let branch = Bundle.main.infoDictionary?["PLANKBuildBranch"] as? String,
+               !branch.isEmpty, branch != "main" {
+                LabeledContent("Branch", value: branch)
+            }
         }
     }
 
@@ -95,29 +103,6 @@ struct SettingsView: View {
             Text(automaticMTU
                  ? "PLANK checks the active network interface each time you connect."
                  : "Enter the payload without IP or UDP headers. PLANK reserves 20 bytes of headroom.")
-        }
-    }
-
-    @ViewBuilder private var diagnostics: some View {
-        Section {
-            Toggle("Show video decoding statistics", isOn: $showStatistics)
-            if showStatistics {
-                Toggle("Request 96 Hz timing for 24/48 fps (test)", isOn: $debugPrefer96Hz)
-            }
-        } header: { Text("Desktop overlay") } footer: {
-            Text("Displays the active decoder, frame counts and presentation timing. visionOS chooses the final refresh rate.")
-        }
-        Section {
-            Toggle("Record video timing capture", isOn: $timingCapture)
-        } header: { Text("Session log") } footer: {
-            Text("Logs frame sizes, arrival, decode and presentation times once a second for up to 15 minutes. No picture or sound is recorded.")
-        }
-        Section {
-            LabeledContent("Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown")
-            if let branch = Bundle.main.infoDictionary?["PLANKBuildBranch"] as? String,
-               !branch.isEmpty, branch != "main" {
-                LabeledContent("Branch", value: branch)
-            }
         }
     }
 

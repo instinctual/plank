@@ -4,6 +4,7 @@ import SwiftUI
 struct PlankVisionApp: App {
     @StateObject private var store = HostStore()
     @StateObject private var client = PlankCoreClient()
+    @StateObject private var controlWindows = PlankSessionControlWindows()
     @State private var adjustment = PlankWindowAdjustment.inactive
 #if PLANK_TABLET_RELAY
     // The inbox lives at App scope so a Relay handoff link is parsed and
@@ -71,6 +72,7 @@ struct PlankVisionApp: App {
         // Show Desktop reveals this single window for either Host layout.
         Window("PLANK Desktop", id: "plank-desktop") {
             PlankDesktopWindow(store: store, client: client, adjustment: $adjustment)
+                .environmentObject(controlWindows)
 #if PLANK_TABLET_RELAY
             // A link delivered while the desktop window is front is declined
             // with an offer for after disconnect; a stroke is never interrupted.
@@ -86,5 +88,22 @@ struct PlankVisionApp: App {
         ))
         // Let visionOS restore the scene and offer Lock in Place.
         .defaultLaunchBehavior(.suppressed)
+
+        // A single movable viewer of the existing session counters. It never
+        // creates a stream, restores a previous connection or owns input.
+        Window("Performance", id: PlankSessionToolbar.performanceWindowID) {
+            PlankPerformanceWindow(client: client, metrics: client.toolbarMetrics,
+                                   controlWindows: controlWindows)
+        }
+        .windowResizability(.contentSize)
+        .defaultWindowPlacement { _, context in
+            if let desktop = context.windows.first(where: { $0.id == "plank-desktop" }) {
+                WindowPlacement(.trailing(desktop))
+            } else {
+                WindowPlacement()
+            }
+        }
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
     }
 }

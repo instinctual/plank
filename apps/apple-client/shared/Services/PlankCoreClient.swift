@@ -253,6 +253,7 @@ final class PlankCoreClient: ObservableObject {
     let toolbarMetrics = PlankToolbarMetrics()
     private(set) var activeVideo: PlankVideoSelection?
     private(set) var activePayload: UInt32?
+    private(set) var activeRoute: String?
     private var sleepRecovery = PlankSleepRecovery()
     private var wakeTask: Task<Void, Never>?
     private var wakeExpiry: Task<Void, Never>?
@@ -724,6 +725,7 @@ final class PlankCoreClient: ObservableObject {
 #if os(visionOS)
                 self.activeVideo = launch.video
                 self.activePayload = launch.udpPayloadMTU
+                self.activeRoute = network.routeDescription
                 self.sleepRecovery.begin(launch.wake)
 #endif
                 self.sessionLocalDisplayLayout = localDisplayLayout
@@ -819,7 +821,11 @@ final class PlankCoreClient: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self, self.streamGeneration == generation else { return }
 #if os(visionOS)
-                    self.toolbarMetrics.readings = progress.readings
+                    var readings = progress.readings
+                    readings.receivedFrames = progress.received
+                    readings.decodedFrames = progress.decoded
+                    readings.droppedFrames = progress.receiveDrops
+                    self.toolbarMetrics.readings = readings
 #endif
                     guard self.videoDiagnostics.isEnabled else { return }
                     let shown = self.latestFrame?.frameNumber ?? 0
@@ -1228,6 +1234,7 @@ final class PlankCoreClient: ObservableObject {
     private func resetToolbar() {
         activeVideo = nil
         activePayload = nil
+        activeRoute = nil
         toolbarMetrics.readings = PlankToolbarReadings()
     }
 #endif

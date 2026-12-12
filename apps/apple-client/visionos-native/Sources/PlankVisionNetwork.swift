@@ -10,7 +10,8 @@ struct PlankVisionNetwork: Sendable {
 
     let host: String
     let payload: UInt32
-    let summary: String
+    let routeDescription: String
+    var summary: String { "QUIC UDP \(payload) B · \(routeDescription)" }
 
     struct NetworkError: LocalizedError {
         let message: String
@@ -47,7 +48,7 @@ struct PlankVisionNetwork: Sendable {
         let mode = configured == 0 ? "Automatic" : "Manual"
         let link = route.zero_tier ? "ZeroTier \(family)" : family
         return Self(host: host, payload: UInt32(payload),
-                    summary: "QUIC UDP \(payload) B · \(mode) · \(link) · MTU \(mtu)")
+                    routeDescription: "\(mode) · \(link) · MTU \(mtu)")
     }
 
     static func resolve(host: String, port: UInt16, configured: Int32) async throws -> Self {

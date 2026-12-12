@@ -7,17 +7,11 @@ import UIKit
 
 @MainActor
 private final class PlankDisplayTimingHint: NSObject, ObservableObject {
-    @Published private(set) var summary = "Display timing: automatic"
     private var displayLink: CADisplayLink?
 
-    func start(enabled: Bool, prefer96: Bool) {
-        // The link exists only for the explicit timing hint. Playback no longer
-        // collects and publishes a second set of periodic display statistics.
-        let requests96 = enabled && prefer96
-        if requests96 && displayLink != nil { return }
-        stop()
-        guard requests96 else { return }
-        summary = "Display timing: 96 Hz requested"
+    func start(prefer96: Bool) {
+        guard prefer96 else { stop(); return }
+        guard displayLink == nil else { return }
         let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
         link.preferredFrameRateRange = CAFrameRateRange(
             minimum: 96, maximum: 96, preferred: 96
@@ -29,7 +23,6 @@ private final class PlankDisplayTimingHint: NSObject, ObservableObject {
     func stop() {
         displayLink?.invalidate()
         displayLink = nil
-        summary = "Display timing: automatic"
     }
 
     @objc private func tick(_ link: CADisplayLink) {}
@@ -41,7 +34,6 @@ struct RemoteDesktopView: View {
     @Binding var adjustment: PlankWindowAdjustment
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("plank.vision.keyboardFunctionKeyMode") private var keyboardFunctionKeyMode = KeyboardFunctionKeyMode.pc.rawValue
-    @AppStorage("plank.vision.showStatistics") private var showStatistics = false
     @AppStorage("plank.vision.debugPrefer96Hz") private var debugPrefer96Hz = false
     @AppStorage(PlankAudioPreferences.volumeKey) private var audioVolume = 1.0
     @AppStorage(PlankAudioPreferences.mutedKey) private var audioMuted = false
@@ -53,7 +45,7 @@ struct RemoteDesktopView: View {
     @State private var toolbar = PlankSessionToolbar()
     @State private var toolbarFocusGeneration = 0
     private var showingSessionControls: Bool { toolbar.panel != nil || adjustment != .inactive }
-    @StateObject private var controlWindows = PlankSessionControlWindows()
+    @EnvironmentObject private var controlWindows: PlankSessionControlWindows
     @StateObject private var mouseCapture = PlankMouseCaptureRequest()
     @AppStorage(PlankMouseSensitivity.storageKey) private var mouseSensitivity = PlankMouseSensitivity.defaultValue
     @AppStorage("plank.vision.timingCapture") private var timingCapture = false
@@ -63,28 +55,13 @@ struct RemoteDesktopView: View {
 
             sessionCanvas
 
-            VStack {
-                HStack {
-                    if let warning = client.audioWarning, !showStatistics {
-                        Label(warning, systemImage: "speaker.slash")
-                            .font(.callout).padding(10).glassBackgroundEffect()
-                    }
-                    if showStatistics {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(client.videoDiagnosticText)
-                            Text(client.audioWarning ?? client.audioDiagnosticText)
-                            Text(displayTiming.summary)
-                        }
-                        .font(.caption2.monospacedDigit())
-                        .padding(8)
-                        .background(.black.opacity(0.7), in: RoundedRectangle(cornerRadius: 8))
-                    }
-                    Spacer()
-                }
-                Spacer()
+            if let warning = client.audioWarning {
+                Label(warning, systemImage: "speaker.slash")
+                    .font(.callout).padding(10).glassBackgroundEffect()
+                    .padding(12)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .allowsHitTesting(false)
             }
-            .padding(12)
-            .allowsHitTesting(false)
 
             keyboardSurface
 
@@ -112,15 +89,10 @@ struct RemoteDesktopView: View {
             mouseCapture.beginDesktop()
             applyAudioVolume()
             PlankAudioOutput.shared.setSceneActive(scenePhase != .background)
-            client.setVideoDiagnosticsEnabled(showStatistics)
             PlankTimingCapture.shared.setEnabled(timingCapture)
             client.setTabletActive(scenePhase == .active)
             updateDisplayTiming()
             requestKeyboardFocus()
-        }
-        .onChange(of: showStatistics) { _, enabled in
-            client.setVideoDiagnosticsEnabled(enabled)
-            updateDisplayTiming()
         }
         .onChange(of: debugPrefer96Hz) { _, _ in updateDisplayTiming() }
         .onChange(of: showingSessionControls) { _, shown in
@@ -144,7 +116,6 @@ struct RemoteDesktopView: View {
 #endif
         .onDisappear {
             mouseCapture.endDesktop()
-            client.setVideoDiagnosticsEnabled(false)
             displayTiming.stop()
         }
     }
@@ -367,7 +338,6 @@ struct RemoteDesktopView: View {
 
     private func updateDisplayTiming() {
         displayTiming.start(
-            enabled: showStatistics,
             prefer96: debugPrefer96Hz && (host.streamFrameRate == 24 || host.streamFrameRate == 48)
         )
     }

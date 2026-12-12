@@ -3,6 +3,8 @@ import Foundation
 
 // Visibility never takes desktop input. Only an open panel owns input.
 struct PlankSessionToolbar: Equatable, Sendable {
+    static let performanceWindowID = "plank-performance"
+
     enum Panel: String, Sendable {
         case performance = "Performance"
         case video = "Video details"
@@ -36,6 +38,12 @@ struct PlankSessionToolbar: Equatable, Sendable {
         if panel == value { panel = nil }
     }
 
+    mutating func openPerformanceWindow(sessionActive: Bool) -> Bool {
+        guard panel == .performance else { return false }
+        dismiss(.performance)
+        return sessionActive
+    }
+
     mutating func hideIfIdle() {
         if autoHides { expanded = false }
     }
@@ -51,6 +59,9 @@ struct PlankToolbarReadings: Equatable, Sendable {
     var rttMilliseconds: Int?
     var decodedFPS: Double?
     var decodeMilliseconds: Double?
+    var receivedFrames: UInt64?
+    var decodedFrames: UInt64?
+    var droppedFrames: UInt64?
 
     var fpsText: String { fps.map { String(format: "%.1f", $0) } ?? "—" }
     var videoText: String { videoMbps.map { String(format: "%.1f Mbps", $0) } ?? "—" }

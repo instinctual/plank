@@ -102,6 +102,12 @@ struct PlankWacomPreflightTests {
         earlyRelay.observeRelayStatus(Data([4, 0, 0, 0, 0, 0, 0, 0]))
         assert(!earlyRelay.snapshot.ready)
         earlyRelay.observeRelayStatus(attachedStatus)
+        assert(!earlyRelay.snapshot.ready)
+        earlyRelay.observeSentTabletFrame(frame(type: 1, generation: 10, payload: [1, 0]))
+        earlyRelay.observeHostFrame(frame(type: 10, generation: 9, payload: [0, 0, 0, 0]))
+        earlyRelay.observeSentTabletFrame(frame(type: 2, generation: 10))
+        assert(!earlyRelay.snapshot.ready, "A stale Host reply must not arm a reconnected pen")
+        earlyRelay.observeHostFrame(frame(type: 10, generation: 10, payload: [0, 0, 0, 0]))
         assert(earlyRelay.snapshot.ready)
     }
 }
