@@ -10,6 +10,16 @@ python3 "$repo/scripts/apple-native/test_build.py"
 vision="$repo/visionos-native"
 shared="$repo/shared"
 registration="$repo/../avp-relay/shared/registration"
+xcrun --sdk macosx clang -std=c11 -D_DARWIN_C_SOURCE -Wall -Wextra -Werror \
+    -c "$shared/Bridge/PlankAddress.c" -o "$output/address.o"
+xcrun --sdk macosx clang -I"$shared/Bridge" "$output/address.o" \
+    "$vision/Tests/PlankAddressTests.c" -o "$output/addresses"
+"$output/addresses"
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    -import-objc-header "$shared/Bridge/PlankAddress.h" "$output/address.o" \
+    "$vision/Sources/PlankVisionNetwork.swift" "$vision/Tests/PlankVisionNetworkTests.swift" \
+    -o "$output/vision-network"
+"$output/vision-network"
 xcrun --sdk macosx swiftc -Onone -parse-as-library \
     "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
     "$vision/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration"

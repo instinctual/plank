@@ -1987,10 +1987,8 @@ bool Session::startConnectionAsync(bool reconnecting,
                 configuredMtu, routeReachability == NvComputer::RI_ZEROTIER,
                 routeInterfaceMtu, routeIsIpv6);
     if (quicUdpPayloadMtu == 0) {
-        const quint32 overhead = routeIsIpv6 ? PlankNetwork::InnerIpv6UdpOverhead :
-                                              PlankNetwork::InnerIpv4UdpOverhead;
         const quint32 minimumMtu = PlankNetwork::MinimumQuicUdpPayloadMtu +
-                overhead + PlankNetwork::AutomaticPathSafetyMargin;
+                plank_quic_route_overhead(routeIsIpv6);
         if (routeInterfaceMtu && routeInterfaceMtu < minimumMtu) {
             emit displayLaunchError(tr("The network interface MTU is %1 bytes. PLANK requires at least %2 bytes for %3, including protocol headers and its safety margin.")
                                     .arg(routeInterfaceMtu).arg(minimumMtu)

@@ -75,6 +75,7 @@ desktop_controls() {
     run_shared_client_test macnativeaudio
 }
 connectivity() {
+    run_shared_client_test planknetwork
     run_shared_client_test internetconnectivity
 }
 if [[ $development == true ]]; then

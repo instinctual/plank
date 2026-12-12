@@ -299,10 +299,10 @@ final class PlankHTTPClient: @unchecked Sendable {
         applicationID: Int,
         frameRate: Int,
         presentation: PlankDesktopPresentation,
+        udpPayloadMTU: UInt32,
         playAudioOnHost: Bool
     ) async throws -> PlankLaunchCredentials {
         let encodingMode = "hevc-10-444-nvenc"
-        let udpPayloadMTU: UInt32 = 1200
         var query: [URLQueryItem] = [
             .init(name: "appid", value: String(applicationID)),
             .init(name: "mode", value: "\(topology.desktopWidth)x\(topology.desktopHeight)x\(frameRate)"),

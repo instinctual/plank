@@ -3,6 +3,22 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include "../../../../protocol/plank-transport/include/plank_client_mtu.h"
+
+typedef struct {
+    uint32_t interface_mtu; // Zero when the route could not be measured.
+    bool ipv6;
+    bool zero_tier;
+} PlankVisionRoute;
+
+// Return the numeric host without brackets or port. The transport port is
+// assigned later by the authenticated launch response.
+int plank_vision_resolve_route(
+    const char *host,
+    uint16_t port,
+    char *numeric_host,
+    size_t capacity,
+    PlankVisionRoute *route);
 
 // The native transport ABI requires a numeric SocketAddr, while bookmarks may
 // contain DNS names. Resolve before constructing the transport endpoint.

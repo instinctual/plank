@@ -1,4 +1,5 @@
 /* Exercise the native Apple bridge with a shipping Host transport on loopback. */
+#include "PlankAddress.h"
 #include "PlankTransportBridge.h"
 #include "plank_transport.h"
 #include "plank_transport_setup.h"
@@ -33,33 +34,40 @@ int main(int argc, char **argv) {
     assert(argc == 5);
     char address[64];
     snprintf(address, sizeof(address), "127.0.0.1:%s", argv[1]);
+    char numeric_host[64];
+    const uint16_t port = (uint16_t)strtoul(argv[1], NULL, 10);
+    PlankVisionRoute route;
+    assert(plank_vision_resolve_route("localhost", port, numeric_host, sizeof(numeric_host), &route) == 0);
+    const uint16_t payload = plank_quic_udp_payload_for_route(0, route.zero_tier, route.interface_mtu, route.ipv6);
+    assert(payload == PLANK_QUIC_AUTO_PAYLOAD);
     PlankTransportConfig config = {
         .struct_size = sizeof(config), .abi_version = PLANK_TRANSPORT_ABI_VERSION,
         .mode = PLANK_TRANSPORT_MODE_SERVER, .bind_address = address,
         .certificate_path = argv[2], .private_key_path = argv[3],
         .session_token = "native-apple-loopback", .handshake_timeout_ms = 5000,
         .idle_timeout_ms = 10000, .keep_alive_interval_ms = 1000,
+        .max_udp_payload_size = payload,
     };
     PlankTransportNativeEndpoint *host = NULL;
     assert(plank_transport_native_endpoint_create(&config, &host) == PLANK_TRANSPORT_OK);
     assert(plank_transport_native_endpoint_start(host) == PLANK_TRANSPORT_OK);
     char error[256] = {0};
     PlankVisionTransport *client = plank_vision_transport_connect(
-        "127.0.0.1", (uint16_t)strtoul(argv[1], NULL, 10), argv[4], config.session_token, 0, error, sizeof(error));
+        numeric_host, port, argv[4], config.session_token, payload, error, sizeof(error));
     if (client == NULL) fprintf(stderr, "Apple bridge could not connect: %s\n", error);
     assert(client != NULL);
     assert(plank_transport_native_endpoint_wait_ready(host, 5000) == PLANK_TRANSPORT_OK);
 
     pthread_t responder;
     assert(pthread_create(&responder, NULL, answer_launch, host) == 0);
-    uint8_t received[256];
+    uint8_t received[4096];
     size_t size = 0;
     assert(plank_vision_transport_negotiate(client, request, sizeof(request) - 1,
         received, sizeof(received), &size, error, sizeof(error)) == PLANK_VISION_TRANSPORT_OK);
     assert(pthread_join(responder, NULL) == 0);
     assert(size == sizeof(response) - 1 && memcmp(received, response, size) == 0);
 
-    const uint8_t frame_payload[] = {0, 0, 1, 0x26, 0x01, 0x80};
+    const uint8_t frame_payload[4096] = {0, 0, 1, 0x26, 0x01, 0x80, [4095] = 0x5a};
     PlankTransportNativeVideoFrameInfo frame = {
         .struct_size = sizeof(frame), .codec = PLANK_TRANSPORT_NATIVE_VIDEO_CODEC_HEVC,
         .flags = PLANK_TRANSPORT_NATIVE_VIDEO_FLAG_KEY, .frame_number = 1, .pts = 1500,

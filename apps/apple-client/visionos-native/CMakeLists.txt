@@ -22,6 +22,7 @@ add_executable(PlankVision MACOSX_BUNDLE
     ${PLANK_APPLE_BRIDGE_SOURCES}
     ${PLANK_APPLE_CORE_SOURCES}
     Sources/PlankVisionApp.swift
+    Sources/PlankVisionNetwork.swift
     ../shared/Input/PlankControlKeyOwnership.swift
     ${PLANK_APPLE_SHARED}/Services/PlankAudioOutput.swift
     ${PLANK_APPLE_SHARED}/Services/PlankMouseCapture.swift

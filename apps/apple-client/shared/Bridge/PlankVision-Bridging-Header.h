@@ -5,6 +5,7 @@
 #include "PlankPencilCrypto.h"
 #include "PlankPencilImageCrypto.h"
 #endif
+#include "PlankAddress.h"
 #include "PlankTransportBridge.h"
 #include "PlankVideoDecoder.h"
 #include "PlankAudioDecoder.h"

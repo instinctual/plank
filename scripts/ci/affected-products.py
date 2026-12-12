@@ -92,6 +92,7 @@ MAC_CLIENT_FILES = {
 }
 STREAMING = 'apps/client/app/streaming/'
 SHARED_INPUTS = {
+    'protocol/plank-transport/include/plank_client_mtu.h': CLIENTS,
     **{STREAMING + path: ('linux-client',) for path in LINUX_CLIENT_FILES},
     **{STREAMING + path: ('macos-client',) for path in MAC_CLIENT_FILES},
     'apps/client/app/res/changelog.md': CLIENTS,

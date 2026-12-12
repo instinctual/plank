@@ -646,6 +646,21 @@ final class PlankCoreClient: ObservableObject {
                     requestedTopology.requestedPrimaryOutput.map(String.init) ?? "not supported",
                     requestedTopology.layout.virtualModes.joined(separator: ","))
             }
+            let host = connectedHost.address.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
+#if os(visionOS)
+            let network = try await PlankVisionNetwork.resolve(
+                host: host, port: connectedHost.port, configured: PlankVisionNetwork.preference()
+            )
+            let transportHost = network.host
+            let udpPayloadMTU = network.payload
+            let routeInfo = "\n" + network.summary
+            NSLog("PLANK %@", network.summary)
+#else
+            // Preserve the iPad and native Mac pilots' existing launch policy.
+            let transportHost = host
+            let udpPayloadMTU = UInt32(PLANK_QUIC_MIN_PAYLOAD)
+            let routeInfo = ""
+#endif
             let (activeHTTPClient, activeAuthentication, topology, launch) = try await launchDesktop(
                 httpClient: httpClient,
                 authentication: readyAuthentication,
@@ -653,6 +668,7 @@ final class PlankCoreClient: ObservableObject {
                 applicationID: desktop.id,
                 requestedTopology: requestedTopology,
                 presentation: presentation,
+                udpPayloadMTU: udpPayloadMTU,
                 // Read once per connection: a change applies to the next one.
                 playAudioOnHost: PlankAudioPreferences.playOnHost()
             )
@@ -691,7 +707,7 @@ final class PlankCoreClient: ObservableObject {
                 }
             }
             try await PlankSessionEngine().stream(
-                host: connectedHost.address.trimmingCharacters(in: CharacterSet(charactersIn: "[]")),
+                host: transportHost,
                 topology: topology,
                 frameRate: connectedHost.streamFrameRate,
                 encoderTargetKbps: connectedHost.videoBitrateKbps,
@@ -746,7 +762,7 @@ final class PlankCoreClient: ObservableObject {
                         "keys \(progress.keyFrames) · drops \(progress.receiveDrops) · " +
                         "gaps \(progress.frameGaps) · FEC \(progress.fecUnrecovered) · " +
                         String(format: "decode %.1f ms", progress.averageDecodeMilliseconds) +
-                        " · \(progress.decoder)"
+                        " · \(progress.decoder)" + routeInfo
                 }
             } onCursor: { [weak self] update in
                 if cursorMailbox.offer(update) {
@@ -879,6 +895,7 @@ final class PlankCoreClient: ObservableObject {
         applicationID: Int,
         requestedTopology: PlankTopology,
         presentation: PlankDesktopPresentation,
+        udpPayloadMTU: UInt32,
         playAudioOnHost: Bool
     ) async throws -> (PlankHTTPClient, PlankAuthentication, PlankTopology, PlankLaunchCredentials) {
         try Task.checkCancellation()
@@ -890,6 +907,7 @@ final class PlankCoreClient: ObservableObject {
                 applicationID: applicationID,
                 frameRate: connectedHost.streamFrameRate,
                 presentation: presentation,
+                udpPayloadMTU: udpPayloadMTU,
                 playAudioOnHost: playAudioOnHost
             )
             return (initialClient, initialAuthentication, requestedTopology, launch)
@@ -945,6 +963,7 @@ final class PlankCoreClient: ObservableObject {
                     applicationID: applicationID,
                     frameRate: connectedHost.streamFrameRate,
                     presentation: presentation,
+                    udpPayloadMTU: udpPayloadMTU,
                     playAudioOnHost: playAudioOnHost
                 )
                 return (client, authentication, verifiedRequest, launch)

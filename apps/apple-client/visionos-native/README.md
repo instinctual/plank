@@ -11,6 +11,27 @@ the accepted checkpoint from the refreshed upstream dependency combination and
 lists the production reconciliation gates. The commands below are the original
 project-generation example, not a complete dependency bootstrap.
 
+## Network settings
+
+**Settings → Network** applies to every workstation bookmark. Leave
+**Determine QUIC MTU automatically** on to calculate the maximum UDP payload
+for each new connection. The Client checks the interface used to reach the
+workstation, subtracts the IP and UDP headers and reserves 20 extra bytes.
+On ordinary IPv4 Wi-Fi with an MTU of 1500, the result is 1452 bytes.
+The selection stays fixed through display setup and streaming.
+
+Recognized ZeroTier links have a 1344-byte automatic ceiling. A smaller link
+still takes precedence. A generic VPN name cannot identify ZeroTier, and a
+gateway can hide an overlay from the headset. Automatic selection cannot
+measure downstream links. If the interface MTU is unknown, the Client uses
+1200 bytes, or 1344 on a recognized ZeroTier link.
+
+For a manual limit, turn off Automatic and enter the UDP payload in bytes,
+excluding IP and UDP headers. Known interface limits still apply. The Client
+rejects a link too small to carry the 1200-byte minimum with overhead.
+**Show video decoding statistics** displays the active size, address family
+and interface MTU. These settings apply to the workstation stream only.
+
 ## Virtual displays
 
 In Add/Edit Workstation, choose **One Virtual Display** or **Two Virtual
