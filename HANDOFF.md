@@ -82,8 +82,10 @@ bookmark and dimensions.
 The approved bookmark and Settings designs use a shared native visionOS
 form with fixed tabs. Bookmarks group Connection, Displays and Video.
 Both sheets request a fitted 840 × 650 point presentation. Settings groups
-General, Network, Tablet Relay and Apple Pencil. General contains the build
-and version, the optional 96 Hz request and **Log video performance**.
+General, Network, Tablet Relay and Apple Pencil. General contains workstation
+audio, keyboard type, **Log video performance** and the version and build.
+After build 64.1, Vision leaves display timing to visionOS at every stream rate.
+Bookmark frame rates are unchanged.
 **Show Desktop** brings the existing desktop forward.
 **Video** holds the capture source, exact encoding profile and starting
 bitrate for each profile. Older bookmarks keep H.265 10-bit 4:4:4 with NvFBC on Linux or ScreenCaptureKit on Mac.

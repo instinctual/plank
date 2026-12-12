@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @ObservedObject var client: PlankCoreClient
-    @AppStorage("plank.vision.debugPrefer96Hz") private var debugPrefer96Hz = false
     @AppStorage("plank.vision.keyboardFunctionKeyMode") private var keyboardFunctionKeyMode = KeyboardFunctionKeyMode.pc.rawValue
     @AppStorage(PlankAudioPreferences.playOnHostKey) private var playAudioOnHost = true
     @AppStorage(PlankVisionNetwork.automaticKey) private var automaticMTU = true
@@ -67,7 +66,6 @@ struct SettingsView: View {
                 "The top-right keys act as Print Screen, Scroll Lock and Pause.")
         }
         Section {
-            Toggle("Request 96 Hz for 24/48 fps video (test)", isOn: $debugPrefer96Hz)
             Toggle("Log video performance", isOn: $timingCapture)
         } header: { Text("Video") } footer: {
             Text("Logs frame delivery, decoding and display times once a second for up to 15 minutes. No picture or sound is recorded.")

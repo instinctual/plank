@@ -5,39 +5,14 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
-@MainActor
-private final class PlankDisplayTimingHint: NSObject, ObservableObject {
-    private var displayLink: CADisplayLink?
-
-    func start(prefer96: Bool) {
-        guard prefer96 else { stop(); return }
-        guard displayLink == nil else { return }
-        let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
-        link.preferredFrameRateRange = CAFrameRateRange(
-            minimum: 96, maximum: 96, preferred: 96
-        )
-        link.add(to: .main, forMode: .common)
-        displayLink = link
-    }
-
-    func stop() {
-        displayLink?.invalidate()
-        displayLink = nil
-    }
-
-    @objc private func tick(_ link: CADisplayLink) {}
-}
-
 struct RemoteDesktopView: View {
     let host: HostBookmark
     @ObservedObject var client: PlankCoreClient
     @Binding var adjustment: PlankWindowAdjustment
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("plank.vision.keyboardFunctionKeyMode") private var keyboardFunctionKeyMode = KeyboardFunctionKeyMode.pc.rawValue
-    @AppStorage("plank.vision.debugPrefer96Hz") private var debugPrefer96Hz = false
     @AppStorage(PlankAudioPreferences.volumeKey) private var audioVolume = 1.0
     @AppStorage(PlankAudioPreferences.mutedKey) private var audioMuted = false
-    @StateObject private var displayTiming = PlankDisplayTimingHint()
     @State private var keyboardFocusGeneration = 0
     @State private var mouseReleaseGeneration = 0
     @State private var mouseTrackingGeneration = 0
@@ -91,10 +66,8 @@ struct RemoteDesktopView: View {
             PlankAudioOutput.shared.setSceneActive(scenePhase != .background)
             PlankTimingCapture.shared.setEnabled(timingCapture)
             client.setTabletActive(scenePhase == .active)
-            updateDisplayTiming()
             requestKeyboardFocus()
         }
-        .onChange(of: debugPrefer96Hz) { _, _ in updateDisplayTiming() }
         .onChange(of: showingSessionControls) { _, shown in
             NSLog("PLANK session controls: %@", shown ? "opened" : "closed")
             if shown { mouseReleaseGeneration &+= 1 }
@@ -116,7 +89,6 @@ struct RemoteDesktopView: View {
 #endif
         .onDisappear {
             mouseCapture.endDesktop()
-            displayTiming.stop()
         }
     }
 
@@ -334,12 +306,6 @@ struct RemoteDesktopView: View {
 
     private func applyAudioVolume() {
         PlankAudioOutput.shared.setVolume(Float(audioVolume), muted: audioMuted)
-    }
-
-    private func updateDisplayTiming() {
-        displayTiming.start(
-            prefer96: debugPrefer96Hz && (host.streamFrameRate == 24 || host.streamFrameRate == 48)
-        )
     }
 
     private func requestKeyboardFocus() {

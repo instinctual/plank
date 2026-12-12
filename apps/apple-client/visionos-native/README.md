@@ -70,8 +70,8 @@ A temporary output error clears when the audio device recovers.
 
 ## Settings
 
-**General** covers workstation audio, keyboard type, the optional 96 Hz
-timing request for 24/48 fps video, video logging and the version and build.
+**General** covers workstation audio, keyboard type and video performance
+logging. It also shows the app version and build number.
 **Tablet Relay** shows drawing connection status and links to Relay Setup.
 Expand **Connection details** to investigate an attachment problem.
 **Apple Pencil** connects an iPad. Each section opens separately.
