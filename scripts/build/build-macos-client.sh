@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Build the real Client; dependencies are separately bootstrapped and retained.
 set -euo pipefail
+development=false
+if [[ ${1:-} == --development ]]; then
+    bash "$(dirname -- "${BASH_SOURCE[0]}")/../ci/require-development.sh"
+    development=true
+    shift
+fi
 [[ $# == 2 && $1 == /* && $2 == /* ]] || { echo 'usage: build-macos-client.sh SOURCE BUILD' >&2; exit 2; }
 source_root=$1
 build=$2
@@ -61,12 +67,22 @@ run_shared_client_test() {
     )
 }
 # These small policy/network fixtures need no application objects; fail early.
-run_shared_client_test launchersizing
-run_shared_client_test plankclientpolicy
-run_shared_client_test internetconnectivity
-run_shared_client_test macqtsession
-run_shared_client_test macnativeaudio
-bash "$source_root/scripts/test/test-macos-qt-metal.sh" "$source_root" "$build/tests/qt-metal"
+source "$source_root/scripts/test/parallel-tests.sh"
+desktop_controls() {
+    run_shared_client_test launchersizing
+    run_shared_client_test plankclientpolicy
+    run_shared_client_test macqtsession
+    run_shared_client_test macnativeaudio
+}
+connectivity() {
+    run_shared_client_test internetconnectivity
+}
+if [[ $development == true ]]; then
+    desktop_controls
+else
+    plank_parallel_tests "$build/tests/parallel" desktop_controls connectivity
+    bash "$source_root/scripts/test/test-macos-qt-metal.sh" "$source_root" "$build/tests/qt-metal"
+fi
 xcrun clang++ -std=c++17 -include arm_acle.h -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -Wall -Wextra -Werror \
     -F"$PLANK_QT_ROOT/lib" -I"$client/app" "$source_root/tests/packaging/macos-client-paths.cpp" \
     -framework QtCore -Wl,-rpath,"$PLANK_QT_ROOT/lib" -o "$build/tests/client-paths-test"
@@ -146,7 +162,13 @@ plank_client_qmake -r "$client/moonlight-qt.pro" CONFIG+=release \
     "QMAKE_CFLAGS+=$PLANK_C_FILE_FLAGS" "QMAKE_CXXFLAGS+=$PLANK_C_FILE_FLAGS"
 make -j"${PLANK_BUILD_JOBS:-8}" release
 # Run shared topology and toolbar geometry on every Mac Client candidate.
-for suite in bookmarks pollingthread outputtopology hostchoices plankdisplaymode desktopstage macquitshortcut macapplication mackeyboardcapture plankpresentation macrawwacom macclipboardsync changelog authenticationtakeover hosttruststore hosttlsguard; do
+suites=(bookmarks pollingthread outputtopology hostchoices plankdisplaymode desktopstage
+        macquitshortcut macapplication mackeyboardcapture plankpresentation macrawwacom
+        macclipboardsync changelog authenticationtakeover hosttruststore hosttlsguard)
+if [[ $development == true ]]; then
+    suites=(bookmarks outputtopology macquitshortcut plankpresentation hosttlsguard)
+fi
+for suite in "${suites[@]}"; do
     run_shared_client_test "$suite"
 done
 # Dummy input only: no microphone permission or physical recording on builders.

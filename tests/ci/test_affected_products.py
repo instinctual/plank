@@ -12,6 +12,36 @@ spec.loader.exec_module(module)
 
 
 class AffectedProducts(unittest.TestCase):
+    def test_development_requires_opt_in_and_never_runs_for_releases_or_prs(self):
+        def scope(event_name, ref, request=False, default='main'):
+            event = {'repository': {'default_branch': default}, 'inputs': {'development': request}}
+            return module.development_build(event, event_name, ref)
+
+        self.assertTrue(scope('push', 'refs/heads/dev-toolbar'))
+        self.assertTrue(scope('workflow_dispatch', 'refs/heads/experiment', 'true'))
+        self.assertFalse(scope('workflow_dispatch', 'refs/heads/dev-toolbar'))
+        self.assertFalse(scope('push', 'refs/heads/experiment'))
+        self.assertFalse(scope('push', 'refs/heads/dev-other', default='dev-other'))
+        self.assertFalse(scope('pull_request', 'refs/heads/dev-toolbar'))
+        for ref in ('refs/heads/main', 'refs/heads/release', 'refs/heads/release-2',
+                    'refs/heads/release/2', 'refs/tags/dev-toolbar', 'refs/pull/2/merge'):
+            self.assertFalse(scope('push', ref))
+            with self.assertRaises(ValueError):
+                scope('workflow_dispatch', ref, True)
+
+    def test_development_rejects_signing_clean_bootstrap_and_diagnostics(self):
+        for product in module.PRODUCTS:
+            request = {'product': product, 'development': 'true'}
+            module.validate_dispatch(request)
+            for key in ('clean_bootstrap', 'signed'):
+                with self.assertRaises(ValueError):
+                    module.validate_dispatch(dict(request, **{key: 'true'}))
+        for product in ('dependency-tests', 'all', 'linux-native10-tests', 'macos-fullscreen-probe'):
+            with self.assertRaises(ValueError):
+                module.validate_dispatch({'product': product, 'development': True})
+        with self.assertRaises(ValueError):
+            module.validate_dispatch({'product': 'macos-host', 'development': True, 'macos_host_min_os': '27.0'})
+
     def test_policy_and_packaged_inputs(self):
         self.assertEqual(module.affected(['tests/ci/test_context.py', 'scripts/ci/affected-products.py']), [])
         self.assertEqual(module.affected(['packaging/client/config/plank-client.conf']), list(module.CLIENTS))

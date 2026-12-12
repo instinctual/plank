@@ -1,6 +1,12 @@
 #!/bin/bash
 # Uninstalled native Host executable; no synthetic verifier or probe main.
 set -euo pipefail
+development=false
+if [[ ${1:-} == --development ]]; then
+    bash "$(dirname -- "${BASH_SOURCE[0]}")/../ci/require-development.sh"
+    development=true
+    shift
+fi
 if [[ $# != 3 || $1 != /* || $2 != /* || $3 != /* || $(uname -s) != Darwin ||
       $(xcrun --sdk macosx --show-sdk-version | cut -d . -f 1) -lt 27 ]]; then
     echo 'Usage (development Mac): build-macos-host.sh SOURCE EMPTY_OUTPUT TRANSPORT_ARCHIVE' >&2; exit 2
@@ -10,6 +16,8 @@ fi
 source_root=$1; output=$2; archive=$3
 source "$source_root/scripts/build/macos-host-target.sh"
 plank_macos_host_target
+source "$source_root/scripts/build/macos-host-objects.sh"
+source "$source_root/scripts/test/parallel-tests.sh"
 source "$source_root/scripts/build/build-paths.sh"
 plank_build_path_flags "$source_root" "$output"
 mkdir "$output"
@@ -52,7 +60,6 @@ xcrun clang -O2 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wal
 bash "$source_root/scripts/test/build-macos-output-device.sh" "$source_root" "$output/output-device-tests"
 bash "$source_root/scripts/test/build-macos-camera-device.sh" "$source_root" "$output/camera-device-tests"
 bash "$source_root/scripts/test/build-macos-native-camera-sample.sh" "$source_root" "$output/camera-sample-tests"
-bash "$source_root/scripts/test/build-macos-agent-registry.sh" "$source_root" "$output/agent-registry-tests"
 xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
     -Iapps/host/macos/session tests/auth/macos-machine-identity.m \
     -framework Foundation -framework Security -o "$output/machine-identity-test"
@@ -63,10 +70,20 @@ xcrun clang -O2 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wal
 "$output/capture-lifecycle-test"
 "$output/capture-lifecycle-test" --registration-failure
 bash "$source_root/scripts/test/build-macos-display-layout.sh" "$source_root" "$output/display-layout-tests"
-bash "$source_root/scripts/test/build-macos-display-recovery.sh" "$source_root" "$output/display-recovery-tests"
-bash "$source_root/scripts/test/build-macos-input.sh" "$source_root" "$output/input-tests" "$archive"
-bash "$source_root/scripts/test/build-macos-preview.sh" "$source_root" "$output/preview-tests" "$archive" --synthetic-only
-bash "$source_root/scripts/test/build-macos-native-video.sh" "$source_root" "$output/session-tests" "$archive" --session-only
+if [[ $development == true ]]; then
+    bash "$source_root/scripts/test/build-macos-auth.sh" "$source_root" "$output/auth-tests"
+else
+    agent_registry() {
+        bash "$source_root/scripts/test/build-macos-agent-registry.sh" "$source_root" "$output/agent-registry-tests"
+    }
+    display_recovery() {
+        bash "$source_root/scripts/test/build-macos-display-recovery.sh" "$source_root" "$output/display-recovery-tests"
+    }
+    plank_parallel_tests "$output/isolated-checks" agent_registry display_recovery
+    bash "$source_root/scripts/test/build-macos-input.sh" "$source_root" "$output/input-tests" "$archive"
+    bash "$source_root/scripts/test/build-macos-preview.sh" "$source_root" "$output/preview-tests" "$archive" --synthetic-only
+    bash "$source_root/scripts/test/build-macos-native-video.sh" "$source_root" "$output/session-tests" "$archive" --session-only
+fi
 xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
     -Iapps/host/macos/auth apps/host/macos/auth/graphical-authority.m \
     apps/host/macos/auth/authentication-session.m tests/auth/macos-graphical-authority-lifecycle.m \
@@ -150,9 +167,10 @@ xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -Wall -Wextra -Werr
 xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
     -Iapps/host/macos/media tests/video/macos-video-recovery.c -o "$output/video-recovery-test"
 "$output/video-recovery-test"
-common=("${PLANK_FILE_FLAGS[@]}" -O2 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new
+host_flags=("${PLANK_FILE_FLAGS[@]}" -O2 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new
     -Iapps/host/macos/auth -Iapps/host/macos/control -Iapps/host/macos/media -Iapps/host/macos/input
-    -Iapps/host/macos/session -Iprotocol/plank-transport/include
+    -Iapps/host/macos/session -Iprotocol/plank-transport/include)
+host_link=(-mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc
     -framework Foundation -framework Security -framework SystemConfiguration -framework CoreFoundation
     -framework ColorSync -framework CoreGraphics -framework AppKit -framework Network -framework CoreMedia
     -framework CoreVideo -framework ScreenCaptureKit -framework VideoToolbox -framework AudioToolbox -framework CoreAudio
@@ -177,8 +195,9 @@ sources=(apps/host/macos/auth/authentication-session.m apps/host/macos/auth/grap
     apps/host/macos/session/desktop-provisioning.m apps/host/macos/session/host-configuration.m apps/host/macos/session/machine-identity.m apps/host/macos/session/desktop-start.m
     apps/host/macos/session/audio-consent.m apps/host/macos/session/permission-setup.m
     apps/host/macos/session/host-runtime.m apps/host/macos/session/host-main.m)
-xcrun clang "${common[@]}" "-DPLANK_MACOS_HOST_VERSION=\"$PLANK_MACOS_HOST_VERSION\"" \
-    "${sources[@]}" "$archive" -lpthread -lm -o "$output/plank-host"
+plank_macos_compile_objects "$output/host-objects" "${host_flags[@]}" \
+    "-DPLANK_MACOS_HOST_VERSION=\"$PLANK_MACOS_HOST_VERSION\"" -- "${sources[@]}"
+xcrun clang "${host_link[@]}" "${PLANK_MACOS_OBJECTS[@]}" "$archive" -lpthread -lm -o "$output/plank-host"
 strip -S "$output/plank-host"
 # Ad-hoc is only for uninstalled assembly checks. TCC/live capture needs the
 # protected Apple-signed application and is NOT qualified by this build.

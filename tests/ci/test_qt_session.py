@@ -31,7 +31,7 @@ class QtSessionWorkflowTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('timeout') and shutil.which('bash'), 'GNU timeout and Bash required')
     def test_all_launcher_profiles_run_and_a_failed_child_fails_the_batch(self):
         session = (ROOT / 'scripts/ci/test-qt-session.sh').read_text()
-        batch = session[session.index('plank_launcher_layout()'):session.index('PLANK_QT_CLIENT_BINARY=')]
+        batch = session[session.index('plank_launcher_layout()'):session.index('wayland_launcher()')] + '\noffscreen_layouts\n'
         for fail in ('', '1.25', 'headless', 'ultrawide'):
             with self.subTest(fail=fail), tempfile.TemporaryDirectory() as work:
                 launcher = Path(work) / 'client-build/app/plank-client'
@@ -67,7 +67,8 @@ echo fixture > "$PLANK_UI_REPORT/$file"
         self.assertEqual(package.count('scripts/test/test-linux-wacom.sh'), 1)
         self.assertIn('wait "$scale_pid" || status=$?', session)
         self.assertIn('PLANK_QT_UI_REPORT_DIR="$reports/wayland-125"', session)
-        self.assertIn('wait "$lease_pid" || status=$?',
+        self.assertIn('plank_parallel_tests "$reports/launcher-jobs" offscreen_layouts wayland_launcher', session)
+        self.assertIn('plank_parallel_tests "$preview_build/checks" display_lease display_retirement https_auth',
                       (ROOT / 'scripts/test/build-macos-preview.sh').read_text())
 
     def test_launcher_smoke_requires_the_bookmark_page(self):
@@ -99,7 +100,10 @@ echo fixture > "$PLANK_UI_REPORT/$file"
         self.assertIn('qt-session-reports/', job)
         for forbidden in ('self-hosted', 'secrets.', 'environment:'):
             self.assertNotIn(forbidden, job)
-        package = (ROOT / 'scripts/ci/build.sh').read_text().split('  linux-client)')[1].split('  macos-host)')[0]
+        client = (ROOT / 'scripts/ci/build.sh').read_text().split('  linux-client)')[1].split('  macos-host)')[0]
+        development, package = client.split('    else\n')
+        self.assertIn('build-client-package-binaries.sh" --development', development)
+        self.assertNotIn('build-client-deb.sh', development)
         self.assertIn('scripts/ci/test-qt-session.sh', package)
         self.assertNotIn('build-client-package-binaries.sh', package)
         self.assertIn('client-build/app/$client_package', package)

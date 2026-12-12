@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+development=false
+if [[ ${1:-} == --development ]]; then
+    bash "$(dirname -- "${BASH_SOURCE[0]}")/../ci/require-development.sh"
+    development=true
+    shift
+fi
 
 if (($# > 2)); then
   echo "usage: $0 [BUILD_DIR] [PREPARED_FFMPEG_DIR]" >&2
@@ -84,15 +90,17 @@ for plank_transport_input in \
   }
 done
 python3 "${repo_dir}/scripts/build/verify-quinn-udp.py"
-# Run the vendored boundary/accounting and telemetry regressions before the Host.
-# This separate test archive is never linked into the product.
-CARGO_TARGET_DIR="$build_dir/quinn-tests" cargo test --release --locked --offline \
-  --manifest-path "$repo_dir/third_party/quinn-proto-0.11.19/Cargo.toml" \
-  --lib connection::datagrams::
-CARGO_TARGET_DIR="$build_dir/quinn-tests" cargo test --release --locked --offline \
-  --manifest-path "$repo_dir/third_party/quinn-proto-0.11.19/Cargo.toml" \
-  --features plank-telemetry \
-  --lib tests::plank_telemetry_snapshot_is_owned_and_preserves_queue_counters -- --exact
+if [[ $development == false ]]; then
+  # Run the vendored boundary/accounting and telemetry regressions before the Host.
+  # This separate test archive is never linked into the product.
+  CARGO_TARGET_DIR="$build_dir/quinn-tests" cargo test --release --locked --offline \
+    --manifest-path "$repo_dir/third_party/quinn-proto-0.11.19/Cargo.toml" \
+    --lib connection::datagrams::
+  CARGO_TARGET_DIR="$build_dir/quinn-tests" cargo test --release --locked --offline \
+    --manifest-path "$repo_dir/third_party/quinn-proto-0.11.19/Cargo.toml" \
+    --features plank-telemetry \
+    --lib tests::plank_telemetry_snapshot_is_owned_and_preserves_queue_counters -- --exact
+fi
 rg -q '^#define PLANK_TRANSPORT_ABI_VERSION 14u$' \
   "${plank_transport_dir}/include/plank_transport.h" || {
   echo "host requires PLANK transport ABI 14" >&2
@@ -1062,21 +1070,22 @@ env \
 cmake --build "$build_dir" --parallel "$build_jobs" \
   --target sunshine plank-pam-broker plank-host-supervisor
 
-# Exercise the exact compiled transport policy, including real FEC/UDP and
-# active/setup-promoted C ABI paths. BUILD_TESTS=OFF above is for the Host's
-# hardware-dependent C++ suite, not permission to skip transport qualification.
-(
-  export CARGO_TARGET_DIR="$build_dir/plank-transport-cargo"
-  # Qualify the shipping policy. There is no alternate application-paced mode.
-  cargo test --locked --offline --release --features "$plank_transport_cargo_features" \
-    --manifest-path "$plank_transport_dir/Cargo.toml"
-  PLANK_TRANSPORT_CARGO_FEATURES="$plank_transport_cargo_features" SC_NATIVE_CARGO_PROFILE=release \
-    bash "$repo_dir/scripts/test/run-plank-transport-native-loopback.sh"
-  PLANK_TRANSPORT_CARGO_FEATURES="$plank_transport_cargo_features" \
-    bash "$repo_dir/scripts/test/run-plank-transport-native-ffi-loopback.sh"
-)
-echo "host_transport_policy_loopback_gate=pass features=$plank_transport_cargo_features"
-
+if [[ $development == false ]]; then
+  # Exercise the exact compiled transport policy, including real FEC/UDP and
+  # active/setup-promoted C ABI paths. BUILD_TESTS=OFF above is for the Host's
+  # hardware-dependent C++ suite, not permission to skip transport qualification.
+  (
+    export CARGO_TARGET_DIR="$build_dir/plank-transport-cargo"
+    # Qualify the shipping policy. There is no alternate application-paced mode.
+    cargo test --locked --offline --release --features "$plank_transport_cargo_features" \
+      --manifest-path "$plank_transport_dir/Cargo.toml"
+    PLANK_TRANSPORT_CARGO_FEATURES="$plank_transport_cargo_features" SC_NATIVE_CARGO_PROFILE=release \
+      bash "$repo_dir/scripts/test/run-plank-transport-native-loopback.sh"
+    PLANK_TRANSPORT_CARGO_FEATURES="$plank_transport_cargo_features" \
+      bash "$repo_dir/scripts/test/run-plank-transport-native-ffi-loopback.sh"
+  )
+  echo "host_transport_policy_loopback_gate=pass features=$plank_transport_cargo_features"
+fi
 rg -a -Fq 'PLANK sender: controller-budget-floor-bps=1000000000' \
   "$build_dir/plank-host" || {
   echo "host binary is missing the shared sender budget policy" >&2
@@ -1228,4 +1237,8 @@ echo "host_web_ui_absence_gate=pass"
 echo "host_binary=${build_dir}/plank-host"
 echo "pam_broker_binary=${build_dir}/plank-pam-broker"
 echo "host_supervisor_binary=${build_dir}/plank-host-supervisor"
-echo "host_package_binary_gate=pass"
+if [[ $development == true ]]; then
+  echo "host_development_binary=pass"
+else
+  echo "host_package_binary_gate=pass"
+fi

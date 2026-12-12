@@ -4,11 +4,15 @@ set -euo pipefail
 product=${1:-all}
 signed=${2:-false}
 clean_bootstrap=false
+development=false
 macos_host_min_os=26.7
 diagnostic_ffmpeg_cache=
 target_selected=false
 for option in "${@:3}"; do
   case $option in
+    --development)
+      [[ $development == false ]] || exit 2
+      development=true ;;
     --clean-bootstrap)
       [[ $clean_bootstrap == false ]] || exit 2
       clean_bootstrap=true ;;
@@ -41,10 +45,15 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$root"
 test -z "$(git status --porcelain)" || { echo 'Commit the candidate before dispatch.' >&2; exit 1; }
 branch=$(git symbolic-ref --quiet --short HEAD)
+if [[ $development == true ]]; then
+  case $product in linux-host|linux-client|macos-host|macos-client) ;; *) exit 2 ;; esac
+  case $branch in main|release|release-*|release/*|releases/*) exit 2 ;; esac
+  [[ $signed == false && $clean_bootstrap == false && $macos_host_min_os == 26.7 ]] || exit 2
+fi
 [[ $macos_host_min_os != 27.0 || $branch != main ]] || {
   echo 'Host 27.0 comparison builds require a candidate branch.' >&2; exit 2;
 }
 revision=$(git rev-parse HEAD)
 remote=$(git ls-remote origin "refs/heads/$branch" | cut -f1)
 test "$remote" = "$revision" || { echo 'Push this exact commit before dispatch.' >&2; exit 1; }
-gh workflow run build.yml --ref "$branch" -f "product=$product" -f "source_sha=$revision" -f "signed=$signed" -f "clean_bootstrap=$clean_bootstrap" -f "macos_host_min_os=$macos_host_min_os" -f "diagnostic_ffmpeg_cache=$diagnostic_ffmpeg_cache"
+gh workflow run build.yml --ref "$branch" -f "product=$product" -f "source_sha=$revision" -f "signed=$signed" -f "development=$development" -f "clean_bootstrap=$clean_bootstrap" -f "macos_host_min_os=$macos_host_min_os" -f "diagnostic_ffmpeg_cache=$diagnostic_ffmpeg_cache"
