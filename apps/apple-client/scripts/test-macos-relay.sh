@@ -8,17 +8,19 @@ raw="$root/../avp-relay/drawing/src"
 managed="$root/../avp-relay/src"
 pairing="$root/../avp-relay/shared/pairing"
 sodium="$PLANK_RELAY_SODIUM_PREFIX"
+version=$(<"$root/../avp-relay/VERSION")
+[[ $version =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
 objects=()
 for src in "$raw"/{protocol,session,noise,link,client_link,client_pair,client_enrollment,identity}.c "$pairing"/{confirm,cpace}.c; do
     name=${src##*/}; obj="$out/raw-${name%.c}.o"
-    xcrun clang -O0 -D_DARWIN_C_SOURCE -I"$raw" -I"$pairing" -I"$sodium/include" -c "$src" -o "$obj"
+    xcrun clang -O0 -D_DARWIN_C_SOURCE -DPLTR_SOFTWARE_VERSION=\"$version\" -I"$raw" -I"$pairing" -I"$sodium/include" -c "$src" -o "$obj"
     objects+=("$obj")
 done
 ar rcs "$out/raw.a" "${objects[@]}"
 objects=()
 for src in "$managed"/{ble_lab,protocol,session,link,noise,identity,pairing,pair_wire,client_link}.c "$pairing"/{confirm,cpace,pair_budget}.c; do
     name=${src##*/}; obj="$out/setup-${name%.c}.o"
-    xcrun clang -O0 -D_DARWIN_C_SOURCE -DPLTR_SOFTWARE_VERSION=\"mac-relay-test\" \
+    xcrun clang -O0 -D_DARWIN_C_SOURCE -DPLTR_SOFTWARE_VERSION=\"$version\" \
         -include apple-native/Bridge/PlankMacSetupNamespace.h -I"$managed" -I"$pairing" -I"$sodium/include" -c "$src" -o "$obj"
     objects+=("$obj")
 done
