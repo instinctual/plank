@@ -144,6 +144,7 @@ public final class RelayScanner: ObservableObject {
                 let status = try? await client.setupStatus(ticket.address) { _ in }
                 guard let self, self.queue.finish(ticket) else { return }
                 self.probes.removeValue(forKey: ticket.id)
+                let previous = self.reachable[ticket.id]
                 if !Task.isCancelled, let key = ticket.address.advertisedKey, status?.enrollmentIdentity == key {
                     self.reachable[ticket.id] = ticket.address
                     self.lastSeen[ticket.id] = .now
@@ -152,7 +153,9 @@ public final class RelayScanner: ObservableObject {
                     self.lastSeen.removeValue(forKey: ticket.id)
                 }
                 self.probe()
-                self.publish()
+                // The regular refresh already checks Keychain pins. A response
+                // that only renews lastSeen need not repeat every lookup.
+                if self.reachable[ticket.id] != previous { self.publish() }
             }
         }
     }

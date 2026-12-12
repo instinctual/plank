@@ -8,9 +8,10 @@ builds as a macOS UI preview. No workstation, remote desktop, Qt, SDL, FFmpeg or
 Rust media transport is required. The app is **not** a full PLANK Client.
 
 The app opens directly to concurrent Bonjour and Bluetooth discovery. Network
-services appear after a read-only reachability/identity probe and are checked
-every three seconds; results expire after eight seconds without a successful
-probe. Bluetooth entries expire five seconds after the last advertisement.
+services appear after a read-only identity check. Setup checks up to four
+services at once, rotating through up to 32 discovered services. It refreshes
+the list every three seconds and expires unreachable entries after eight
+seconds. Replaced services must pass a fresh check. Bluetooth entries expire five seconds after the last advertisement.
 These are expiry bounds, not a fixed startup delay. Saved credentials are retained for reconnection, but offline
 saved relays are not listed. There are no Local or Simulation tabs.
 Connection Diagnostics is a permanent section on the main Tablet page; it is
