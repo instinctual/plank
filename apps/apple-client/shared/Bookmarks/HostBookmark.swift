@@ -298,9 +298,25 @@ struct PlankApplication: Equatable, Sendable {
     let title: String
 }
 
-/// Bookmark edits compare against the settings retained by the authenticated
-/// connection, not against an editor's possibly newer saved snapshot.
-enum PlankBookmarkSessionPolicy {
+/// Only the local desktop's bookmark owns its session controls. A public
+/// "In Session" status or a second bookmark for the same address doesn't.
+enum PlankBookmarkSessionPolicy: Equatable {
+    case noDesktop, currentDesktop, otherDesktop, closing
+
+    init(bookmark: HostBookmark, liveID: UUID?, closing: Bool) {
+        if closing {
+            self = .closing
+        } else if let liveID {
+            self = bookmark.id == liveID ? .currentDesktop : .otherDesktop
+        } else {
+            self = .noDesktop
+        }
+    }
+
+    var allowsRemoval: Bool { self == .noDesktop || self == .otherDesktop }
+
+    /// Compare against the settings retained by the authenticated connection,
+    /// not an editor's possibly newer saved snapshot.
     static func requiresClosure(edited: HostBookmark, connected: HostBookmark?,
                                 authenticated: Bool) -> Bool {
         guard authenticated, let connected, edited.id == connected.id else { return false }

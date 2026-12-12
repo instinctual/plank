@@ -60,6 +60,19 @@ struct PlankBookmarkSessionPolicyTests {
         check(fields.name.isEmpty && fields.validated == nil, "a deliberate clear is a manual edit")
         let connected = HostBookmark(name: "Workstation", address: "workstation.example",
                                      spatialDisplaySize: .wide3840, streamFrameRate: 60)
+        let available = PlankBookmarkSessionPolicy(bookmark: connected, liveID: nil, closing: false)
+        check(available == .noDesktop && available.allowsRemoval, "idle bookmark can connect or be removed")
+        let live = PlankBookmarkSessionPolicy(bookmark: connected, liveID: connected.id, closing: false)
+        check(live == .currentDesktop && !live.allowsRemoval, "only the live bookmark controls its desktop")
+        var duplicate = connected
+        duplicate.id = UUID()
+        let other = PlankBookmarkSessionPolicy(bookmark: duplicate, liveID: connected.id, closing: false)
+        check(other == .otherDesktop && other.allowsRemoval, "same endpoint does not grant session controls")
+        for id in [connected.id, duplicate.id, nil] {
+            let closing = PlankBookmarkSessionPolicy(bookmark: connected, liveID: id, closing: true)
+            check(closing == .closing && !closing.allowsRemoval, "no actions while disconnecting")
+        }
+
         func requires(_ edited: HostBookmark, authenticated: Bool = true) -> Bool {
             PlankBookmarkSessionPolicy.requiresClosure(edited: edited, connected: connected,
                                                        authenticated: authenticated)

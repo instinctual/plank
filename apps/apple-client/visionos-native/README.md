@@ -18,11 +18,16 @@ see **Workstation identity changed**, cancel and verify the new fingerprint
 with your administrator. Only choose **Trust New Key** after verification.
 Deleting a bookmark keeps this protection for other bookmarks on that Host.
 
-Choose **Connect** and select a saved login in Passwords. If AutoFill fills
+Choose **Connect** below the workstation status and select a saved login in
+Passwords. If AutoFill fills
 both empty fields together, PLANK signs in immediately. If you type the
 credentials or the system fills each field separately, select **Sign In**
-or press Return in the password field. A successful sign-in opens the desktop. **Show Desktop** brings an existing
-session back into view. Switching bookmarks during sign-in cancels that request.
+or press Return in the password field. A successful sign-in opens the desktop.
+Switching bookmarks during sign-in cancels that request.
+
+While the session is active, **Disconnect** replaces **Connect**.
+Choose **Show Desktop** at the top right to bring the existing session
+back into view. These controls belong to the bookmark that opened it.
 
 A display change can require PLANK to renew sign-in during startup. PLANK
 tries once. If the Host rejects the login or the saved session has expired,
@@ -50,9 +55,10 @@ encoding profile, frame rate and starting encoder target. Two bookmarks for
 the same address can use different settings. Changing the live encoder
 target in the toolbar leaves the bookmark intact.
 
-Choose **Remove Bookmark** beside **Edit Bookmark**, in the saved
-bookmark's menu, or under **Edit Bookmark → Connection**. Confirm the
-name and address to remove that bookmark and its saved window size.
+Open the **…** menu at the top right of the selected bookmark to choose
+**Edit Bookmark** or **Remove Bookmark**. You can also press and hold the
+saved row or remove it under **Edit Bookmark → Connection**. Confirm the
+name and address to remove the bookmark and its saved window size.
 Disconnect a live or reconnecting session before removing its bookmark.
 
 Vision defaults to **60 fps**. For Linux Hosts, choose a lower preset or
@@ -63,7 +69,8 @@ enter a whole number from 1 to 60. Bookmarks saved above 60 fps open at
 
 If your workstation uses a PLANK Relay with wake support, enable **Settings →
 General → Wake PC**. This switch starts off. Select an offline bookmark and
-choose **Wake PC**, or press and hold its row to open the menu. The banner
+choose **Wake PC** below the connection button, or press and hold its row
+to open the menu. The banner
 shows the request in progress, then the relay's reply. If the relay accepts
 the request, wait for **Online** before connecting. An independent status
 check confirms when the workstation responds. Use **Dismiss** to close the banner.

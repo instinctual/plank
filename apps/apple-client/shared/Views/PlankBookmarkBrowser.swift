@@ -64,12 +64,12 @@ private struct PlankBookmarkRemoval: ViewModifier {
                 get: { removing != nil }, set: { if !$0 { removing = nil } }
             ), titleVisibility: .visible, presenting: removing) { host in
                 Button("Remove Bookmark", role: .destructive) {
-                    guard !client.isClosingSession,
+                    guard client.sessionPolicy(for: host).allowsRemoval,
                           store.remove(host, protecting: client.liveBookmarkID) else { return }
                     client.invalidateBookmark(host)
                     didRemove()
                 }
-                .disabled(client.isClosingSession || client.liveBookmarkID == host.id)
+                .disabled(!client.sessionPolicy(for: host).allowsRemoval)
                 Button("Cancel", role: .cancel) {}
             } message: { host in
                 Text("Remove “\(host.name)” (\(host.endpoint)) from this device? Other bookmarks and the workstation are unaffected.")
@@ -114,8 +114,6 @@ private struct PlankWakeFeedback: View {
 }
 
 private extension PlankCoreClient {
-    var liveBookmarkID: UUID? { hasActiveDesktopSession ? activeHostID : nil }
-
     var canRequestWake: Bool {
         guard !isClosingSession else { return false }
         switch phase {
@@ -164,6 +162,16 @@ struct PlankBookmarkActions: View {
 
     @ViewBuilder private var buttons: some View {
         PlankWakeButton(host: host)
+        PlankBookmarkManagement(host: host, editDisabled: editDisabled, edit: edit)
+    }
+}
+
+struct PlankBookmarkManagement: View {
+    let host: HostBookmark
+    var editDisabled = false
+    let edit: () -> Void
+
+    var body: some View {
         Button("Edit Bookmark", systemImage: "pencil", action: edit)
             .disabled(editDisabled)
         PlankRemoveBookmarkButton(host: host)
@@ -179,11 +187,11 @@ struct PlankRemoveBookmarkButton: View {
         Button("Remove Bookmark", systemImage: "trash", role: .destructive) {
             pendingRemoval?.wrappedValue = host
         }
-        .disabled(pendingRemoval == nil || client.isClosingSession || client.liveBookmarkID == host.id)
+        .disabled(pendingRemoval == nil || !client.sessionPolicy(for: host).allowsRemoval)
     }
 }
 
-private struct PlankWakeButton: View {
+struct PlankWakeButton: View {
     let host: HostBookmark
     @Environment(\.scenePhase) private var scenePhase
     @EnvironmentObject private var store: HostStore

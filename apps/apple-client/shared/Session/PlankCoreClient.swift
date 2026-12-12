@@ -271,6 +271,12 @@ final class PlankCoreClient: ObservableObject {
         }
     }
 
+    var liveBookmarkID: UUID? { hasActiveDesktopSession ? activeHostID : nil }
+
+    func sessionPolicy(for host: HostBookmark) -> PlankBookmarkSessionPolicy {
+        PlankBookmarkSessionPolicy(bookmark: host, liveID: liveBookmarkID, closing: isClosingSession)
+    }
+
     /// Changes only the running session's encoder target; the bookmark's
     /// startup target is untouched, as on the desktop Client.
     func chooseLiveBitrate(_ kbps: Int, final: Bool) {

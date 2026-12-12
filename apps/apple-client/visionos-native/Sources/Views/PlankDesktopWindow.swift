@@ -11,9 +11,7 @@ struct PlankDesktopWindow: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
 
-    private var liveID: UUID? {
-        client.hasActiveDesktopSession ? client.activeHostID : nil
-    }
+    private var liveID: UUID? { client.liveBookmarkID }
 
     var body: some View {
         let id = liveID ?? previousBookmark.flatMap(UUID.init(uuidString:))

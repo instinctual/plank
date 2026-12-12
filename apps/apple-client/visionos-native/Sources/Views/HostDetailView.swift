@@ -9,6 +9,8 @@ struct HostDetailView: View {
     @State private var username = ""
     @State private var password = ""
 
+    private var session: PlankBookmarkSessionPolicy { client.sessionPolicy(for: host) }
+
     var body: some View {
         ScrollView {
             connectionPanel
@@ -17,6 +19,23 @@ struct HostDetailView: View {
         }
         .defaultScrollAnchor(.center, for: .alignment)
         .navigationTitle(host.name)
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if session == .currentDesktop {
+                    Button("Show Desktop", systemImage: "macwindow.on.rectangle") {
+                        openWindow(id: "plank-desktop")
+                    }
+                    .labelStyle(.titleAndIcon)
+                }
+                Menu {
+                    PlankBookmarkManagement(host: host) { onEdit(host) }
+                } label: {
+                    Label("Bookmark Actions", systemImage: "ellipsis")
+                        .labelStyle(.iconOnly)
+                }
+                .menuIndicator(.hidden)
+            }
+        }
     }
 
     private var connectionPanel: some View {
@@ -46,88 +65,120 @@ struct HostDetailView: View {
                 .foregroundStyle(.secondary)
             }
 
-            status
-
-            PlankBookmarkActions(host: host) { onEdit(host) }
-                .buttonStyle(.bordered)
-            if isAnySessionActive {
-                Text("Bookmark changes take effect on the next connection.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-
-            if activeSessionElsewhere {
-                Label("Disconnect the current desktop before starting another session.",
-                      systemImage: "display.trianglebadge.exclamationmark")
-                    .foregroundStyle(.secondary)
-            }
-
-            if isSessionActive {
-                HStack(spacing: 16) {
-                    Button {
-                        openWindow(id: "plank-desktop")
-                    } label: {
-                        Label("Show Desktop", systemImage: "macwindow.on.rectangle")
-                    }
-                    .buttonStyle(.borderedProminent)
-
-                    Button(role: .destructive) {
-                        client.disconnectSession()
-                    } label: {
-                        Label("Disconnect", systemImage: "xmark.circle.fill")
-                    }
-                }
-            }
-
-            if client.matchesDestination(host), case .needsCredentials = client.phase {
-                VStack(spacing: 14) {
-                    TextField("Username", text: $username)
-                        .textContentType(.username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    SecureField("Password", text: $password)
-                        .plankPasswordField(for: host, username: username, password: password, submit: signIn)
-                        .submitLabel(.go)
-                        .onSubmit(signIn)
-
-                    Button(action: signIn) {
-                        Label("Sign In", systemImage: "person.badge.key.fill")
-                            .frame(minWidth: 140)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(username.isEmpty || password.isEmpty)
-                }
-                .frame(maxWidth: 420)
-            } else {
-                HStack(spacing: 16) {
-                    if !activeSessionElsewhere {
-                        switch client.phase {
-                        case .idle:
-                            connectButton("Connect", systemImage: "play.fill")
-                        case .failed:
-                            if client.activeHostID == host.id && client.canRetrySession {
-                                Button {
-                                    client.resumeDesktop(for: host)
-                                    if client.hasActiveDesktopSession { openWindow(id: "plank-desktop") }
-                                } label: {
-                                    Label("Retry Session", systemImage: "arrow.clockwise")
-                                        .frame(minWidth: 120)
-                                }
-                                .buttonStyle(.borderedProminent)
-                            } else {
-                                connectButton("Try Again", systemImage: "arrow.clockwise")
-                            }
-                        case .authenticated, .needsCredentials:
-                            if client.activeHostID != host.id {
-                                connectButton("Connect", systemImage: "play.fill")
-                            }
-                        default:
-                            EmptyView()
-                        }
-                    }
-                }
-            }
+            sessionControls
         }
+        .multilineTextAlignment(.center)
+    }
+
+    @ViewBuilder
+    private var sessionControls: some View {
+        switch session {
+        case .closing:
+            ProgressView("Disconnecting…")
+        case .otherDesktop:
+            Label("Disconnect the current desktop before starting another session.",
+                  systemImage: "display.trianglebadge.exclamationmark")
+                .foregroundStyle(.secondary)
+        case .currentDesktop:
+            if client.waitingForWorkstation {
+                ProgressView("Waiting for Workstation")
+            } else if case let .streaming(identity, _, _) = client.phase {
+                Label("Live video from \(identity.name)", systemImage: "dot.radiowaves.left.and.right")
+                    .foregroundStyle(.green)
+            } else {
+                ProgressView("Starting secure stream…")
+            }
+
+            Button {
+                guard session == .currentDesktop else { return }
+                client.disconnectSession()
+            } label: {
+                Label {
+                    Text("Disconnect")
+                } icon: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(.red)
+                }
+                .font(.headline)
+                .frame(minWidth: 190)
+            }
+            .controlSize(.large)
+            .buttonStyle(.bordered)
+        case .noDesktop:
+            connectionControls
+            PlankWakeButton(host: host)
+        }
+    }
+
+    @ViewBuilder
+    private var connectionControls: some View {
+        if client.activeHostID == host.id {
+            switch client.phase {
+            case .idle:
+                readyToConnect
+            case .probing:
+                ProgressView("Contacting workstation…")
+            case let .needsCredentials(identity):
+                Label("Connected securely to \(identity.name)", systemImage: "lock.shield.fill")
+                    .foregroundStyle(.green)
+                if client.matchesDestination(host) { signInForm }
+            case let .authenticating(identity):
+                ProgressView("Signing in to \(identity.name)…")
+            case .authenticated, .startingSession, .streaming:
+                ProgressView("Opening desktop…")
+            case let .failed(message):
+                Label(message, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
+                if client.canResumeDesktop(for: host) {
+                    primaryButton("Retry Session", systemImage: "arrow.clockwise") {
+                        client.resumeDesktop(for: host)
+                        if session == .currentDesktop { openWindow(id: "plank-desktop") }
+                    }
+                } else {
+                    primaryButton("Try Again", systemImage: "arrow.clockwise", action: connect)
+                }
+            }
+        } else {
+            readyToConnect
+        }
+    }
+
+    @ViewBuilder private var readyToConnect: some View {
+        PlankBookmarkStatusLabel(host: host, showVersion: true)
+        primaryButton("Connect", systemImage: "play.fill", action: connect)
+    }
+
+    private var signInForm: some View {
+        VStack(spacing: 14) {
+            TextField("Username", text: $username)
+                .textContentType(.username)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            SecureField("Password", text: $password)
+                .plankPasswordField(for: host, username: username, password: password, submit: signIn)
+                .submitLabel(.go)
+                .onSubmit(signIn)
+
+            primaryButton("Sign In", systemImage: "person.badge.key.fill", action: signIn)
+                .disabled(username.isEmpty || password.isEmpty)
+        }
+        .multilineTextAlignment(.leading)
+        .frame(maxWidth: 420)
+    }
+
+    private func primaryButton(_ title: LocalizedStringKey, systemImage: String,
+                               action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: systemImage)
+                .font(.headline)
+                .frame(minWidth: 190)
+        }
+        .controlSize(.large)
+        .buttonStyle(.borderedProminent)
+        .tint(.blue)
+    }
+
+    private func connect() {
+        Task { await client.connect(to: host) }
     }
 
     private func signIn() {
@@ -144,65 +195,4 @@ struct HostDetailView: View {
             }
         }
     }
-
-    private var isSessionActive: Bool {
-        client.activeHostID == host.id && client.hasActiveDesktopSession
-    }
-
-    private var activeSessionElsewhere: Bool {
-        client.activeHostID != host.id && isAnySessionActive
-    }
-
-    private var isAnySessionActive: Bool {
-        client.isClosingSession || client.hasActiveDesktopSession
-    }
-
-    @ViewBuilder
-    private var status: some View {
-        if client.isClosingSession && client.activeHostID == host.id {
-            ProgressView("Closing previous desktop session…")
-        } else if activeSessionElsewhere {
-            Text("Another workstation is active")
-                .foregroundStyle(.secondary)
-        } else if client.activeHostID != host.id {
-            PlankBookmarkStatusLabel(host: host, showVersion: true)
-        } else {
-        switch client.phase {
-        case .idle:
-            PlankBookmarkStatusLabel(host: host, showVersion: true)
-        case .probing:
-            ProgressView("Contacting workstation…")
-        case let .needsCredentials(identity):
-            Label("Connected securely to \(identity.name)", systemImage: "lock.shield.fill")
-                .foregroundStyle(.green)
-        case let .authenticating(identity):
-            ProgressView("Signing in to \(identity.name)…")
-        case .authenticated:
-            ProgressView("Opening desktop…")
-        case let .startingSession(identity, _):
-            if client.waitingForWorkstation {
-                ProgressView("Waiting for Workstation")
-            } else {
-                ProgressView("Starting secure stream from \(identity.name)…")
-            }
-        case let .streaming(identity, _, _):
-            Label("Live video from \(identity.name)", systemImage: "dot.radiowaves.left.and.right")
-                .foregroundStyle(.green)
-        case let .failed(message):
-            Label(message, systemImage: "exclamationmark.triangle")
-                .foregroundStyle(.orange)
-        }
-        }
-    }
-
-    private func connectButton(_ title: String, systemImage: String) -> some View {
-        Button {
-            Task { await client.connect(to: host) }
-        } label: {
-            Label(title, systemImage: systemImage)
-                .frame(minWidth: 120)
-        }
-        .buttonStyle(.borderedProminent)
-    }
-
 }
