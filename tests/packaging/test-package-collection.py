@@ -44,6 +44,25 @@ class CollectionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'unsupported AVP relay'):
                 MODULE.collect(args)
 
+    def test_native_mac_pilot_keeps_branch_build_and_avp_version(self):
+        for branch in ('main', 'relay-test'):
+            args = self.arguments(branch=branch)
+            args.product, args.target_os = 'native-macos', 'macos-26.7'
+            args.package = self.root / f'plank-native-macos-0.6.9-{branch}-58.1-unsigned.zip'
+            args.package.write_bytes(b'pilot fixture')
+            args.expected_sha256 = MODULE.digest(args.package)
+            MODULE.collect(args)
+            folder = 'releases/0.6.9' if branch == 'main' else 'candidates/0.6.9-relay-test'
+            output = self.root / 'artifacts/packages' / folder
+            self.assertEqual((output / 'macos' / args.package.name).read_bytes(), b'pilot fixture')
+            record = json.loads((output / 'manifest.json').read_text())['packages'][0]
+            self.assertEqual(record['product'], 'native-macos')
+            self.assertEqual(record['sha256'], args.expected_sha256)
+            for field, wrong in (('product', 'client'), ('product', 'host'), ('platform', 'linux'),
+                                 ('architecture', 'amd64'), ('branch', 'other'), ('target_os', 'macos-27')):
+                with self.subTest(field=field), self.assertRaises(ValueError):
+                    MODULE.collect(SimpleNamespace(**{**vars(args), field: wrong}))
+
     def arguments(self, branch='main', content=b'fixture'):
         suffix = '' if branch == 'main' else '-' + branch
         package = self.root / ('plank-client_1.2.3' + suffix + '_arm64.pkg')

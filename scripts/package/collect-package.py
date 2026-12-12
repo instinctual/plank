@@ -12,6 +12,9 @@ import subprocess
 import tempfile
 
 
+PRODUCTS = ('host', 'client', 'avp-relay', 'native-macos')
+
+
 def git(root, *args):
     return subprocess.check_output(['git', '-C', str(root), *args], text=True).strip()
 
@@ -39,9 +42,10 @@ def atomic_text(path, contents):
 def collect(args):
     root = args.source_root.resolve()
     commit = git(root, 'rev-parse', '--verify', args.source_commit + '^{commit}')
-    if args.product not in ('host', 'client', 'avp-relay'):
+    if args.product not in PRODUCTS:
         raise ValueError('unsupported product')
-    version_path = 'apps/avp-relay/VERSION' if args.product == 'avp-relay' else 'packaging/VERSION'
+    version_path = ('apps/avp-relay/VERSION' if args.product in ('avp-relay', 'native-macos')
+                    else 'packaging/VERSION')
     version = git(root, 'show', commit + ':' + version_path)
     if not re.fullmatch(r'\d+\.\d+\.\d+', version):
         raise ValueError('source commit does not have a valid package version')
@@ -63,9 +67,16 @@ def collect(args):
         raise ValueError('package must be a regular file')
     extension = source.suffix
     allowed = {'linux': ('.deb', '.rpm'), 'macos': ('.pkg', '.dmg')}
-    if extension not in allowed[args.platform]:
+    if args.product == 'native-macos':
+        if (args.platform, extension, args.architecture, args.target_os) != ('macos', '.zip', 'arm64', 'macos-26.7'):
+            raise ValueError('unsupported native Mac pilot target')
+        # CI names the unsigned pilot with the exact branch and Apple build
+        # number, even on main. Never accept a ZIP as a desktop installer.
+        pattern = (re.escape(f'plank-native-macos-{version}-{args.branch}-')
+                   + r'[1-9][0-9]{0,3}\.[1-9][0-9]?-unsigned\.zip')
+    elif extension not in allowed[args.platform]:
         raise ValueError('package extension does not match platform')
-    if args.product == 'avp-relay':
+    elif args.product == 'avp-relay':
         targets = {'amd64': 'ubuntu-26.04', 'arm64': 'debian-13'}
         if args.platform != 'linux' or extension != '.deb' or targets.get(args.architecture) != args.target_os:
             raise ValueError('unsupported AVP relay package target')
@@ -146,7 +157,7 @@ def main():
     parser.add_argument('--source-root', required=True, type=Path)
     parser.add_argument('--source-commit', default='HEAD')
     parser.add_argument('--package', required=True, type=Path)
-    parser.add_argument('--product', required=True, choices=['host', 'client', 'avp-relay'])
+    parser.add_argument('--product', required=True, choices=PRODUCTS)
     parser.add_argument('--platform', required=True, choices=['linux', 'macos'])
     parser.add_argument('--architecture', required=True, choices=['x86_64', 'amd64', 'arm64', 'all'])
     parser.add_argument('--target-os', required=True, help='qualified OS baseline, e.g. ubuntu-26.04')
