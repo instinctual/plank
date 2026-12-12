@@ -4,12 +4,10 @@ This target is PLANK's native visionOS client. It owns the host browser,
 bookmarks, settings, pairing and session presentation using SwiftUI, with
 transport, decoding and input managed through `PlankCoreClient`.
 
-For a complete unsigned build, use the
-[pinned public input recipe](../scripts/apple-native/README.md). The
-[integration guide](../docs/development/apple-native-integration.md) distinguishes
-the accepted checkpoint from the refreshed upstream dependency combination and
-lists the production reconciliation gates. The commands below are the original
-project-generation example, not a complete dependency bootstrap.
+Use the [native build and TestFlight guide](../../../docs/development/build/apple-native-builds.md)
+to build from this checkout. The [input recipe](../scripts/apple-native/README.md)
+covers dependencies and the [import notes](../docs/development/apple-native-integration.md)
+record earlier versions.
 
 ## Connecting
 
@@ -158,7 +156,8 @@ If you take off the headset, leave the session window open. When you unlock
 it, Vision asks for a fresh picture if the connection survived. If it timed
 out, a [compatible Host](../../../protocol/vision-sleep-resume.md) can resume
 the same session for up to five minutes. The app must still be running and
-the Host must still recognize the same Client and account.
+the Host must still recognize the same Client and account. If the session
+times out while you are away, open the bookmark and sign in again.
 
 **Disconnect** ends the session and leaves the window in place. Choose
 **Show Bookmarks** to sign in again or switch bookmarks. After an
@@ -189,6 +188,11 @@ an allowed size is not a hardware performance guarantee.
 
 ## Tablet session lifecycle
 
+Use **Tablet Relay** in Settings to open Relay Setup. When you approve a new
+Relay, PLANK verifies its drawing identity before saving it. You can keep
+using an already paired tablet. Changing the selected Relay during a session
+takes effect after disconnect.
+
 Once a tablet has passed attachment checks in a desktop session, a later
 tablet outage retains Relay recovery even after the availability grace
 expires. Mouse and keyboard input become available during that wait. When
@@ -217,24 +221,3 @@ and their limits are recorded in [the build 46 release checkpoint](TestFlight/0.
 The reset does not address the separately observed native input receive queue
 overflow. The tested Host also has the separately qualified packaged Wacom
 pressure policy; do not infer that policy is present on older Hosts.
-
-Generate the Xcode project:
-
-```bash
-cmake -G Xcode \
-  -S visionos-native \
-  -B build/visionos-native \
-  -DCMAKE_SYSTEM_NAME=visionOS \
-  -DCMAKE_OSX_SYSROOT=xros \
-  -DCMAKE_OSX_DEPLOYMENT_TARGET=26.0
-```
-
-Build for a paired Apple Vision Pro:
-
-```bash
-xcodebuild \
-  -project build/visionos-native/PlankVision.xcodeproj \
-  -scheme PlankVision \
-  -destination 'platform=visionOS,id=<YOUR_DEVICE_ID>' \
-  -configuration Debug build
-```

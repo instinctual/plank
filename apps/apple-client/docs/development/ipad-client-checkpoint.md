@@ -1,5 +1,9 @@
 # Native iPad and Pencil sharing checkpoint
 
+These are historical build notes. For current Vision controls, see the
+[session toolbar](../../visionos-native/README.md#session-toolbar).
+Use **Show Bookmarks** to reopen the browser and **Pen** for iPad image sharing.
+
 ## October18 current state
 
 The installed development stack is iPad47, native Mac build 31 and Vision56. The user

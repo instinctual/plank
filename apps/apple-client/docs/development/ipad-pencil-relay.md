@@ -1,11 +1,15 @@
 # iPad Pencil sharing to PLANK Vision
 
+These are historical build notes. For current Vision controls, see the
+[session toolbar](../../visionos-native/README.md#session-toolbar).
+Use **Show Bookmarks** to reopen the browser and **Pen** for iPad image sharing.
+
 Status: development implementation October 8, 2026. Publisher, receiver,
 versioned records and physical comparison approval are implemented. Compilation,
 local protocol checks and physical device acceptance are separate gates.
 This is not yet a qualified drawing transport.
 
-### Current browser action — Vision55
+### Browser action — Vision55
 
 At the user's request, **Show Workstations** is now under **Window** in the
 desktop's **Session Controls** menu. Selecting it closes the menu and opens the

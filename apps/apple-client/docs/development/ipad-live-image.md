@@ -1,5 +1,9 @@
 # iPad live reference image and magnification
 
+These are historical build notes. For current Vision controls, see the
+[session toolbar](../../visionos-native/README.md#session-toolbar).
+Use **Show Bookmarks** to reopen the browser and **Pen** for iPad image sharing.
+
 Current image senders are installed Vision56 from
 `5fdf2d897f9324e8a40396c3012afd1bfebc9f7c` and native Mac build 31 from
 `f82c2a4dfdd37782ac4baeed46f313a1664c8baf`. native Mac build 31 adds the local Settings
