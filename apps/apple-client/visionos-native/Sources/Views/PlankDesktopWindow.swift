@@ -96,7 +96,7 @@ struct PlankDesktopWindow: View {
 
 extension PlankCoreClient {
     func canResumeDesktop(for host: HostBookmark) -> Bool {
-        guard activeHostID == host.id, !isClosingSession else { return false }
+        guard matchesDestination(host), !isClosingSession else { return false }
         switch phase {
         case .authenticated: return true
         case .failed: return canRetrySession

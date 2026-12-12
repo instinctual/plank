@@ -120,12 +120,16 @@ enum {
     PLANK_VISION_TRANSPORT_UNAVAILABLE = -2,
 };
 
+// Called synchronously on the connecting task, never retained by the bridge.
+typedef int32_t (*PlankVisionCancelled)(void);
+
 PlankVisionTransport *plank_vision_transport_connect(
     const char *remote_host,
     uint16_t remote_port,
     const char *certificate_sha256,
     const char *session_token,
     uint32_t maximum_udp_payload,
+    PlankVisionCancelled cancelled,
     char *error,
     size_t error_capacity);
 
@@ -136,6 +140,7 @@ int32_t plank_vision_transport_negotiate(
     uint8_t *response_json,
     size_t response_capacity,
     size_t *response_size,
+    PlankVisionCancelled cancelled,
     char *error,
     size_t error_capacity);
 

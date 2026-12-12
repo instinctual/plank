@@ -152,11 +152,12 @@ PlankVisionTransport *plank_vision_transport_connect(
     const char *certificate_sha256,
     const char *session_token,
     uint32_t maximum_udp_payload,
+    PlankVisionCancelled cancelled,
     char *error,
     size_t error_capacity) {
 #if !PLANK_NATIVE_TRANSPORT
     (void)remote_host; (void)remote_port; (void)certificate_sha256;
-    (void)session_token; (void)maximum_udp_payload;
+    (void)session_token; (void)maximum_udp_payload; (void)cancelled;
     set_error(error, error_capacity, "Native PLANK transport is not linked");
     return NULL;
 #else
@@ -166,6 +167,7 @@ PlankVisionTransport *plank_vision_transport_connect(
         return NULL;
     }
 
+    if (cancelled && cancelled()) return NULL;
     char remote_address[512];
     if (plank_vision_numeric_remote_address(
             remote_host, remote_port,
@@ -203,6 +205,11 @@ PlankVisionTransport *plank_vision_transport_connect(
         unsigned int attempt = 0;
         int peer_certificate_approved = 0;
         for (; attempt < attempts; ++attempt) {
+            if (cancelled && cancelled()) {
+                result = PLANK_TRANSPORT_ERROR_INVALID_STATE;
+                set_error(error, error_capacity, "Connection cancelled");
+                break;
+            }
             const uint32_t state = plank_transport_native_endpoint_state(
                 transport->endpoint);
             if (state == PLANK_TRANSPORT_STATE_PEER_VALIDATION &&
@@ -254,11 +261,12 @@ int32_t plank_vision_transport_negotiate(
     uint8_t *response_json,
     size_t response_capacity,
     size_t *response_size,
+    PlankVisionCancelled cancelled,
     char *error,
     size_t error_capacity) {
 #if !PLANK_NATIVE_TRANSPORT
     (void)transport; (void)request_json; (void)request_size;
-    (void)response_json; (void)response_capacity; (void)response_size;
+    (void)response_json; (void)response_capacity; (void)response_size; (void)cancelled;
     set_error(error, error_capacity, "Native PLANK transport is not linked");
     return PLANK_VISION_TRANSPORT_UNAVAILABLE;
 #else
@@ -268,6 +276,7 @@ int32_t plank_vision_transport_negotiate(
         return PLANK_VISION_TRANSPORT_ERROR;
     }
 
+    if (cancelled && cancelled()) return PLANK_VISION_TRANSPORT_ERROR;
     uint8_t packet[PLANK_TRANSPORT_SETUP_MAX_PACKET_SIZE];
     size_t packet_size = 0;
     if (plank_transport_setup_encode(
@@ -282,9 +291,18 @@ int32_t plank_vision_transport_negotiate(
     }
 
     packet_size = 0;
-    if (plank_transport_native_data_receive(
-            transport->endpoint, packet, sizeof(packet), &packet_size, 12000) !=
-            PLANK_TRANSPORT_OK) {
+    // Keep the 12 s response budget and interrupt only the receive wait.
+    // A timeout must never repeat the launch request.
+    int32_t result = PLANK_TRANSPORT_TIMEOUT;
+    for (unsigned int remaining = 12000; remaining && result == PLANK_TRANSPORT_TIMEOUT; remaining -= 50) {
+        if (cancelled && cancelled()) {
+            set_error(error, error_capacity, "Negotiation cancelled");
+            return PLANK_VISION_TRANSPORT_ERROR;
+        }
+        result = plank_transport_native_data_receive(
+            transport->endpoint, packet, sizeof(packet), &packet_size, 50);
+    }
+    if (result != PLANK_TRANSPORT_OK) {
         set_error(error, error_capacity, "The Host did not complete session negotiation");
         return PLANK_VISION_TRANSPORT_ERROR;
     }

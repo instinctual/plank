@@ -10,6 +10,11 @@ struct HostBrowserView: View {
     @State private var editingHost: HostBookmark?
     @State private var showingSettings = false
 
+    private struct SignInForm: Hashable {
+        let id: UUID
+        let endpoint: String
+    }
+
     private var selectedHost: HostBookmark? {
         store.hosts.first { $0.id == selection }
     }
@@ -68,6 +73,7 @@ struct HostBrowserView: View {
                 HostDetailView(host: selectedHost, store: store, client: client) {
                     editingHost = $0
                 }
+                .id(SignInForm(id: selectedHost.id, endpoint: selectedHost.endpoint))
             } else {
                 ContentUnavailableView(
                     "Choose a Workstation",
@@ -75,6 +81,16 @@ struct HostBrowserView: View {
                     description: Text("Connect to your PLANK host from a native visionOS window.")
                 )
             }
+        }
+        .alert(item: $client.identityChange) { change in
+            Alert(title: Text("Workstation identity changed"),
+                  message: Text(change.message),
+                  primaryButton: .cancel(),
+                  secondaryButton: .destructive(Text("Trust New Key")) {
+                      guard let host = selectedHost, host.id == client.activeHostID,
+                            host.endpoint == change.endpoint else { return }
+                      Task { await client.connect(to: host, approving: change) }
+                  })
         }
         .sheet(isPresented: $showingAddHost) {
             AddHostView(store: store, client: client)

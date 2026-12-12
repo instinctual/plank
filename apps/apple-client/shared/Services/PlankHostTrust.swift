@@ -1,0 +1,80 @@
+import CryptoKit
+import Foundation
+
+/// Stored independently of bookmark edits. The app owns one connection, and
+/// only a completed, explicit server-info probe can enroll a workstation.
+struct PlankHostTrust {
+    struct Change: Error, Identifiable, Sendable {
+        let id = UUID()
+        let endpoint: String
+        let previous: Data
+        let proposed: Data
+
+        var message: String {
+            func fingerprint(_ data: Data) -> String {
+                data.map { String(format: "%02X", $0) }.joined()
+            }
+            return "\(endpoint) presented a different Host key. Verify the new fingerprint with your administrator before signing in.\n\nSaved SHA-256\n\(fingerprint(previous))\n\nNew SHA-256\n\(fingerprint(proposed))"
+        }
+    }
+
+    enum Failure: LocalizedError {
+        case storage, stale
+        var errorDescription: String? {
+            switch self {
+            case .storage: "PLANK could not read or save this workstation’s identity. Sign-in stopped."
+            case .stale: "The workstation identity changed again. Connect again to verify it."
+            }
+        }
+    }
+
+    let directory: URL
+    static let standard = Self(directory: URL.applicationSupportDirectory
+        .appending(path: "PLANK/HostKeys", directoryHint: .isDirectory))
+
+    // Apple exports RSA keys as PKCS#1. Wrap in SubjectPublicKeyInfo to match
+    // the desktop Client's SHA-256 fingerprint. Only qualified RSA keys enter here.
+    static func fingerprint(rsaPublicKey: Data) -> Data {
+        func field(_ tag: UInt8, _ bytes: Data) -> Data {
+            var count = bytes.count
+            var length = [UInt8]()
+            repeat {
+                length.insert(UInt8(truncatingIfNeeded: count), at: 0)
+                count >>= 8
+            } while count != 0
+            if bytes.count >= 128 { length.insert(0x80 | UInt8(length.count), at: 0) }
+            return Data([tag] + length) + bytes
+        }
+        let rsa = Data([0x30,0x0d,0x06,0x09,0x2a,0x86,0x48,0x86,0xf7,0x0d,0x01,0x01,0x01,0x05,0x00])
+        return Data(SHA256.hash(data: field(0x30, rsa + field(0x03, Data([0]) + rsaPublicKey))))
+    }
+
+    @MainActor
+    func check(endpoint: String, key: Data, approval: Change? = nil) throws {
+        guard key.count == 32 else { throw Failure.storage }
+        let name = SHA256.hash(data: Data(endpoint.utf8)).map { String(format: "%02x", $0) }.joined()
+        let file = directory.appending(path: name)
+        let saved: Data?
+        do {
+            saved = try Data(contentsOf: file)
+        } catch CocoaError.fileReadNoSuchFile {
+            saved = nil
+        } catch {
+            throw Failure.storage
+        }
+        if let saved, saved.count != 32 { throw Failure.storage }
+        if let approval {
+            guard approval.endpoint == endpoint, approval.previous == saved, approval.proposed == key
+            else { throw Failure.stale }
+        } else if let saved {
+            guard saved != key else { return }
+            throw Change(endpoint: endpoint, previous: saved, proposed: key)
+        }
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try key.write(to: file, options: .atomic)
+        } catch {
+            throw Failure.storage
+        }
+    }
+}

@@ -95,6 +95,17 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
     var address: String
     var port: UInt16
     var lastConnectedAt: Date?
+
+    var endpoint: String {
+        var host = address.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
+        if host.hasSuffix(".") { host.removeLast() }
+        return host.contains(":") ? "[\(host)]:\(port)" : "\(host):\(port)"
+    }
+
+    func sameDestination(as other: HostBookmark?) -> Bool {
+        id == other?.id && endpoint == other?.endpoint
+    }
+
     var spatialDisplaySize: SpatialDisplaySize
     var streamFrameRate: Int
     var videoBitrateKbps: Int
@@ -185,7 +196,7 @@ enum PlankBookmarkSessionPolicy {
             edited.secondDisplaySize != connected.secondDisplaySize ||
             StreamFrameRate.normalized(edited.streamFrameRate) !=
                 StreamFrameRate.normalized(connected.streamFrameRate) ||
-            edited.address != connected.address || edited.port != connected.port
+            edited.endpoint != connected.endpoint
     }
 }
 

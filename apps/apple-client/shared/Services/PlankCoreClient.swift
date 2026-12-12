@@ -236,6 +236,7 @@ final class PlankCoreClient: ObservableObject {
     private var remoteCursorShape: PlankRemoteCursorShape?
     private let videoSurfaces = PlankVideoSurfaces()
 
+    @Published var identityChange: PlankHostTrust.Change?
     private var httpClient: PlankHTTPClient?
     private var lastIdentity: PlankHostIdentity?
     private var connectedHost: HostBookmark?
@@ -420,7 +421,7 @@ final class PlankCoreClient: ObservableObject {
 #endif
     }
 
-    func connect(to host: HostBookmark) async {
+    func connect(to host: HostBookmark, approving change: PlankHostTrust.Change? = nil) async {
         guard !isClosingSession else { return }
         switch phase {
         case .probing, .authenticating, .startingSession, .frameReceived, .streaming:
@@ -428,28 +429,64 @@ final class PlankCoreClient: ObservableObject {
         default:
             break
         }
-        if activeHostID != host.id {
-            transitionCredentials = nil
-            lastAuthentication = nil
+        if let change {
+            guard host.sameDestination(as: connectedHost), change.endpoint == host.endpoint else { return }
         }
+        clearSignIn()
+        connectedHost = host
         activeHostID = host.id
         phase = .probing
         do {
             let client = try PlankHTTPClient(host: host)
-            let identity = try await client.fetchServerInfo()
+            // The HTTP object identifies this exact attempt, including a
+            // second probe of the same address after a bookmark edit.
+            httpClient = client
+            let identity: PlankHostIdentity
+            do {
+                identity = try await client.fetchServerInfo()
+            } catch {
+                guard client === httpClient else { return }
+                throw error
+            }
+            guard client === httpClient else { return }
+            try Task.checkCancellation()
             guard identity.supportsAuthentication else {
                 throw PlankHTTPError.invalidResponse("This Host does not advertise PLANK authentication.")
             }
-            httpClient = client
+#if os(visionOS)
+            guard let key = client.serverKey else { throw PlankHTTPError.invalidCertificate }
+            try PlankHostTrust.standard.check(endpoint: host.endpoint, key: key, approval: change)
+#endif
             lastIdentity = identity
-            connectedHost = host
-            activeHostID = host.id
             phase = .needsCredentials(identity)
         } catch {
-            httpClient = nil
-            lastIdentity = nil
-            phase = .failed(Self.message(for: error))
+            clearSignIn()
+            if let change = error as? PlankHostTrust.Change {
+                identityChange = change
+                phase = .failed("The workstation identity changed. Verify it before signing in.")
+            } else {
+                phase = .failed(Self.message(for: error))
+            }
         }
+    }
+
+    private func clearSignIn() {
+        httpClient?.cancel()
+        httpClient = nil
+        identityChange = nil
+        lastIdentity = nil
+        lastAuthentication = nil
+        transitionCredentials = nil
+    }
+
+    func invalidateBookmark(_ old: HostBookmark, replacingWith edited: HostBookmark? = nil) {
+        guard activeHostID == old.id, !hasActiveDesktopSession,
+              edited?.sameDestination(as: connectedHost) != true else { return }
+        reset()
+    }
+
+    func matchesDestination(_ host: HostBookmark) -> Bool {
+        host.sameDestination(as: connectedHost)
     }
 
     func startSession(displaySize: SpatialDisplaySize, frameRate: Int, videoBitrateKbps: Int,
@@ -661,7 +698,7 @@ final class PlankCoreClient: ObservableObject {
             let udpPayloadMTU = UInt32(PLANK_QUIC_MIN_PAYLOAD)
             let routeInfo = ""
 #endif
-            let (activeHTTPClient, activeAuthentication, topology, launch) = try await launchDesktop(
+            let (activeAuthentication, topology, launch) = try await launchDesktop(
                 httpClient: httpClient,
                 authentication: readyAuthentication,
                 connectedHost: connectedHost,
@@ -673,7 +710,7 @@ final class PlankCoreClient: ObservableObject {
                 playAudioOnHost: PlankAudioPreferences.playOnHost()
             )
             if self.streamGeneration == generation {
-                self.httpClient = activeHTTPClient
+                self.transitionCredentials = nil
                 self.lastAuthentication = activeAuthentication
                 self.sessionLocalDisplayLayout = localDisplayLayout
                 self.sessionTopology = topology
@@ -838,6 +875,9 @@ final class PlankCoreClient: ObservableObject {
             // Invalidate queued frame, cursor and Relay callbacks before showing
             // retry controls. A late frame must never revive a failed session.
             streamGeneration = UUID()
+            transitionCredentials = nil
+            if case PlankHTTPError.signInRequired = error { lastAuthentication = nil }
+            if case PlankHTTPError.rejected(401, _) = error { lastAuthentication = nil }
             inputQueue.stop()
 #if PLANK_PENCIL_RELAY_RECEIVER
             pencilRelay.endDesktop()
@@ -864,141 +904,93 @@ final class PlankCoreClient: ObservableObject {
         httpClient: PlankHTTPClient,
         authentication: PlankAuthentication
     ) async throws -> (PlankAuthentication, PlankTopology, [PlankApplication]) {
-        func renewAuthentication() async throws -> PlankAuthentication {
-            guard let credentials = transitionCredentials else {
-                throw PlankHTTPError.invalidResponse(
-                    "The Host restarted and needs a new sign-in."
-                )
-            }
-            let renewed = try await httpClient.refreshAuthentication(
-                username: credentials.username,
-                password: credentials.password
-            )
-            lastAuthentication = renewed
-            return renewed
-        }
-
         func load() async throws -> (PlankTopology, [PlankApplication]) {
             async let topology = httpClient.fetchTopology()
             async let applications = httpClient.fetchApplications()
             return try await (topology, applications)
         }
 
-        let currentAuthentication = httpClient.sessionToken == nil ?
-            try await renewAuthentication() : authentication
+        guard httpClient.sessionToken != nil else { throw PlankHTTPError.signInRequired }
         do {
             let (topology, applications) = try await load()
-            return (currentAuthentication, topology, applications)
+            return (authentication, topology, applications)
         } catch let PlankHTTPError.rejected(code, _) where code == 401 {
-            let renewed = try await renewAuthentication()
+            let renewed = try await renewForTransition(httpClient, deadline:
+                PlankSessionStartupDeadline(now: .now, waitingForRelease: false))
             let (topology, applications) = try await load()
             return (renewed, topology, applications)
         }
     }
 
+    private func renewForTransition(_ client: PlankHTTPClient,
+                                    deadline: PlankSessionStartupDeadline) async throws -> PlankAuthentication {
+        guard let credentials = transitionCredentials else { throw PlankHTTPError.signInRequired }
+        // A password is available for one automatic renewal during startup.
+        // A denial is terminal, even though the Host uses 401 for expired tokens too.
+        transitionCredentials = nil
+        lastAuthentication = nil
+        let authentication = try await deadline.bounded {
+            try await client.refreshAuthentication(username: credentials.username,
+                                                   password: credentials.password)
+        }
+        try Task.checkCancellation()
+        guard client === httpClient else { throw CancellationError() }
+        lastAuthentication = authentication
+        return authentication
+    }
+
     private func launchDesktop(
-        httpClient initialClient: PlankHTTPClient,
+        httpClient client: PlankHTTPClient,
         authentication initialAuthentication: PlankAuthentication,
-        connectedHost: HostBookmark,
+        connectedHost host: HostBookmark,
         applicationID: Int,
         requestedTopology: PlankTopology,
         presentation: PlankDesktopPresentation,
         udpPayloadMTU: UInt32,
         playAudioOnHost: Bool
-    ) async throws -> (PlankHTTPClient, PlankAuthentication, PlankTopology, PlankLaunchCredentials) {
+    ) async throws -> (PlankAuthentication, PlankTopology, PlankLaunchCredentials) {
+        @Sendable func launch(_ topology: PlankTopology) async throws -> PlankLaunchCredentials {
+            try await client.launchDesktop(
+                topology: topology, applicationID: applicationID, frameRate: host.streamFrameRate,
+                presentation: presentation, udpPayloadMTU: udpPayloadMTU, playAudioOnHost: playAudioOnHost
+            )
+        }
         try Task.checkCancellation()
-        var needsAuthentication = false
-        var waitingForRelease = false
+        let firstStatus: Int
         do {
-            let launch = try await initialClient.launchDesktop(
-                topology: requestedTopology,
-                applicationID: applicationID,
-                frameRate: connectedHost.streamFrameRate,
-                presentation: presentation,
-                udpPayloadMTU: udpPayloadMTU,
-                playAudioOnHost: playAudioOnHost
-            )
-            return (initialClient, initialAuthentication, requestedTopology, launch)
-        } catch let PlankHTTPError.rejected(code, _) where code == 425 {
-            // A virtual display change replaces the Host worker. Mirror the
-            // desktop Client's bounded wait, reauthentication and verification.
-        } catch let PlankHTTPError.rejected(code, _) where code == 401 {
-            needsAuthentication = true
-        } catch let PlankHTTPError.rejected(code, _)
-            where code == 409 || code == 503 {
-            // A previous local stream can still be STOPPING at the Host even
-            // after its Vision Pro window has closed. Encoder teardown can
-            // also make the Host temporarily busy. Give either state a short
-            // grace period; a persistent conflict is still reported.
-            waitingForRelease = true
+            return (initialAuthentication, requestedTopology, try await launch(requestedTopology))
+        } catch let PlankHTTPError.rejected(code, _) where [401, 409, 425, 503].contains(code) {
+            firstStatus = code
         }
 
-        guard let credentials = transitionCredentials else {
-            throw PlankHTTPError.invalidResponse(
-                "The workstation changed its display layout, but the sign-in could not be resumed."
-            )
-        }
-
-        var startupDeadline = PlankSessionStartupDeadline(
-            now: ContinuousClock.now, waitingForRelease: waitingForRelease
-        )
-        let client = initialClient
+        var status = firstStatus
         var authentication = initialAuthentication
-
-        while startupDeadline.canRetry(at: ContinuousClock.now) {
-            try Task.checkCancellation()
+        var deadline = PlankSessionStartupDeadline(now: .now,
+            waitingForRelease: status == 409 || status == 503)
+        while deadline.canRetry(at: .now) {
             try await Task.sleep(for: .milliseconds(500))
-
+            if status == 401 {
+                authentication = try await renewForTransition(client, deadline: deadline)
+                status = 425
+            }
             do {
-                if needsAuthentication {
-                    authentication = try await client.refreshAuthentication(
-                        username: credentials.username,
-                        password: credentials.password
-                    )
-                    lastAuthentication = authentication
-                    needsAuthentication = false
-                }
-
-                let currentTopology = try await client.fetchTopology()
-                guard currentTopology.matches(connectedHost.spatialDisplaySize, second: connectedHost.secondDisplaySize,
-                    primaryOutput: requestedTopology.requestedPrimaryOutput) else {
-                    continue
-                }
-                let verifiedRequest = currentTopology.requesting(connectedHost.spatialDisplaySize, second: connectedHost.secondDisplaySize,
-                    primaryOutput: requestedTopology.requestedPrimaryOutput)
-                let launch = try await client.launchDesktop(
-                    topology: verifiedRequest,
-                    applicationID: applicationID,
-                    frameRate: connectedHost.streamFrameRate,
-                    presentation: presentation,
-                    udpPayloadMTU: udpPayloadMTU,
-                    playAudioOnHost: playAudioOnHost
-                )
-                return (client, authentication, verifiedRequest, launch)
-            } catch let PlankHTTPError.rejected(code, _) where code == 401 {
-                needsAuthentication = true
-            } catch let PlankHTTPError.rejected(code, _) where code == 409 {
-                waitingForRelease = true
+                let topology = try await deadline.bounded { try await client.fetchTopology() }
+                guard topology.matches(host.spatialDisplaySize, second: host.secondDisplaySize,
+                                       primaryOutput: requestedTopology.requestedPrimaryOutput) else { continue }
+                let request = topology.requesting(host.spatialDisplaySize, second: host.secondDisplaySize,
+                                                  primaryOutput: requestedTopology.requestedPrimaryOutput)
+                let credentials = try await deadline.bounded { try await launch(request) }
+                return (authentication, request, credentials)
+            } catch let PlankHTTPError.rejected(code, _) where [401, 409, 425, 503].contains(code) {
+                status = code
+                if code == 425 { deadline.displayTransition() }
+            } catch where PlankSessionStartupDeadline.transient(error) {
+                // A replacement display worker can briefly be unreachable.
+                // Check readiness with the current token, never resend a password here.
                 continue
-            } catch let PlankHTTPError.rejected(code, _) where code == 425 {
-                waitingForRelease = false
-                startupDeadline.displayTransition()
-                continue
-            } catch let PlankHTTPError.rejected(code, _) where code == 503 {
-                waitingForRelease = true
-                continue
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                // The replacement worker briefly drops HTTP while X restarts.
-                needsAuthentication = true
             }
         }
-
-        throw PlankHTTPError.invalidResponse(waitingForRelease ?
-            "The previous workstation session is still closing. Please try again shortly." :
-            "The workstation display layout did not become ready within 45 seconds."
-        )
+        throw PlankSessionStartupDeadline.Expired()
     }
 
     func disconnectSession() {
@@ -1019,6 +1011,7 @@ final class PlankCoreClient: ObservableObject {
     }
 
     private func disconnectAfterCaptureRelease() {
+        transitionCredentials = nil
         let resumable: (PlankHostIdentity, PlankAuthentication)?
         switch phase {
         case let .startingSession(identity, authentication),
@@ -1230,7 +1223,9 @@ final class PlankCoreClient: ObservableObject {
 #endif
     }
 
-    func authenticate(username: String, password: String) async {
+    func authenticate(username: String, password: String, for host: HostBookmark? = nil) async {
+        guard case .needsCredentials = phase,
+              host.map({ matchesDestination($0) }) ?? true else { return }
         guard let httpClient,
               let identity = lastIdentity else {
             phase = .failed("The workstation connection is no longer ready.")
@@ -1244,9 +1239,11 @@ final class PlankCoreClient: ObservableObject {
                 username: username,
                 password: password
             )
+            guard self.httpClient === httpClient else { return }
             lastAuthentication = authentication
             phase = .authenticated(identity, authentication)
         } catch {
+            guard self.httpClient === httpClient else { return }
             transitionCredentials = nil
             lastAuthentication = nil
             phase = .failed(Self.message(for: error))
@@ -1319,12 +1316,9 @@ final class PlankCoreClient: ObservableObject {
         pencilRelay.endDesktop()
 #endif
         inputQueue.stop()
-        httpClient = nil
-        lastIdentity = nil
+        clearSignIn()
         connectedHost = nil
         activeHostID = nil
-        transitionCredentials = nil
-        lastAuthentication = nil
         let closure = awaitStreamClosure(taskToStop, generation: closingGeneration)
         latestFrame = nil
         remoteCursor = nil

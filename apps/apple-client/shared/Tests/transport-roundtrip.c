@@ -30,6 +30,9 @@ static void *answer_launch(void *argument) {
     return NULL;
 }
 
+static int polls;
+static int32_t cancel_on_third_poll(void) { return ++polls >= 3; }
+
 int main(int argc, char **argv) {
     assert(argc == 5);
     char address[64];
@@ -48,12 +51,17 @@ int main(int argc, char **argv) {
         .idle_timeout_ms = 10000, .keep_alive_interval_ms = 1000,
         .max_udp_payload_size = payload,
     };
+    // No listener yet. Exercise cancellation from inside the handshake loop.
+    char cancelled_error[256] = {0};
+    assert(plank_vision_transport_connect(numeric_host, port, argv[4], config.session_token,
+        payload, cancel_on_third_poll, cancelled_error, sizeof(cancelled_error)) == NULL);
+    assert(polls == 3 && strstr(cancelled_error, "cancelled"));
     PlankTransportNativeEndpoint *host = NULL;
     assert(plank_transport_native_endpoint_create(&config, &host) == PLANK_TRANSPORT_OK);
     assert(plank_transport_native_endpoint_start(host) == PLANK_TRANSPORT_OK);
     char error[256] = {0};
     PlankVisionTransport *client = plank_vision_transport_connect(
-        numeric_host, port, argv[4], config.session_token, payload, error, sizeof(error));
+        numeric_host, port, argv[4], config.session_token, payload, NULL, error, sizeof(error));
     if (client == NULL) fprintf(stderr, "Apple bridge could not connect: %s\n", error);
     assert(client != NULL);
     assert(plank_transport_native_endpoint_wait_ready(host, 5000) == PLANK_TRANSPORT_OK);
@@ -63,7 +71,7 @@ int main(int argc, char **argv) {
     uint8_t received[4096];
     size_t size = 0;
     assert(plank_vision_transport_negotiate(client, request, sizeof(request) - 1,
-        received, sizeof(received), &size, error, sizeof(error)) == PLANK_VISION_TRANSPORT_OK);
+        received, sizeof(received), &size, NULL, error, sizeof(error)) == PLANK_VISION_TRANSPORT_OK);
     assert(pthread_join(responder, NULL) == 0);
     assert(size == sizeof(response) - 1 && memcmp(received, response, size) == 0);
 
@@ -78,6 +86,11 @@ int main(int argc, char **argv) {
            PLANK_VISION_TRANSPORT_OK);
     assert(size == sizeof(frame_payload) && memcmp(received, frame_payload, size) == 0);
     assert(decoded.frame_number == frame.frame_number && decoded.pts_90khz == frame.pts && decoded.codec == frame.codec);
+    polls = 0;
+    assert(plank_vision_transport_negotiate(client, request, sizeof(request) - 1,
+        received, sizeof(received), &size, cancel_on_third_poll, error, sizeof(error)) ==
+        PLANK_VISION_TRANSPORT_ERROR);
+    assert(polls == 3 && strstr(error, "cancelled"));
     plank_vision_transport_disconnect(client);
     plank_transport_native_endpoint_stop(host);
     plank_transport_native_endpoint_destroy(host);

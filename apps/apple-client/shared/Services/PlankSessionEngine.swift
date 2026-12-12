@@ -305,6 +305,7 @@ struct PlankSessionEngine: Sendable {
                             certificatePointer,
                             tokenPointer,
                             launch.udpPayloadMTU,
+                            { Task.isCancelled ? 1 : 0 },
                             &error,
                             error.count
                         )
@@ -312,6 +313,7 @@ struct PlankSessionEngine: Sendable {
                 }
             }
             guard let transport else {
+                try Task.checkCancellation()
                 throw PlankSessionError.transport(String(cString: error))
             }
             defer { beforeTransportClose(); plank_vision_transport_disconnect(transport) }
@@ -334,10 +336,12 @@ struct PlankSessionEngine: Sendable {
                     &response,
                     response.count,
                     &responseSize,
+                    { Task.isCancelled ? 1 : 0 },
                     &error,
                     error.count
                 )
             }
+            try Task.checkCancellation()
             guard negotiationResult == PLANK_VISION_TRANSPORT_OK else {
                 throw PlankSessionError.transport(String(cString: error))
             }

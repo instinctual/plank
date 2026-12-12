@@ -28,7 +28,13 @@ xcrun --sdk macosx swiftc -Onone -parse-as-library \
     "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
     "$vision/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration"
 PLANK_HANDOFF_FIXTURES="$repo/../avp-relay/tests/fixtures/plank-drawing-handoff-v1" "$output/drawing-registration"
-for name in WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery RelayApprovalRoutes; do
+for name in HostTrust LiveBitrate; do
+    xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+        "$shared/Models/HostBookmark.swift" "$shared/Services/Plank${name}.swift" \
+        "$vision/Tests/Plank${name}Tests.swift" -o "$output/$name"
+    "$output/$name"
+done
+for name in MouseCapture SessionStartupDeadline WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery RelayApprovalRoutes; do
     command=(xcrun --sdk macosx swiftc -Onone -parse-as-library
         "$shared/Services/Plank${name}.swift")
     if [[ $name == VideoDecoderRecovery ]]; then

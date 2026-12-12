@@ -2,7 +2,7 @@ import Foundation
 
 @main
 struct PlankSessionStartupDeadlineTests {
-    static func main() {
+    static func main() async throws {
         let start = ContinuousClock.now
 
         // A lingering previous session gets a short wait, not an indefinite
@@ -33,6 +33,17 @@ struct PlankSessionStartupDeadlineTests {
         let retry = PlankSessionStartupDeadline(now: retryStart, waitingForRelease: true)
         assert(retry.canRetry(at: retryStart))
         assert(!retry.canRetry(at: retryStart.advanced(by: .seconds(12))))
+        assert(PlankSessionStartupDeadline.transient(URLError(.cannotConnectToHost)))
+        assert(!PlankSessionStartupDeadline.transient(URLError(.serverCertificateUntrusted)))
+        assert(!PlankSessionStartupDeadline.transient(CancellationError()))
+        let expired = PlankSessionStartupDeadline(now: start.advanced(by: .seconds(-50)),
+                                                  waitingForRelease: false)
+        do {
+            try await expired.bounded { () -> Void in fatalError("expired request started") }
+            fatalError("deadline ignored")
+        } catch is PlankSessionStartupDeadline.Expired {}
+        let value = try await retry.bounded { 123 }
+        assert(value == 123)
         print("PASS: finite session startup and display-transition retry budgets")
     }
 }

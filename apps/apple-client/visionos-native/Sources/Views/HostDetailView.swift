@@ -91,7 +91,7 @@ struct HostDetailView: View {
                 }
             }
 
-            if client.activeHostID == host.id, case .needsCredentials = client.phase {
+            if client.matchesDestination(host), case .needsCredentials = client.phase {
                 VStack(spacing: 14) {
                     TextField("Username", text: $username)
                         .textContentType(.username)
@@ -106,9 +106,9 @@ struct HostDetailView: View {
                         Task {
                             await client.authenticate(
                                 username: username,
-                                password: suppliedPassword
+                                password: suppliedPassword, for: host
                             )
-                            if case .authenticated = client.phase {
+                            if client.matchesDestination(host), case .authenticated = client.phase {
                                 store.markConnected(host)
                             }
                         }

@@ -2,6 +2,7 @@ import Foundation
 import Security
 
 enum PlankHTTPError: LocalizedError, Sendable {
+    case signInRequired
     case invalidAddress
     case invalidCertificate
     case invalidResponse(String)
@@ -9,6 +10,7 @@ enum PlankHTTPError: LocalizedError, Sendable {
 
     var errorDescription: String? {
         switch self {
+        case .signInRequired: return "The Host needs a new sign-in. Open Workstations to continue."
         case .invalidAddress:
             return "The workstation address is invalid."
         case .invalidCertificate:
@@ -21,31 +23,54 @@ enum PlankHTTPError: LocalizedError, Sendable {
     }
 }
 
-private final class PlankTrustDelegate: NSObject, URLSessionDelegate, @unchecked Sendable {
+private final class PlankTrustDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let lock = NSLock()
-    private var pinnedCertificate: Data?
+    private var pinnedKey: Data?
+    private let server: String
+    private let port: Int
+
+    init(url: URL) {
+        server = url.host(percentEncoded: false) ?? ""
+        port = url.port ?? 443
+    }
+
+    var identity: Data? {
+        lock.withLock { pinnedKey }
+    }
+
+    // Never forward an authentication body or bearer token to a redirect.
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
 
     func urlSession(
         _ session: URLSession,
         didReceive challenge: URLAuthenticationChallenge,
-        completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
+        completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+              challenge.protectionSpace.host.caseInsensitiveCompare(server) == .orderedSame,
+              challenge.protectionSpace.port == port,
               let trust = challenge.protectionSpace.serverTrust,
               Self.isQualifiedPlankTrust(trust),
               let certificate = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
-              let leaf = certificate.first else {
+              let leaf = certificate.first,
+              let key = SecCertificateCopyKey(leaf),
+              let representation = SecKeyCopyExternalRepresentation(key, nil) else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
 
-        let certificateData = SecCertificateCopyData(leaf) as Data
+        let fingerprint = PlankHostTrust.fingerprint(rsaPublicKey: representation as Data)
         lock.lock()
         let accepted: Bool
-        if let pinnedCertificate {
-            accepted = pinnedCertificate == certificateData
+        if let pinnedKey {
+            accepted = pinnedKey == fingerprint
         } else {
-            pinnedCertificate = certificateData
+            pinnedKey = fingerprint
             accepted = true
         }
         lock.unlock()
@@ -69,9 +94,10 @@ private final class PlankTrustDelegate: NSObject, URLSessionDelegate, @unchecked
             return false
         }
 
-        SecTrustSetPolicies(trust, SecPolicyCreateBasicX509())
-        SecTrustSetAnchorCertificates(trust, [certificate] as CFArray)
-        SecTrustSetAnchorCertificatesOnly(trust, true)
+        guard SecTrustSetPolicies(trust, SecPolicyCreateBasicX509()) == errSecSuccess,
+              SecTrustSetAnchorCertificates(trust, [certificate] as CFArray) == errSecSuccess,
+              SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
+              SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess else { return false }
 
         var error: CFError?
         return SecTrustEvaluateWithError(trust, &error) &&
@@ -158,6 +184,10 @@ private final class ServerInfoParser: NSObject, XMLParserDelegate {
 final class PlankHTTPClient: @unchecked Sendable {
     private let baseURL: URL
     private let session: URLSession
+    private let trust: PlankTrustDelegate
+    var serverKey: Data? { trust.identity }
+
+    func cancel() { session.invalidateAndCancel() }
 
     private(set) var identity: PlankHostIdentity?
     private(set) var sessionToken: String?
@@ -171,6 +201,7 @@ final class PlankHTTPClient: @unchecked Sendable {
             throw PlankHTTPError.invalidAddress
         }
         baseURL = url
+        trust = PlankTrustDelegate(url: url)
 
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 5
@@ -183,7 +214,7 @@ final class PlankHTTPClient: @unchecked Sendable {
         configuration.tlsMaximumSupportedProtocolVersion = .TLSv13
         session = URLSession(
             configuration: configuration,
-            delegate: PlankTrustDelegate(),
+            delegate: trust,
             delegateQueue: nil
         )
     }
