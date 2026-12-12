@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Protected GitHub-hosted internal TestFlight delivery. No local signing fallback."""
+"""Protected GitHub-hosted TestFlight upload and internal group verification. No local signing fallback."""
 import base64
 import hashlib
 import json
@@ -151,6 +151,21 @@ class Store:
             raise StoreHTTPError(error.code) from None
         except urllib.error.URLError:
             raise DeliveryError("App Store Connect could not be reached; no credentials logged") from None
+
+
+def export_options(product, external_eligible):
+    require(external_eligible in ("true", "false"), "Invalid TestFlight audience")
+    require(external_eligible == "false" or product == "vision",
+            "Only Vision supports external beta review")
+    return {"method": "app-store-connect", "destination": "upload",
+            "signingStyle": "automatic", "manageAppVersionAndBuildNumber": False,
+            "uploadSymbols": True, "testFlightInternalTestingOnly": external_eligible == "false"}
+
+
+def validate_audience(item, options):
+    expected = "INTERNAL_ONLY" if options["testFlightInternalTestingOnly"] else "APP_STORE_ELIGIBLE"
+    require(item["attributes"].get("buildAudienceType") == expected,
+            "Unexpected TestFlight audience. Inspect the existing build in App Store Connect")
 
 
 def validate_export_policy(policy):
@@ -320,6 +335,7 @@ def main():
     product = os.environ["PLANK_TESTFLIGHT_PRODUCT"]
     require(product in PRODUCTS, "Unknown TestFlight product")
     project, app_name, bundle, config_key = PRODUCTS[product]
+    options = export_options(product, os.environ.get("PLANK_VISION_EXTERNAL_ELIGIBLE", "false"))
     app_id = os.environ.get(config_key + "_APP_ID", "")
     group_id = os.environ.get(config_key + "_GROUP_ID", "")
     require(re.fullmatch(r"[A-Z0-9]{10}", team) and app_id.isdecimal() and re.fullmatch(r"[A-Za-z0-9-]+", group_id),
@@ -364,17 +380,16 @@ def main():
         identifiers = store.request("/bundleIds?" + urllib.parse.urlencode({"filter[identifier]": bundle}))["data"]
         require(len(identifiers) == 1, "Distribution account must own this bundle identifier")
         stage_signing_entitlements(archive, directory, bundle, team, identifiers[0]["attributes"]["seedId"], app_name)
-        options = directory / "ExportOptions.plist"
-        options.write_bytes(plistlib.dumps({"method": "app-store-connect", "destination": "upload",
-            "signingStyle": "automatic", "teamID": team, "manageAppVersionAndBuildNumber": False,
-            "uploadSymbols": True, "testFlightInternalTestingOnly": True}))
+        options_file = directory / "ExportOptions.plist"
+        options_file.write_bytes(plistlib.dumps(dict(options, teamID=team)))
         # Apple cloud signing: no developer's Keychain export or reusable private signing key on CI.
         command("TestFlight cloud signing/upload", ["xcodebuild", "-exportArchive", "-archivePath", str(archive),
-            "-exportOptionsPlist", str(options), "-exportPath", str(directory / "export"),
+            "-exportOptionsPlist", str(options_file), "-exportPath", str(directory / "export"),
             "-allowProvisioningUpdates", "-authenticationKeyPath", str(key),
             "-authenticationKeyID", key_id, "-authenticationKeyIssuerID", issuer])
         print(f"{app_name} archive uploaded; waiting for Apple processing", flush=True)
         item = poll_build(store, app_id, build, version, time.monotonic() + 25 * 60)
+        validate_audience(item, options)
         item = ensure_export_compliance(store, item, export_policy)
         internal_state = ensure_internal_testing(
             store, group_id, item["id"], time.monotonic() + 5 * 60,
@@ -382,12 +397,15 @@ def main():
         delivery = scratch / "plank-apple-delivery"
         delivery.mkdir()
         receipt.update(testflight_build_id=item["id"], processing_state="VALID", internal_group_assigned=True,
+                       build_audience=item["attributes"]["buildAudienceType"],
                        export_compliance_policy=export_policy or "app-store-connect",
                        internal_testing_state=internal_state)
         (delivery / "testflight.json").write_text(json.dumps(receipt, indent=2) + "\n")
         with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
             stream.write(f"### {app_name} TestFlight\n\nVersion {version}, build {build}: processed and assigned to the internal group. "
                          "Install using TestFlight on Apple Vision Pro. No App Store release was submitted.\n")
+            if not options["testFlightInternalTestingOnly"]:
+                stream.write("External beta review is available as a separate step. No external group was changed.\n")
     finally:
         material.clear()
         cleanup(directory)

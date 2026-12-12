@@ -138,9 +138,11 @@ Use `scope=vision` with `testflight=false` to exercise it without uploading.
 The Vision simulator is available on demand through `scope=simulator` or
 `scope=full`. Verify headset behavior on the device.
 
-Dispatch an authorized internal delivery from the exact pushed `main` commit.
-Confirm Apple processing, internal group membership and beta availability
-before reporting success. Relay Setup has its own delivery workflow.
+Dispatch an authorized delivery from the exact pushed `main` commit.
+Default to internal-only TestFlight. Enable external eligibility only when
+requested for Vision. Confirm the exact group, export scope and Apple review
+state separately. Report availability only after checking group membership
+and the corresponding testing state. Relay Setup has its own delivery workflow.
 Collect the native Mac pilot ZIP alongside the other packages with
 `scripts/package/collect-package.py` and product `native-macos`. Preserve
 its build number and distinguish it from the signed desktop Client PKG.

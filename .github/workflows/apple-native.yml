@@ -45,7 +45,11 @@ on:
         options: [standard, vision, simulator, full]
         default: standard
       testflight:
-        description: Verify and upload only Vision to internal TestFlight (overrides scope)
+        description: Verify and upload Vision to TestFlight (overrides scope)
+        type: boolean
+        default: false
+      external_eligible:
+        description: Allow a later external beta review for this Vision upload (requires TestFlight)
         type: boolean
         default: false
 
@@ -75,6 +79,11 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests/ci -p test_apple_native.py -v
       - run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+      - name: Require an upload for external eligibility
+        if: ${{ inputs.external_eligible && !inputs.testflight }}
+        run: |
+          echo 'External eligibility requires TestFlight delivery.' >&2
+          exit 1
       - name: Select native builds
         id: plan
         env:
@@ -186,6 +195,7 @@ jobs:
     timeout-minutes: 60
     env:
       PLANK_TESTFLIGHT_PRODUCT: vision
+      PLANK_VISION_EXTERNAL_ELIGIBLE: ${{ inputs.external_eligible }}
       PLANK_NATIVE_VERSION: ${{ needs.build.outputs.version }}
       PLANK_APPLE_TEAM_ID: ${{ vars.PLANK_APPLE_TEAM_ID }}
       PLANK_VISION_APP_ID: ${{ vars.PLANK_VISION_APP_ID }}

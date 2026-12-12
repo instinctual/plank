@@ -148,8 +148,32 @@ run and attempt for its build number. Setup continues after standalone
 build 41. The Setup
 workflow tests the native Mac harness and builds a visionOS simulator app and a
 device archive with matching dSYMs. The public steps use no distribution
-credentials. The private steps restrict delivery to internal TestFlight.
+credentials. By default, both uploads are internal-only.
 The iPad and Mac pilots produce unsigned test artifacts.
+
+### External Vision testers
+
+Apple limits an internal-only archive to internal groups. For an authorized
+external Vision test, build a fresh upload from the exact main revision.
+
+```bash
+gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f testflight=true -f external_eligible=true
+```
+
+The protected job verifies Apple's build audience and the internal group.
+The optional flag only makes the build eligible for external review.
+It never assigns an external group or submits a production release.
+Relay Setup remains internal-only.
+
+For the separate [external testing step](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers),
+verify the intended group, release version, Apple build number and export
+scope in App Store Connect. Supply the feedback address, review contact,
+access instructions and testing notes there. Keep personal details and
+credentials out of Git. Add the exact build to the requested group and
+submit it for TestFlight App Review if required. Check the review state
+and external testing state separately before announcing availability.
+
+### Signing settings
 
 Packaging expands the drawing-receipt Keychain group using the registered
 application identifier prefix and includes the matching entitlements for export
