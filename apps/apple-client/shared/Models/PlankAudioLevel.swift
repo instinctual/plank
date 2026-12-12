@@ -49,6 +49,16 @@ struct PlankAudioLevelMeter: Sendable {
         peak = high
     }
 
+    /// Combine the original sample totals so a short final interval is
+    /// weighted by its frame count, just like the full reporting intervals.
+    mutating func merge(_ other: Self) {
+        frames += other.frames
+        sumLeft += other.sumLeft
+        sumRight += other.sumRight
+        sumProduct += other.sumProduct
+        peak = max(peak, other.peak)
+    }
+
     var level: PlankAudioLevel {
         guard frames > 0 else { return PlankAudioLevel() }
         let n = Double(frames)

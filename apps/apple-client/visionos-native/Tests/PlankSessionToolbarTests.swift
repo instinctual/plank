@@ -56,6 +56,7 @@ struct PlankSessionToolbarTests {
     static func testRenderedFrames() {
         let timing = PlankTimingCapture()
         timing.beginSession("first")
+        precondition(!timing.submitted())
         let start = DispatchTime.now().uptimeNanoseconds
         func complete(_ id: UInt64, succeeded: Bool = true) {
             timing.gpuCompleted(seconds: 0.002, succeeded: succeeded, frameID: id, drawStartedAt: start)
@@ -67,17 +68,19 @@ struct PlankSessionToolbarTests {
         }
         precondition(timing.renderedCount == 60)
         timing.setEnabled(true)
+        precondition(timing.submitted())
         complete(59)
         complete(60, succeeded: false)
         timing.presented(frameID: 59, time: 1)
         precondition(timing.renderedCount == 60)
         complete(60)
         timing.setEnabled(false)
+        precondition(!timing.submitted())
         precondition(timing.renderedCount == 61)
         timing.beginSession("second")
         complete(61)
         precondition(timing.renderedCount == 0)
-        timing.gpuCompleted(seconds: 0.002, succeeded: true, frameID: 0,
+        timing.gpuCompleted(seconds: nil, succeeded: true, frameID: 0,
                             drawStartedAt: DispatchTime.now().uptimeNanoseconds)
         precondition(timing.renderedCount == 1)
     }

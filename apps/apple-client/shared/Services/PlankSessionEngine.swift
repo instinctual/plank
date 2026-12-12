@@ -8,6 +8,9 @@ enum PlankHostFeature {
     static let tabletRelayRequired = rawHidTablet | rawHidFocusSuspend
 }
 
+#if os(visionOS)
+typealias PlankVideoProgress = PlankToolbarReadings
+#else
 struct PlankVideoProgress: Sendable {
     let received: UInt64
     let decoded: UInt64
@@ -17,10 +20,8 @@ struct PlankVideoProgress: Sendable {
     let frameGaps: UInt64
     let averageDecodeMilliseconds: Double
     let decoder: String
-#if os(visionOS)
-    var readings = PlankToolbarReadings()
-#endif
 }
+#endif
 
 // The Rust endpoint synchronizes its input and video queues independently.
 // Keep it alive until the input sender has exited before destroying it.
@@ -285,8 +286,8 @@ struct PlankSessionEngine: Sendable {
         sessionLabel: String = "-",
         relayState: @escaping @Sendable () -> String = { "not applicable" },
         onAudioHealth: @escaping @Sendable (String?) -> Void,
-        onAudioProgress: @escaping @Sendable (PlankAudioProgress) -> Void = { _ in },
-        shouldReportVideoProgress: @escaping @Sendable () -> Bool = { true },
+        onAudioProgress: (@Sendable (String) -> Void)?,
+        shouldReportProgress: @escaping @Sendable () -> Bool,
         liveBitrate: PlankLiveBitrate? = nil,
         beforeTransportClose: @escaping @Sendable () -> Void = {},
         onFrame: @escaping @Sendable (PlankRenderedFrame) -> Void,
@@ -331,7 +332,8 @@ struct PlankSessionEngine: Sendable {
             // receive thread has exited before the endpoint is destroyed.
             let audio = try PlankAudioReceiver(
                 transport: transport, format: audioFormat,
-                sessionLabel: sessionLabel, onHealth: onAudioHealth, onProgress: onAudioProgress
+                sessionLabel: sessionLabel, onHealth: onAudioHealth,
+                shouldReportProgress: shouldReportProgress, onProgress: onAudioProgress
             )
             defer { audio.stop() }
             audio.start()
@@ -363,8 +365,6 @@ struct PlankSessionEngine: Sendable {
             var frame = PlankVisionVideoFrame()
             var receivedFrames: UInt64 = 0
             var decodedFrames: UInt64 = 0
-            var keyFrames: UInt64 = 0
-            var frameGaps: UInt64 = 0
             var lastReceivedFrameNumber: UInt64?
             var decodeNanos: UInt64 = 0
             var decodeCalls: UInt64 = 0
@@ -372,6 +372,9 @@ struct PlankSessionEngine: Sendable {
 #if os(visionOS)
             let meter = plank_vision_meter_create(lastVideoReport, timing.renderedCount)
             defer { plank_vision_meter_destroy(meter) }
+#else
+            var keyFrames: UInt64 = 0
+            var frameGaps: UInt64 = 0
 #endif
             var lastDecodedFrameTime = lastVideoReport
             var lastFrameTime = UInt64(0)
@@ -466,40 +469,45 @@ struct PlankSessionEngine: Sendable {
                               Double(queued.oldestAgeNanos) / 1_000_000, stats.input_packets_sent, relayState())
                         lastTabletFlowLog = reportTime
                     }
-                    timing.roll()
                     if reportTime - lastVideoReport >= 1_000_000_000 {
-                        if shouldReportVideoProgress() {
+                        timing.roll(at: reportTime)
+                        if shouldReportProgress() {
                             var stats = PlankVisionVideoStats()
-                            let statsResult = plank_vision_transport_video_stats(transport, &stats)
-                            var progress = PlankVideoProgress(
+                            let decodeMilliseconds = decodeCalls == 0 ? nil :
+                                Double(decodeNanos) / Double(decodeCalls) / 1_000_000
+#if os(visionOS)
+                            var progress = PlankToolbarReadings(
+                                decodeMilliseconds: decodeMilliseconds,
+                                receivedFrames: receivedFrames,
+                                decodedFrames: decodedFrames
+                            )
+                            if plank_vision_transport_video_stats(transport, &stats) == PLANK_VISION_TRANSPORT_OK {
+                                progress.droppedFrames = stats.receive_drops
+                                let rates = plank_vision_meter_sample(meter, reportTime, stats.video_bytes_received,
+                                    decodedFrames, timing.renderedCount, stats.fec_source_symbols,
+                                    stats.fec_symbols_missing, stats.fec_symbols_unrecovered)
+                                if rates.rendered_fps >= 0 { progress.fps = rates.rendered_fps }
+                                if rates.mbps >= 0 { progress.videoMbps = rates.mbps }
+                                if rates.decoded_fps >= 0 { progress.decodedFPS = rates.decoded_fps }
+                                if rates.loss_before >= 0 { progress.lossBefore = rates.loss_before }
+                                if rates.loss_after >= 0 { progress.lossAfter = rates.loss_after }
+                                if stats.quic_rtt_us > 0 {
+                                    progress.rttMilliseconds = Int((Double(stats.quic_rtt_us) / 1000).rounded())
+                                }
+                            }
+#else
+                            _ = plank_vision_transport_video_stats(transport, &stats)
+                            let progress = PlankVideoProgress(
                                 received: receivedFrames,
                                 decoded: decodedFrames,
                                 keyFrames: keyFrames,
                                 receiveDrops: stats.receive_drops,
                                 fecUnrecovered: stats.fec_symbols_unrecovered,
                                 frameGaps: frameGaps,
-                                averageDecodeMilliseconds: decodeCalls == 0 ? 0 :
-                                    Double(decodeNanos) / Double(decodeCalls) / 1_000_000,
+                                averageDecodeMilliseconds: decodeMilliseconds ?? 0,
                                 decoder: "VideoToolbox · \(profile.title) · " +
                                     (profile.apple ? "BT.709" : "RGB identity")
                             )
-#if os(visionOS)
-                            if statsResult == PLANK_VISION_TRANSPORT_OK {
-                                let rates = plank_vision_meter_sample(meter, reportTime, stats.video_bytes_received,
-                                    decodedFrames, timing.renderedCount, stats.fec_source_symbols,
-                                    stats.fec_symbols_missing, stats.fec_symbols_unrecovered)
-                                if rates.rendered_fps >= 0 { progress.readings.fps = rates.rendered_fps }
-                                if rates.mbps >= 0 { progress.readings.videoMbps = rates.mbps }
-                                if rates.decoded_fps >= 0 { progress.readings.decodedFPS = rates.decoded_fps }
-                                if decodeCalls != 0 { progress.readings.decodeMilliseconds = progress.averageDecodeMilliseconds }
-                                if rates.loss_before >= 0 { progress.readings.lossBefore = rates.loss_before }
-                                if rates.loss_after >= 0 { progress.readings.lossAfter = rates.loss_after }
-                                if stats.quic_rtt_us > 0 {
-                                    progress.readings.rttMilliseconds = Int((Double(stats.quic_rtt_us) / 1000).rounded())
-                                }
-                            }
-#else
-                            _ = statsResult
 #endif
                             onVideoProgress(progress)
                         }
@@ -535,11 +543,13 @@ struct PlankSessionEngine: Sendable {
                     receivedFrames &+= 1
                     lastFrameTime = reportTime
                     timing.arrival(size: payloadSize)
+#if !os(visionOS)
                     if frame.flags & 1 != 0 { keyFrames &+= 1 }
                     if let lastReceivedFrameNumber,
                        frame.frame_number > lastReceivedFrameNumber + 1 {
                         frameGaps &+= frame.frame_number - lastReceivedFrameNumber - 1
                     }
+#endif
                     lastReceivedFrameNumber = frame.frame_number
 
                     // The independent control receiver keeps running throughout

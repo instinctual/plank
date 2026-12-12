@@ -3,22 +3,6 @@ import AVFAudio
 import CoreAudio
 import Foundation
 
-final class PlankAudioRingHandle: @unchecked Sendable {
-    let pointer: OpaquePointer
-    init?() { var config = plank_audio_ring_default_config(); guard let p = plank_audio_ring_create(&config) else { return nil }; pointer = p }
-    deinit { plank_audio_ring_destroy(pointer) }
-    var stats: PlankAudioRingStats { var value = PlankAudioRingStats(); plank_audio_ring_stats(pointer, &value); return value }
-}
-struct PlankAudioOutputStatus: Sendable {
-    let running: Bool
-    let outputLatencySeconds: Double
-    let ioBufferSeconds: Double
-    let error: String?
-    let route: String
-    let outputChannels: Int
-    let systemVolume: Float
-    let mixerVolume: Float
-}
 final class PlankAudioOutput: @unchecked Sendable {
     static let shared = PlankAudioOutput()
     private let queue = DispatchQueue(label: "la.instinctual.plank.mac-audio", qos: .userInitiated)
@@ -51,10 +35,11 @@ final class PlankAudioOutput: @unchecked Sendable {
         teardown(); if active { start() }
     } }
     func setVolume(_ value: Float, muted: Bool) { queue.async { [self] in volume = min(max(value, 0), 1); self.muted = muted; engine?.mainMixerNode.outputVolume = muted ? 0 : volume } }
+    var playbackError: String? { queue.sync { lastError } }
+
     var status: PlankAudioOutputStatus { queue.sync {
-        PlankAudioOutputStatus(running: engine?.isRunning ?? false, outputLatencySeconds: outputLatency,
+        PlankAudioOutputStatus(outputLatencySeconds: outputLatency,
             ioBufferSeconds: bufferDuration, error: lastError, route: route,
-            outputChannels: Int(engine?.outputNode.outputFormat(forBus: 0).channelCount ?? 0),
             systemVolume: systemVolume, mixerVolume: engine?.mainMixerNode.outputVolume ?? 0)
     } }
     private func start() {

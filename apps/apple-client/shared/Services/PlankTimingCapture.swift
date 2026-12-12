@@ -42,22 +42,22 @@ final class PlankTimingCapture: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private var enabled = false
+    private var requested = false
+    private var enabled: Bool { requested && lines < Self.maximumLines }
     private var rendered: UInt64 = 0
     private var lastRenderedFrame: UInt64?
     var renderedCount: UInt64 { lock.withLock { rendered } }
     private var window = Window()
     private var session = "-"
     private var sessionStart: UInt64 = 0
-    private var lastRoll: UInt64 = 0
     private var lines = 0
 
     private func now() -> UInt64 { DispatchTime.now().uptimeNanoseconds }
 
     func setEnabled(_ value: Bool) {
         lock.lock()
-        if value != enabled { window = Window() }
-        enabled = value
+        if value != requested { window = Window() }
+        requested = value
         lock.unlock()
     }
 
@@ -67,7 +67,6 @@ final class PlankTimingCapture: @unchecked Sendable {
         lastRenderedFrame = nil
         rendered = 0
         sessionStart = now()
-        lastRoll = sessionStart
         lines = 0
         window = Window()
         lock.unlock()
@@ -122,24 +121,29 @@ final class PlankTimingCapture: @unchecked Sendable {
         }
     }
 
-    func submitted() {
-        record { w, _ in w.submitted += 1 }
+    /// Only request a drawable presentation callback while collecting the log.
+    func submitted() -> Bool {
+        lock.withLock {
+            guard enabled else { return false }
+            window.submitted += 1
+            return true
+        }
     }
 
-    func gpuCompleted(seconds: Double, succeeded: Bool, frameID: UInt64? = nil,
-                      drawStartedAt: UInt64? = nil) {
+    func gpuCompleted(seconds: Double?, succeeded: Bool, frameID: UInt64,
+                      drawStartedAt: UInt64) {
         lock.lock()
         defer { lock.unlock() }
-        if let drawStartedAt, drawStartedAt < sessionStart { return }
+        guard drawStartedAt >= sessionStart else { return }
         // A resumed window can draw the same video picture more than once.
-        if succeeded, let frameID, frameID != lastRenderedFrame {
+        if succeeded, frameID != lastRenderedFrame {
             rendered &+= 1
             lastRenderedFrame = frameID
         }
         guard enabled else { return }
         if succeeded { window.gpuCompleted += 1 }
         else { window.gpuFailed += 1 }
-        if seconds.isFinite && seconds >= 0 { window.gpuMax = max(window.gpuMax, seconds) }
+        if let seconds, seconds.isFinite, seconds >= 0 { window.gpuMax = max(window.gpuMax, seconds) }
     }
 
     /// Only the drawable callback supplies actual presentation host time.
@@ -160,21 +164,16 @@ final class PlankTimingCapture: @unchecked Sendable {
     }
 
     /// Called about once per second from the video receive thread.
-    func roll() {
+    func roll(at t: UInt64) {
         lock.lock()
-        guard enabled else { lock.unlock(); return }
-        let t = now()
-        guard t - lastRoll >= 1_000_000_000 else { lock.unlock(); return }
-        lastRoll = t
+        guard enabled, t >= sessionStart else { lock.unlock(); return }
         let w = window
         // Keep inter-event gaps continuous across windows.
         window = Window(lastArrival: w.lastArrival, lastPresentedFrame: w.lastPresentedFrame, lastPresent: w.lastPresent)
-        let line = lines < Self.maximumLines ? lines : nil
         lines += 1
         let label = session
         let elapsed = Double(t - sessionStart) / 1e9
         lock.unlock()
-        guard line != nil else { return }
 
         func ms(_ n: UInt64) -> String { String(format: "%.1f", Double(n) / 1e6) }
         let sorted = w.sizes.sorted()

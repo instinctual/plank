@@ -248,10 +248,11 @@ private final class PlankMetalRenderer: @unchecked Sendable {
         encoder.endEncoding()
         let lease = FrameLease(buffer: buffer, green: green, blueRed: blueRed)
         let submittedFrameID = request.id
+        let captureTiming = PlankTimingCapture.shared.submitted()
         command.addCompletedHandler { buffer in
             withExtendedLifetime(lease) {}
             PlankTimingCapture.shared.gpuCompleted(
-                seconds: buffer.gpuEndTime - buffer.gpuStartTime,
+                seconds: captureTiming ? buffer.gpuEndTime - buffer.gpuStartTime : nil,
                 succeeded: buffer.status == .completed,
                 frameID: submittedFrameID, drawStartedAt: drawableStart
             )
@@ -260,12 +261,13 @@ private final class PlankMetalRenderer: @unchecked Sendable {
         // The simulator Metal SDK omits presentation callbacks. Do not invent
         // scanout timing from GPU completion; retain real-device measurements.
 #if !targetEnvironment(simulator)
-        drawable.addPresentedHandler { shown in
-            PlankTimingCapture.shared.presented(frameID: submittedFrameID, time: shown.presentedTime)
+        if captureTiming {
+            drawable.addPresentedHandler { shown in
+                PlankTimingCapture.shared.presented(frameID: submittedFrameID, time: shown.presentedTime)
+            }
         }
 #endif
         command.present(drawable)
-        PlankTimingCapture.shared.submitted()
         command.commit()
     }
 }

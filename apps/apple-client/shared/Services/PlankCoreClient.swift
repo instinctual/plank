@@ -48,7 +48,8 @@ private final class PlankFrameMailbox: @unchecked Sendable {
     }
 }
 
-// The receive worker reads this flag without consulting preferences or the UI.
+#if !os(visionOS)
+// The Mac and iPad receive workers only build statistics for a visible overlay.
 private final class PlankVideoDiagnosticsGate: @unchecked Sendable {
     private let lock = NSLock()
     private var enabled = false
@@ -65,6 +66,7 @@ private final class PlankVideoDiagnosticsGate: @unchecked Sendable {
         lock.unlock()
     }
 }
+#endif
 
 // Presentation keeps only the newest completed shape and position. Reliable
 // chunks/tablet feedback have already been processed on the control thread.
@@ -184,10 +186,7 @@ final class PlankCoreClient: ObservableObject {
     @Published private(set) var frameDimensions: PlankFrameDimensions?
     @Published private(set) var sessionTopology: PlankTopology?
     @Published private(set) var sessionLocalDisplayLayout: PlankLocalDisplayLayout?
-    @Published private(set) var videoDiagnosticsEnabled = false
-    @Published private(set) var videoDiagnosticText = "Video starting…"
     @Published private(set) var audioWarning: String?
-    @Published private(set) var audioDiagnosticText = "Audio starting…"
     /// The running session's live encoder target; nil outside a session.
     @Published private(set) var liveBitrate: PlankLiveBitrateStatus?
     @Published private(set) var activeHostID: HostBookmark.ID?
@@ -234,8 +233,12 @@ final class PlankCoreClient: ObservableObject {
     private var wakeTask: Task<Void, Never>?
     private var wakeExpiry: Task<Void, Never>?
     @Published private(set) var resumingAfterSleep = false
-#endif
+#else
     private let videoDiagnostics = PlankVideoDiagnosticsGate()
+    @Published private(set) var videoDiagnosticsEnabled = false
+    @Published private(set) var videoDiagnosticText = "Video starting…"
+    @Published private(set) var audioDiagnosticText = "Audio starting…"
+#endif
     private var liveBitrateController: PlankLiveBitrate?
     @Published private(set) var hostSupportsNormalizedPen = false
     private var hostSupportsTabletRelay = false
@@ -261,10 +264,12 @@ final class PlankCoreClient: ObservableObject {
         liveBitrateController?.choose(kbps, final: final)
     }
 
+#if !os(visionOS)
     func setVideoDiagnosticsEnabled(_ enabled: Bool) {
         videoDiagnosticsEnabled = enabled
         videoDiagnostics.setEnabled(enabled)
     }
+#endif
 
 #if PLANK_TABLET_RELAY
     private func updateTabletPreflight(_ snapshot: PlankWacomPreflightSnapshot,
@@ -500,13 +505,9 @@ final class PlankCoreClient: ObservableObject {
         connectedHost.streamFrameRate = StreamFrameRate.normalized(frameRate)
         connectedHost.videoBitrateKbps = StreamBitrate.normalized(videoBitrateKbps)
         self.connectedHost = connectedHost
-        audioWarning = nil
-        audioDiagnosticText = "Audio starting…"
-        videoDiagnosticText = "Video starting…"
-
+        resetStatistics()
 #if os(visionOS)
         cancelWake()
-        resetToolbar()
 #endif
         let previousStreamTask = streamTask ?? stoppingStreamTask
         previousStreamTask?.cancel()
@@ -666,13 +667,11 @@ final class PlankCoreClient: ObservableObject {
             )
             let transportHost = network.host
             let udpPayloadMTU = network.payload
-            let routeInfo = "\n" + network.summary
             NSLog("PLANK %@", network.summary)
 #else
             // Preserve the iPad and native Mac pilots' existing launch policy.
             let transportHost = host
             let udpPayloadMTU = UInt32(PLANK_QUIC_MIN_PAYLOAD)
-            let routeInfo = ""
 #endif
             let (activeAuthentication, topology, launch) = try await prepareStream(
                 client: httpClient, authentication: authentication, host: connectedHost,
@@ -717,6 +716,19 @@ final class PlankCoreClient: ObservableObject {
                     liveBitrate = nil
                 }
             }
+#if os(visionOS)
+            // Keep the ten-second loss history current even while the toolbar is folded.
+            let shouldReportProgress: @Sendable () -> Bool = { true }
+            let onAudioProgress: (@Sendable (String) -> Void)? = nil
+#else
+            let shouldReportProgress: @Sendable () -> Bool = { [videoDiagnostics] in videoDiagnostics.isEnabled }
+            let onAudioProgress: @Sendable (String) -> Void = { [weak self] summary in
+                Task { @MainActor [weak self] in
+                    guard let self, self.streamGeneration == generation, self.videoDiagnosticsEnabled else { return }
+                    self.audioDiagnosticText = summary
+                }
+            }
+#endif
             try await PlankSessionEngine().stream(
                 host: transportHost,
                 topology: topology,
@@ -730,27 +742,13 @@ final class PlankCoreClient: ObservableObject {
                     Task { @MainActor [weak self] in
                         guard let self, self.streamGeneration == generation else { return }
                         self.audioWarning = warning
+#if !os(visionOS)
                         self.audioDiagnosticText = warning ?? "Audio resuming…"
-                    }
-                },
-                onAudioProgress: { [weak self, videoDiagnostics] progress in
-                    // Like video statistics, audio statistics reach the main
-                    // actor only while the overlay is shown.
-                    guard videoDiagnostics.isEnabled else { return }
-                    Task { @MainActor [weak self] in
-                        guard let self, self.streamGeneration == generation,
-                              self.videoDiagnostics.isEnabled else { return }
-                        self.audioDiagnosticText = progress.summary
-                    }
-                },
-                shouldReportVideoProgress: { [videoDiagnostics] in
-#if os(visionOS)
-                    // Keep the last ten seconds of loss while the bar is folded.
-                    return true
-#else
-                    return videoDiagnostics.isEnabled
 #endif
+                    }
                 },
+                onAudioProgress: onAudioProgress,
+                shouldReportProgress: shouldReportProgress,
                 liveBitrate: sessionBitrate,
                 beforeTransportClose: closePhysicalCapture
             ) { [weak self] frame in
@@ -779,20 +777,19 @@ final class PlankCoreClient: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self, self.streamGeneration == generation else { return }
 #if os(visionOS)
-                    var readings = progress.readings
-                    readings.receivedFrames = progress.received
-                    readings.decodedFrames = progress.decoded
-                    readings.droppedFrames = progress.receiveDrops
-                    self.toolbarMetrics.readings = readings
-#endif
-                    guard self.videoDiagnostics.isEnabled else { return }
+                    if self.toolbarMetrics.readings != progress {
+                        self.toolbarMetrics.readings = progress
+                    }
+#else
+                    guard self.videoDiagnosticsEnabled else { return }
                     let shown = self.latestFrame?.frameNumber ?? 0
                     self.videoDiagnosticText =
                         "Received \(progress.received) · decoded \(progress.decoded) · shown \(shown)\n" +
                         "keys \(progress.keyFrames) · drops \(progress.receiveDrops) · " +
                         "gaps \(progress.frameGaps) · FEC \(progress.fecUnrecovered) · " +
                         String(format: "decode %.1f ms", progress.averageDecodeMilliseconds) +
-                        " · \(progress.decoder)" + routeInfo
+                        " · \(progress.decoder)"
+#endif
                 }
             } onCursor: { [weak self] update in
                 if cursorMailbox.offer(update) {
@@ -1194,28 +1191,27 @@ final class PlankCoreClient: ObservableObject {
         return awaitStreamClosure(taskToStop, generation: closingGeneration)
     }
 
+    private func resetStatistics() {
+        audioWarning = nil
 #if os(visionOS)
-    private func resetToolbar() {
         activeVideo = nil
         activePayload = nil
         activeRoute = nil
         toolbarMetrics.readings = PlankToolbarReadings()
-    }
+#else
+        videoDiagnosticText = "Video starting…"
+        audioDiagnosticText = "Audio starting…"
 #endif
+    }
 
     private func clearPresentation() {
-#if os(visionOS)
-        resetToolbar()
-#endif
-        audioWarning = nil
+        resetStatistics()
         latestFrame = nil
         remoteCursor = nil
         remoteCursorShape = nil
         frameDimensions = nil
         sessionTopology = nil
         sessionLocalDisplayLayout = nil
-        videoDiagnosticText = "Video starting…"
-        audioDiagnosticText = "Audio starting…"
         liveBitrateController = nil
         liveBitrate = nil
         videoSurfaces.frame(nil)

@@ -67,6 +67,22 @@ struct PlankAudioLevelTests {
         let inverted = level(sine, { -sine($0) })
         check(near(inverted.correlation ?? 0, -1), "inversion detected")
 
+        // Session level uses the same samples as the one-second overlay.
+        // Include an empty interval, silence, and a partial final interval.
+        var session = PlankAudioLevelMeter()
+        var direct = PlankAudioLevelMeter()
+        let intervals: [[Float]] = [[1, -0.5, 0.25, 0.5, -0.5, 0], [], [0, 0, 0, 0], [0.25, -0.25]]
+        for samples in intervals {
+            var window = PlankAudioLevelMeter()
+            samples.withUnsafeBufferPointer { buffer in
+                window.add(interleaved: buffer, frames: buffer.count / 2)
+                direct.add(interleaved: buffer, frames: buffer.count / 2)
+            }
+            session.merge(window)
+            check(session.level == direct.level, "merged RMS, peak, correlation and frame count")
+        }
+        check(session.level.frames == 6 && session.level.peak == 1, "preserve the first window's peak")
+
         // Silence and an empty meter.
         let silent = level({ _ in 0 }, { _ in 0 })
         check(silent.peak == 0 && PlankAudioLevel.dbfs(silent.peak) == "-inf", "silence")

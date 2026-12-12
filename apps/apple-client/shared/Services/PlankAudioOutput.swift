@@ -1,39 +1,6 @@
 import AVFAudio
 import Foundation
 
-/// Owns one session's playback queue. The render block retains it, so the
-/// queue outlives any callback that can still read from it.
-final class PlankAudioRingHandle: @unchecked Sendable {
-    let pointer: OpaquePointer
-
-    init?() {
-        var config = plank_audio_ring_default_config()
-        guard let pointer = plank_audio_ring_create(&config) else { return nil }
-        self.pointer = pointer
-    }
-
-    deinit { plank_audio_ring_destroy(pointer) }
-
-    var stats: PlankAudioRingStats {
-        var stats = PlankAudioRingStats()
-        plank_audio_ring_stats(pointer, &stats)
-        return stats
-    }
-}
-
-struct PlankAudioOutputStatus: Sendable {
-    let running: Bool
-    let outputLatencySeconds: Double
-    let ioBufferSeconds: Double
-    let error: String?
-    /// Every gain stage after decoding, for level investigations: the route,
-    /// its channel count, the system output volume and PLANK's mixer gain.
-    let route: String
-    let outputChannels: Int
-    let systemVolume: Float
-    let mixerVolume: Float
-}
-
 /// Native headset playback for Host audio. Every engine and session change
 /// runs on one serial queue, never on the main actor. Playback starts only for
 /// an active session in a foreground scene, and any interruption, route or
@@ -127,15 +94,15 @@ final class PlankAudioOutput: @unchecked Sendable {
         }
     }
 
+    var playbackError: String? { queue.sync { lastError } }
+
     var status: PlankAudioOutputStatus {
         queue.sync {
             PlankAudioOutputStatus(
-                running: engine?.isRunning ?? false,
                 outputLatencySeconds: outputLatency,
                 ioBufferSeconds: ioBufferDuration,
                 error: lastError,
                 route: route,
-                outputChannels: Int(engine?.outputNode.outputFormat(forBus: 0).channelCount ?? 0),
                 systemVolume: AVAudioSession.sharedInstance().outputVolume,
                 mixerVolume: engine?.mainMixerNode.outputVolume ?? 0
             )

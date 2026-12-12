@@ -1,37 +1,32 @@
 import Foundation
 
-struct PlankAudioProgress: Sendable {
-    let packets: UInt64
-    let holes: UInt64
-    let concealedFrames: UInt64
-    let decodeErrors: UInt64
-    let transportDrops: UInt64
-    let underruns: UInt64
-    let trimmedMilliseconds: Double
-    let backlogMilliseconds: Double
-    let targetMilliseconds: Double
-    let outputLatencyMilliseconds: Double
-    let driftFrames: (skipped: UInt64, repeated: UInt64)
-    let playing: Bool
-    let outputError: String?
-    let level: PlankAudioLevel
-    let output: PlankAudioOutputStatus
+/// Owns one session's playback queue. The render block retains it, so the
+/// queue outlives any callback that can still read from it.
+final class PlankAudioRingHandle: @unchecked Sendable {
+    let pointer: OpaquePointer
 
-    var summary: String {
-        if let outputError { return "Audio unavailable: \(outputError)" }
-        return queueSummary + "\n" + level.summary + String(
-            format: " · route %@ · system %.2f · mixer %.2f",
-            output.route, output.systemVolume, output.mixerVolume)
+    init?() {
+        var config = plank_audio_ring_default_config()
+        guard let pointer = plank_audio_ring_create(&config) else { return nil }
+        self.pointer = pointer
     }
 
-    private var queueSummary: String {
-        return "Audio \(playing ? "playing" : "buffering") · packets \(packets) · " +
-            "holes \(holes) · concealed \(concealedFrames) · drops \(transportDrops) · " +
-            "underruns \(underruns)\n" +
-            String(format: "queue %.0f/%.0f ms · output %.0f ms · trimmed %.0f ms · drift -%llu/+%llu",
-                   backlogMilliseconds, targetMilliseconds, outputLatencyMilliseconds,
-                   trimmedMilliseconds, driftFrames.skipped, driftFrames.repeated)
+    deinit { plank_audio_ring_destroy(pointer) }
+
+    var stats: PlankAudioRingStats {
+        var stats = PlankAudioRingStats()
+        plank_audio_ring_stats(pointer, &stats)
+        return stats
     }
+}
+
+struct PlankAudioOutputStatus: Sendable {
+    let outputLatencySeconds: Double
+    let ioBufferSeconds: Double
+    let error: String?
+    let route: String
+    let systemVolume: Float
+    let mixerVolume: Float
 }
 
 /// Receives, decodes and queues Host audio on its own thread, independent of
@@ -49,7 +44,8 @@ final class PlankAudioReceiver: @unchecked Sendable {
     private let sessionLabel: String
     private var health = PlankAudioHealth()
     private let onHealth: @Sendable (String?) -> Void
-    private let onProgress: @Sendable (PlankAudioProgress) -> Void
+    private let shouldReportProgress: @Sendable () -> Bool
+    private let onProgress: (@Sendable (String) -> Void)?
     private let lock = NSLock()
     private let finished = DispatchSemaphore(value: 0)
     private var stopping = false
@@ -69,7 +65,8 @@ final class PlankAudioReceiver: @unchecked Sendable {
         sessionLabel: String,
         output: PlankAudioOutput = .shared,
         onHealth: @escaping @Sendable (String?) -> Void,
-        onProgress: @escaping @Sendable (PlankAudioProgress) -> Void
+        shouldReportProgress: @escaping @Sendable () -> Bool,
+        onProgress: (@Sendable (String) -> Void)?
     ) throws {
         var error = [CChar](repeating: 0, count: 256)
         let decoder = format.mapping.withUnsafeBufferPointer { mapping in
@@ -91,6 +88,7 @@ final class PlankAudioReceiver: @unchecked Sendable {
         self.ring = ring
         self.output = output
         self.sessionLabel = sessionLabel
+        self.shouldReportProgress = shouldReportProgress
         self.onProgress = onProgress
         self.onHealth = onHealth
     }
@@ -123,12 +121,13 @@ final class PlankAudioReceiver: @unchecked Sendable {
         stopping = true
         lock.unlock()
         guard !alreadyStopping else { return }
-        if wasStarted { finished.wait() }
-        output.end(ring)
         if wasStarted {
-            NSLog("PLANK session %@ audio ended: %@", sessionLabel,
-                  progress(level: sessionLevel.level).summary)
+            finished.wait()
+            sessionLevel.merge(windowLevel)
+            NSLog("PLANK session %@ audio ended: %@ (decode errors %llu)", sessionLabel,
+                  summary(level: sessionLevel.level, status: output.status), decodeErrors)
         }
+        output.end(ring)
     }
 
     private var isStopping: Bool {
@@ -149,11 +148,19 @@ final class PlankAudioReceiver: @unchecked Sendable {
             )
             let now = DispatchTime.now().uptimeNanoseconds
             if now - lastReport >= 1_000_000_000 {
-                let sample = progress(level: windowLevel.level)
-                if health.update(outputError: sample.outputError, receiverStopped: false, endingSession: isStopping) {
+                // Health warnings stay active even without an open statistics overlay.
+                let error: String?
+                if let onProgress, shouldReportProgress() {
+                    let status = output.status
+                    error = status.error
+                    onProgress(summary(level: windowLevel.level, status: status))
+                } else {
+                    error = output.playbackError
+                }
+                if health.update(outputError: error, receiverStopped: false, endingSession: isStopping) {
                     onHealth(health.message)
                 }
-                onProgress(sample)
+                sessionLevel.merge(windowLevel)
                 windowLevel = PlankAudioLevelMeter()
                 lastReport = now
             }
@@ -214,36 +221,24 @@ final class PlankAudioReceiver: @unchecked Sendable {
             }
             let decoded = UnsafeBufferPointer(samples)
             windowLevel.add(interleaved: decoded, frames: Int(frames))
-            sessionLevel.add(interleaved: decoded, frames: Int(frames))
             _ = plank_audio_ring_write(ring.pointer, samples.baseAddress, UInt32(frames))
         }
     }
 
-    /// Counters are written by the receive thread; a slightly stale read is
-    /// acceptable for diagnostics.
-    private func progress(level: PlankAudioLevel) -> PlankAudioProgress {
-        let ringStats = ring.stats
+    private func summary(level: PlankAudioLevel, status: PlankAudioOutputStatus) -> String {
+        if let error = status.error { return "Audio unavailable: \(error)" }
+        let stats = ring.stats
         var transportStats = PlankVisionAudioStats()
         _ = plank_vision_transport_audio_stats(transport, &transportStats)
-        let outputStatus = output.status
+        let latency = (status.outputLatencySeconds + status.ioBufferSeconds) * 1000
         func ms(_ frames: UInt64) -> Double { Double(frames) / 48.0 }
-        return PlankAudioProgress(
-            packets: packets,
-            holes: holes,
-            concealedFrames: concealedFrames,
-            decodeErrors: decodeErrors,
-            transportDrops: transportStats.receive_drops,
-            underruns: ringStats.underruns,
-            trimmedMilliseconds: ms(ringStats.frames_trimmed),
-            backlogMilliseconds: ms(UInt64(ringStats.backlog_frames)),
-            targetMilliseconds: ms(UInt64(ringStats.target_frames)),
-            outputLatencyMilliseconds:
-                (outputStatus.outputLatencySeconds + outputStatus.ioBufferSeconds) * 1000,
-            driftFrames: (ringStats.drift_frames_skipped, ringStats.drift_frames_repeated),
-            playing: ringStats.playing != 0,
-            outputError: outputStatus.error,
-            level: level,
-            output: outputStatus
-        )
+        return "Audio \(stats.playing != 0 ? "playing" : "buffering") · packets \(packets) · " +
+            "holes \(holes) · concealed \(concealedFrames) · drops \(transportStats.receive_drops) · " +
+            "underruns \(stats.underruns)\n" +
+            String(format: "queue %.0f/%.0f ms · output %.0f ms · trimmed %.0f ms · drift -%llu/+%llu",
+                   ms(UInt64(stats.backlog_frames)), ms(UInt64(stats.target_frames)), latency,
+                   ms(stats.frames_trimmed), stats.drift_frames_skipped, stats.drift_frames_repeated) +
+            "\n" + level.summary + String(format: " · route %@ · system %.2f · mixer %.2f",
+                                         status.route, status.systemVolume, status.mixerVolume)
     }
 }

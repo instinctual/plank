@@ -28,7 +28,6 @@ final class PlankMacMetalView: NSView {
     private let pipeline: MTLRenderPipelineState?
     private var latestBuffer: CVPixelBuffer?
     var sourceCrop = CGRect(x: 0, y: 0, width: 1, height: 1)
-    private var frameID = DispatchTime.now().uptimeNanoseconds
 
     private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
 
@@ -95,7 +94,6 @@ final class PlankMacMetalView: NSView {
 
     func display(_ buffer: CVPixelBuffer) {
         latestBuffer = buffer
-        frameID &+= 1
         drawLatest()
     }
 
@@ -112,9 +110,7 @@ final class PlankMacMetalView: NSView {
     private func drawLatest() {
         guard let buffer = latestBuffer, let queue, let cache, let pipeline,
               window?.isVisible == true, window?.isMiniaturized != true, bounds.width > 0, bounds.height > 0 else { return }
-        // A visionOS window is sized in points (1280 wide by default), while
-        // the remote desktop is commonly 2560 pixels wide or more. Drawing at
-        // the point size discards detail before the system scales the window.
+        // Render at the source pixel size before macOS scales the window.
         let size = CGSize(
             width: Double(CVPixelBufferGetWidth(buffer)) * sourceCrop.width,
             height: Double(CVPixelBufferGetHeight(buffer)) * sourceCrop.height
@@ -136,15 +132,7 @@ final class PlankMacMetalView: NSView {
               let green, let blueRed,
               let greenTexture = CVMetalTextureGetTexture(green),
               let blueRedTexture = CVMetalTextureGetTexture(blueRed) else { return }
-        // nextDrawable() blocks this (main) thread when no drawable is free.
-        let drawableStart = DispatchTime.now().uptimeNanoseconds
-        let nextDrawable = metalLayer.nextDrawable()
-        PlankTimingCapture.shared.drawableAcquired(
-            drawableWaitNanos: DispatchTime.now().uptimeNanoseconds - drawableStart,
-            gotDrawable: nextDrawable != nil,
-            background: window?.isVisible != true
-        )
-        guard let drawable = nextDrawable,
+        guard let drawable = metalLayer.nextDrawable(),
               let command = queue.makeCommandBuffer() else { return }
 
         let left = Float(sourceCrop.minX), right = Float(sourceCrop.maxX)
@@ -166,19 +154,8 @@ final class PlankMacMetalView: NSView {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         encoder.endEncoding()
         let lease = FrameLease(buffer: buffer, green: green, blueRed: blueRed)
-        command.addCompletedHandler { buffer in
-            withExtendedLifetime(lease) {}
-            PlankTimingCapture.shared.gpuCompleted(
-                seconds: buffer.gpuEndTime - buffer.gpuStartTime,
-                succeeded: buffer.status == .completed
-            )
-        }
-        let submittedFrameID = frameID
-        drawable.addPresentedHandler { shown in
-            PlankTimingCapture.shared.presented(frameID: submittedFrameID, time: shown.presentedTime)
-        }
+        command.addCompletedHandler { _ in withExtendedLifetime(lease) {} }
         command.present(drawable)
-        PlankTimingCapture.shared.submitted()
         command.commit()
     }
 }
