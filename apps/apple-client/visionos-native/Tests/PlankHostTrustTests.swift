@@ -15,8 +15,13 @@ struct PlankHostTrustTests {
         precondition(host.sameDestination(as: edited))
         edited.port += 1
         precondition(!host.sameDestination(as: edited))
+        let unknown = try store.matchesIfKnown(endpoint: host.endpoint, key: other)
+        precondition(unknown && !FileManager.default.fileExists(atPath: root.path))
         try store.check(endpoint: host.endpoint, key: first)
         let reopened = PlankHostTrust(directory: root)
+        let matches = try reopened.matchesIfKnown(endpoint: host.endpoint, key: first)
+        let mismatch = try reopened.matchesIfKnown(endpoint: host.endpoint, key: other)
+        precondition(matches && !mismatch)
         // A renewed certificate with the same public key needs no approval.
         try reopened.check(endpoint: host.endpoint, key: first)
         try reopened.check(endpoint: edited.endpoint, key: other)

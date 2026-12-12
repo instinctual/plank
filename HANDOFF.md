@@ -87,6 +87,10 @@ audio, keyboard type, **Log video performance** and the version and build.
 After build 64.1, Vision leaves display timing to visionOS at every stream rate.
 Vision defaults to 60 fps. Linux bookmarks accept 1–60 fps, and saved rates
 above 60 normalize to 60 on load. Mac Hosts still require 60 fps.
+The visible browser polls public [Host status](protocol/host-version.md)
+by endpoint. It never enrolls a key, sends sign-in details or saves session
+names. Check session ownership and optional names on both Host platforms.
+
 **Show Desktop** brings the existing desktop forward.
 **Video** holds the capture source, exact encoding profile and starting
 bitrate for each profile. Older bookmarks keep H.265 10-bit 4:4:4 with NvFBC on Linux or ScreenCaptureKit on Mac.

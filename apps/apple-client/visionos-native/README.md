@@ -30,6 +30,14 @@ choose **Show Bookmarks** to sign in again. PLANK never saves your password to d
 
 ## Workstation bookmarks
 
+The saved list checks each Host when the browser opens and refreshes while
+it is active. **Checking** means the first reply is pending. **Online** means
+PLANK answered. **Offline** means the check failed. **In Session** means a
+desktop user or stream is present. The name appears only when the Host
+[publishes it](../../../protocol/host-version.md). You can still choose
+**Connect**. If the saved key no longer matches, **Verify Identity** appears
+until you verify the workstation through the normal connection dialog.
+
 Use **Connection** for the name, address and port. **Displays** previews the
 desktop at the selected proportions. **Video** sets the capture source,
 encoding profile, frame rate and starting encoder target. Two bookmarks for

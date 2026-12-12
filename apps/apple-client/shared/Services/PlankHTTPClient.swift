@@ -159,7 +159,9 @@ private final class ServerInfoParser: NSObject, XMLParserDelegate {
         qualifiedName qName: String?
     ) {
         if currentElement == elementName {
-            values[elementName] = currentText.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Occupancy and the public account name require an exact match.
+            let exact = elementName == "PlankOccupied" || elementName == "PlankSessionUser"
+            values[elementName] = exact ? currentText : currentText.trimmingCharacters(in: .whitespacesAndNewlines)
         }
         currentElement = nil
         currentText = ""
@@ -189,9 +191,24 @@ final class PlankHTTPClient: @unchecked Sendable {
         guard identity.supportsAuthentication else { throw PlankHTTPError.invalidResponse("Unknown workstation.") }
         return probe.macHost
     }
+
+    // Never reuse a sign-in session or send credentials during a bookmark poll.
+    static func bookmarkStatus(_ host: HostBookmark) async -> PlankBookmarkStatus {
+        do {
+            let probe = try PlankHTTPClient(host: host, polling: true)
+            defer { probe.cancel() }
+            let fields = try await probe.serverInfoFields()
+            guard let key = probe.serverKey,
+                  try PlankHostTrust.standard.matchesIfKnown(endpoint: host.endpoint, key: key)
+            else { return .identityChanged }
+            return PlankBookmarkStatus(fields: fields)
+        } catch {
+            return .offline
+        }
+    }
 #endif
 
-    init(host: HostBookmark) throws {
+    init(host: HostBookmark, polling: Bool = false) throws {
         var components = URLComponents()
         components.scheme = "https"
         components.host = host.address.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
@@ -203,8 +220,9 @@ final class PlankHTTPClient: @unchecked Sendable {
         trust = PlankTrustDelegate(url: url)
 
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.timeoutIntervalForRequest = 5
-        configuration.timeoutIntervalForResource = 10
+        configuration.timeoutIntervalForRequest = polling ? 2 : 5
+        configuration.timeoutIntervalForResource = polling ? 2 : 10
+        if polling { configuration.urlCredentialStorage = nil }
         configuration.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         configuration.urlCache = nil
         configuration.httpShouldSetCookies = false
@@ -222,8 +240,19 @@ final class PlankHTTPClient: @unchecked Sendable {
         session.invalidateAndCancel()
     }
 
-    func fetchServerInfo() async throws -> PlankHostIdentity {
-        let data = try await request(path: "serverinfo")
+    private func serverInfoFields() async throws -> [String: String] {
+        let (bytes, response) = try await session.bytes(from: baseURL.appending(path: "serverinfo"))
+        try validateHTTP(response)
+        // A saved endpoint may no longer be a PLANK Host. Bound the public
+        // discovery reply before giving it to the metadata parser.
+        var data = Data()
+        for try await byte in bytes {
+            guard data.count < 64 * 1024 else {
+                throw PlankHTTPError.invalidResponse("The Host returned too much server information.")
+            }
+            data.append(byte)
+        }
+        try Task.checkCancellation()
         let parserDelegate = ServerInfoParser()
         let parser = XMLParser(data: data)
         parser.delegate = parserDelegate
@@ -234,7 +263,11 @@ final class PlankHTTPClient: @unchecked Sendable {
             throw PlankHTTPError.rejected(statusCode, parserDelegate.statusMessage)
         }
 
-        let values = parserDelegate.values
+        return parserDelegate.values
+    }
+
+    func fetchServerInfo() async throws -> PlankHostIdentity {
+        let values = try await serverInfoFields()
         let hostIdentity = PlankHostIdentity(
             name: values["hostname"].flatMap { $0.isEmpty ? nil : $0 } ?? "PLANK Host",
             uniqueID: values["uniqueid"] ?? "",
@@ -452,15 +485,6 @@ final class PlankHTTPClient: @unchecked Sendable {
         return PlankAuthentication(sessionToken: token, desktopStage: reply["desktop_stage"] as? String ?? "")
     }
 #endif
-
-    private func request(path: String) async throws -> Data {
-        let url = baseURL.appending(path: path)
-        var request = URLRequest(url: url)
-        request.httpMethod = "GET"
-        let (data, response) = try await session.data(for: request)
-        try validateHTTP(response)
-        return data
-    }
 
     private func authorizedRequest(
         path: String,

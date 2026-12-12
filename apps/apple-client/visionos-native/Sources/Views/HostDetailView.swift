@@ -4,6 +4,7 @@ struct HostDetailView: View {
     let host: HostBookmark
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
+    let availability: PlankBookmarkStatus
     let onEdit: (HostBookmark) -> Void
     @Environment(\.openWindow) private var openWindow
     @State private var username = ""
@@ -164,6 +165,15 @@ struct HostDetailView: View {
         client.isClosingSession || client.hasActiveDesktopSession
     }
 
+    private var bookmarkStatus: some View {
+        HStack(spacing: 12) {
+            PlankBookmarkStatusLabel(status: availability)
+            if let version = availability.version {
+                Text(verbatim: "Host \(version)").foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+    }
+
     @ViewBuilder
     private var status: some View {
         if client.isClosingSession && client.activeHostID == host.id {
@@ -172,13 +182,11 @@ struct HostDetailView: View {
             Text("Another workstation is active")
                 .foregroundStyle(.secondary)
         } else if client.activeHostID != host.id {
-            Text("Ready")
-                .foregroundStyle(.secondary)
+            bookmarkStatus
         } else {
         switch client.phase {
         case .idle:
-            Text("Ready")
-                .foregroundStyle(.secondary)
+            bookmarkStatus
         case .probing:
             ProgressView("Contacting workstation…")
         case let .needsCredentials(identity):

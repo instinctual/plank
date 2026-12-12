@@ -49,20 +49,34 @@ struct PlankHostTrust {
         return Data(SHA256.hash(data: field(0x30, rsa + field(0x03, Data([0]) + rsaPublicKey))))
     }
 
-    @MainActor
-    func check(endpoint: String, key: Data, approval: Change? = nil) throws {
-        guard key.count == 32 else { throw Failure.storage }
+    private func keyFile(for endpoint: String) -> URL {
         let name = SHA256.hash(data: Data(endpoint.utf8)).map { String(format: "%02x", $0) }.joined()
-        let file = directory.appending(path: name)
-        let saved: Data?
+        return directory.appending(path: name)
+    }
+
+    private func savedKey(at file: URL) throws -> Data? {
         do {
-            saved = try Data(contentsOf: file)
+            let key = try Data(contentsOf: file)
+            guard key.count == 32 else { throw Failure.storage }
+            return key
         } catch CocoaError.fileReadNoSuchFile {
-            saved = nil
+            return nil
         } catch {
             throw Failure.storage
         }
-        if let saved, saved.count != 32 { throw Failure.storage }
+    }
+
+    // A background check may read a saved key but cannot enroll or replace one.
+    func matchesIfKnown(endpoint: String, key: Data) throws -> Bool {
+        guard key.count == 32 else { throw Failure.storage }
+        return try savedKey(at: keyFile(for: endpoint)).map { $0 == key } ?? true
+    }
+
+    @MainActor
+    func check(endpoint: String, key: Data, approval: Change? = nil) throws {
+        guard key.count == 32 else { throw Failure.storage }
+        let file = keyFile(for: endpoint)
+        let saved = try savedKey(at: file)
         if let approval {
             guard approval.endpoint == endpoint, approval.previous == saved, approval.proposed == key
             else { throw Failure.stale }
