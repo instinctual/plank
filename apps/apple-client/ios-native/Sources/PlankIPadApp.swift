@@ -145,9 +145,10 @@ struct PlankIPadRoot: View {
                             }.buttonStyle(.bordered).disabled(busy)
                             Text(buildDescription).font(.caption).foregroundStyle(.secondary)
                             if store.hosts.isEmpty {
-                                ContentUnavailableView("Add a workstation", systemImage: "desktopcomputer",
+                                ContentUnavailableView("No Bookmarks", systemImage: "desktopcomputer",
                                     description: Text("Connect to your PLANK desktop."))
-                                Button("Add Workstation") { add = true }.buttonStyle(.borderedProminent)
+                                PlankAddBookmarkButton(isPresented: $add)
+                                    .labelStyle(.titleOnly).buttonStyle(.borderedProminent)
                             } else {
                                 Picker("Workstation", selection: $selectedID) {
                                     Text("Choose…").tag(Optional<UUID>.none)
@@ -188,7 +189,7 @@ struct PlankIPadRoot: View {
                         Toggle("Ignore finger input",isOn:Binding(
                             get:{ router.ignoreFingerInput },set:{ router.setIgnoreFingerInput($0) }))
                     } label: { Label("Client Options",systemImage:"slider.horizontal.3") }
-                    Button { add = true } label: { Label("Add Workstation",systemImage:"plus") }.disabled(busy)
+                    PlankAddBookmarkButton(isPresented: $add).disabled(busy)
                 }
             }
         }

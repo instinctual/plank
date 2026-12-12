@@ -28,9 +28,9 @@ struct HostBrowserView: View {
                     }
                     if store.hosts.isEmpty {
                         ContentUnavailableView(
-                            "No Workstations",
+                            "No Bookmarks",
                             systemImage: "desktopcomputer",
-                            description: Text("Add a workstation or choose one discovered nearby.")
+                            description: Text("Add a bookmark or choose a nearby workstation.")
                         )
                     } else {
                         ForEach(store.hosts) { host in
@@ -78,11 +78,7 @@ struct HostBrowserView: View {
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Button {
-                        showingAddHost = true
-                    } label: {
-                        Label("Add Workstation", systemImage: "plus")
-                    }
+                    PlankAddBookmarkButton(isPresented: $showingAddHost)
                 }
             }
         } detail: {

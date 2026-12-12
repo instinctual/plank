@@ -33,7 +33,7 @@ final class HostDiscovery: ObservableObject {
                     self.isSearching = true
                 case .failed, .cancelled:
                     self.stop()
-                    self.resolutionError = "Nearby discovery stopped. Try again or add a workstation manually."
+                    self.resolutionError = "Nearby discovery stopped. Try again or add a bookmark manually."
                 default:
                     break
                 }

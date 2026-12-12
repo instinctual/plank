@@ -21,8 +21,7 @@ struct PlankMacBrowser: View {
             }.navigationTitle("Workstations")
             .navigationSplitViewColumnWidth(min: 220, ideal: 250)
             .toolbar { ToolbarItem(placement: .primaryAction) {
-                Button { add = true } label: { Label("Add Workstation", systemImage: "plus") }
-                    .help("Add Workstation")
+                PlankAddBookmarkButton(isPresented: $add)
             } }
         } detail: {
             if let host = selected {
@@ -61,8 +60,9 @@ struct PlankMacBrowser: View {
                 }.frame(maxWidth: 420).padding(30)
             } else {
                 VStack(spacing: 12) {
-                    ContentUnavailableView("Choose a workstation", systemImage: "desktopcomputer", description: Text("Add a workstation to begin. This pilot keeps its own bookmarks."))
-                    Button("Add Workstation") { add = true }.buttonStyle(.borderedProminent)
+                    ContentUnavailableView("Choose a workstation", systemImage: "desktopcomputer", description: Text("Add a bookmark to begin. This pilot keeps its own bookmarks."))
+                    PlankAddBookmarkButton(isPresented: $add)
+                        .labelStyle(.titleOnly).buttonStyle(.borderedProminent)
                 }
             }
         }

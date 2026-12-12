@@ -13,7 +13,7 @@ struct PlankBookmarkEditor<Content: View>: View {
     @State private var pendingEdit: HostBookmark?
     @State private var saving = false
 
-    private var title: String { isNew ? "Add Workstation" : "Edit Workstation" }
+    private var title: String { isNew ? "Add Bookmark" : "Edit Bookmark" }
     private var confirm: some View {
         Button(isNew ? "Add" : "Save", action: requestSave)
             .disabled(proposed == nil || saving)

@@ -133,6 +133,17 @@ struct PlankWakePreference: View {
     }
 }
 
+struct PlankAddBookmarkButton: View {
+    @Binding var isPresented: Bool
+
+    var body: some View {
+        Button("Add Bookmark", systemImage: "plus") { isPresented = true }
+#if os(macOS)
+            .help("Add Bookmark")
+#endif
+    }
+}
+
 /// Present the confirmation on the browser, never on a transient menu item.
 struct PlankBookmarkActions: View {
     let host: HostBookmark
@@ -153,7 +164,7 @@ struct PlankBookmarkActions: View {
 
     @ViewBuilder private var buttons: some View {
         PlankWakeButton(host: host)
-        Button("Edit Workstation", systemImage: "pencil", action: edit)
+        Button("Edit Bookmark", systemImage: "pencil", action: edit)
             .disabled(editDisabled)
         PlankRemoveBookmarkButton(host: host)
     }

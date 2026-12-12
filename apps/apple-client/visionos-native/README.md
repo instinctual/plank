@@ -11,7 +11,8 @@ record earlier versions.
 
 ## Connecting
 
-Choose a nearby workstation or save its address and port. PLANK remembers
+Choose a nearby workstation or use **+ (Add Bookmark)** to save its
+address and port. PLANK remembers
 the public key for each address and port on your first connection. If you
 see **Workstation identity changed**, cancel and verify the new fingerprint
 with your administrator. Only choose **Trust New Key** after verification.
@@ -49,8 +50,8 @@ encoding profile, frame rate and starting encoder target. Two bookmarks for
 the same address can use different settings. Changing the live encoder
 target in the toolbar leaves the bookmark intact.
 
-Choose **Remove Bookmark** beside **Edit Workstation**, in the saved
-bookmark's menu, or under **Edit Workstation → Connection**. Confirm the
+Choose **Remove Bookmark** beside **Edit Bookmark**, in the saved
+bookmark's menu, or under **Edit Bookmark → Connection**. Confirm the
 name and address to remove that bookmark and its saved window size.
 Disconnect a live or reconnecting session before removing its bookmark.
 
@@ -202,8 +203,8 @@ The system controls placement when you close a window and open it again.
 
 ## Virtual displays
 
-In Add/Edit Workstation, choose **One Virtual Display** or **Two Virtual
-Displays**. Each display has an independent resolution. Display 1 is left,
+When adding or editing a bookmark, open **Displays** and choose **One Virtual
+Display** or **Two Virtual Displays**. Each display has its own resolution. Display 1 is left,
 Display 2 is right, with top edges aligned. Both appear together in one spatial
 window, using one composite stream and decoder. Window resizing preserves the
 combined desktop's aspect ratio; unused space below a shorter display belongs
