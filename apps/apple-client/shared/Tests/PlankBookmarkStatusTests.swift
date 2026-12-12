@@ -75,7 +75,7 @@ struct PlankBookmarkStatusTests {
         monitor.clear()
         await old.value
         precondition(monitor[first] == .checking)
-        print("Vision bookmark metadata, duplicate endpoints, retry, concurrency and cancellation passed.")
+        print("Native bookmark metadata, duplicate endpoints, retry, concurrency and cancellation passed.")
         try await PlankRelayWakeTests.run()
     }
 }

@@ -14,6 +14,16 @@ documented in the [Vision client guide](visionos-native/README.md).
 The native projects share [models, services, input and media bridges](shared/)
 and the [tablet drawing implementation](../avp-relay/drawing/).
 
+Enter the address or hostname first when adding a workstation. The first
+part of the hostname becomes the suggested bookmark name. You can edit it
+or enter a name yourself when using an IP address.
+
+The browser checks saved workstations while it is open. **Wake PC** starts
+off and requires a PLANK Relay with wake support. Turn it on in Vision’s
+**Settings → General**, the native Mac pilot’s **Settings** or the iPad
+pilot’s **Client Options**. Select a manually saved offline bookmark and
+choose **Wake PC**. Wait for the status to change to **Online**.
+
 All three apps remember a workstation's key on the first connection you
 start. Each app keeps its own keys on that device. Bookmarks with the same
 address and port share a key. If you see **Workstation identity changed**,

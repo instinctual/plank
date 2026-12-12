@@ -62,6 +62,6 @@ enum PlankRelayWakeTests {
                 precondition(expected == failure)
             }
         }
-        print("Vision Wake PC opt-in, saved offline targets, empty request, replies and timeout passed.")
+        print("Native Wake PC opt-in, saved offline targets, empty request, replies and timeout passed.")
     }
 }

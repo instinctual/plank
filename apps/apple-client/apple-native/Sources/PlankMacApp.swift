@@ -28,6 +28,7 @@ struct PlankMacSettings: View {
     @State private var speakers = PlankAudioPreferences.playOnHost()
     var body: some View {
         Form {
+            PlankWakePreference()
             Picker("Tablet", selection: $tablet) {
                 ForEach([PlankMacTabletSource.off, .usb, .pencil]) { Text($0.title).tag($0.rawValue) }
             }.disabled(client.hasActiveDesktopSession || client.isClosingSession || relay.sharing)

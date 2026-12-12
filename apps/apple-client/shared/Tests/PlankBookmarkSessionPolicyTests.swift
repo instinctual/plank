@@ -1,7 +1,6 @@
 import Foundation
 
-// swiftc -Onone -parse-as-library ../shared/Models/HostBookmark.swift
-//   Tests/PlankBookmarkSessionPolicyTests.swift -o out && ./out
+// Run with the bookmark editor sources in scripts/apple-native/test.sh.
 @main
 struct PlankBookmarkSessionPolicyTests {
     static func main() {
@@ -10,6 +9,35 @@ struct PlankBookmarkSessionPolicyTests {
             precondition(condition, message)
             count += 1
         }
+        var fields = PlankBookmarkDraft()
+        check(fields.name.isEmpty && fields.parsedPort == 28989, "empty new bookmark")
+        fields.host.address = "Edit-01"
+        check(fields.name == "Edit-01", "suggest the single hostname as typed")
+        fields.host.address = "  Edit-02.example.org.  "
+        check(fields.name == "Edit-02" && fields.trimmedAddress == "Edit-02.example.org.",
+              "suggest only the first label and retain the full address")
+        check(fields.validated?.name == "Edit-02" && fields.validated?.address == "Edit-02.example.org.",
+              "save a suggestion without opening the name field")
+        for literal in ["", "  ", "192.0.2.42", "192.0.2.42:28989", "[2001:db8::1]", "2001:db8::1"] {
+            fields.host.address = literal
+            check(fields.name.isEmpty && fields.validated == nil, "empty and numeric addresses need a name")
+        }
+        var byAddress = PlankBookmarkDraft(defaultSize: .fullHD)
+        byAddress.host.address = "192.0.2.42"
+        byAddress.name = "Review"
+        check(byAddress.validated?.name == "Review" && byAddress.validated?.spatialDisplaySize == .fullHD,
+              "manual IP bookmark preserves the app's default display size")
+        fields.host.address = "edit.example.org"
+        fields.name = "  Color suite  "
+        fields.host.address = "new.example.org"
+        fields.port = "29000"
+        check(fields.validated?.name == "Color suite" && fields.parsedPort == 29000,
+              "changing the destination preserves a custom name")
+        check(fields.validated?.address == "new.example.org" && fields.validated?.port == 29000,
+              "save keeps the full destination and port")
+        fields.name = ""
+        fields.host.address = "third.example.org"
+        check(fields.name.isEmpty && fields.validated == nil, "a deliberate clear is a manual edit")
         let connected = HostBookmark(name: "Workstation", address: "workstation.example",
                                      spatialDisplaySize: .wide3840, streamFrameRate: 60)
         func requires(_ edited: HostBookmark, authenticated: Bool = true) -> Bool {
@@ -17,6 +45,17 @@ struct PlankBookmarkSessionPolicyTests {
                                                        authenticated: authenticated)
         }
         check(!requires(connected), "same mode reconnect retains login")
+        var saved = PlankBookmarkDraft(connected)
+        saved.host.address = "elsewhere.example.org"
+        check(saved.name == connected.name, "editing a saved address keeps the stored name")
+        saved.name = "Review"
+        check(saved.name == "Review", "the existing name remains editable")
+        check(saved.validated?.id == connected.id && saved.validated?.spatialDisplaySize == .wide3840,
+              "preserve the bookmark identity and platform display settings")
+        for invalid in ["0", "65536", "invalid", ""] {
+            saved.port = invalid
+            check(saved.validated == nil, "invalid port cannot be saved")
+        }
         var edited = connected
         edited.spatialDisplaySize = .fullHD
         check(requires(edited), "resolution change closes retained login")

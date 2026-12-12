@@ -4,9 +4,6 @@ struct HostDetailView: View {
     let host: HostBookmark
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
-    let availability: PlankBookmarkStatus
-    let onWake: (() -> Void)?
-    let wakingID: HostBookmark.ID?
     let onEdit: (HostBookmark) -> Void
     @Environment(\.openWindow) private var openWindow
     @State private var username = ""
@@ -52,12 +49,7 @@ struct HostDetailView: View {
             status
 
             HStack(spacing: 16) {
-                if wakingID == host.id {
-                    ProgressView("Requesting wake…")
-                } else if let onWake {
-                    Button("Wake PC", systemImage: "power", action: onWake)
-                        .disabled(wakingID != nil)
-                }
+                PlankWakeButton(host: host)
                 Button {
                     onEdit(host)
                 } label: {
@@ -175,15 +167,6 @@ struct HostDetailView: View {
         client.isClosingSession || client.hasActiveDesktopSession
     }
 
-    private var bookmarkStatus: some View {
-        HStack(spacing: 12) {
-            PlankBookmarkStatusLabel(status: availability)
-            if let version = availability.version {
-                Text(verbatim: "Host \(version)").foregroundStyle(.secondary).lineLimit(1)
-            }
-        }
-    }
-
     @ViewBuilder
     private var status: some View {
         if client.isClosingSession && client.activeHostID == host.id {
@@ -192,11 +175,11 @@ struct HostDetailView: View {
             Text("Another workstation is active")
                 .foregroundStyle(.secondary)
         } else if client.activeHostID != host.id {
-            bookmarkStatus
+            PlankBookmarkStatusLabel(host: host, showVersion: true)
         } else {
         switch client.phase {
         case .idle:
-            bookmarkStatus
+            PlankBookmarkStatusLabel(host: host, showVersion: true)
         case .probing:
             ProgressView("Contacting workstation…")
         case let .needsCredentials(identity):

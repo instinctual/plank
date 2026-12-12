@@ -6,6 +6,8 @@ import Network
 /// The desktop protocol is an empty TCP request. Connecting is the trigger.
 @MainActor
 final class PlankRelayWake: ObservableObject {
+    // Keep the original key for existing Vision installations. Each native
+    // app has its own preferences domain and starts with this switch off.
     static let enabledKey = "plank.vision.relayWakeEnabled"
     struct Notice: Identifiable {
         let id: UUID

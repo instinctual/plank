@@ -51,15 +51,15 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
 "$output/vision-toolbar"
 MACOSX_DEPLOYMENT_TARGET=26.7 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$shared/Models/HostBookmark.swift" "$shared/Services/HostStore.swift" \
-    "$vision/Sources/PlankBookmarkStatus.swift" "$vision/Sources/PlankRelayWake.swift" \
-    "$vision/Tests/PlankBookmarkStatusTests.swift" "$vision/Tests/PlankRelayWakeTests.swift" \
-    -o "$output/vision-bookmarks"
-python3 "$vision/Tests/run-wake-checks.py" "$output/vision-bookmarks"
+    "$shared/Services/PlankBookmarkStatus.swift" "$shared/Services/PlankRelayWake.swift" \
+    "$shared/Tests/PlankBookmarkStatusTests.swift" "$shared/Tests/PlankRelayWakeTests.swift" \
+    -o "$output/native-bookmarks"
+python3 "$shared/Tests/run-wake-checks.py" "$output/native-bookmarks"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_VISION_SESSION_TESTS \
     "$shared/Models/HostBookmark.swift" "$shared/Models/PlankTopologyDecoder.swift" \
     "$shared/Models/PlankAudioFormat.swift" "$shared/Services/PlankHTTPError.swift" \
     "$shared/Services/PlankHostTrust.swift" "$shared/Services/PlankHTTPClient.swift" \
-    "$vision/Sources/PlankBookmarkStatus.swift" "$vision/Sources/PlankSessionRecovery.swift" \
+    "$shared/Services/PlankBookmarkStatus.swift" "$vision/Sources/PlankSessionRecovery.swift" \
     "$shared/Tests/PlankServerInfoTests.swift" \
     -o "$output/server-info"
 python3 "$shared/Tests/run-server-info-checks.py" "$output/server-info"
@@ -101,7 +101,8 @@ for name in AudioFormat AudioLevel; do
 done
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$shared/Models/HostBookmark.swift" \
-    "$vision/Tests/PlankBookmarkSessionPolicyTests.swift" -o "$output/bookmark-session"
+    "$shared/Models/PlankBookmarkDraft.swift" \
+    "$shared/Tests/PlankBookmarkSessionPolicyTests.swift" -o "$output/bookmark-session"
 "$output/bookmark-session"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$shared/Models/HostBookmark.swift" \

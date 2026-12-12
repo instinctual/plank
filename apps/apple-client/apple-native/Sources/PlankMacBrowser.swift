@@ -14,8 +14,9 @@ struct PlankMacBrowser: View {
     var body: some View {
         NavigationSplitView {
             List(store.hosts, selection: $selection) { host in
-                Label(host.name, systemImage: "desktopcomputer").tag(host.id)
+                PlankBookmarkRow(host: host).tag(host.id)
                     .contextMenu {
+                        PlankWakeButton(host: host, menu: true)
                         Button("Edit Workstation") { editing = host }
                         Button("Remove Bookmark", role: .destructive) { store.remove(host); if selection == host.id { selection = nil } }
                             .disabled(client.activeHostID == host.id)
@@ -31,6 +32,7 @@ struct PlankMacBrowser: View {
                 VStack(spacing: 18) {
                     Image(systemName: "desktopcomputer").font(.system(size: 52)).foregroundStyle(.cyan)
                     Text(host.name).font(.title)
+                    PlankBookmarkStatusLabel(host: host, showVersion: true)
                     Text("\(host.spatialDisplaySize.title)\(host.secondDisplaySize.map { " + " + $0.title } ?? "") · \(host.streamFrameRate) fps").foregroundStyle(.secondary)
                     if client.matchesDestination(host) {
                         switch client.phase {
@@ -54,7 +56,10 @@ struct PlankMacBrowser: View {
                         case .idle: connect(host)
                         }
                     } else { connect(host) }
-                    Button("Edit Workstation") { editing = host }
+                    HStack {
+                        PlankWakeButton(host: host)
+                        Button("Edit Workstation") { editing = host }
+                    }
                 }.frame(maxWidth: 420).padding(30)
             } else {
                 VStack(spacing: 12) {
@@ -63,9 +68,10 @@ struct PlankMacBrowser: View {
                 }
             }
         }
+        .plankBookmarkBrowser(store: store, client: client)
         .plankHostIdentity(client, selection: selected) { username = ""; password = "" }
-        .sheet(isPresented: $add) { PlankMacBookmarkEditor(host: HostBookmark(name: "", address: ""), isNew: true) }
-        .sheet(item: $editing) { host in PlankMacBookmarkEditor(host: host, isNew: false) }
+        .sheet(isPresented: $add) { PlankMacBookmarkEditor(draft: .init()) }
+        .sheet(item: $editing) { host in PlankMacBookmarkEditor(draft: .init(host)) }
         .onChange(of: store.hosts) { _, hosts in if selection == nil { selection = hosts.first?.id } }
     }
     private func connect(_ host: HostBookmark, title: String = "Connect") -> some View {
@@ -101,48 +107,31 @@ extension ConnectionPhase {
 struct PlankMacBookmarkEditor: View {
     @EnvironmentObject private var store: HostStore
     @EnvironmentObject private var client: PlankCoreClient
-    @Environment(\.dismiss) private var dismiss
-    @State var host: HostBookmark
-    let isNew: Bool
-    @State private var warning = false
-    @State private var saving = false
+    @State var draft: PlankBookmarkDraft
+    private var validCanvas: Bool {
+        PlankTopology.validCanvas(first: draft.host.spatialDisplaySize, second: draft.host.secondDisplaySize)
+    }
+
     var body: some View {
-        VStack(spacing: 18) {
-            Text(isNew ? "Add Workstation" : "Edit Workstation").font(.title2)
+        PlankBookmarkEditor(store: store, client: client, isNew: draft.isNew,
+                            proposed: validCanvas ? draft.validated : nil) { submit in
             Form {
-                TextField("Name", text: $host.name)
-                TextField("Address", text: $host.address)
-                TextField("Port", value: $host.port, format: .number.grouping(.never))
-                Toggle("Two displays", isOn: Binding(get: { host.secondDisplaySize != nil }, set: {
-                    host.secondDisplaySize = $0 ? .standard : nil
+                PlankBookmarkFields(draft: $draft, submit: submit)
+                Toggle("Two displays", isOn: Binding(get: { draft.host.secondDisplaySize != nil }, set: {
+                    draft.host.secondDisplaySize = $0 ? .standard : nil
                 }))
-                Picker(host.secondDisplaySize == nil ? "Resolution" : "Left display", selection: $host.spatialDisplaySize) { ForEach(SpatialDisplaySize.allCases) { Text($0.title).tag($0) } }
-                if host.secondDisplaySize != nil {
-                    Picker("Right display", selection: Binding(get: { host.secondDisplaySize ?? .standard }, set: { host.secondDisplaySize = $0 })) {
+                Picker(draft.host.secondDisplaySize == nil ? "Resolution" : "Left display", selection: $draft.host.spatialDisplaySize) { ForEach(SpatialDisplaySize.allCases) { Text($0.title).tag($0) } }
+                if draft.host.secondDisplaySize != nil {
+                    Picker("Right display", selection: Binding(get: { draft.host.secondDisplaySize ?? .standard }, set: { draft.host.secondDisplaySize = $0 })) {
                         ForEach(SpatialDisplaySize.allCases) { Text($0.title).tag($0) }
                     }
                     Text("Resolutions follow the Mac's left/right display order. A compatible Host also follows its primary display and connector order.").font(.caption).foregroundStyle(.secondary)
-                    if !PlankTopology.validCanvas(first: host.spatialDisplaySize, second: host.secondDisplaySize) {
+                    if !validCanvas {
                         Text("The combined width must be 8192 pixels or less.").foregroundStyle(.orange)
                     }
                 }
-                Picker("Refresh rate", selection: $host.streamFrameRate) { ForEach(StreamFrameRate.presets, id: \.self) { Text("\($0) fps").tag($0) } }
+                Picker("Refresh rate", selection: $draft.host.streamFrameRate) { ForEach(StreamFrameRate.presets, id: \.self) { Text("\($0) fps").tag($0) } }
             }
-            HStack {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Spacer()
-                Button("Save") { if client.requiresSessionCloseForBookmark(host) { warning = true } else { save() } }
-                    .keyboardShortcut(.defaultAction).disabled(saving || host.name.isEmpty || host.address.isEmpty || host.port == 0 || !PlankTopology.validCanvas(first: host.spatialDisplaySize, second: host.secondDisplaySize))
-            }
-        }.padding(24).frame(width: 480)
-        .alert("Close the workstation session?", isPresented: $warning) {
-            Button("Close and Save", role: .destructive) { save() }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text("Changing display layout, resolution, timing or the address requires closing this session and signing in again.") }
+        }
     }
-    private func save() { saving = true; Task {
-        await client.closeSessionForBookmarkChange(host)
-        if isNew { store.add(name: host.name, address: host.address, port: host.port, displaySize: host.spatialDisplaySize, frameRate: host.streamFrameRate, secondDisplaySize: host.secondDisplaySize) } else { store.update(host) }
-        dismiss()
-    } }
 }

@@ -55,7 +55,7 @@ struct PlankIPadRoot: View {
         ZStack {
             Group {
                 if hasWorkingSurface { workingSurface }
-                else { idleScreen }
+                else { idleScreen.plankBookmarkBrowser(store: store, client: client) }
             }
             .allowsHitTesting(!editingCustomControls)
             .accessibilityHidden(editingCustomControls)
@@ -88,8 +88,12 @@ struct PlankIPadRoot: View {
             username = ""
             password = ""
         }
-        .sheet(isPresented:$add) { PlankIPadBookmarkEditor(store:store,client:client,host:.init(name:"",address:"",spatialDisplaySize:PlankIPadDisplayOptions.defaultSize),isNew:true) }
-        .sheet(item:$editing) { host in PlankIPadBookmarkEditor(store:store,client:client,host:host,isNew:false) }
+        .sheet(isPresented: $add) {
+            PlankIPadBookmarkEditor(store: store, client: client, draft: .init(defaultSize: PlankIPadDisplayOptions.defaultSize))
+        }
+        .sheet(item: $editing) { host in
+            PlankIPadBookmarkEditor(store: store, client: client, draft: .init(host))
+        }
         .sheet(isPresented:$controls) {
             if sharePencil { PlankIPadPencilPadOptions(relay:pencilRelay,router:router,stopSharing:stopPencilSharing) }
             else { PlankIPadControls(client:client,router:router) }
@@ -133,14 +137,18 @@ struct PlankIPadRoot: View {
                             } else {
                                 Picker("Workstation", selection: $selectedID) {
                                     Text("Choose…").tag(Optional<UUID>.none)
-                                    ForEach(store.hosts) { Text($0.name).tag(Optional($0.id)) }
+                                    ForEach(store.hosts) { PlankBookmarkRow(host: $0).tag(Optional($0.id)) }
                                 }.pickerStyle(.menu).disabled(busy)
                                 if let host {
                                     Image(systemName: "desktopcomputer").font(.system(size: 56)).foregroundStyle(.cyan)
                                     Text(host.name).font(.title)
+                                    PlankBookmarkStatusLabel(host: host, showVersion: true)
                                     Text("\(host.spatialDisplaySize.title) · \(host.streamFrameRate) fps").foregroundStyle(.secondary)
                                     connection(host)
-                                    Button("Edit Workstation") { editing = host }.disabled(busy)
+                                    HStack {
+                                        PlankWakeButton(host: host)
+                                        Button("Edit Workstation") { editing = host }.disabled(busy)
+                                    }
                                 }
                             }
                         }.frame(maxWidth: 480).padding(24).frame(maxWidth: .infinity)
@@ -162,6 +170,7 @@ struct PlankIPadRoot: View {
                     PlankIPadControlLayoutsButton(store:customControls,select:selectCustomControlLayout,edit:editCustomControls)
                         .disabled(busy)
                     Menu {
+                        PlankWakePreference()
                         Button { startPencilSharing() } label: { Label("Share Apple Pencil",systemImage:"pencil.tip.crop.circle") }
                             .disabled(busy || scenePhase != .active)
                         Toggle("Ignore finger input",isOn:Binding(
@@ -452,70 +461,33 @@ struct PlankIPadRoot: View {
 struct PlankIPadBookmarkEditor: View {
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
-    @Environment(\.dismiss) private var dismiss
-    @State var host: HostBookmark
-    let isNew: Bool
-    @State private var port = "28989"
-    @State private var saving = false
-    @State private var confirm = false
-    private var valid: Bool {
-        !host.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !host.address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        (UInt16(port) ?? 0) > 0
-    }
-    private var proposedHost: HostBookmark {
-        var edited = host
-        edited.name = edited.name.trimmingCharacters(in: .whitespacesAndNewlines)
-        edited.address = edited.address.trimmingCharacters(in: .whitespacesAndNewlines)
-        edited.port = UInt16(port) ?? host.port
+    @State var draft: PlankBookmarkDraft
+
+    private var proposedHost: HostBookmark? {
+        guard var edited = draft.validated else { return nil }
         edited.secondDisplaySize = nil
         return edited
     }
+
     var body: some View {
-        NavigationStack {
+        PlankBookmarkEditor(store: store, client: client, isNew: draft.isNew, proposed: proposedHost) { submit in
             Form {
                 Section("Workstation") {
-                    TextField("Name", text: $host.name)
-                    TextField("Address or hostname", text: $host.address).textInputAutocapitalization(.never).autocorrectionDisabled()
-                    TextField("Port", text: $port).keyboardType(.numberPad)
+                    PlankBookmarkFields(draft: $draft, submit: submit)
                 }
                 Section("Display") {
-                    Picker("Resolution", selection: $host.spatialDisplaySize) {
-                        ForEach(PlankIPadDisplayOptions.choices(current: host.spatialDisplaySize)) {
+                    Picker("Resolution", selection: $draft.host.spatialDisplaySize) {
+                        ForEach(PlankIPadDisplayOptions.choices(current: draft.host.spatialDisplaySize)) {
                             Text(PlankIPadDisplayOptions.title($0)).tag($0)
                         }
                     }
                     Text("Two landscape sizes with the same shape. The desktop keeps its proportions when you rotate the iPad.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Picker("Frame rate", selection: $host.streamFrameRate) {
+                    Picker("Frame rate", selection: $draft.host.streamFrameRate) {
                         ForEach(StreamFrameRate.presets, id: \.self) { Text("\($0) fps").tag($0) }
                     }
                 }
-            }.navigationTitle(isNew ? "Add Workstation" : "Edit Workstation")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.disabled(saving) }
-                ToolbarItem(placement: .confirmationAction) { Button("Save") {
-                    if client.requiresSessionCloseForBookmark(proposedHost) { confirm = true } else { save() }
-                }.disabled(!valid || saving) }
             }
-            .disabled(saving).interactiveDismissDisabled(saving)
-            .onAppear { port = String(host.port) }
-            .alert("Close the workstation session?", isPresented: $confirm) {
-                Button("Cancel", role: .cancel) {}
-                Button("Close Session and Save", role: .destructive) { save() }
-            } message: { Text("Changing the display requires a fresh sign-in. The current connection will close before saving.") }
-        }
-    }
-    private func save() {
-        guard valid, !saving else { return }
-        let edited = proposedHost
-        saving = true
-        Task {
-            await client.closeSessionForBookmarkChange(edited)
-            if isNew { store.add(name: edited.name, address: edited.address, port: edited.port,
-                                displaySize: edited.spatialDisplaySize, frameRate: edited.streamFrameRate) }
-            else { store.update(edited) }
-            dismiss()
         }
     }
 }

@@ -6,21 +6,15 @@ struct AddHostView: View {
     @State private var detectedMac: Bool?
     @State private var video: PlankVideoSelection?
     @State private var targets: [String: Int] = [:]
-    private enum Field: Hashable { case name, address, port, frameRate }
 
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
     let editingHost: HostBookmark?
-    @FocusState private var focusedField: Field?
+    @FocusState private var frameRateFocused: Bool
     @State private var showingRemoveConfirmation = false
-    @State private var pendingEdit: HostBookmark?
-    @State private var showingSessionCloseConfirmation = false
-    @State private var saving = false
 
-    @State private var name = ""
-    @State private var address = ""
-    @State private var port = "28989"
+    @State private var draft: PlankBookmarkDraft
     @State private var displaySize: SpatialDisplaySize = .standard
     @State private var useSecondDisplay = false
     @State private var secondDisplaySize: SpatialDisplaySize = .standard
@@ -31,9 +25,7 @@ struct AddHostView: View {
         self.store = store
         self.client = client
         editingHost = host
-        _name = State(initialValue: host?.name ?? "")
-        _address = State(initialValue: host?.address ?? "")
-        _port = State(initialValue: host.map { String($0.port) } ?? "28989")
+        _draft = State(initialValue: PlankBookmarkDraft(host))
         _displaySize = State(initialValue: host?.spatialDisplaySize ?? .standard)
         _useSecondDisplay = State(initialValue: host?.secondDisplaySize != nil)
         _secondDisplaySize = State(initialValue: host?.secondDisplaySize ?? .standard)
@@ -48,8 +40,6 @@ struct AddHostView: View {
             StreamFrameRate.presets.contains(savedRate) ? "" : String(savedRate))
     }
 
-    private var endpoint: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
-    private var parsedPort: UInt16? { UInt16(port) }
     private var selection: PlankVideoSelection? {
         video ?? detectedMac.map { .standard(mac: $0) }
     }
@@ -81,12 +71,6 @@ struct AddHostView: View {
         guard let value, StreamFrameRate.supported.contains(value) else { return nil }
         return value
     }
-    private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !endpoint.isEmpty && parsedPort.map { $0 > 0 } == true &&
-        validCanvas && videoProblem == nil
-    }
-
     private var selectedSecondDisplay: SpatialDisplaySize? {
         !isMac && useSecondDisplay ? secondDisplaySize : nil
     }
@@ -102,21 +86,20 @@ struct AddHostView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        PlankBookmarkEditor(store: store, client: client, isNew: draft.isNew, proposed: proposedHost) { submit in
             PlankSettingsForm(title: "Bookmark", pages: Page.allCases, selection: $page,
                               warning: videoProblem) {
                 switch page {
-                case .connection: connectionSection
+                case .connection: connectionSection(submit)
                 case .displays: displaySection
                 case .video: videoSection
                 }
             }
-            .onChange(of: page) { _, _ in focusedField = nil }
-            .navigationTitle(editingHost == nil ? "Add Workstation" : "Edit Workstation")
-            .task(id: [endpoint, port]) {
+            .onChange(of: page) { _, _ in frameRateFocused = false }
+            .task(id: [draft.trimmedAddress, draft.port]) {
                 detectedMac = nil
-                guard !endpoint.isEmpty, let parsedPort, parsedPort > 0 else { return }
-                let candidate = HostBookmark(name: name, address: endpoint, port: parsedPort)
+                guard !draft.trimmedAddress.isEmpty, let port = draft.parsedPort else { return }
+                let candidate = HostBookmark(name: draft.name, address: draft.trimmedAddress, port: port)
                 do {
                     try await Task.sleep(for: .milliseconds(500))
                     let mac = try await PlankHTTPClient.discoverMac(candidate)
@@ -125,34 +108,6 @@ struct AddHostView: View {
                 } catch {
                     // Offline editing keeps all choices. Never replace a manual selection.
                 }
-            }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }.disabled(saving)
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(editingHost == nil ? "Add" : "Save") { requestSave() }
-                    .disabled(!canSave || saving)
-                    .buttonStyle(.borderedProminent)
-                }
-            }
-            .disabled(saving)
-            .interactiveDismissDisabled()
-            .overlay {
-                if saving {
-                    ProgressView("Closing workstation session…")
-                        .padding(24)
-                        .glassBackgroundEffect()
-                }
-            }
-            .alert("Close the logged-in session?", isPresented: $showingSessionCloseConfirmation) {
-                Button("Cancel", role: .cancel) { pendingEdit = nil }
-                Button("Close Session and Save", role: .destructive) {
-                    guard let pendingEdit else { return }
-                    saveEditedHost(pendingEdit)
-                }
-            } message: {
-                Text("These changes require a new workstation session. PLANK will close this connection before saving. Sign in again to reconnect.")
             }
             .confirmationDialog(
                 "Remove Workstation?",
@@ -172,21 +127,9 @@ struct AddHostView: View {
         }
     }
 
-    @ViewBuilder private var connectionSection: some View {
+    @ViewBuilder private func connectionSection(_ submit: @escaping () -> Void) -> some View {
         Section {
-            TextField("Name", text: $name)
-                .focused($focusedField, equals: .name)
-            TextField("Address or hostname", text: $address)
-                .focused($focusedField, equals: .address)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            LabeledContent("Port") {
-                TextField("28989", text: $port)
-                    .multilineTextAlignment(.trailing)
-                    .focused($focusedField, equals: .port)
-                    .keyboardType(.numberPad)
-                    .frame(width: 130)
-            }
+            PlankBookmarkFields(draft: $draft, submit: submit)
             if let detectedMac {
                 LabeledContent("Host", value: detectedMac ? "macOS" : "Linux")
             }
@@ -290,7 +233,7 @@ struct AddHostView: View {
                 }.pickerStyle(.menu)
                 if frameRateSelection == 0 {
                     TextField("Custom frame rate (1–\(StreamFrameRate.supported.upperBound) fps)", text: $customFrameRate)
-                        .focused($focusedField, equals: .frameRate)
+                        .focused($frameRateFocused)
                         .keyboardType(.numberPad)
                 }
             }
@@ -321,13 +264,8 @@ struct AddHostView: View {
         }
     }
 
-    private func requestSave() {
-        guard !saving, canSave, let parsedPort, let parsedFrameRate else { return }
-        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        var edited = editingHost ?? HostBookmark(name: cleanName, address: endpoint)
-        edited.name = cleanName
-        edited.address = endpoint
-        edited.port = parsedPort
+    private var proposedHost: HostBookmark? {
+        guard validCanvas, videoProblem == nil, var edited = draft.validated, let parsedFrameRate else { return nil }
         edited.spatialDisplaySize = displaySize
         edited.secondDisplaySize = selectedSecondDisplay
         edited.streamFrameRate = parsedFrameRate
@@ -336,30 +274,6 @@ struct AddHostView: View {
         edited.video = editingHost == nil ? selection : video
         edited.videoBitrateKbps = target
         edited.profileTargets = targets
-        if let editingHost {
-            if client.requiresSessionCloseForBookmark(edited) {
-                pendingEdit = edited
-                showingSessionCloseConfirmation = true
-                return
-            }
-            client.invalidateBookmark(editingHost, replacingWith: edited)
-            store.update(edited)
-        } else {
-            store.add(edited)
-        }
-        dismiss()
+        return edited
     }
-
-    private func saveEditedHost(_ edited: HostBookmark) {
-        guard !saving else { return }
-        saving = true
-        Task { @MainActor in
-            await client.closeSessionForBookmarkChange(edited)
-            store.update(edited)
-            pendingEdit = nil
-            saving = false
-            dismiss()
-        }
-    }
-
 }

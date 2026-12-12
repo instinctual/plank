@@ -3,11 +3,7 @@ import SwiftUI
 struct HostBrowserView: View {
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
-    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var discovery = HostDiscovery()
-    @StateObject private var monitor = PlankBookmarkMonitor()
-    @StateObject private var wake = PlankRelayWake()
-    @AppStorage(PlankRelayWake.enabledKey) private var wakeEnabled = false
     @State private var browserVisible = false
     @State private var selection: HostBookmark.ID?
     @State private var showingAddHost = false
@@ -24,7 +20,6 @@ struct HostBrowserView: View {
     }
 
     var body: some View {
-        let visibleHosts = scenePhase == .active ? store.hosts : []
         NavigationSplitView {
             List(selection: $selection) {
                 Section("Saved") {
@@ -39,22 +34,9 @@ struct HostBrowserView: View {
                         )
                     } else {
                         ForEach(store.hosts) { host in
-                            Label {
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text(host.name).lineLimit(1)
-                                    PlankBookmarkStatusLabel(status: monitor[host])
-                                        .font(.caption)
-                                }
-                            } icon: {
-                                Image(systemName: "desktopcomputer")
-                            }
-                            .tag(host.id)
-                            .contextMenu {
-                                if let request = wakeAction(for: host) {
-                                    Button("Wake PC", systemImage: "power", action: request)
-                                        .disabled(wake.pendingID != nil)
-                                }
-                            }
+                            PlankBookmarkRow(host: host)
+                                .tag(host.id)
+                                .contextMenu { PlankWakeButton(host: host, menu: true) }
                         }
                     }
                 }
@@ -85,10 +67,6 @@ struct HostBrowserView: View {
                 }
             }
             .navigationTitle("PLANK")
-            .alert(item: $wake.notice) { notice in
-                Alert(title: Text(verbatim: notice.title), message: Text(verbatim: notice.message),
-                      dismissButton: .default(Text("OK")))
-            }
             .toolbar {
                 ToolbarItem(placement: .secondaryAction) {
                     Button {
@@ -107,9 +85,7 @@ struct HostBrowserView: View {
             }
         } detail: {
             if let selectedHost {
-                HostDetailView(host: selectedHost, store: store, client: client,
-                               availability: monitor[selectedHost],
-                               onWake: wakeAction(for: selectedHost), wakingID: wake.pendingID) {
+                HostDetailView(host: selectedHost, store: store, client: client) {
                     editingHost = $0
                 }
                 .id(SignInForm(id: selectedHost.id, endpoint: selectedHost.endpoint))
@@ -121,6 +97,7 @@ struct HostBrowserView: View {
                 )
             }
         }
+        .plankBookmarkBrowser(store: store, client: client)
         .plankHostIdentity(client, selection: selectedHost)
         .sheet(isPresented: $showingAddHost) {
             AddHostView(store: store, client: client)
@@ -145,34 +122,10 @@ struct HostBrowserView: View {
             browserVisible = true
             updateDiscovery()
         }
-        .task(id: visibleHosts.map(\.endpoint)) {
-            guard !Task.isCancelled else { return }
-            guard !visibleHosts.isEmpty else { monitor.clear(); return }
-            await monitor.watch(visibleHosts, probe: PlankHTTPClient.bookmarkStatus)
-        }
         .onChange(of: client.hasActiveDesktopSession) { _, _ in updateDiscovery() }
-        .onChange(of: wakeEnabled) { _, enabled in
-            if !enabled { wake.cancel() }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase != .active { wake.cancel() }
-        }
         .onDisappear {
             browserVisible = false
-            wake.cancel()
-            monitor.clear()
             discovery.stop()
-        }
-    }
-
-    private func wakeAction(for host: HostBookmark) -> (() -> Void)? {
-        guard scenePhase == .active, !client.isClosingSession,
-              PlankRelayWake.target(host, status: monitor[host], enabled: wakeEnabled) != nil else { return nil }
-        switch client.phase {
-        case .idle, .failed:
-            return { wake.request(host, store: store, monitor: monitor) }
-        default:
-            return nil
         }
     }
 
@@ -182,32 +135,5 @@ struct HostBrowserView: View {
         } else {
             discovery.start()
         }
-    }
-}
-
-struct PlankBookmarkStatusLabel: View {
-    let status: PlankBookmarkStatus
-
-    private var color: Color {
-        switch status.state {
-        case .checking, .offline: .secondary
-        case .online: .green
-        case .inSession, .identityChanged, .certificateError: .orange
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: status.state == .online || status.state == .inSession ? "circle.fill" : "circle")
-                .font(.system(size: 8, weight: .semibold))
-                .accessibilityHidden(true)
-            Text(status.state.rawValue).layoutPriority(1)
-            if let user = status.user {
-                Text(verbatim: "· \(user)")
-            }
-        }
-        .lineLimit(1)
-        .foregroundStyle(color)
-        .accessibilityElement(children: .combine)
     }
 }

@@ -173,7 +173,7 @@ class NativePolicyTests(unittest.TestCase):
             self.assertIn(model, (registration / 'Sources.cmake').read_text())
             self.assertFalse((shared / 'Models' / model).exists())
             self.assertFalse((relay / 'apple/RelaySetupKit' / model).exists())
-        source_files = {p.relative_to(shared).as_posix() for name in ("Models", "Services")
+        source_files = {p.relative_to(shared).as_posix() for name in ("Models", "Services", "Views")
                         for p in (shared / name).glob("*.swift")}
         self.assertEqual(source_files - set(names),
                          {"Services/PlankMouseCapture.swift", "Services/PlankAudioOutput.swift"})

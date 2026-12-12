@@ -29,7 +29,7 @@ def main(executable):
                         if connection.recv(1):
                             raise RuntimeError("Wake PC must not transmit a payload")
                 if process.wait(timeout=4):
-                    raise RuntimeError("Vision bookmark checks failed")
+                    raise RuntimeError("Native bookmark checks failed")
             finally:
                 if process.poll() is None:
                     process.kill()

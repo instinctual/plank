@@ -15,6 +15,15 @@ Linux qualification rules are unchanged. Qualify the identical
 Client package on both macOS 26.7 and macOS 27; compilation alone is not streaming,
 audio, input or tablet acceptance.
 
+## Native Apple clients
+
+Share fixes and features across PLANK Vision, the iPad pilot and the native
+Mac pilot by default. Check all three callers even when a report names one
+device. Put common behavior, reusable SwiftUI views and regression tests in
+`apps/apple-client/shared/`. Keep platform-specific presentation, OS APIs
+and hardware integration in the relevant target. Verify shared changes on
+all three build targets. The Qt desktop Client has a separate implementation.
+
 ## Project Structure & Module Organization
 
 This repository is in late integration and production hardening. It has a
@@ -40,8 +49,8 @@ Keep host/client protocol changes synchronized. Preserve the upstream history an
 
 The public AVP tablet accessory is part of the Client stack. Keep its code and drawing fixtures in this repository. Do not add private infrastructure
 repositories as submodules or require their code or credentials to build.
-Wake PC defaults off. Desktop Clients require administrator policy. PLANK
-Vision uses an opt-in switch under Settings → General. Only an explicit
+Wake PC defaults off. Qt desktop Clients require administrator policy. The
+three native Apple clients use the same opt-in control. Only an explicit
 action on an offline saved workstation may contact the PLANK Relay wake
 service. Keep magic packets and MAC addresses out of all Clients.
 

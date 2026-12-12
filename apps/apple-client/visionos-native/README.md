@@ -39,7 +39,10 @@ until you verify the workstation through the normal connection dialog.
 sign-in. Check the address and ask your administrator to verify the Host.
 Neither identity warning offers Wake PC.
 
-Use **Connection** for the name, address and port. **Displays** previews the
+Under **Connection**, enter the address or hostname first. For a hostname
+such as \`edit01.example.org\`, Vision suggests \`edit01\` as the bookmark name.
+You can change it at any time. With an IP address, enter a name yourself.
+Use the separate **Port** field for a nonstandard port. **Displays** previews the
 desktop at the selected proportions. **Video** sets the capture source,
 encoding profile, frame rate and starting encoder target. Two bookmarks for
 the same address can use different settings. Changing the live encoder

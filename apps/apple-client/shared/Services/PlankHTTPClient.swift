@@ -220,6 +220,7 @@ final class PlankHTTPClient: @unchecked Sendable {
         guard identity.supportsAuthentication else { throw PlankHTTPError.invalidResponse("Unknown workstation.") }
         return probe.macHost
     }
+#endif
 
     // Never reuse a sign-in session or send credentials during a bookmark poll.
     static func bookmarkStatus(_ host: HostBookmark) async -> PlankBookmarkStatus {
@@ -239,7 +240,6 @@ final class PlankHTTPClient: @unchecked Sendable {
             return .offline
         }
     }
-#endif
 
     init(host: HostBookmark, polling: Bool = false, trustStore: PlankHostTrust = .standard) throws {
         self.endpoint = host.endpoint
