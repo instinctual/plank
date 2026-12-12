@@ -31,6 +31,12 @@ def main():
         "ZoomPolicyChecks": ["ios-native/Sources/PlankIPadZoom.swift", "ios-native/Tests/ZoomPolicyChecks.swift"],
         "InputPolicyChecks": ["ios-native/Tests/InputPolicyChecks.swift"],
         "PencilPolicyChecks": ["ios-native/Tests/PencilPolicyChecks.swift"],
+        "ControlContactChecks": ["ios-native/Sources/PlankIPadControlContactPolicy.swift",
+                                 "ios-native/Tests/ControlContactChecks.swift"],
+        "CustomControlChecks": ["shared/Input/PlankPencilModifiers.swift",
+                                "ios-native/Sources/PlankIPadPencilPadSettings.swift",
+                                "ios-native/Sources/PlankIPadCustomControlModel.swift",
+                                "ios-native/Tests/CustomControlChecks.swift"],
     }
     receipts = []
     for name, extra in cases.items():

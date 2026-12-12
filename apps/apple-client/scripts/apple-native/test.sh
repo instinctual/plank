@@ -59,7 +59,16 @@ for name in HostTrust LiveBitrate; do
         "$vision/Tests/Plank${name}Tests.swift" -o "$output/$name"
     "$output/$name"
 done
-for name in Presentation MouseCapture SessionStartupDeadline WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery RelayApprovalRoutes; do
+# Exercise approval, stored identities and reconnects against the shared
+# fixtures without opening a real Keychain or starting a drawing session.
+for name in DrawingHandoff DrawingMigration DrawingTrustState RelayPicker RelayTransport; do
+    xcrun --sdk macosx swiftc -Onone -parse-as-library -DPLANK_TABLET_RELAY \
+        "$shared/Models/PlankDrawingHandoff.swift" "$shared/Models/PlankRelayRegistry.swift" \
+        "$shared/Services/PlankDrawingIdentityStore.swift" \
+        "$vision/Tests/Plank${name}Tests.swift" -o "$output/$name"
+    "$output/$name"
+done
+for name in Presentation MouseCapture ControlReceiver SessionStartupDeadline WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery RelayApprovalRoutes; do
     command=(xcrun --sdk macosx swiftc -Onone -parse-as-library
         "$shared/Services/Plank${name}.swift")
     if [[ $name == SessionStartupDeadline ]]; then

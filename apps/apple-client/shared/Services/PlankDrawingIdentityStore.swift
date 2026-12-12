@@ -61,8 +61,7 @@ enum PlankDrawingIdentityAccounts {
         return String(account.dropFirst(identityPrefix.count))
     }
 
-    // The two legacy labels, reproduced here so the planner stays free of the
-    // relay pairing unit (which links the relay C symbols).
+    // Keep migration and reconnects on the same original Keychain labels.
     static func legacyAddressAccount(address: String, port: Int) -> String {
         "relay-\(address):\(port)"
     }
@@ -74,10 +73,8 @@ enum PlankDrawingIdentityAccounts {
 
 /// The pure part of §10.9. It decides, it never writes.
 enum PlankDrawingMigrationPlanner {
-    /// Legacy accounts that describe the one Relay the saved route state names.
-    /// `useSavedPairing` and `useManualPairing` already copy a pinned key
-    /// between these two labels, so they are exactly the accounts that must
-    /// agree before a single identity-indexed record can represent them.
+    /// Earlier versions could store the same pin under a Bonjour service and
+    /// an address. Both records must agree before adopting that identity.
     static func candidateAccounts(for defaults: PlankLegacyRouteDefaults) -> [String] {
         var accounts: [String] = []
         if let name = defaults.serviceName, let domain = defaults.serviceDomain,

@@ -43,7 +43,8 @@ enum PlankRelayKeys {
     }
 
     static func clientPrivateKey() throws -> Data {
-        if let existing = try read("client-private") {
+        let account = PlankDrawingIdentityAccounts.clientPrivateAccount
+        if let existing = try read(account) {
             guard existing.count == 32 else { throw PlankRelayError.crypto }
             return existing
         }
@@ -52,16 +53,8 @@ enum PlankRelayKeys {
             throw PlankRelayError.random
         }
         let data = Data(key)
-        try write(data, account: "client-private")
+        try write(data, account: account)
         return data
-    }
-
-    static func relayAccount(address: String, port: UInt16) -> String {
-        "relay-\(address):\(port)"
-    }
-
-    static func serviceAccount(name: String, domain: String) -> String {
-        "relay-service-\(name).\(domain)"
     }
 
     static func savedConnection(preferManualFallback: Bool = false) ->
@@ -71,7 +64,7 @@ enum PlankRelayKeys {
            let name = defaults.string(forKey: "plank.vision.relayServiceName"),
            let domain = defaults.string(forKey: "plank.vision.relayServiceDomain"),
            !name.isEmpty, !domain.isEmpty {
-            let account = serviceAccount(name: name, domain: domain)
+            let account = PlankDrawingIdentityAccounts.legacyServiceAccount(name: name, domain: domain)
             // Discovery is local-subnet only. A previously verified address may
             // still be routable when the selected Bonjour service is not.
             // Keep the service's pinned key so a stale/reassigned IP cannot
@@ -95,7 +88,7 @@ enum PlankRelayKeys {
               !address.isEmpty, port > 0,
               let endpointPort = NWEndpoint.Port(rawValue: port) else { return nil }
         return (.hostPort(host: NWEndpoint.Host(address), port: endpointPort),
-                relayAccount(address: address, port: port))
+                PlankDrawingIdentityAccounts.legacyAddressAccount(address: address, port: Int(port)))
     }
 
     static func hasSavedPairing() -> Bool {
@@ -586,9 +579,7 @@ final class PlankRelayHandoffInbox: ObservableObject {
         case .desktopSessionActive:
             deferredDescriptor = descriptor
             state = .deferredUntilDisconnect(name: descriptor.displayName)
-        case let .drawingIdentityMismatch(saved, received):
-            // The pin is not replaced and the approval is not deleted.
-            _ = (saved, received)
+        case .drawingIdentityMismatch:
             state = .identityChanged(name: descriptor.displayName)
         case .needsExplicitApproval:
             // One transient registration sheet per link; a duplicate link or a

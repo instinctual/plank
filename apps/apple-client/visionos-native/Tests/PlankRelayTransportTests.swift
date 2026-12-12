@@ -30,6 +30,9 @@ import Foundation
         registry.register(PlankDrawingRouteSelection(drawingIdentity: identity, displayName: "Studio Relay", routes: [route], bluetoothIdentifier: uuid))
         _ = registry.request(.relay(identity), desktopSessionActive: false)
         precondition(registry.activeRelay?.connectionRoutes == [.network(route), .bluetooth(uuid)])
+        precondition(registry.activeRelay?.connectionRoute(attempt: 0) == .network(route))
+        precondition(registry.activeRelay?.connectionRoute(attempt: 1) == .bluetooth(uuid))
+        precondition(registry.activeRelay?.connectionRoute(attempt: 2) == .network(route))
         _ = registry.requestTransport(.bluetooth, identity: identity, desktopSessionActive: true)
         precondition(registry.activeRelay?.transport == .automatic)
         let pending = PlankRelayRegistryCodec.decode(PlankRelayRegistryCodec.encode(registry))!

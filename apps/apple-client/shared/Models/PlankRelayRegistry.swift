@@ -53,8 +53,9 @@ struct PlankRegisteredRelay: Equatable {
         }
     }
     func connectionRoute(attempt: Int) -> PlankRelayDrawingRoute? {
-        guard !connectionRoutes.isEmpty else { return nil }
-        return connectionRoutes[((attempt % connectionRoutes.count) + connectionRoutes.count) % connectionRoutes.count]
+        let routes = connectionRoutes
+        guard !routes.isEmpty else { return nil }
+        return routes[((attempt % routes.count) + routes.count) % routes.count]
     }
 }
 
@@ -370,8 +371,8 @@ struct PlankRelayStatus: Equatable {
 
 // MARK: - First-time drawing approval (transient registration sheet)
 
-/// Holds one validated descriptor while the user completes PLANK's existing
-/// physical drawing approval. It decides; the caller performs Keychain writes.
+/// Keep one validated descriptor while Relay Setup grants drawing access.
+/// The caller verifies the proof and saves the pin in the Keychain.
 struct PlankRelayRegistration: Equatable {
     private(set) var pending: PlankDrawingHandoffDescriptor?
     private(set) var approving = false
