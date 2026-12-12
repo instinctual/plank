@@ -7,6 +7,8 @@ import selectors
 import socket
 import struct
 import termios
+import threading
+import time
 
 from .network import Connection, TCPServer
 from .raw_drawing import RawDrawingBridge
@@ -53,8 +55,9 @@ class L2CAPConnection(Connection):
 
     def receive_raw(self, data):
         if self.raw_bridge is None:
-            self.raw_bridge = RawDrawingBridge(self)
-        self.raw_bridge.append(data)
+            self.server.start_drawing(self, data)
+        else:
+            self.raw_bridge.append(data)
 
     def readable(self):
         return self.raw_bridge is None or self.raw_bridge.readable()
@@ -116,6 +119,45 @@ class L2CAPConnection(Connection):
                 break
 
 
+class DrawingPump:
+    """Own one channel-3 socket pair, independent of the GLib management loop."""
+
+    def __init__(self, connection, first_packet):
+        self.connections = {connection}
+        self.selector = selectors.DefaultSelector()
+        self.stopping = threading.Event()
+        self.thread = threading.Thread(target=self.run, args=(connection, first_packet),
+                                       name='plank-drawing', daemon=True)
+        # Transfer once, before any write interest or management claim exists.
+        connection.server.selector.unregister(connection.sock)
+        connection.server.connections.remove(connection)
+        connection.server = self
+        try:
+            self.thread.start()
+        except RuntimeError:
+            connection.close()
+            self.selector.close()
+            raise OSError('Could not start drawing transport.') from None
+
+    def run(self, connection, first_packet):
+        try:
+            connection.raw_bridge = RawDrawingBridge(connection)
+            connection.raw_bridge.append(first_packet)
+            while not connection.closed and not self.stopping.is_set():
+                # Level-triggered readiness continues immediately for bursts.
+                # Only idle expiry and shutdown need the timeout.
+                for key, events in self.selector.select(0.1):
+                    if connection.closed:
+                        break
+                    key.data.ready(events)
+                connection.tick(time.monotonic())
+        except (OSError, ValueError, BufferError):
+            pass  # A failed local connection closes just this channel.
+        finally:
+            connection.close()
+            self.selector.close()
+
+
 class L2CAPServer(TCPServer):
     connection_type = L2CAPConnection
 
@@ -124,6 +166,7 @@ class L2CAPServer(TCPServer):
         self.selector = selectors.DefaultSelector()
         self.connections, self.listeners = set(), []
         self.identifiers = itertools.count()
+        self.drawing = []
         try:
             sock = listener(address, address_type)
             self.listeners.append(sock)
@@ -135,7 +178,21 @@ class L2CAPServer(TCPServer):
             self.close()
             raise
 
+    def at_capacity(self):
+        # Only the GLib thread owns this list. A transfer consumes the same
+        # slot it had before handoff. Never create an unbounded worker queue.
+        self.drawing = [pump for pump in self.drawing if pump.thread.is_alive()]
+        return len(self.connections) + len(self.drawing) >= 8
+
+    def start_drawing(self, connection, data):
+        self.drawing.append(DrawingPump(connection, data))
+
     def close(self):
+        for pump in self.drawing:
+            pump.stopping.set()
+        for pump in self.drawing:
+            pump.thread.join()
+        self.drawing.clear()
         # Closing Bluetooth must not erase the independently running TCP port.
         for connection in list(self.connections):
             connection.close()

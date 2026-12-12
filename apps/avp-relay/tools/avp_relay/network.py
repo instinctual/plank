@@ -216,6 +216,9 @@ class TCPServer:
             return usable_addresses([self.host], families)
         return local_addresses(families)
 
+    def at_capacity(self):
+        return len(self.connections) >= 8
+
     def poll(self):
         for key, events in self.selector.select(0):
             if key.data:
@@ -227,7 +230,7 @@ class TCPServer:
                         sock, _ = key.fileobj.accept()
                     except BlockingIOError:
                         break
-                    if len(self.connections) >= 8:
+                    if self.at_capacity():
                         sock.close()
                     else:
                         try:

@@ -10,7 +10,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
-from avp_relay.l2cap import L2CAPConnection
+from avp_relay.l2cap import L2CAPConnection, L2CAPServer
 from avp_relay.network import Connection, MAX_PENDING
 from avp_relay.native import ProtocolError
 from avp_relay.raw_drawing import RawDrawingBridge
@@ -66,13 +66,11 @@ class BridgeTests(unittest.TestCase):
         self.core.release.assert_not_called()
     def test_fragmented_l2cap_preface_selects_raw_not_setup_or_echo(self):
         self.owner.channel = None; self.owner.raw_bridge = None
-        with patch('avp_relay.l2cap.RawDrawingBridge', return_value=self.bridge) as factory:
-            self.owner.receive(b'PLTR')
-            factory.assert_not_called()
-            self.owner.receive(b'LEC1\x03opaque-noise')
-            factory.assert_called_once_with(self.owner)
-        self.pump()
-        self.assertEqual(self.raw.recv(4096), b'opaque-noise')
+        self.owner.receive(b'PLTR')
+        self.server.start_drawing.assert_not_called()
+        self.owner.receive(b'LEC1\x03opaque-noise')
+        self.server.start_drawing.assert_called_once_with(self.owner, b'opaque-noise')
+        self.bridge.close()
         self.core.claim.assert_not_called()
 
     def test_eof_drains_already_received_output_before_close(self):
@@ -125,5 +123,75 @@ class BridgeTests(unittest.TestCase):
         connection = PlainTCP(self.server, b)
         try: connection.receive(b'PLTRTCP1\x03')
         finally: connection.close(); a.close()
+
+
+@unittest.skipUnless(sys.platform == 'linux', 'abstract sockets and SO_PEERCRED require Linux')
+class DrawingPumpTests(unittest.TestCase):
+    def setUp(self):
+        name = 'plank-pump-test-' + str(os.getpid()) + '-' + str(time.monotonic_ns())
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(listener.close)
+        listener.settimeout(1)
+        listener.bind('\0' + name)
+        listener.listen(1)
+        self.server = L2CAPServer.__new__(L2CAPServer)
+        self.server.connections, self.server.listeners, self.server.drawing = set(), [], []
+        self.server.selector = selectors.DefaultSelector()
+        self.server.core = Mock()
+        self.server.identifiers = itertools.count()
+        self.left, peer = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        self.left.settimeout(1)
+        self.addCleanup(self.left.close)
+        self.addCleanup(self.server.close)
+        self.owner = SimulatedLE(self.server, peer)
+        self.server.connections.add(self.owner)
+        with patch('avp_relay.l2cap.RawDrawingBridge',
+                   lambda owner: RawDrawingBridge(owner, name=name, resolve=lambda: (os.getuid(), None))):
+            self.left.send(b'PLTRLEC1\x03initial')
+            self.server.poll()
+            self.raw, _ = listener.accept()
+        self.addCleanup(self.raw.close)
+        self.raw.settimeout(1)
+        self.assertEqual(self.raw.recv(64), b'initial')
+        self.assertFalse(self.server.connections)
+        self.assertFalse(self.server.selector.get_map())
+
+    def test_full_duplex_burst_without_management_ticks(self):
+        packets = [bytes([i]) * 64 for i in range(64)]
+        for packet in packets:
+            self.left.send(packet)
+        expected = b''.join(packets)
+        self.raw.sendall(expected)
+        def collect(sock):
+            received = bytearray()
+            while len(received) < len(expected):
+                chunk = sock.recv(4096)
+                self.assertTrue(chunk)
+                received.extend(chunk)
+            self.assertEqual(bytes(received), expected)
+        collect(self.left)
+        collect(self.raw)
+        self.server.core.claim.assert_not_called()
+        self.server.core.receive.assert_not_called()
+        self.server.core.release.assert_not_called()
+
+    def test_shutdown_and_capacity_include_transferred_sockets(self):
+        self.server.connections = set(range(7))
+        self.assertTrue(self.server.at_capacity())
+        self.server.connections.clear()
+        worker = self.server.drawing[0].thread
+        self.server.close()
+        self.assertFalse(worker.is_alive())
+        self.assertTrue(self.owner.closed)
+        self.assertEqual(self.raw.recv(64), b'')
+        self.assertEqual(self.left.recv(64), b'')
+
+    def test_daemon_eof_retires_worker_without_any_glib_poll(self):
+        self.raw.close()
+        self.server.drawing[0].thread.join(1)
+        self.assertFalse(self.server.at_capacity())
+        self.assertFalse(self.server.drawing)
+        self.assertEqual(self.left.recv(64), b'')
+
 
 if __name__ == '__main__': unittest.main()
