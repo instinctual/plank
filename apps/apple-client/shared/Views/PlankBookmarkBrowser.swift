@@ -13,6 +13,7 @@ private struct PlankBookmarkBrowser: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var monitor = PlankBookmarkMonitor()
     @StateObject private var wake = PlankRelayWake()
+    @State private var removing: HostBookmark?
     @AppStorage(PlankRelayWake.enabledKey) private var enabled = false
 
     func body(content: Content) -> some View {
@@ -22,6 +23,7 @@ private struct PlankBookmarkBrowser: ViewModifier {
             .environmentObject(client)
             .environmentObject(monitor)
             .environmentObject(wake)
+            .environment(\.pendingBookmarkRemoval, $removing)
             .onChange(of: store.hosts) { _, saved in
                 wake.bookmarksChanged(saved)
                 if let selection, !saved.contains(where: { $0.id == selection }) { self.selection = nil }
@@ -48,21 +50,7 @@ private struct PlankBookmarkBrowser: ViewModifier {
                     .transition(.opacity)
                 }
             }
-            .plankBookmarkRemoval(store: store, client: client)
-    }
-}
-
-// The browser and the edit sheet each present their own confirmation. The
-// action stays attached to the original bookmark when a row menu closes.
-private struct PlankBookmarkRemoval: ViewModifier {
-    @ObservedObject var store: HostStore
-    @ObservedObject var client: PlankCoreClient
-    let didRemove: () -> Void
-    @State private var removing: HostBookmark?
-
-    func body(content: Content) -> some View {
-        content
-            .environment(\.pendingBookmarkRemoval, $removing)
+            // The menu can close or selection can change before confirmation.
             .confirmationDialog("Remove Bookmark?", isPresented: Binding(
                 get: { removing != nil }, set: { if !$0 { removing = nil } }
             ), titleVisibility: .visible, presenting: removing) { host in
@@ -70,7 +58,6 @@ private struct PlankBookmarkRemoval: ViewModifier {
                     guard client.sessionPolicy(for: host).allowsRemoval,
                           store.remove(host, protecting: client.liveBookmarkID) else { return }
                     client.invalidateBookmark(host)
-                    didRemove()
                 }
                 .disabled(!client.sessionPolicy(for: host).allowsRemoval)
                 Button("Cancel", role: .cancel) {}
@@ -83,11 +70,6 @@ private struct PlankBookmarkRemoval: ViewModifier {
 extension View {
     func plankBookmarkBrowser(store: HostStore, client: PlankCoreClient, selection: Binding<UUID?>) -> some View {
         modifier(PlankBookmarkBrowser(store: store, client: client, selection: selection))
-    }
-
-    func plankBookmarkRemoval(store: HostStore, client: PlankCoreClient,
-                              didRemove: @escaping () -> Void = {}) -> some View {
-        modifier(PlankBookmarkRemoval(store: store, client: client, didRemove: didRemove))
     }
 }
 
@@ -150,7 +132,6 @@ struct PlankAddBookmarkButton: View {
     }
 }
 
-/// Present the confirmation on the browser, never on a transient menu item.
 struct PlankBookmarkActions: View {
     let host: HostBookmark
     var menu = false
@@ -178,20 +159,12 @@ struct PlankBookmarkManagement: View {
     let host: HostBookmark
     var editDisabled = false
     let edit: () -> Void
-
-    var body: some View {
-        Button("Edit Bookmark", systemImage: "pencil", action: edit)
-            .disabled(editDisabled)
-        PlankRemoveBookmarkButton(host: host)
-    }
-}
-
-struct PlankRemoveBookmarkButton: View {
-    let host: HostBookmark
     @EnvironmentObject private var client: PlankCoreClient
     @Environment(\.pendingBookmarkRemoval) private var pendingRemoval
 
     var body: some View {
+        Button("Edit Bookmark", systemImage: "pencil", action: edit)
+            .disabled(editDisabled)
         Button("Remove Bookmark", systemImage: "trash", role: .destructive) {
             pendingRemoval?.wrappedValue = host
         }

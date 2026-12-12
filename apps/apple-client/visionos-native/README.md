@@ -57,8 +57,8 @@ target in the toolbar leaves the bookmark intact.
 
 Open the **…** menu at the top right of the selected bookmark to choose
 **Edit Bookmark** or **Remove Bookmark**. You can also press and hold the
-saved row or remove it under **Edit Bookmark → Connection**. Confirm the
-name and address to remove the bookmark and its saved window size.
+saved row to see both actions. Confirm the name and address to remove
+the bookmark and its saved window size.
 Disconnect a live or reconnecting session before removing its bookmark.
 
 Vision defaults to **60 fps**. For Linux Hosts, choose a lower preset or

@@ -4,7 +4,6 @@ struct AddHostView: View {
     private enum Page: String, CaseIterable { case connection = "Connection", displays = "Displays", video = "Video" }
     @State private var page: Page = .connection
 
-    @Environment(\.dismiss) private var dismiss
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
 
@@ -27,8 +26,6 @@ struct AddHostView: View {
                 }
             }
             .plankDetectHost($draft)
-            .plankBookmarkRemoval(store: store, client: client) { dismiss() }
-            .environmentObject(client)
         }
     }
 
@@ -38,9 +35,6 @@ struct AddHostView: View {
             if let detectedMac = draft.detectedMac {
                 LabeledContent("Host", value: detectedMac ? "macOS" : "Linux")
             }
-        }
-        if !draft.isNew, let saved = store.hosts.first(where: { $0.id == draft.host.id }) {
-            Section { PlankRemoveBookmarkButton(host: saved) }
         }
     }
 

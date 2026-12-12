@@ -92,12 +92,13 @@ General**, iPad **Client Options** or native Mac **Settings**. Only manual
 offline bookmarks qualify. Earlier addresses without origin tracking count
 as manual. Check that discovery, online Hosts and identity warnings never
 offer wake. Try a wake request with an accepting relay and a rejecting
-relay. Verify the banner after the menu closes and the separate **Online**
-status when the Host responds.
+relay. Check that acceptance fades after five seconds, failures stay visible,
+and the bookmark still reports **Online** when the Host responds.
 
-**Remove Bookmark** requires confirmation. Check a duplicate endpoint, the
-active desktop's removal lock, cancellation and the Vision editor. The
-saved window width should disappear only for the removed bookmark. The
+**Remove Bookmark** requires confirmation. In Vision check both the detail
+header menu and the saved row menu. The editor has no removal control.
+Check a duplicate endpoint, the active desktop's removal lock and cancellation.
+The saved window width should disappear only for the removed bookmark. The
 Host key is independent of the bookmark list.
 
 The visible browser polls public [Host status](protocol/host-version.md)
