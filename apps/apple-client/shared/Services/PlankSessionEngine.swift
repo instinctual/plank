@@ -17,6 +17,9 @@ struct PlankVideoProgress: Sendable {
     let frameGaps: UInt64
     let averageDecodeMilliseconds: Double
     let decoder: String
+#if os(visionOS)
+    var readings = PlankToolbarReadings()
+#endif
 }
 
 // The Rust endpoint synchronizes its input and video queues independently.
@@ -365,6 +368,10 @@ struct PlankSessionEngine: Sendable {
             var decodeNanos: UInt64 = 0
             var decodeCalls: UInt64 = 0
             var lastVideoReport = DispatchTime.now().uptimeNanoseconds
+#if os(visionOS)
+            let meter = plank_vision_meter_create(lastVideoReport, timing.presentedCount)
+            defer { plank_vision_meter_destroy(meter) }
+#endif
             var lastDecodedFrameTime = lastVideoReport
             var lastFrameTime = UInt64(0)
             var recovery = PlankVideoDecoderRecovery()
@@ -462,8 +469,8 @@ struct PlankSessionEngine: Sendable {
                     if reportTime - lastVideoReport >= 1_000_000_000 {
                         if shouldReportVideoProgress() {
                             var stats = PlankVisionVideoStats()
-                            _ = plank_vision_transport_video_stats(transport, &stats)
-                            onVideoProgress(PlankVideoProgress(
+                            let statsResult = plank_vision_transport_video_stats(transport, &stats)
+                            var progress = PlankVideoProgress(
                                 received: receivedFrames,
                                 decoded: decodedFrames,
                                 keyFrames: keyFrames,
@@ -474,7 +481,28 @@ struct PlankSessionEngine: Sendable {
                                     Double(decodeNanos) / Double(decodeCalls) / 1_000_000,
                                 decoder: "VideoToolbox · \(profile.title) · " +
                                     (profile.apple ? "BT.709" : "RGB identity")
-                            ))
+                            )
+#if os(visionOS)
+                            if statsResult == PLANK_VISION_TRANSPORT_OK {
+                                let rates = plank_vision_meter_sample(meter, reportTime, stats.video_bytes_received,
+                                    decodedFrames, timing.presentedCount, stats.fec_source_symbols,
+                                    stats.fec_symbols_missing, stats.fec_symbols_unrecovered)
+#if !targetEnvironment(simulator)
+                                if rates.presented_fps >= 0 { progress.readings.fps = rates.presented_fps }
+#endif
+                                if rates.mbps >= 0 { progress.readings.videoMbps = rates.mbps }
+                                if rates.decoded_fps >= 0 { progress.readings.decodedFPS = rates.decoded_fps }
+                                if decodeCalls != 0 { progress.readings.decodeMilliseconds = progress.averageDecodeMilliseconds }
+                                if rates.loss_before >= 0 { progress.readings.lossBefore = rates.loss_before }
+                                if rates.loss_after >= 0 { progress.readings.lossAfter = rates.loss_after }
+                                if stats.quic_rtt_us > 0 {
+                                    progress.readings.rttMilliseconds = Int((Double(stats.quic_rtt_us) / 1000).rounded())
+                                }
+                            }
+#else
+                            _ = statsResult
+#endif
+                            onVideoProgress(progress)
                         }
                         decodeNanos = 0
                         decodeCalls = 0

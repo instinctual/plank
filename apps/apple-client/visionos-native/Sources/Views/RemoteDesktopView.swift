@@ -38,8 +38,7 @@ private final class PlankDisplayTimingHint: NSObject, ObservableObject {
 struct RemoteDesktopView: View {
     let host: HostBookmark
     @ObservedObject var client: PlankCoreClient
-    @Binding var allowWindowResizing: Bool
-    let resetWindowSize: () -> Void
+    @Binding var resizeRequest: UUID?
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("plank.vision.keyboardFunctionKeyMode") private var keyboardFunctionKeyMode = KeyboardFunctionKeyMode.pc.rawValue
     @AppStorage("plank.vision.showStatistics") private var showStatistics = false
@@ -50,7 +49,10 @@ struct RemoteDesktopView: View {
     @State private var keyboardFocusGeneration = 0
     @State private var mouseReleaseGeneration = 0
     @State private var mouseTrackingGeneration = 0
-    @State private var showingSessionControls = false
+    @AppStorage("plank.vision.pinSessionToolbar") private var toolbarPinned = false
+    @State private var toolbar = PlankSessionToolbar()
+    @State private var toolbarFocusGeneration = 0
+    private var showingSessionControls: Bool { toolbar.panel != nil || resizeRequest != nil }
     @StateObject private var controlWindows = PlankSessionControlWindows()
     @StateObject private var mouseCapture = PlankMouseCaptureRequest()
     @AppStorage(PlankMouseSensitivity.storageKey) private var mouseSensitivity = PlankMouseSensitivity.defaultValue
@@ -101,10 +103,12 @@ struct RemoteDesktopView: View {
         }
         .ignoresSafeArea()
         .ornament(attachmentAnchor: .scene(.top), contentAlignment:
-                    Alignment3D(horizontal: .center, vertical: .sessionControlsAttachment, depth: .back)) {
+                    Alignment3D(horizontal: .center, vertical: .bottom, depth: .back)) {
             sessionControlsOrnament
+                .padding(.bottom, 12)
         }
         .onAppear {
+            toolbar.restore(pinned: toolbarPinned)
             mouseCapture.beginDesktop()
             applyAudioVolume()
             PlankAudioOutput.shared.setSceneActive(scenePhase != .background)
@@ -127,6 +131,12 @@ struct RemoteDesktopView: View {
         .onChange(of: audioVolume) { _, _ in applyAudioVolume() }
         .onChange(of: audioMuted) { _, _ in applyAudioVolume() }
         .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }
+        .onChange(of: client.resumingAfterSleep) { _, resuming in
+            if resuming {
+                resizeRequest = nil
+                toolbar.restore(pinned: toolbarPinned)
+            }
+        }
 #if PLANK_TABLET_RELAY
         .onChange(of: client.waitingForTablet) { _, waiting in
             if waiting { mouseReleaseGeneration &+= 1 }
@@ -148,6 +158,7 @@ struct RemoteDesktopView: View {
                             releaseGeneration: mouseReleaseGeneration,
                             trackingGeneration: mouseTrackingGeneration,
                             controlsPresented: showingSessionControls,
+                            toolbarFocusGeneration: toolbarFocusGeneration,
                             mouseSensitivity: mouseSensitivity,
                             controlWindows: controlWindows,
                             sceneInBackground: scenePhase == .background,
@@ -282,46 +293,68 @@ struct RemoteDesktopView: View {
                 // evaluates the registered window instead of treating every
                 // inactive notification as a departure.
                 if phase == .background {
-                    showingSessionControls = false
+                    toolbar.restore(pinned: toolbarPinned)
                     client.setTabletActive(false)
                 }
             }
     }
 
     private var sessionControlsOrnament: some View {
-            // Anchor at the button, independent of the expanded menu height.
-            // The whole menu participates in layout and hit testing; an overlay
-            // outside a button-sized ornament would not own its full surface.
-            VStack(spacing: 8) {
-                sessionControlsButton
-                if showingSessionControls {
-                    PlankSessionControls(
-                        client: client, volume: $audioVolume, muted: $audioMuted,
-                        allowWindowResizing: $allowWindowResizing,
-                        mouseSensitivity: $mouseSensitivity,
-                        resetWindowSize: resetWindowSize,
-                        onDone: { showingSessionControls = false }
-                    )
-                    .glassBackgroundEffect()
+        Group {
+            if resizeRequest != nil {
+                HStack(spacing: 16) {
+                    Label("Drag a corner", systemImage: "arrow.up.left.and.arrow.down.right")
+                    Button("Done") { resizeRequest = nil }
+                        .buttonStyle(.borderedProminent)
                 }
+                .padding(.leading, 20)
+                .padding(.trailing, 8)
+                .padding(.vertical, 8)
+                .glassBackgroundEffect(in: Capsule())
+            } else if toolbar.expanded {
+                PlankSessionControls(
+                    host: host, client: client, metrics: client.toolbarMetrics,
+                    controlWindows: controlWindows, toolbar: $toolbar,
+                    volume: $audioVolume, muted: $audioMuted,
+                    mouseSensitivity: $mouseSensitivity,
+                    resize: {
+                        resizeRequest = UUID()
+                        toolbar.restore(pinned: toolbarPinned)
+                    },
+                    togglePin: {
+                        toolbar.togglePin()
+                        toolbarPinned = toolbar.pinned
+                        returnFromToolbarButton()
+                    }
+                )
+            } else {
+                Button {
+                    toolbar.reveal()
+                    returnFromToolbarButton()
+                } label: {
+                    Image(systemName: audioMuted ? "speaker.slash.fill" : "slider.horizontal.3")
+                        .font(.title3)
+                        .frame(width: 56, height: 56)
+                }
+                .buttonStyle(.borderless)
+                .glassBackgroundEffect(in: Circle())
+                .accessibilityLabel("Show session toolbar")
+                .accessibilityIdentifier("plank.toolbar.reveal")
             }
-            .alignmentGuide(.sessionControlsAttachment) { _ in 52 }
-            .background(SessionControlWindowMarker(owner: controlWindows))
+        }
+        .background(SessionControlWindowMarker(owner: controlWindows))
+        .task(id: toolbar) {
+            guard toolbar.autoHides else { return }
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            toolbar.hideIfIdle()
+        }
     }
 
-    /// One compact button; the controls themselves stay hidden until opened.
-    private var sessionControlsButton: some View {
-        Button {
-            showingSessionControls.toggle()
-        } label: {
-            Image(systemName: audioMuted ? "speaker.slash" : "slider.horizontal.3")
-                .font(.footnote)
-                .frame(width: 20, height: 20)
-        }
-        .buttonStyle(.borderless)
-        .padding(8)
-        .glassBackgroundEffect()
-        .accessibilityLabel("Session controls")
+    private func returnFromToolbarButton() {
+        // A pin or reveal button can briefly become key without opening a
+        // panel. Restore input only from this session's registered ornament.
+        toolbarFocusGeneration &+= 1
+        requestKeyboardFocus()
     }
 
     private func applyAudioVolume() {
@@ -594,14 +627,6 @@ private final class VideoSurfaceView: UIView {
     }
 }
 
-private enum SessionControlsAttachment: AlignmentID {
-    static func defaultValue(in context: ViewDimensions) -> CGFloat { context[.top] + 52 }
-}
-
-private extension VerticalAlignment {
-    static let sessionControlsAttachment = VerticalAlignment(SessionControlsAttachment.self)
-}
-
 /// Explicit ownership of the ornament's UIKit window. visionOS may host it
 /// outside the desktop's UIWindowScene; scene equality is not an ownership test.
 @MainActor
@@ -639,7 +664,7 @@ final class PlankSessionControlWindows: ObservableObject {
     }
 }
 
-private struct SessionControlWindowMarker: UIViewRepresentable {
+struct SessionControlWindowMarker: UIViewRepresentable {
     let owner: PlankSessionControlWindows
 
     func makeUIView(context: Context) -> Marker {

@@ -13,6 +13,7 @@
 #include "PlankPencilImageConversion.h"
 #if defined(PLANK_VISION_VIDEO_SAMPLES)
 #include "PlankVideoSamples.h"
+#include "PlankVisionMeter.h"
 #endif
 
 #if defined(PLANK_TABLET_RELAY)

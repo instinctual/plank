@@ -7,10 +7,9 @@ struct PlankDesktopWindow: View {
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
     @SceneStorage("plank.vision.desktopBookmark") private var previousBookmark: String?
-    @AppStorage("plank.vision.allowWindowResizing") private var allowWindowResizing = false
+    @State private var resizeRequest: UUID?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
-    @State private var resetGeneration = 0
 
     private var liveID: UUID? {
         client.hasActiveDesktopSession ? client.activeHostID : nil
@@ -28,6 +27,7 @@ struct PlankDesktopWindow: View {
         }
         .onChange(of: liveID, initial: true) { _, id in
             // Never persist a login or begin a connection during scene restoration.
+            resizeRequest = nil
             if let id { previousBookmark = id.uuidString }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -47,6 +47,7 @@ struct PlankDesktopWindow: View {
     }
 
     private func updateActivity(_ phase: ScenePhase, unlocked: Bool) {
+        if phase == .background || !unlocked { resizeRequest = nil }
         client.desktopActivity(active: phase == .active && unlocked,
                                background: phase == .background || !unlocked)
     }
@@ -62,11 +63,8 @@ struct PlankDesktopWindow: View {
         let maximum = layout.size(width: PlankWindowSize.widths.upperBound)
         return ZStack {
             if liveID == host.id {
-                RemoteDesktopView(host: host, client: client, allowWindowResizing: $allowWindowResizing) {
-                    PlankWindowSize.reset(host.id)
-                    resetGeneration &+= 1
-                }
-                .id(host.id)
+                RemoteDesktopView(host: host, client: client, resizeRequest: $resizeRequest)
+                    .id(host.id)
             } else {
                 disconnected(host: host)
             }
@@ -74,9 +72,10 @@ struct PlankDesktopWindow: View {
         .frame(minWidth: minimum.width, maxWidth: maximum.width,
                minHeight: minimum.height, maxHeight: maximum.height)
         .background {
-            WindowGeometryConfigurator(layout: layout, allowsResize: allowWindowResizing,
-                                       resetGeneration: resetGeneration)
-                .allowsHitTesting(false)
+            WindowGeometryConfigurator(layout: layout, request: liveID == host.id ? resizeRequest : nil) { finished in
+                if resizeRequest == finished { resizeRequest = nil }
+            }
+            .allowsHitTesting(false)
         }
         .ignoresSafeArea()
     }
@@ -103,7 +102,7 @@ struct PlankDesktopWindow: View {
                     Button("Reconnect") { client.resumeDesktop(for: host) }
                         .buttonStyle(.borderedProminent)
                 }
-                Button("Show Workstations") { openWindow(id: "plank-browser") }
+                Button("Show Bookmarks") { openWindow(id: "plank-browser") }
             }
         }
         .multilineTextAlignment(.center)
@@ -142,8 +141,8 @@ extension PlankCoreClient {
 
 private struct WindowGeometryConfigurator: UIViewRepresentable {
     let layout: PlankWindowSize
-    let allowsResize: Bool
-    let resetGeneration: Int
+    let request: UUID?
+    let endRequest: (UUID) -> Void
 
     func makeUIView(context: Context) -> GeometryView { GeometryView() }
 
@@ -162,29 +161,38 @@ private struct WindowGeometryConfigurator: UIViewRepresentable {
             if let settings { gesture.finish(layout: settings.layout) }
             guard let scene = window?.windowScene else { return }
             observer = scene.observe(\.effectiveGeometry) { [weak self] _, _ in
-                DispatchQueue.main.async { [weak self] in self?.recordResize() }
+                // Sample a fast drag before a later update can replace its
+                // interactive geometry. SwiftUI state changes are deferred.
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { self?.recordResize() }
+                } else {
+                    DispatchQueue.main.async { [weak self] in self?.recordResize() }
+                }
             }
             requestSize(in: scene, restoreWidth: true)
         }
 
         func configure(_ next: WindowGeometryConfigurator) {
-            let reset = settings?.resetGeneration != next.resetGeneration
             let changedLayout = settings?.layout != next.layout
-            guard changedLayout || reset || settings?.allowsResize != next.allowsResize else { return }
-            if let settings {
-                if reset { gesture = .init() }
-                else { gesture.finish(layout: settings.layout) }
-            }
+            guard changedLayout || settings?.request != next.request else { return }
+            if let settings { gesture.finish(layout: settings.layout) }
             settings = next
             guard let scene = window?.windowScene else { return }
-            requestSize(in: scene, restoreWidth: changedLayout || reset)
+            requestSize(in: scene, restoreWidth: changedLayout)
         }
 
         private func recordResize() {
-            guard let settings, settings.allowsResize, let scene = window?.windowScene else { return }
+            guard let settings, let request = settings.request, let scene = window?.windowScene else { return }
             let geometry = scene.effectiveGeometry
-            gesture.observe(width: geometry.coordinateSpace.bounds.width,
-                            interactive: geometry.isInteractivelyResizing, layout: settings.layout)
+            if gesture.observe(width: geometry.coordinateSpace.bounds.width,
+                               interactive: geometry.isInteractivelyResizing, layout: settings.layout) {
+                DispatchQueue.main.async { [weak self] in self?.finish(request) }
+            }
+        }
+
+        private func finish(_ request: UUID) {
+            guard let settings, settings.request == request else { return }
+            settings.endRequest(request)
         }
 
         private func requestSize(in scene: UIWindowScene, restoreWidth: Bool) {
@@ -196,9 +204,11 @@ private struct WindowGeometryConfigurator: UIViewRepresentable {
                 preferences.maximumSize = settings.layout.size(width: PlankWindowSize.widths.upperBound)
             }
             // The property is optional, so explicitly request the nonresizable case.
-            preferences.resizingRestrictions = settings.allowsResize ? .uniform : UIWindowScene.ResizingRestrictions.none
-            scene.requestGeometryUpdate(preferences) { error in
+            let request = settings.request
+            preferences.resizingRestrictions = request != nil ? .uniform : UIWindowScene.ResizingRestrictions.none
+            scene.requestGeometryUpdate(preferences) { [weak self] error in
                 NSLog("PLANK window geometry update failed: %@", error.localizedDescription)
+                if let request { DispatchQueue.main.async { [weak self] in self?.finish(request) } }
             }
         }
     }

@@ -44,6 +44,12 @@ final class PlankTimingCapture: @unchecked Sendable {
 
     private let lock = NSLock()
     private var enabled = false
+#if os(visionOS)
+    // The toolbar only needs a counter, even when timing capture is off.
+    private var displayed: UInt64 = 0
+    private var lastDisplayed: UInt64?
+    var presentedCount: UInt64 { lock.withLock { displayed } }
+#endif
     private var window = Window()
     private var session = "-"
     private var sessionStart: UInt64 = 0
@@ -62,6 +68,10 @@ final class PlankTimingCapture: @unchecked Sendable {
     func beginSession(_ label: String) {
         lock.lock()
         session = label
+#if os(visionOS)
+        lastDisplayed = nil
+        displayed = 0
+#endif
         sessionStart = now()
         lastRoll = sessionStart
         lines = 0
@@ -133,14 +143,24 @@ final class PlankTimingCapture: @unchecked Sendable {
     /// Metal's completion handler supplies actual presentation host time.
     /// Layout redraws reuse the frame ID and do not count as new video frames.
     func presented(frameID: UInt64, time: Double) {
-        record { w, _ in
-            guard time.isFinite && time > 0 else { w.skipped += 1; return }
-            if w.lastPresentedFrame == frameID { w.repeated += 1; return }
-            w.presented += 1
-            if w.lastPresent > 0 { w.maxPresentGap = max(w.maxPresentGap, time - w.lastPresent) }
-            w.lastPresent = time
-            w.lastPresentedFrame = frameID
+        lock.lock()
+        defer { lock.unlock() }
+        guard time.isFinite && time > 0 else {
+            if enabled { window.skipped += 1 }
+            return
         }
+#if os(visionOS)
+        if lastDisplayed != frameID {
+            displayed &+= 1
+            lastDisplayed = frameID
+        }
+#endif
+        guard enabled else { return }
+        if window.lastPresentedFrame == frameID { window.repeated += 1; return }
+        window.presented += 1
+        if window.lastPresent > 0 { window.maxPresentGap = max(window.maxPresentGap, time - window.lastPresent) }
+        window.lastPresent = time
+        window.lastPresentedFrame = frameID
     }
 
     /// Called about once per second from the video receive thread.

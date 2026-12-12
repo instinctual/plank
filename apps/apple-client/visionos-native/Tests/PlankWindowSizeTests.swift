@@ -15,12 +15,14 @@ struct PlankWindowSizeTests {
         var gesture = PlankWindowSize.Gesture()
 
         precondition(single.preferred(in: defaults) == standard)
-        gesture.observe(width: 900, interactive: false, layout: single, defaults: defaults)
+        precondition(!gesture.observe(width: 900, interactive: false, layout: single, defaults: defaults))
         precondition(single.preferred(in: defaults) == standard, "ignore programmatic layout")
-        gesture.observe(width: 1500, interactive: true, layout: single, defaults: defaults)
+        precondition(!gesture.observe(width: 1500, interactive: true, layout: single, defaults: defaults))
         gesture.observe(width: 1700, interactive: true, layout: single, defaults: defaults)
         precondition(single.preferred(in: defaults) == standard, "avoid writes during drag")
-        gesture.observe(width: 1920, interactive: false, layout: single, defaults: defaults)
+        precondition(gesture.observe(width: 1920, interactive: false, layout: single, defaults: defaults))
+        precondition(!gesture.observe(width: 1920, interactive: false, layout: single, defaults: defaults),
+                     "exactly one completion per drag")
         let restored = PlankWindowSize(bookmarkID: id, pixelWidth: 1920, pixelHeight: 1080)
         precondition(restored.preferred(in: defaults) == CGSize(width: 1920, height: 1080))
         precondition(dual.preferred(in: defaults) == CGSize(width: 1920, height: 810))
@@ -37,10 +39,10 @@ struct PlankWindowSizeTests {
         gesture.observe(width: 640, interactive: true, layout: single, defaults: defaults)
         gesture.observe(width: 0, interactive: false, layout: single, defaults: defaults)
         precondition(single.preferred(in: defaults).width == 640, "ignore zero-sized teardown")
-        PlankWindowSize.reset(id, in: defaults)
+        PlankWindowSize.forgetBookmark(id, in: defaults)
         gesture.observe(width: 1600, interactive: false, layout: single, defaults: defaults)
-        precondition(single.preferred(in: defaults) == standard, "reset survives a resize notification")
+        precondition(single.preferred(in: defaults) == standard, "removed bookmark stays forgotten")
         precondition(other.preferred(in: defaults).width == 2560, "independent bookmarks")
-        print("Vision bookmark sizing, resize completion, reset and aspect ratio passed.")
+        print("Vision bookmark sizing, one-shot resize, deletion and aspect ratio passed.")
     }
 }

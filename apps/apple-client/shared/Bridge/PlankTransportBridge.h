@@ -20,6 +20,9 @@ typedef struct PlankVisionVideoFrame {
 
 typedef struct PlankVisionVideoStats {
     uint64_t frames_received;
+    uint64_t video_bytes_received;
+    uint64_t fec_source_symbols;
+    uint64_t fec_symbols_missing;
     uint64_t receive_drops;
     uint64_t fec_symbols_unrecovered;
     // Input packets the native endpoint has handed to QUIC. Comparing this

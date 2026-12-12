@@ -411,6 +411,9 @@ int32_t plank_vision_transport_video_stats(
         return PLANK_VISION_TRANSPORT_ERROR;
     }
     stats->frames_received = native_stats.video_frames_received;
+    stats->video_bytes_received = native_stats.video_bytes_received;
+    stats->fec_source_symbols = native_stats.video_fec_source_symbols;
+    stats->fec_symbols_missing = native_stats.video_fec_source_symbols_missing;
     stats->receive_drops = native_stats.video_receive_drops;
     stats->fec_symbols_unrecovered =
         native_stats.video_fec_source_symbols_unrecovered;

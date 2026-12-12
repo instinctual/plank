@@ -159,7 +159,7 @@ struct AddHostView: View {
                 Button("Remove Workstation", role: .destructive) {
                     guard let editingHost, !isSessionActive else { return }
                     client.invalidateBookmark(editingHost)
-                    PlankWindowSize.reset(editingHost.id)
+                    PlankWindowSize.forgetBookmark(editingHost.id)
                     store.remove(editingHost)
                     dismiss()
                 }

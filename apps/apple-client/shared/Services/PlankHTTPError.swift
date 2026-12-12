@@ -9,7 +9,7 @@ enum PlankHTTPError: LocalizedError, Sendable {
 
     var errorDescription: String? {
         switch self {
-        case .signInRequired: return "The Host needs a new sign-in. Open Workstations to continue."
+        case .signInRequired: return "The Host needs a new sign-in. Open your bookmarks to continue."
         case .invalidAddress:
             return "The workstation address is invalid."
         case .invalidCertificate:

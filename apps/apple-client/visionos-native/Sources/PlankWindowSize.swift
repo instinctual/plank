@@ -19,7 +19,7 @@ struct PlankWindowSize: Equatable {
         "plank.vision.desktopWidth.\(id.uuidString)"
     }
 
-    static func reset(_ id: UUID, in defaults: UserDefaults = .standard) {
+    static func forgetBookmark(_ id: UUID, in defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: key(id))
     }
 
@@ -37,11 +37,16 @@ struct PlankWindowSize: Equatable {
     struct Gesture {
         private var lastWidth: CGFloat?
 
+        /// Only an interactive-to-idle transition completes a resize request.
+        /// Geometry updates from enabling handles or restoring a window do not.
+        @discardableResult
         mutating func observe(width: CGFloat, interactive: Bool, layout: PlankWindowSize,
-                              defaults: UserDefaults = .standard) {
-            guard interactive || lastWidth != nil else { return }
+                              defaults: UserDefaults = .standard) -> Bool {
+            guard interactive || lastWidth != nil else { return false }
             if width.isFinite && PlankWindowSize.widths.contains(width) { lastWidth = width }
-            if !interactive { finish(layout: layout, defaults: defaults) }
+            guard !interactive else { return false }
+            finish(layout: layout, defaults: defaults)
+            return true
         }
 
         mutating func finish(layout: PlankWindowSize, defaults: UserDefaults = .standard) {

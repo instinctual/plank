@@ -250,6 +250,9 @@ final class PlankCoreClient: ObservableObject {
     private var stoppingStreamTask: Task<Void, Never>?
     private var streamGeneration = UUID()
 #if os(visionOS)
+    let toolbarMetrics = PlankToolbarMetrics()
+    private(set) var activeVideo: PlankVideoSelection?
+    private(set) var activePayload: UInt32?
     private var sleepRecovery = PlankSleepRecovery()
     private var wakeTask: Task<Void, Never>?
     private var wakeExpiry: Task<Void, Never>?
@@ -544,6 +547,7 @@ final class PlankCoreClient: ObservableObject {
 
 #if os(visionOS)
         cancelWake()
+        resetToolbar()
 #endif
         let previousStreamTask = streamTask ?? stoppingStreamTask
         previousStreamTask?.cancel()
@@ -718,6 +722,8 @@ final class PlankCoreClient: ObservableObject {
                 self.transitionCredentials = nil
                 self.lastAuthentication = activeAuthentication
 #if os(visionOS)
+                self.activeVideo = launch.video
+                self.activePayload = launch.udpPayloadMTU
                 self.sleepRecovery.begin(launch.wake)
 #endif
                 self.sessionLocalDisplayLayout = localDisplayLayout
@@ -777,7 +783,14 @@ final class PlankCoreClient: ObservableObject {
                         self.audioDiagnosticText = progress.summary
                     }
                 },
-                shouldReportVideoProgress: { [videoDiagnostics] in videoDiagnostics.isEnabled },
+                shouldReportVideoProgress: { [videoDiagnostics] in
+#if os(visionOS)
+                    // Keep the last ten seconds of loss while the bar is folded.
+                    return true
+#else
+                    return videoDiagnostics.isEnabled
+#endif
+                },
                 liveBitrate: sessionBitrate,
                 beforeTransportClose: closePhysicalCapture
             ) { [weak self] frame in
@@ -804,8 +817,11 @@ final class PlankCoreClient: ObservableObject {
                 }
             } onVideoProgress: { [weak self] progress in
                 Task { @MainActor [weak self] in
-                    guard let self, self.streamGeneration == generation,
-                          self.videoDiagnostics.isEnabled else { return }
+                    guard let self, self.streamGeneration == generation else { return }
+#if os(visionOS)
+                    self.toolbarMetrics.readings = progress.readings
+#endif
+                    guard self.videoDiagnostics.isEnabled else { return }
                     let shown = self.latestFrame?.frameNumber ?? 0
                     self.videoDiagnosticText =
                         "Received \(progress.received) · decoded \(progress.decoded) · shown \(shown)\n" +
@@ -1208,7 +1224,18 @@ final class PlankCoreClient: ObservableObject {
         return awaitStreamClosure(taskToStop, generation: closingGeneration)
     }
 
+#if os(visionOS)
+    private func resetToolbar() {
+        activeVideo = nil
+        activePayload = nil
+        toolbarMetrics.readings = PlankToolbarReadings()
+    }
+#endif
+
     private func clearPresentation() {
+#if os(visionOS)
+        resetToolbar()
+#endif
         audioWarning = nil
         latestFrame = nil
         remoteCursor = nil

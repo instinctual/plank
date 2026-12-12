@@ -42,6 +42,7 @@ struct RemoteInputSurface: UIViewControllerRepresentable {
     let releaseGeneration: Int
     let trackingGeneration: Int
     let controlsPresented: Bool
+    let toolbarFocusGeneration: Int
     let mouseSensitivity: Double
     @ObservedObject var controlWindows: PlankSessionControlWindows
     let sceneInBackground: Bool
@@ -98,6 +99,7 @@ struct RemoteInputSurface: UIViewControllerRepresentable {
         view.addGestureRecognizer(mousePress)
         context.coordinator.inputView = view
         context.coordinator.controlsPresented = controlsPresented
+        context.coordinator.toolbarFocusGeneration = toolbarFocusGeneration
         context.coordinator.controlWindows = controlWindows
         context.coordinator.sceneInBackground = sceneInBackground
         context.coordinator.sceneIsActive = sceneIsActive
@@ -148,6 +150,10 @@ struct RemoteInputSurface: UIViewControllerRepresentable {
             for interaction in view.interactions {
                 (interaction as? UIPointerInteraction)?.invalidate()
             }
+        }
+        if context.coordinator.toolbarFocusGeneration != toolbarFocusGeneration {
+            context.coordinator.toolbarFocusGeneration = toolbarFocusGeneration
+            if !controlsPresented { context.coordinator.returnFocusFromControls() }
         }
         if context.coordinator.trackingGeneration != trackingGeneration {
             context.coordinator.trackingGeneration = trackingGeneration
@@ -201,6 +207,7 @@ struct RemoteInputSurface: UIViewControllerRepresentable {
         private var sawPhysicalMouseMotion = false
         private var lastPhysicalMouseMotion = 0.0
         var controlsPresented = false
+        var toolbarFocusGeneration = 0
         var mouseSensitivity = PlankMouseSensitivity.defaultValue
         weak var controlWindows: PlankSessionControlWindows?
         var sceneInBackground = false
@@ -278,7 +285,7 @@ struct RemoteInputSurface: UIViewControllerRepresentable {
         }
 
         func returnFocusFromControls() {
-            // Only an explicit close of this session's controls may reclaim
+            // Only a deliberate action in this session's controls may reclaim
             // its desktop. Never make the window key on arbitrary raw motion.
             DispatchQueue.main.async { [weak self] in
                 guard let self, let window = self.inputView?.window,
