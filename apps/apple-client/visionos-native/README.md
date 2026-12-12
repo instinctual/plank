@@ -67,9 +67,9 @@ for credentials. The headset must decode that exact profile in VideoToolbox
 hardware. If that fails, select a different profile under **Video**.
 **Video** on the toolbar shows the decoder and frame counts. The simulator
 may lack suitable hardware. For a stutter investigation, enable **Settings →
-General → Log video performance**. Each session writes up to 900 one-second
-summaries of frame delivery, decoding and display to the system log. No
-picture or sound is recorded.
+General → Logging → Log video performance**. Each session writes up to 900
+one-second summaries of frame delivery, decoding and display to the system
+log. No picture or sound is recorded.
 
 A damaged frame triggers a request for a clean picture. A quiet desktop
 that already has a good image needs no refresh. If the hardware decoder

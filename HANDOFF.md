@@ -154,8 +154,9 @@ On a headset with each updated Host, try Sign In and Return separately.
 Check that rejected credentials, a duplicate submit and changing bookmarks
 during sign-in never start an unintended stream. Compare short removal,
 a sleep longer than the QUIC timeout, five-minute expiry and a deliberate
-disconnect. Test replacement by another Client. Use **General → Log video
-performance** to compare the last app event with the Host's disconnect time.
+disconnect. Test replacement by another Client. Use **General → Logging →
+Log video performance** to compare the last app event with the Host's
+disconnect time.
 
 Verify that each profile produces correct color or explicitly fails the
 hardware check. Compare the Pencil reference image, lost keyframe recovery,

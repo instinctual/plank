@@ -67,7 +67,7 @@ struct SettingsView: View {
         }
         Section {
             Toggle("Log video performance", isOn: $timingCapture)
-        } header: { Text("Video") } footer: {
+        } header: { Text("Logging") } footer: {
             Text("Logs frame delivery, decoding and display times once a second for up to 15 minutes. No picture or sound is recorded.")
         }
         Section("About") {
