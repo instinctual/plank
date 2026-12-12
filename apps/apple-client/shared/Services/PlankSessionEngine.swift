@@ -8,21 +8,6 @@ enum PlankHostFeature {
     static let tabletRelayRequired = rawHidTablet | rawHidFocusSuspend
 }
 
-#if os(visionOS)
-typealias PlankVideoProgress = PlankToolbarReadings
-#else
-struct PlankVideoProgress: Sendable {
-    let received: UInt64
-    let decoded: UInt64
-    let keyFrames: UInt64
-    let receiveDrops: UInt64
-    let fecUnrecovered: UInt64
-    let frameGaps: UInt64
-    let averageDecodeMilliseconds: Double
-    let decoder: String
-}
-#endif
-
 // The Rust endpoint synchronizes its input and video queues independently.
 // Keep it alive until the input sender has exited before destroying it.
 private final class PlankTransportHandle: @unchecked Sendable {
@@ -291,7 +276,7 @@ struct PlankSessionEngine: Sendable {
         liveBitrate: PlankLiveBitrate? = nil,
         beforeTransportClose: @escaping @Sendable () -> Void = {},
         onFrame: @escaping @Sendable (PlankRenderedFrame) -> Void,
-        onVideoProgress: @escaping @Sendable (PlankVideoProgress) -> Void,
+        onVideoProgress: @escaping @Sendable (PlankToolbarReadings) -> Void,
         onCursor: @escaping @Sendable (PlankCursorUpdate) -> Void,
         onHostFeatures: @escaping @Sendable (UInt32) -> Void,
         onRawHid: @escaping @Sendable (Data) -> Void,
@@ -369,13 +354,10 @@ struct PlankSessionEngine: Sendable {
             var decodeNanos: UInt64 = 0
             var decodeCalls: UInt64 = 0
             var lastVideoReport = DispatchTime.now().uptimeNanoseconds
-#if os(visionOS)
             let meter = plank_vision_meter_create(lastVideoReport, timing.renderedCount)
             defer { plank_vision_meter_destroy(meter) }
-#else
             var keyFrames: UInt64 = 0
             var frameGaps: UInt64 = 0
-#endif
             var lastDecodedFrameTime = lastVideoReport
             var lastFrameTime = UInt64(0)
             var recovery = PlankVideoDecoderRecovery()
@@ -429,11 +411,9 @@ struct PlankSessionEngine: Sendable {
                             "The remote input channel stopped unexpectedly" + Self.failureSuffix(transport)
                         )
                     }
-#if os(visionOS)
                     if inputQueue.takePictureRequest() {
                         try Self.requestPicture(transport)
                     }
-#endif
                     var payloadSize = 0
                     let result = plank_vision_transport_receive_video(
                         transport, &frame, &payload,
@@ -475,7 +455,6 @@ struct PlankSessionEngine: Sendable {
                             var stats = PlankVisionVideoStats()
                             let decodeMilliseconds = decodeCalls == 0 ? nil :
                                 Double(decodeNanos) / Double(decodeCalls) / 1_000_000
-#if os(visionOS)
                             var progress = PlankToolbarReadings(
                                 decodeMilliseconds: decodeMilliseconds,
                                 receivedFrames: receivedFrames,
@@ -495,20 +474,9 @@ struct PlankSessionEngine: Sendable {
                                     progress.rttMilliseconds = Int((Double(stats.quic_rtt_us) / 1000).rounded())
                                 }
                             }
-#else
-                            _ = plank_vision_transport_video_stats(transport, &stats)
-                            let progress = PlankVideoProgress(
-                                received: receivedFrames,
-                                decoded: decodedFrames,
-                                keyFrames: keyFrames,
-                                receiveDrops: stats.receive_drops,
-                                fecUnrecovered: stats.fec_symbols_unrecovered,
-                                frameGaps: frameGaps,
-                                averageDecodeMilliseconds: decodeMilliseconds ?? 0,
-                                decoder: "VideoToolbox · \(profile.title) · " +
-                                    (profile.apple ? "BT.709" : "RGB identity")
-                            )
-#endif
+                            progress.keyFrames = keyFrames
+                            progress.frameGaps = frameGaps
+                            progress.decoder = "VideoToolbox · \(profile.title) · " + (profile.apple ? "BT.709" : "RGB identity")
                             onVideoProgress(progress)
                         }
                         decodeNanos = 0
@@ -543,13 +511,11 @@ struct PlankSessionEngine: Sendable {
                     receivedFrames &+= 1
                     lastFrameTime = reportTime
                     timing.arrival(size: payloadSize)
-#if !os(visionOS)
                     if frame.flags & 1 != 0 { keyFrames &+= 1 }
                     if let lastReceivedFrameNumber,
                        frame.frame_number > lastReceivedFrameNumber + 1 {
                         frameGaps &+= frame.frame_number - lastReceivedFrameNumber - 1
                     }
-#endif
                     lastReceivedFrameNumber = frame.frame_number
 
                     // The independent control receiver keeps running throughout
@@ -632,14 +598,12 @@ struct PlankSessionEngine: Sendable {
                 inputQueue.stop()
                 plank_vision_transport_stop_input(transport)
                 await sender.value
-#if os(visionOS)
                 var failure = PlankVisionTransportFailure()
                 _ = plank_vision_transport_first_failure(transport, &failure, nil, 0)
                 if failure.kind == UInt32(PLANK_VISION_FAILURE_TERMINATED) {
                     // The failure snapshot already recorded the lane, state and reason.
                     throw PlankSessionError.lostTransport
                 }
-#endif
                 throw error
             }
             NSLog("PLANK video summary: session=%@ elapsed=%.1fs decoder=[%@] received=%llu decoded=%llu",

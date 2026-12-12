@@ -43,7 +43,7 @@ struct PlankMacBrowser: View {
                             Button("Sign In") { authenticate(host) }
                                 .disabled(client.phase.isBusy || username.isEmpty || password.isEmpty)
                         case .authenticated:
-                            Button("Open Desktop") { start(host) }.buttonStyle(.borderedProminent).disabled(relay.sharing)
+                            ProgressView("Opening desktop…")
                         case .streaming, .startingSession:
                             Button("Show Desktop") {
                                 openWindow(id: "desktop")
@@ -89,16 +89,15 @@ struct PlankMacBrowser: View {
         guard !client.phase.isBusy, !username.isEmpty, !password.isEmpty else { return }
         let account = username, secret = password
         password = ""
-        Task { await client.authenticate(username: account, password: secret, for: host) }
-    }
-    private func start(_ host: HostBookmark) {
-        guard !relay.sharing else { return }
-        client.setTabletActive(true)
-        client.startSession(displaySize: host.spatialDisplaySize, frameRate: host.streamFrameRate,
-            videoBitrateKbps: host.videoBitrateKbps, secondDisplaySize: host.secondDisplaySize,
-            presentation: .separateWindows,
-            localDisplayLayout: host.secondDisplaySize == nil ? nil : PlankMacDisplayPriority.snapshot())
-        store.markConnected(host); openWindow(id: "desktop")
+        Task {
+            await client.signInAndStart(username: account, password: secret, for: host, store: store,
+                    presentation: .separateWindows,
+                    localDisplayLayout: host.secondDisplaySize == nil ? nil : PlankMacDisplayPriority.snapshot(),
+                    stillSelected: { host.sameDestination(as: selected) && !relay.sharing }) {
+                client.setTabletActive(true)
+                openWindow(id: "desktop")
+            }
+        }
     }
 }
 extension ConnectionPhase {
@@ -108,30 +107,31 @@ struct PlankMacBookmarkEditor: View {
     @EnvironmentObject private var store: HostStore
     @EnvironmentObject private var client: PlankCoreClient
     @State var draft: PlankBookmarkDraft
-    private var validCanvas: Bool {
-        PlankTopology.validCanvas(first: draft.host.spatialDisplaySize, second: draft.host.secondDisplaySize)
-    }
 
     var body: some View {
         PlankBookmarkEditor(store: store, client: client, isNew: draft.isNew,
-                            proposed: validCanvas ? draft.validated : nil) { submit in
+                            proposed: draft.validated) { submit in
             Form {
-                PlankBookmarkFields(draft: $draft, submit: submit)
-                Toggle("Two displays", isOn: Binding(get: { draft.host.secondDisplaySize != nil }, set: {
-                    draft.host.secondDisplaySize = $0 ? .standard : nil
-                }))
-                Picker(draft.host.secondDisplaySize == nil ? "Resolution" : "Left display", selection: $draft.host.spatialDisplaySize) { ForEach(SpatialDisplaySize.allCases) { Text($0.title).tag($0) } }
-                if draft.host.secondDisplaySize != nil {
-                    Picker("Right display", selection: Binding(get: { draft.host.secondDisplaySize ?? .standard }, set: { draft.host.secondDisplaySize = $0 })) {
+                Section("Workstation") { PlankBookmarkFields(draft: $draft, submit: submit) }
+                Section("Displays") {
+                    if !draft.isMac { Toggle("Two displays", isOn: $draft.useSecondDisplay) }
+                    Picker(draft.selectedSecondDisplay == nil ? "Resolution" : "Left display",
+                           selection: $draft.host.spatialDisplaySize) {
                         ForEach(SpatialDisplaySize.allCases) { Text($0.title).tag($0) }
                     }
-                    Text("Resolutions follow the Mac's left/right display order. A compatible Host also follows its primary display and connector order.").font(.caption).foregroundStyle(.secondary)
-                    if !validCanvas {
-                        Text("The combined width must be 8192 pixels or less.").foregroundStyle(.orange)
+                    if draft.selectedSecondDisplay != nil {
+                        Picker("Right display", selection: $draft.secondDisplaySize) {
+                            ForEach(SpatialDisplaySize.allCases) { Text($0.title).tag($0) }
+                        }
+                        if !draft.validCanvas {
+                            Text("The combined width must be 8192 pixels or less.").foregroundStyle(.orange)
+                        }
                     }
                 }
-                Picker("Refresh rate", selection: $draft.host.streamFrameRate) { ForEach(StreamFrameRate.presets, id: \.self) { Text("\($0) fps").tag($0) } }
+                PlankVideoFields(draft: $draft)
             }
+            .formStyle(.grouped).frame(height: 520)
+            .plankDetectHost($draft)
         }
     }
 }

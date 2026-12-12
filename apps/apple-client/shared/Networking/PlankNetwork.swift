@@ -1,8 +1,8 @@
 import Foundation
 
-/// One route per Vision connection. Display changes can retry the launch,
+/// One route per connection. Display changes can retry the launch,
 /// but the Host and the QUIC endpoint must see the same payload ceiling.
-struct PlankVisionNetwork: Sendable {
+struct PlankNetwork: Sendable {
     static let automaticKey = "plank.vision.automaticQuicMTU"
     static let manualKey = "plank.vision.quicUdpPayload"
     static let manualDefault = String(PLANK_QUIC_ZEROTIER_PAYLOAD)

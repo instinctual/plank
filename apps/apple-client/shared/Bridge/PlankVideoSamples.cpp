@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../../shared/Bridge/PlankVideoSamples.h"
+#include "PlankVideoSamples.h"
 #include "plank_encoding_profiles.h"
 #include "ffmpeg-testframes.h"
 // Only the chart bytes are shared. VideoToolbox needs no trailing padding.

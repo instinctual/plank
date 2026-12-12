@@ -217,13 +217,27 @@ final class PlankCoreClient: ObservableObject {
     private var httpClient: PlankHTTPClient?
     private var lastIdentity: PlankHostIdentity?
     private var connectedHost: HostBookmark?
-    private var transitionCredentials: (username: String, password: String)?
+    // The first display-worker transition can reuse credentials during
+    // startup only. An established stream never recovers with a password.
+    private var transitionExpiry: Task<Void, Never>?
+    private var transitionCredentials: (username: String, password: String, deadline: ContinuousClock.Instant)? {
+        didSet {
+            transitionExpiry?.cancel()
+            guard let deadline = transitionCredentials?.deadline else { transitionExpiry = nil; return }
+            transitionExpiry = Task { [weak self] in
+                do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+                guard !Task.isCancelled else { return }
+                self?.transitionCredentials = nil
+            }
+        }
+    }
+    private var resumePresentation: PlankDesktopPresentation = .combinedWindow
+    private var resumeLayout: PlankLocalDisplayLayout?
     private var lastAuthentication: PlankAuthentication?
     private var inputQueue = PlankInputQueue()
     private var streamTask: Task<Void, Never>?
     private var stoppingStreamTask: Task<Void, Never>?
     private var streamGeneration = UUID()
-#if os(visionOS)
     let toolbarMetrics = PlankToolbarMetrics()
     private(set) var activeVideo: PlankVideoSelection?
     private(set) var activePayload: UInt32?
@@ -232,7 +246,7 @@ final class PlankCoreClient: ObservableObject {
     private var reconnectTask: Task<Void, Never>?
     private var reconnectExpiry: Task<Void, Never>?
     var waitingForWorkstation: Bool { recovery.waiting }
-#else
+#if !os(visionOS)
     private let videoDiagnostics = PlankVideoDiagnosticsGate()
     @Published private(set) var videoDiagnosticsEnabled = false
     @Published private(set) var videoDiagnosticText = "Video starting…"
@@ -426,19 +440,17 @@ final class PlankCoreClient: ObservableObject {
             guard client === httpClient else { return }
             try Task.checkCancellation()
             try client.prepareSignIn(approving: change)
-#if os(visionOS)
             if let problem = host.videoProblem(mac: client.macHost) {
                 throw PlankHTTPError.invalidResponse(problem)
             }
             let video = host.videoSelection(mac: client.macHost)
-            let supported = await PlankVisionVideoProbe.shared.supports(video)
+            let supported = await PlankVideoProbe.shared.supports(video)
             guard client === httpClient else { return }
             try Task.checkCancellation()
             guard supported else {
                 throw PlankHTTPError.invalidResponse(
-                    "This headset could not decode \(video.profile.title) in hardware. Choose another encoding profile in Video.")
+                    "This device could not decode \(video.profile.title) in hardware. Choose another encoding profile in Video.")
             }
-#endif
             lastIdentity = identity
             phase = .needsCredentials(identity)
         } catch {
@@ -453,9 +465,7 @@ final class PlankCoreClient: ObservableObject {
     }
 
     private func clearSignIn() {
-#if os(visionOS)
         cancelRecovery()
-#endif
         httpClient?.cancel()
         httpClient = nil
         identityChange = nil
@@ -501,6 +511,8 @@ final class PlankCoreClient: ObservableObject {
             phase = .failed("The two display widths must total no more than 8192 pixels.")
             return
         }
+        resumePresentation = presentation
+        resumeLayout = localDisplayLayout
         connectedHost.secondDisplaySize = secondDisplaySize
         sessionTopology = nil
         sessionLocalDisplayLayout = nil
@@ -511,9 +523,7 @@ final class PlankCoreClient: ObservableObject {
         connectedHost.videoBitrateKbps = StreamBitrate.normalized(videoBitrateKbps)
         self.connectedHost = connectedHost
         resetStatistics()
-#if os(visionOS)
         cancelRecovery()
-#endif
         let previousStreamTask = streamTask ?? stoppingStreamTask
         previousStreamTask?.cancel()
 #if PLANK_TABLET_RELAY
@@ -666,30 +676,22 @@ final class PlankCoreClient: ObservableObject {
             let frameMailbox = PlankFrameMailbox()
             let cursorMailbox = PlankCursorMailbox()
             let host = connectedHost.address.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-#if os(visionOS)
-            let network = try await PlankVisionNetwork.resolve(
-                host: host, port: connectedHost.port, configured: PlankVisionNetwork.preference()
+            let network = try await PlankNetwork.resolve(
+                host: host, port: connectedHost.port, configured: PlankNetwork.preference()
             )
             let transportHost = network.host
             let udpPayloadMTU = network.payload
             NSLog("PLANK %@", network.summary)
-#else
-            // Preserve the iPad and native Mac pilots' existing launch policy.
-            let transportHost = host
-            let udpPayloadMTU = UInt32(PLANK_QUIC_MIN_PAYLOAD)
-#endif
             let (activeAuthentication, topology, launch) = try await prepareStream(
                 client: httpClient, authentication: authentication, host: connectedHost,
                 presentation: presentation, localDisplayLayout: localDisplayLayout, mtu: udpPayloadMTU)
             if self.streamGeneration == generation {
                 self.transitionCredentials = nil
                 self.lastAuthentication = activeAuthentication
-#if os(visionOS)
                 self.activeVideo = launch.video
                 self.activePayload = launch.udpPayloadMTU
                 self.activeRoute = network.routeDescription
                 self.recovery.begin(launch.wake)
-#endif
                 self.sessionLocalDisplayLayout = localDisplayLayout
                 self.sessionTopology = topology
             }
@@ -788,12 +790,7 @@ final class PlankCoreClient: ObservableObject {
 #else
                     guard self.videoDiagnosticsEnabled else { return }
                     let shown = self.latestFrame?.frameNumber ?? 0
-                    self.videoDiagnosticText =
-                        "Received \(progress.received) · decoded \(progress.decoded) · shown \(shown)\n" +
-                        "keys \(progress.keyFrames) · drops \(progress.receiveDrops) · " +
-                        "gaps \(progress.frameGaps) · FEC \(progress.fecUnrecovered) · " +
-                        String(format: "decode %.1f ms", progress.averageDecodeMilliseconds) +
-                        " · \(progress.decoder)"
+                    self.videoDiagnosticText = progress.summary
 #endif
                 }
             } onCursor: { [weak self] update in
@@ -890,7 +887,6 @@ final class PlankCoreClient: ObservableObject {
             hostSupportsNormalizedPen = false
             hostSupportsTabletRelay = false
             clearPresentation()
-#if os(visionOS)
             let now = ContinuousClock.now
             if case .streaming(let identity, let active, _) = phase,
                case PlankSessionError.lostTransport = error, recovery.lost(now: now) {
@@ -905,7 +901,6 @@ final class PlankCoreClient: ObservableObject {
                 return
             }
             cancelRecovery()
-#endif
             phase = .failed(Self.message(for: error))
         }
     }
@@ -914,7 +909,6 @@ final class PlankCoreClient: ObservableObject {
         client httpClient: PlankHTTPClient, authentication: PlankAuthentication, host connectedHost: HostBookmark,
         presentation: PlankDesktopPresentation, localDisplayLayout: PlankLocalDisplayLayout?, mtu udpPayloadMTU: UInt32
     ) async throws -> (PlankAuthentication, PlankTopology, PlankLaunchCredentials) {
-#if os(visionOS)
         if let problem = connectedHost.videoProblem(mac: httpClient.macHost) {
             throw PlankHTTPError.invalidResponse(problem)
         }
@@ -922,7 +916,6 @@ final class PlankCoreClient: ObservableObject {
             let (topology, credentials) = try await httpClient.launchMac(connectedHost, mtu: udpPayloadMTU)
             return (authentication, topology, credentials)
         }
-#endif
         let (readyAuthentication, hostTopology, applications) =
             try await loadSessionMetadata(
                 httpClient: httpClient,
@@ -979,7 +972,8 @@ final class PlankCoreClient: ObservableObject {
 
     private func renewForTransition(_ client: PlankHTTPClient,
                                     deadline: PlankSessionStartupDeadline) async throws -> PlankAuthentication {
-        guard let credentials = transitionCredentials else { throw PlankHTTPError.signInRequired }
+        guard client === httpClient, let credentials = transitionCredentials,
+              ContinuousClock.now < credentials.deadline else { throw PlankHTTPError.signInRequired }
         // A password is available for one automatic renewal during startup.
         // A denial is terminal, even though the Host uses 401 for expired tokens too.
         transitionCredentials = nil
@@ -1041,7 +1035,6 @@ final class PlankCoreClient: ObservableObject {
         phase = .failed(message)
     }
 
-#if os(visionOS)
     // The window owns these callbacks. Replacing the video view during
     // recovery is not a request to disconnect or open another window.
     func desktopActivity(active: Bool, background: Bool) {
@@ -1058,6 +1051,7 @@ final class PlankCoreClient: ObservableObject {
     }
 
     private func waitForWorkstation() {
+        reconnectExpiry?.cancel()
         guard let deadline = recovery.deadline else { return }
         let generation = streamGeneration
         reconnectExpiry = Task { [weak self] in
@@ -1071,6 +1065,19 @@ final class PlankCoreClient: ObservableObject {
     private func resumeWhenReady() {
         guard recovery.active, reconnectTask == nil, let deadline = recovery.deadline,
               let host = connectedHost, let client = httpClient, let identity = lastIdentity else { return }
+        if recovery.setupReady {
+            guard let authentication = recovery.launchWhenActive(now: .now) else {
+                endRecovery(PlankHTTPError.signInRequired)
+                return
+            }
+            NSLog("PLANK recovery: verified the previous session, reopening the desktop")
+            lastAuthentication = authentication
+            phase = .authenticated(identity, authentication)
+            startSession(displaySize: host.spatialDisplaySize, frameRate: host.streamFrameRate,
+                         videoBitrateKbps: host.videoBitrateKbps, secondDisplaySize: host.secondDisplaySize,
+                         presentation: resumePresentation, localDisplayLayout: resumeLayout)
+            return
+        }
         guard let grant = recovery.take(now: .now) else {
             endRecovery(PlankHTTPError.signInRequired)
             return
@@ -1078,20 +1085,18 @@ final class PlankCoreClient: ObservableObject {
         let generation = streamGeneration
         reconnectTask = Task { [weak self] in
             do {
+                var requestedAt = ContinuousClock.now
                 let authentication = try await PlankSessionRecovery.exchange(until: deadline) { [weak self] in
                     guard let self, streamGeneration == generation else { throw CancellationError() }
                     guard recovery.active else { return nil }
+                    requestedAt = .now
                     return try await client.redeem(grant)
                 }
                 guard let self, !Task.isCancelled, client === httpClient, streamGeneration == generation,
                       matchesDestination(host) else { return }
-                guard recovery.active else { endRecovery(PlankHTTPError.signInRequired); return }
-                NSLog("PLANK recovery: verified the previous session, reopening the desktop")
                 reconnectTask = nil
-                lastAuthentication = authentication
-                phase = .authenticated(identity, authentication)
-                startSession(displaySize: host.spatialDisplaySize, frameRate: host.streamFrameRate,
-                             videoBitrateKbps: host.videoBitrateKbps, secondDisplaySize: host.secondDisplaySize)
+                recovery.redeemed(authentication, requestedAt: requestedAt)
+                waitForWorkstation()
             } catch {
                 guard let self, !Task.isCancelled, streamGeneration == generation, client === httpClient else { return }
                 endRecovery(error)
@@ -1106,8 +1111,7 @@ final class PlankCoreClient: ObservableObject {
         } else {
             message = Self.message(for: error)
         }
-        cancelRecovery()
-        lastAuthentication = nil
+        clearSignIn()
         phase = .failed(message)
     }
 
@@ -1118,15 +1122,12 @@ final class PlankCoreClient: ObservableObject {
         reconnectTask = nil
         recovery = PlankSessionRecovery()
     }
-#endif
 
     func disconnectSession() {
         guard !isClosingSession else { return }
-#if os(visionOS)
         // Disconnect is an explicit end, including on older Hosts that
         // never issued a wake ticket. Never offer to reuse a spent login.
         clearSignIn()
-#endif
 #if PLANK_NATIVE_MAC_WACOM
         if let nativeWacom {
             self.nativeWacom = nil
@@ -1143,22 +1144,7 @@ final class PlankCoreClient: ObservableObject {
     }
 
     private func disconnectAfterCaptureRelease() {
-        transitionCredentials = nil
-        let resumable: (PlankHostIdentity, PlankAuthentication)?
-        switch phase {
-        case let .startingSession(identity, authentication),
-             let .streaming(identity, authentication, _):
-            resumable = (identity, authentication)
-        case let .authenticated(identity, authentication):
-            resumable = (identity, authentication)
-        default:
-            resumable = nil
-        }
-        if let resumable, lastAuthentication != nil {
-            finishDesktop(next: .authenticated(resumable.0, resumable.1))
-        } else {
-            finishDesktop(next: .idle)
-        }
+        finishDesktop(next: .idle)
     }
 
     @discardableResult
@@ -1196,12 +1182,11 @@ final class PlankCoreClient: ObservableObject {
 
     private func resetStatistics() {
         audioWarning = nil
-#if os(visionOS)
         activeVideo = nil
         activePayload = nil
         activeRoute = nil
         toolbarMetrics.readings = PlankToolbarReadings()
-#else
+#if !os(visionOS)
         videoDiagnosticText = "Video starting…"
         audioDiagnosticText = "Audio starting…"
 #endif
@@ -1363,9 +1348,12 @@ final class PlankCoreClient: ObservableObject {
 
     // Deliver just this credential submission's success. Phase also becomes
     // authenticated during a wake or retry, which must never open a window.
-    func authenticate(username: String, password: String, for host: HostBookmark,
-                      onSignIn: @MainActor () -> Void = {}) async {
-        guard case .needsCredentials = phase, matchesDestination(host),
+    func signInAndStart(username: String, password: String, for host: HostBookmark,
+                        store: HostStore, presentation: PlankDesktopPresentation = .combinedWindow,
+                        localDisplayLayout: PlankLocalDisplayLayout? = nil,
+                        stillSelected: @MainActor () -> Bool,
+                        didStart: @MainActor () -> Void = {}) async {
+        guard stillSelected(), case .needsCredentials = phase, matchesDestination(host),
               !username.isEmpty, !password.isEmpty else { return }
         guard let httpClient,
               let identity = lastIdentity else {
@@ -1375,15 +1363,29 @@ final class PlankCoreClient: ObservableObject {
 
         phase = .authenticating(identity)
         do {
-            transitionCredentials = (username, password)
             let authentication = try await httpClient.authenticate(
                 username: username,
                 password: password
             )
             guard self.httpClient === httpClient else { return }
+            if !httpClient.macHost {
+                transitionCredentials = (username, password, PlankSessionStartupDeadline(now: .now, waitingForRelease: false).deadline)
+            }
             lastAuthentication = authentication
             phase = .authenticated(identity, authentication)
-            onSignIn()
+            if stillSelected(), let current = store.hosts.first(where: { host.sameDestination(as: $0) }),
+               current.video == connectedHost?.video {
+                startSession(displaySize: current.spatialDisplaySize, frameRate: current.streamFrameRate,
+                             videoBitrateKbps: current.videoBitrateKbps, secondDisplaySize: current.secondDisplaySize,
+                             presentation: presentation, localDisplayLayout: localDisplayLayout)
+            }
+            if hasActiveDesktopSession {
+                store.markConnected(host)
+                didStart()
+            } else {
+                clearSignIn()
+                if case .authenticated = phase { phase = .idle }
+            }
         } catch {
             guard self.httpClient === httpClient else { return }
             transitionCredentials = nil

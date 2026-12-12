@@ -22,6 +22,7 @@ struct PlankIPadRoot: View {
     @Environment(\.scenePhase) private var scenePhase
     // Presentation callbacks may retain an earlier Environment snapshot.
     // Admission uses the latest phase delivered by SwiftUI's scene observer.
+    @State private var editingNetwork = false
     @State private var inputScenePhase = ScenePhase.inactive
     @State private var selectedID: UUID?
     @StateObject private var pencilRelay = PlankIPadPencilRelay()
@@ -88,6 +89,15 @@ struct PlankIPadRoot: View {
             username = ""
             password = ""
         }
+        .sheet(isPresented: $editingNetwork) {
+            NavigationStack {
+                Form { PlankNetworkFields() }
+                    .navigationTitle("Network")
+                    .toolbar { ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { editingNetwork = false }
+                    } }
+            }
+        }
         .sheet(isPresented: $add) {
             PlankIPadBookmarkEditor(store: store, client: client, draft: .init(defaultSize: PlankIPadDisplayOptions.defaultSize))
         }
@@ -115,7 +125,11 @@ struct PlankIPadRoot: View {
             // approved peer. Actual backgrounding still ends foreground sharing.
             if phase == .background && sharePencil { stopPencilSharing() }
             updateAdmission()
-            if phase == .background { password = ""; disconnect() }
+            client.desktopActivity(active: phase == .active, background: phase == .background)
+            if phase == .background {
+                password = ""
+                if !client.hasActiveDesktopSession { disconnect() }
+            }
         }
     }
     private var idleScreen: some View {
@@ -171,6 +185,7 @@ struct PlankIPadRoot: View {
                         .disabled(busy)
                     Menu {
                         PlankWakePreference()
+                        Button("Network…") { editingNetwork = true }
                         Button { startPencilSharing() } label: { Label("Share Apple Pencil",systemImage:"pencil.tip.crop.circle") }
                             .disabled(busy || scenePhase != .active)
                         Toggle("Ignore finger input",isOn:Binding(
@@ -197,7 +212,12 @@ struct PlankIPadRoot: View {
                 PlankIPadPencilPad(relay:pencilRelay,zoomController:sharingZoom)
             } else {
                 VStack(spacing:0) {
-                    if client.frameDimensions == nil { ProgressView("Starting desktop…").padding() }
+                    if client.waitingForWorkstation {
+                        HStack {
+                            ProgressView("Waiting for Workstation…")
+                            Button("Disconnect", role: .destructive, action: disconnect)
+                        }.padding()
+                    } else if client.frameDimensions == nil { ProgressView("Starting desktop…").padding() }
                     PlankIPadCanvas(client:client,router:router,functionKeyMode:KeyboardFunctionKeyMode(rawValue:keyboardMode) ?? .pc,
                         zoomController:desktopZoom)
                         .overlay(alignment:.topLeading) {
@@ -346,7 +366,7 @@ struct PlankIPadRoot: View {
                     .disabled(busy).onSubmit { authenticate(host) }
                 Button("Sign In") { authenticate(host) }.buttonStyle(.borderedProminent).disabled(busy || username.isEmpty || password.isEmpty)
             case .authenticated:
-                Button("Open Desktop") { start(host) }.buttonStyle(.borderedProminent).disabled(busy)
+                ProgressView("Opening desktop…")
             case let .failed(message):
                 Text(message).foregroundStyle(.orange).textSelection(.enabled)
                 Button("Reconnect") { connect(host) }.buttonStyle(.borderedProminent).disabled(busy)
@@ -376,14 +396,12 @@ struct PlankIPadRoot: View {
         credentialFocus = nil
         let account = username, secret = password
         password = ""
-        Task { await client.authenticate(username: account, password: secret, for: host) }
-    }
-    private func start(_ host: HostBookmark) {
-        guard !sharePencil else { return }
-        client.setTabletActive(inputScenePhase == .active)
-        client.startSession(displaySize: host.spatialDisplaySize, frameRate: host.streamFrameRate,
-                            videoBitrateKbps: host.videoBitrateKbps)
-        store.markConnected(host)
+        Task {
+            await client.signInAndStart(username: account, password: secret, for: host, store: store,
+                stillSelected: { host.sameDestination(as: self.host) && !sharePencil && inputScenePhase == .active }) {
+                    client.setTabletActive(true)
+                }
+        }
     }
     private func disconnect() {
         router.enabled = false
@@ -483,11 +501,10 @@ struct PlankIPadBookmarkEditor: View {
                     }
                     Text("Two landscape sizes with the same shape. The desktop keeps its proportions when you rotate the iPad.")
                         .font(.footnote).foregroundStyle(.secondary)
-                    Picker("Frame rate", selection: $draft.host.streamFrameRate) {
-                        ForEach(StreamFrameRate.presets, id: \.self) { Text("\($0) fps").tag($0) }
-                    }
                 }
+                PlankVideoFields(draft: $draft)
             }
+            .plankDetectHost($draft)
         }
     }
 }

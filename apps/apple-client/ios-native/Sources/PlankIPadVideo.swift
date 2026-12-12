@@ -77,7 +77,7 @@ final class PlankIPadVideoView: UIView {
         dimensions = PlankFrameDimensions(width: frame.width, height: frame.height)
         layoutVideo()
         metalVideo.isHidden = false
-        metalVideo.display(frame.pixelBuffer)
+        metalVideo.display(frame)
         layoutCursor()
     }
 

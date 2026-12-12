@@ -463,7 +463,7 @@ struct PlankIPadCustomControlsOverlay: UIViewRepresentable {
         var truncated = false
         var count: Int { seen.count }
 
-        mutating func inspect(_ recognizer: UIGestureRecognizer) {
+        @MainActor mutating func inspect(_ recognizer: UIGestureRecognizer) {
             let id = ObjectIdentifier(recognizer)
             guard !seen.contains(id) else { return }
             guard seen.count < Self.limit else { truncated = true; return }

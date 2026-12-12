@@ -9,6 +9,7 @@ import SwiftUI
     var keys: [(UInt16, Bool)] = []
     var tabletChanges = 0
     var disconnects = 0
+    func presentationFailed(surface: UUID, message: String) {}
     func disconnectSession() { disconnects += 1 }
     func setTabletActive(_ active: Bool) { tabletChanges += 1 }
     func registerVideoSurface(id: UUID, frame: (PlankRenderedFrame?) -> Void,
@@ -20,9 +21,10 @@ import SwiftUI
     func sendKey(code: UInt16, pressed: Bool, modifiers: UInt8) { keys.append((code, pressed)) }
     func pressKey(code: UInt16) {}
 }
-final class PlankMacMetalView: NSView {
-    var sourceCrop = CGRect(x: 0, y: 0, width: 1, height: 1)
-    func display(_ buffer: CVPixelBuffer) {}
+final class PlankMetalVideoView: NSView {
+    var onFailure: ((String) -> Void)?
+    func display(_ frame: PlankRenderedFrame, crop: CGRect) {}
+    func clear() {}
 }
 @MainActor final class OriginalDelegate: NSObject, NSWindowDelegate {
     var closes = 0

@@ -2,7 +2,7 @@ import Foundation
 
 /// Mac Hosts finish negotiation over pinned HTTPS before the media connection.
 /// Only the three required features are requested. No implicit profile changes.
-struct PlankMacDesktop {
+struct PlankMacHost {
     static let flags = 7897201
     let encoding: PlankVideoProfile
     static let transport = "plank-native/2"
@@ -41,7 +41,7 @@ struct PlankMacDesktop {
     }
 
     static func validate(_ response: [String: Any], encoding: PlankVideoProfile,
-                         launch: PlankMacDesktop? = nil) throws {
+                         launch: PlankMacHost? = nil) throws {
         let error = PlankHTTPError.invalidResponse("The Mac Host did not confirm \(encoding.title), stereo audio and input.")
         guard encoding.apple else { throw error }
         var expected = profiles(encoding)

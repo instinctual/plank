@@ -250,11 +250,11 @@ final class PlankHardwareVideoDecoder {
     }
 }
 
-#if os(visionOS)
+#if PLANK_NATIVE_VIDEO
 /// Run the actual decoder once per selected profile before requesting a
 /// password. The codec-level capability flag alone cannot qualify 4:4:4.
-actor PlankVisionVideoProbe {
-    static let shared = PlankVisionVideoProbe()
+actor PlankVideoProbe {
+    static let shared = PlankVideoProbe()
     private var verified = Set<PlankVideoSelection>()
 
     func supports(_ video: PlankVideoSelection) -> Bool {

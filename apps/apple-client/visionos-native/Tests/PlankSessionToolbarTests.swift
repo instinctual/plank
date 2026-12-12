@@ -74,6 +74,7 @@ struct PlankSessionToolbarTests {
         timing.presented(frameID: 59, time: 1)
         precondition(timing.renderedCount == 60)
         complete(60)
+        complete(59) // Delayed completion on a second output.
         timing.setEnabled(false)
         precondition(!timing.submitted())
         precondition(timing.renderedCount == 61)

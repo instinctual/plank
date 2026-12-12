@@ -33,7 +33,7 @@ struct PlankMacSurface: NSViewRepresentable {
 final class PlankMacInputView: NSView {
     let client: PlankCoreClient
     let surfaceID = UUID()
-    private let video = PlankMacMetalView(frame: .zero)
+    private let video = PlankMetalVideoView(frame: .zero)
     private let cursorOverlay = PlankMacCursorOverlay(frame: .zero)
     var windowChanged: (NSWindow?) -> Void = { _ in }
     private var width = 0, height = 0
@@ -62,6 +62,10 @@ final class PlankMacInputView: NSView {
     init(client: PlankCoreClient) {
         self.client = client; super.init(frame: .zero); wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor; addSubview(video)
+        video.onFailure = { [weak self] message in
+            guard let self else { return }
+            self.client.presentationFailed(surface: self.surfaceID, message: message)
+        }
         addSubview(cursorOverlay, positioned: .above, relativeTo: video)
         let center = NotificationCenter.default
         for name in [NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification,
@@ -172,7 +176,7 @@ final class PlankMacInputView: NSView {
     }
     func display(_ frame: PlankRenderedFrame?) {
         latestFrame = frame
-        guard let frame else { geometry = nil; width = 0; height = 0; video.isHidden = true; cursorOverlay.setDimensions(width: 0, height: 0); refreshNativeCursor(); return }
+        guard let frame else { video.clear(); geometry = nil; width = 0; height = 0; video.isHidden = true; cursorOverlay.setDimensions(width: 0, height: 0); refreshNativeCursor(); return }
         if geometry == nil || width != frame.width || height != frame.height {
             geometry = PlankMacDisplayGeometry(frameWidth: frame.width, frameHeight: frame.height,
                 topology: topology, outputIndex: outputIndex)
@@ -183,9 +187,8 @@ final class PlankMacInputView: NSView {
             cursorOverlay.setDimensions(width: 0, height: 0); refreshNativeCursor(); return
         }
         cursorOverlay.setGeometry(geometry)
-        video.sourceCrop = geometry.normalizedCrop
         video.isHidden = false
-        video.display(frame.pixelBuffer)
+        video.display(frame, crop: geometry.normalizedCrop)
     }
     func cursor(_ position: PlankRemoteCursor?) {
         latestCursor = position

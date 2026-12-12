@@ -271,7 +271,7 @@ struct PlankIPadCanvas: UIViewRepresentable {
             keyboardEntry.becomeFirstResponder()
             keyboardEntry.reloadInputViews()
         } else {
-            keyboardEntry.resignFirstResponder()
+            _ = keyboardEntry.resignFirstResponder()
             if router.enabled { resumeKeyboard() }
             reloadInputViews()
         }
@@ -503,8 +503,8 @@ struct PlankIPadCanvas: UIViewRepresentable {
         // flag is already false. Surrender only our own two responders.
         transferringKeyboardFocus = true
         defer { transferringKeyboardFocus = false }
-        if keyboardEntry.isFirstResponder { keyboardEntry.resignFirstResponder() }
-        if isFirstResponder { resignFirstResponder() }
+        if keyboardEntry.isFirstResponder { _ = keyboardEntry.resignFirstResponder() }
+        if isFirstResponder { _ = resignFirstResponder() }
     }
     func softwareKeyboardResigned() {
         guard !transferringKeyboardFocus else { return }

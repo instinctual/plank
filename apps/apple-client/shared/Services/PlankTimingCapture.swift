@@ -136,7 +136,8 @@ final class PlankTimingCapture: @unchecked Sendable {
         defer { lock.unlock() }
         guard drawStartedAt >= sessionStart else { return }
         // A resumed window can draw the same video picture more than once.
-        if succeeded, frameID != lastRenderedFrame {
+        // Split Mac windows can finish the same picture out of order.
+        if succeeded, lastRenderedFrame.map({ frameID > $0 }) ?? true {
             rendered &+= 1
             lastRenderedFrame = frameID
         }

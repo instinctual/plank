@@ -29,6 +29,7 @@ struct PlankMacSettings: View {
     var body: some View {
         Form {
             PlankWakePreference()
+            PlankNetworkFields()
             Picker("Tablet", selection: $tablet) {
                 ForEach([PlankMacTabletSource.off, .usb, .pencil]) { Text($0.title).tag($0.rawValue) }
             }.disabled(client.hasActiveDesktopSession || client.isClosingSession || relay.sharing)
@@ -56,7 +57,7 @@ struct PlankMacSettings: View {
                !branch.isEmpty, branch != "main" {
                 LabeledContent("Branch", value: branch)
             }
-        }.padding(24).frame(width: 460)
+        }.formStyle(.grouped).frame(width: 500, height: 520)
             .onAppear { NSCursor.arrow.set() }
             .background(PlankMacPencilSettingsPause(client:client))
     }

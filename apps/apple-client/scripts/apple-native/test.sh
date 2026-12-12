@@ -17,7 +17,7 @@ xcrun --sdk macosx clang -I"$shared/Bridge" "$output/address.o" \
 "$output/addresses"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     -import-objc-header "$shared/Bridge/PlankAddress.h" "$output/address.o" \
-    "$vision/Sources/PlankVisionNetwork.swift" "$vision/Tests/PlankVisionNetworkTests.swift" \
+    "$shared/Networking/PlankNetwork.swift" "$shared/Tests/PlankNetworkTests.swift" \
     -o "$output/vision-network"
 "$output/vision-network"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
@@ -30,23 +30,23 @@ xcrun --sdk macosx swiftc -Onone -parse-as-library \
 PLANK_HANDOFF_FIXTURES="$repo/../avp-relay/tests/fixtures/plank-drawing-handoff-v1" "$output/drawing-registration"
 xcrun --sdk macosx clang++ -std=c++17 -Wall -Wextra -Werror \
     -I"$repo/../../protocol/plank-transport/include" -I"$repo/../client/app/streaming/video" \
-    -c "$vision/Sources/PlankVideoSamples.cpp" -o "$output/video-samples.o"
-# Exercise the headset bookmark limits in this Mac-hosted session suite.
-xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_VISION_SESSION_TESTS \
+    -c "$shared/Bridge/PlankVideoSamples.cpp" -o "$output/video-samples.o"
+# Exercise the shared bookmark limits in this Mac-hosted session suite.
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_NATIVE_VIDEO \
     -import-objc-header "$shared/Bridge/PlankVideoSamples.h" "$output/video-samples.o" -lc++ \
     "$shared/Models/PlankStreamRequest.swift" "$shared/Services/PlankHardwareVideoDecoder.swift" \
     "$shared/Services/HostStore.swift" \
     "$shared/Models/HostBookmark.swift" "$shared/Services/PlankHostTrust.swift" \
-    "$shared/Services/PlankHTTPError.swift" "$vision/Sources/PlankMacDesktop.swift" \
-    "$vision/Sources/PlankSessionRecovery.swift" "$vision/Tests/PlankVisionSessionTests.swift" \
+    "$shared/Services/PlankHTTPError.swift" "$shared/Session/PlankMacHost.swift" \
+    "$shared/Session/PlankSessionRecovery.swift" "$shared/Tests/PlankSessionTests.swift" \
     -o "$output/vision-session"
 "$output/vision-session"
 xcrun --sdk macosx clang++ -std=c++17 -Wall -Wextra -Werror \
-    "$vision/Sources/PlankVisionMeter.cpp" "$vision/Tests/test_vision_meter.cpp" -o "$output/vision-meter"
+    "$shared/Bridge/PlankVisionMeter.cpp" "$vision/Tests/test_vision_meter.cpp" -o "$output/vision-meter"
 "$output/vision-meter"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$shared/Services/PlankTimingCapture.swift" \
-    "$vision/Sources/PlankSessionToolbar.swift" "$vision/Tests/PlankSessionToolbarTests.swift" \
+    "$shared/Video/PlankVideoMetrics.swift" "$vision/Sources/PlankSessionToolbar.swift" "$vision/Tests/PlankSessionToolbarTests.swift" \
     -o "$output/vision-toolbar"
 "$output/vision-toolbar"
 MACOSX_DEPLOYMENT_TARGET=26.7 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
@@ -55,11 +55,11 @@ MACOSX_DEPLOYMENT_TARGET=26.7 xcrun --sdk macosx swiftc -swift-version 6 -Onone 
     "$shared/Tests/PlankBookmarkStatusTests.swift" "$shared/Tests/PlankRelayWakeTests.swift" \
     -o "$output/native-bookmarks"
 python3 "$shared/Tests/run-wake-checks.py" "$output/native-bookmarks"
-xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_VISION_SESSION_TESTS \
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$shared/Models/HostBookmark.swift" "$shared/Models/PlankTopologyDecoder.swift" \
     "$shared/Models/PlankAudioFormat.swift" "$shared/Services/PlankHTTPError.swift" \
-    "$shared/Services/PlankHostTrust.swift" "$shared/Services/PlankHTTPClient.swift" \
-    "$shared/Services/PlankBookmarkStatus.swift" "$vision/Sources/PlankSessionRecovery.swift" \
+    "$shared/Services/PlankHostTrust.swift" "$shared/Services/PlankHTTPClient.swift" "$shared/Session/PlankMacHost.swift" \
+    "$shared/Services/PlankBookmarkStatus.swift" "$shared/Session/PlankSessionRecovery.swift" \
     "$shared/Tests/PlankServerInfoTests.swift" \
     -o "$output/server-info"
 python3 "$shared/Tests/run-server-info-checks.py" "$output/server-info"

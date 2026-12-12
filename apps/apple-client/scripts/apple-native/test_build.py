@@ -87,7 +87,7 @@ class TargetIntegrationTests(unittest.TestCase):
         self.assertIn("XCODE_ATTRIBUTE_GCC_GENERATE_DEBUGGING_SYMBOLS YES", source)
 
     def test_both_simulators_exclude_only_presentation_timestamp_callback(self):
-        source = (build.REPOSITORY / "visionos-native/Sources/Views/PlankMetalVideoView.swift").read_text()
+        source = (build.REPOSITORY / "shared/Video/PlankMetalVideoView.swift").read_text()
         self.assertIn("#if !targetEnvironment(simulator)", source)
         self.assertNotIn("#if !os(iOS) || !targetEnvironment(simulator)", source)
         self.assertIn("drawable.addPresentedHandler", source)

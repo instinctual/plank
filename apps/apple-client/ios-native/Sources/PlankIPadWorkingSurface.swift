@@ -152,7 +152,7 @@ final class PlankIPadWindowMetricsView: UIView {
         guard let window else { return }
         let size = window.bounds.size, insets = window.safeAreaInsets
         let screenSize = window.windowScene?.screen.bounds.size ?? size
-        let orientation = window.windowScene?.interfaceOrientation
+        let orientation = window.windowScene?.effectiveGeometry.interfaceOrientation
         let landscape = orientation?.isLandscape == true ? true
             : orientation?.isPortrait == true ? false : (previousLandscape ?? (screenSize.width >= screenSize.height))
         guard size != previousSize || insets != previousInsets

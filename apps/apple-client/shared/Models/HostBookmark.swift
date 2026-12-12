@@ -60,11 +60,7 @@ enum SpatialDisplaySize: String, Codable, CaseIterable, Identifiable, Sendable {
 enum StreamFrameRate {
     static let defaultValue = 60
     // Use the same limit for the editor, restored bookmarks and session startup.
-    #if os(visionOS) || PLANK_VISION_SESSION_TESTS
     static let supported = 1...60
-    #else
-    static let supported = 1...240
-    #endif
     static let presets = [24, 25, 30, 48, 50, 60, 90, 120].filter { supported.contains($0) }
 
     static func normalized(_ value: Int) -> Int {
@@ -95,7 +91,7 @@ enum StreamBitrate {
     }
 }
 
-/// Wire names match plank_encoding_profiles.h. Vision uses an explicit
+/// Wire names match plank_encoding_profiles.h. The clients use an explicit
 /// capture and profile together. A missing selection on an older bookmark
 /// keeps its previous Host-specific default.
 enum PlankCaptureSource: String, CaseIterable, Codable, Sendable {

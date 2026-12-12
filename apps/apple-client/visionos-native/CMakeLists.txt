@@ -19,12 +19,7 @@ add_executable(PlankVision MACOSX_BUNDLE
     ${PLANK_APPLE_BRIDGE_SOURCES}
     ${PLANK_APPLE_CORE_SOURCES}
     Sources/PlankVisionApp.swift
-    Sources/PlankVisionNetwork.swift
-    Sources/PlankMacDesktop.swift
-    Sources/PlankVideoSamples.cpp
-    Sources/PlankVisionMeter.cpp
     Sources/PlankSessionToolbar.swift
-    Sources/PlankSessionRecovery.swift
     Sources/PlankWindowSize.swift
     ../shared/Input/PlankControlKeyOwnership.swift
     ${PLANK_APPLE_SHARED}/Services/PlankAudioOutput.swift
@@ -34,7 +29,6 @@ add_executable(PlankVision MACOSX_BUNDLE
     Sources/Views/HostDetailView.swift
     Sources/Views/PlankDesktopWindow.swift
     Sources/Views/PlankSessionControls.swift
-    Sources/Views/PlankMetalVideoView.swift
     Sources/Views/KeyboardCapture.swift
     Sources/Views/RemoteInputSurface.swift
     Sources/Views/RemoteDesktopView.swift
@@ -68,8 +62,7 @@ endif()
 plank_link_native_transport(PlankVision "${rust_target}" XROS_DEPLOYMENT_TARGET)
 target_link_libraries(PlankVision PRIVATE
     "-framework Security" "-framework SystemConfiguration" "-framework GameController")
-target_compile_definitions(PlankVision PRIVATE PLANK_NATIVE_TRANSPORT=1 PLANK_VISION_VIDEO_SAMPLES=1)
-target_include_directories(PlankVision PRIVATE ../../client/app/streaming/video)
+target_compile_definitions(PlankVision PRIVATE PLANK_NATIVE_TRANSPORT=1)
 
 set(PLANK_RELAY_SODIUM_PREFIX "" CACHE PATH "Path to the target-built libsodium prefix")
 if(PLANK_RELAY_SODIUM_PREFIX)
@@ -96,7 +89,7 @@ if(PLANK_RELAY_SODIUM_PREFIX)
         ../shared/Input/PlankPencilModifiers.swift
         ../shared/Input/PlankPencilRelayKeys.swift
         ../shared/Input/PlankPencilRelayPeer.swift
-        Sources/Views/PlankPencilRelaySettings.swift
+        ${PLANK_APPLE_SHARED}/Views/PlankPencilRelaySettings.swift
         Sources/Views/PlankRelayRegistrationSheet.swift)
 endif()
 

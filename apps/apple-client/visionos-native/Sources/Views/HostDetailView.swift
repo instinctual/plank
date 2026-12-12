@@ -144,12 +144,8 @@ struct HostDetailView: View {
         let suppliedPassword = password
         password = ""
         Task {
-            await client.authenticate(username: suppliedUsername, password: suppliedPassword, for: host) {
-                guard let current = store.hosts.first(where: { $0.id == host.id }),
-                      client.canResumeDesktop(for: current) else { return }
-                client.resumeDesktop(for: current)
-                guard client.hasActiveDesktopSession else { return }
-                store.markConnected(current)
+            await client.signInAndStart(username: suppliedUsername, password: suppliedPassword, for: host,
+                                        store: store, stillSelected: { client.matchesDestination(host) }) {
                 openWindow(id: "plank-desktop")
             }
         }

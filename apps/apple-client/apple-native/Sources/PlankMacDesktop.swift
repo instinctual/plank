@@ -17,10 +17,13 @@ struct PlankMacDesktop: View {
             PlankMacSurface(client: client, windowChanged: { if let window = $0 {
                 desktopWindow = window
                 placeOnAssignedDisplay()
-            } }, localControlsPresented: controls || client.showingTabletWaitScreen,
+            } }, localControlsPresented: controls || client.showingTabletWaitScreen || client.waitingForWorkstation,
                             topology: client.sessionTopology, outputIndex: outputIndex)
             if client.videoDiagnosticsEnabled { Text(client.videoDiagnosticText + "\n" + client.audioDiagnosticText).font(.system(.caption, design: .monospaced)).padding(10).background(.black.opacity(0.8)).foregroundStyle(.white).padding().allowsHitTesting(false) }
-            if client.showingTabletWaitScreen {
+            if client.waitingForWorkstation {
+                ProgressView("Waiting for Workstation…").padding(24).background(.regularMaterial)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if client.showingTabletWaitScreen {
                 VStack { ProgressView("Waiting for Wacom…"); Button("Continue without tablet") { client.continueWithoutTablet() } }.padding(24).background(.regularMaterial)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -52,6 +55,12 @@ struct PlankMacDesktop: View {
             }
         }
         .onAppear { synchronizeWindows() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.willSleepNotification)) { _ in
+            if outputIndex == 0 { client.desktopActivity(active: false, background: true) }
+        }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didWakeNotification)) { _ in
+            if outputIndex == 0 { client.desktopActivity(active: true, background: false) }
+        }
         .onChange(of: client.sessionTopology) { _, _ in synchronizeWindows() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
             screens = PlankMacDisplayPriority.screens()

@@ -1,6 +1,6 @@
 import Foundation
 
-@main struct PlankVisionSessionTests {
+@main struct PlankSessionTests {
     static func expectFailure(_ check: () throws -> Void) {
         do { try check(); fatalError("Invalid response accepted") } catch {}
     }
@@ -44,6 +44,27 @@ import Foundation
             precondition(live.lost(now: now.advanced(by: .seconds(410))))
             precondition(live.deadline == now.advanced(by: .seconds(710)))
             precondition(live.take(now: now.advanced(by: .seconds(710))) == nil)
+        }
+
+        // Focus can change between sending the proof and receiving the reply.
+        for offset: Int in [0, 290] {
+            var state = PlankSessionRecovery()
+            state.begin(grant)
+            precondition(state.lost(now: now))
+            let request = now.advanced(by: .seconds(offset))
+            precondition(state.take(now: request) == grant)
+            state.away(background: false, now: request)
+            let setup = PlankAuthentication(sessionToken: "setup", desktopStage: "desktop")
+            state.redeemed(setup, requestedAt: request)
+            let end = now.advanced(by: .seconds(min(300, offset + 30)))
+            precondition(state.deadline == end && state.setupReady)
+            precondition(state.launchWhenActive(now: request) == nil)
+            _ = state.foreground(now: request.advanced(by: .seconds(1)))
+            precondition(state.take(now: request) == nil)
+            var expired = state
+            precondition(expired.launchWhenActive(now: end) == nil)
+            precondition(state.launchWhenActive(now: request.advanced(by: .seconds(1))) == setup)
+            precondition(state.launchWhenActive(now: request) == nil)
         }
 
         var sleep = PlankSessionRecovery()
@@ -147,6 +168,10 @@ import Foundation
         defer { defaults.removePersistentDomain(forName: suite) }
         let topology = PlankTopology(schemaVersion: 13, featureFlags: 0, generation: "test",
             desktopWidth: 1920, desktopHeight: 1080, layout: .init(kind: "single", virtualModes: []))
+        var explicit = host
+        explicit.port = 47989
+        HostStore(defaults: defaults).add(explicit)
+        precondition(HostStore(defaults: defaults).hosts.first?.port == 47989)
         for rate in [-1, 0, 1, 24, 25, 30, 37, 48, 50, 59, 60, 61, 90, 120, 240] {
             // Simulate a bookmark written before the headset limit.
             var saved = host
@@ -231,10 +256,10 @@ import Foundation
             "logical_bounds": ["x": 0, "y": 0, "width": 5120, "height": 2160], "encoding_profile": profile]
         let values: [String: Any] = ["schema_version": 13, "feature_flags": 7897201,
             "generation": UUID().uuidString.lowercased(), "capture": capture]
-        func decode(_ object: [String: Any]) throws -> PlankMacDesktop {
+        func decode(_ object: [String: Any]) throws -> PlankMacHost {
             let wire = try JSONSerialization.data(withJSONObject: object)
             let decoded = try JSONSerialization.jsonObject(with: wire) as! [String: Any]
-            return try PlankMacDesktop(decoded, width: 5120, height: 2160, bitrate: 50000, mtu: 1344, encoding: encoding)
+            return try PlankMacHost(decoded, width: 5120, height: 2160, bitrate: 50000, mtu: 1344, encoding: encoding)
         }
         let mac = try decode(values)
         precondition(mac.topology.outputs.count == 1 && mac.topology.desktopWidth == 5120)
@@ -242,14 +267,14 @@ import Foundation
         var invalid = values
         invalid["capture"] = capture.merging(["encoding_profile": changed]) { _, new in new }
         expectFailure { _ = try decode(invalid) }
-        var agreement = PlankMacDesktop.offer(encoding)
+        var agreement = PlankMacHost.offer(encoding)
         let offers = agreement["features"] as! [String: [[String: Any]]]
         agreement["features"] = offers.mapValues { $0[0] }
         agreement["launch_schema"] = 7
-        try PlankMacDesktop.validate(agreement, encoding: encoding)
-        expectFailure { try PlankMacDesktop.validate(agreement, encoding: encoding == .apple444 ? .apple420 : .apple444) }
+        try PlankMacHost.validate(agreement, encoding: encoding)
+        expectFailure { try PlankMacHost.validate(agreement, encoding: encoding == .apple444 ? .apple420 : .apple444) }
         agreement["required_features"] = ["desktop", "input", "camera"]
-        expectFailure { try PlankMacDesktop.validate(agreement, encoding: encoding) }
+        expectFailure { try PlankMacHost.validate(agreement, encoding: encoding) }
         var reply = mac.launchRequest(challenge: challenge)
         precondition(reply.removeValue(forKey: "sleep_resume_v1") as? String == challenge)
         reply["capture"] = capture

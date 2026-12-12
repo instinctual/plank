@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "../../shared/Bridge/PlankVisionMeter.h"
+#include "PlankVisionMeter.h"
 #include "../../../client/app/streaming/videopacketlosswindow.h"
 
 // Reuse the desktop Client's intervals and independent ten-second FEC peaks.

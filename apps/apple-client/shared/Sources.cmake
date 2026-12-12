@@ -3,6 +3,11 @@ set(PLANK_APPLE_SHARED "${CMAKE_CURRENT_LIST_DIR}")
 include("${CMAKE_CURRENT_LIST_DIR}/../../avp-relay/shared/registration/Sources.cmake")
 
 set(PLANK_APPLE_CORE_SOURCES
+    "${PLANK_APPLE_SHARED}/Networking/PlankNetwork.swift"
+    "${PLANK_APPLE_SHARED}/Session/PlankMacHost.swift"
+    "${PLANK_APPLE_SHARED}/Session/PlankSessionRecovery.swift"
+    "${PLANK_APPLE_SHARED}/Video/PlankMetalVideoView.swift"
+    "${PLANK_APPLE_SHARED}/Video/PlankVideoMetrics.swift"
     "${PLANK_APPLE_SHARED}/Models/HostBookmark.swift"
     "${PLANK_APPLE_SHARED}/Models/PlankAudioFormat.swift"
     "${PLANK_APPLE_SHARED}/Models/PlankAudioLevel.swift"
@@ -33,6 +38,8 @@ set(PLANK_APPLE_CORE_SOURCES
     "${PLANK_APPLE_SHARED}/Services/PlankVideoSurfaces.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankBookmarkBrowser.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankBookmarkEditor.swift"
+    "${PLANK_APPLE_SHARED}/Views/PlankVideoFields.swift"
+    "${PLANK_APPLE_SHARED}/Views/PlankNetworkFields.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankBookmarkFields.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankHostIdentityPrompt.swift"
 )
@@ -57,6 +64,8 @@ set(PLANK_APPLE_DRAWING_SOURCES
 )
 
 set(PLANK_APPLE_BRIDGE_SOURCES
+    "${PLANK_APPLE_SHARED}/Bridge/PlankVideoSamples.cpp"
+    "${PLANK_APPLE_SHARED}/Bridge/PlankVisionMeter.cpp"
     "${PLANK_APPLE_SHARED}/Bridge/PlankAddress.c"
     "${PLANK_APPLE_SHARED}/Bridge/PlankAudioDecoder.c"
     "${PLANK_APPLE_SHARED}/Bridge/PlankAudioRing.c"

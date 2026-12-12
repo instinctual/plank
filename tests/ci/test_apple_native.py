@@ -56,6 +56,9 @@ class NativePolicyTests(unittest.TestCase):
         self.assertEqual(selected(shared + 'pairing/cpace.c'), set(workflows))
         for name in ("libsodium.json", "plank_archives.py", "CheckSodium.cmake"):
             self.assertEqual(selected(shared + "archives/" + name), set(workflows), name)
+        for path in (shared + "bluetooth/RelayL2CAPStream.swift", shared + "archives/apple_sodium.py",
+                     "scripts/build/apple_archive.py"):
+            self.assertEqual(selected(path), {"apple-native", "avp-relay-setup"})
         self.assertEqual(selected('packaging/VERSION'), set(workflows))
         self.assertEqual(selected('packaging/PlankVersion.cmake'), set(workflows))
         self.assertEqual(selected('apps/apple-client/visionos-native/Sources/PlankVisionApp.swift'), {'apple-native'})
@@ -176,7 +179,7 @@ class NativePolicyTests(unittest.TestCase):
         source_files = {p.relative_to(shared).as_posix() for name in ("Models", "Services", "Views")
                         for p in (shared / name).glob("*.swift")}
         self.assertEqual(source_files - set(names),
-                         {"Services/PlankMouseCapture.swift", "Services/PlankAudioOutput.swift"})
+                         {"Services/PlankMouseCapture.swift", "Services/PlankAudioOutput.swift", "Views/PlankPencilRelaySettings.swift"})
         for target in ("ios-native", "visionos-native", "apple-native"):
             source = (native.CLIENT / target / "CMakeLists.txt").read_text()
             self.assertIn("plank_link_native_transport(", source)

@@ -4,8 +4,6 @@ struct SettingsView: View {
     @ObservedObject var client: PlankCoreClient
     @AppStorage("plank.vision.keyboardFunctionKeyMode") private var keyboardFunctionKeyMode = KeyboardFunctionKeyMode.pc.rawValue
     @AppStorage(PlankAudioPreferences.playOnHostKey) private var playAudioOnHost = true
-    @AppStorage(PlankVisionNetwork.automaticKey) private var automaticMTU = true
-    @AppStorage(PlankVisionNetwork.manualKey) private var manualPayload = PlankVisionNetwork.manualDefault
     @AppStorage("plank.vision.timingCapture") private var timingCapture = false
 #if PLANK_TABLET_RELAY
     @ObservedObject private var relayHandoff = PlankRelayHandoffInbox.shared
@@ -31,7 +29,7 @@ struct SettingsView: View {
         PlankSettingsForm(title: "Settings", pages: Page.allCases, selection: $page) {
             switch page {
             case .general: general
-            case .network: network
+            case .network: PlankNetworkFields()
 #if PLANK_TABLET_RELAY
             case .tablet: tablet
 #endif
@@ -83,29 +81,6 @@ struct SettingsView: View {
                !branch.isEmpty, branch != "main" {
                 LabeledContent("Branch", value: branch)
             }
-        }
-    }
-
-    private var network: some View {
-        Section {
-            Toggle("Determine QUIC MTU automatically", isOn: $automaticMTU)
-            if !automaticMTU {
-                LabeledContent("Maximum QUIC UDP payload") {
-                    TextField("Bytes", text: $manualPayload)
-                        .keyboardType(.numberPad)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 120)
-                        .accessibilityLabel("Maximum QUIC UDP payload in bytes")
-                    Text("bytes")
-                }
-                if PlankVisionNetwork.manualPayload(manualPayload) == nil {
-                    Text(PlankVisionNetwork.manualHint).foregroundStyle(.orange)
-                }
-            }
-        } header: { Text("Packet size") } footer: {
-            Text(automaticMTU
-                 ? "PLANK checks the active network interface each time you connect."
-                 : "Enter the payload without IP or UDP headers. PLANK reserves 20 bytes of headroom.")
         }
     }
 

@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.30)
-project(PlankIPad LANGUAGES Swift C)
+project(PlankIPad LANGUAGES Swift C CXX)
+set(CMAKE_CXX_STANDARD 17)
 include(../shared/Dependencies.cmake)
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
     message(FATAL_ERROR "Use an iOS device or simulator SDK")
@@ -19,7 +20,6 @@ add_executable(PlankIPad MACOSX_BUNDLE
     ${PLANK_APPLE_CORE_SOURCES} ${PLANK_APPLE_DRAWING_SOURCES}
     ${PLANK_APPLE_BRIDGE_SOURCES}
     ${PLANK_APPLE_SHARED}/Services/PlankAudioOutput.swift
-    ${VISION}/Sources/Views/PlankMetalVideoView.swift
     Sources/PlankIPadApp.swift Sources/PlankIPadInput.swift
     Sources/PlankIPadInputPolicy.swift Sources/PlankIPadVideo.swift
     Sources/PlankIPadKeys.swift Sources/PlankIPadKeyboardViewport.swift ${VISION}/PrivacyInfo.xcprivacy)

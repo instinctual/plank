@@ -11,6 +11,23 @@ struct PlankSessionRecovery {
     private var returned: Instant?
     private var backgrounded = false
     private var grant: PlankWakeGrant?
+    private var setup: PlankAuthentication?
+    var setupReady: Bool { setup != nil }
+
+    // The ticket has already been spent by the Host. A focus change during
+    // the POST can defer launch, but can never authorize a second redemption.
+    mutating func redeemed(_ value: PlankAuthentication, requestedAt: Instant) {
+        guard waiting, let deadline, setup == nil else { return }
+        setup = value
+        self.deadline = min(deadline, requestedAt.advanced(by: .seconds(30)))
+    }
+
+    mutating func launchWhenActive(now: Instant) -> PlankAuthentication? {
+        guard waiting, active, let deadline, now < deadline else { return nil }
+        defer { setup = nil }
+        return setup
+    }
+
     private enum Interruption { case network, sleep }
     private var interruption: Interruption?
     var waiting: Bool { interruption != nil }
@@ -18,6 +35,7 @@ struct PlankSessionRecovery {
 
     mutating func begin(_ value: PlankWakeGrant?) {
         grant = value
+        setup = nil
         if active {
             deadline = nil
             backgrounded = false

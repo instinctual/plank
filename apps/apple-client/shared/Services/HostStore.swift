@@ -64,15 +64,10 @@ final class HostStore: ObservableObject {
         let items = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
         let decoder = JSONDecoder()
         var seen = Set<UUID>()
-        var migrated = false
         for item in items ?? [] {
             guard let bytes = try? JSONSerialization.data(withJSONObject: item, options: .fragmentsAllowed),
                   var host = try? decoder.decode(HostBookmark.self, from: bytes),
                   !host.address.isEmpty, host.port != 0, seen.insert(host.id).inserted else { continue }
-            if host.port == 47989 {
-                host.port = 28989
-                migrated = true
-            }
             hosts.append(host)
         }
         if items == nil || hosts.count != items?.count {
@@ -80,8 +75,6 @@ final class HostStore: ObservableObject {
             let backup = storageKey + ".recovery"
             if defaults.object(forKey: backup) == nil { defaults.set(data, forKey: backup) }
             loadWarning = "Some bookmarks could not be read. PLANK kept a copy of the original list."
-        } else if migrated {
-            save()
         }
     }
 

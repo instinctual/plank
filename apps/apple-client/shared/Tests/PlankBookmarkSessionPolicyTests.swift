@@ -35,6 +35,25 @@ struct PlankBookmarkSessionPolicyTests {
               "changing the destination preserves a custom name")
         check(fields.validated?.address == "new.example.org" && fields.validated?.port == 29000,
               "save keeps the full destination and port")
+        var profiles = fields
+        profiles.detectedMac = false
+        profiles.video = PlankVideoSelection(.native10)
+        profiles.setTarget(75_000)
+        check(profiles.validated?.video?.profile == .nvenc10, "Native defaults to HEVC 444")
+        profiles.video = PlankVideoSelection(.nvfbc, .h264)
+        profiles.setTarget(42_000)
+        profiles.video = PlankVideoSelection(.native10)
+        check(profiles.validated?.videoBitrateKbps == 75_000, "bitrate follows the profile")
+        profiles.detectedMac = true
+        check(profiles.validated == nil, "do not silently substitute capture sources")
+        profiles.video = PlankVideoSelection(.screenCaptureKit, .apple420)
+        profiles.frameRateSelection = 30
+        profiles.useSecondDisplay = true
+        check(profiles.validated?.secondDisplaySize == nil && profiles.validated?.streamFrameRate == 60,
+              "a Mac Host always requests one display at 60 fps")
+        profiles.detectedMac = false
+        profiles.video = PlankVideoSelection(.nvfbc)
+        check(profiles.selectedSecondDisplay != nil && profiles.parsedFrameRate == 30, "retain the Linux draft")
         fields.name = ""
         fields.host.address = "third.example.org"
         check(fields.name.isEmpty && fields.validated == nil, "a deliberate clear is a manual edit")

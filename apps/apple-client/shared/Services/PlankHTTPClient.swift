@@ -207,8 +207,7 @@ final class PlankHTTPClient: @unchecked Sendable {
 
     private(set) var identity: PlankHostIdentity?
     private(set) var sessionToken: String?
-    private var supportsWake = false
-#if os(visionOS) || PLANK_VISION_SESSION_TESTS
+    private var supportsSessionRecovery = false
     private(set) var macHost = false
 
     // The editor uses public information only as a hint. Trust and format
@@ -220,7 +219,6 @@ final class PlankHTTPClient: @unchecked Sendable {
         guard identity.supportsAuthentication else { throw PlankHTTPError.invalidResponse("Unknown workstation.") }
         return probe.macHost
     }
-#endif
 
     // Never reuse a sign-in session or send credentials during a bookmark poll.
     static func bookmarkStatus(_ host: HostBookmark) async -> PlankBookmarkStatus {
@@ -338,10 +336,8 @@ final class PlankHTTPClient: @unchecked Sendable {
             version: values["PlankHostVersion"] ?? values["appversion"] ?? "",
             supportsAuthentication: values["PlankAuth"] == "1"
         )
-#if os(visionOS)
-        supportsWake = values["PlankSleepResume"] == "1"
-        macHost = values["PlankFeatureFlags"] == String(PlankMacDesktop.flags)
-#endif
+        supportsSessionRecovery = values["PlankSleepResume"] == "1"
+        macHost = values["PlankFeatureFlags"] == String(PlankMacHost.flags)
         identity = hostIdentity
         return hostIdentity
     }
@@ -473,7 +469,7 @@ final class PlankHTTPClient: @unchecked Sendable {
             .init(name: "plankHostLayout", value: topology.layout.kind),
             .init(name: "plankTopologyGeneration", value: topology.generation),
         ]
-        let proof = supportsWake ? PlankWakeProof() : nil
+        let proof = supportsSessionRecovery ? PlankWakeProof() : nil
         if let proof { query.append(.init(name: "plankSleepResumeV1", value: proof.challenge)) }
         query.append(contentsOf: topology.launchLayoutQuery)
 
@@ -505,20 +501,19 @@ final class PlankHTTPClient: @unchecked Sendable {
         )
     }
 
-#if os(visionOS)
     /// Mac launch uses a distinct HTTPS media agreement. In particular, the
     /// QUIC connection is already negotiated when the Host returns its token.
     func launchMac(_ host: HostBookmark, mtu: UInt32) async throws -> (PlankTopology, PlankLaunchCredentials) {
         let video = host.videoSelection(mac: true)
         if let problem = host.videoProblem(mac: true) { throw PlankHTTPError.invalidResponse(problem) }
         let (width, height) = host.spatialDisplaySize.pixelSize
-        let agreement = try await macRequest("negotiate", body: PlankMacDesktop.offer(video.profile))
-        try PlankMacDesktop.validate(agreement, encoding: video.profile)
-        let display = try await macRequest("display", body: PlankMacDesktop.display(
+        let agreement = try await macRequest("negotiate", body: PlankMacHost.offer(video.profile))
+        try PlankMacHost.validate(agreement, encoding: video.profile)
+        let display = try await macRequest("display", body: PlankMacHost.display(
             width: width, height: height, encoding: video.profile))
-        let desktop = try PlankMacDesktop(display, width: width, height: height,
+        let desktop = try PlankMacHost(display, width: width, height: height,
                                           bitrate: host.videoBitrateKbps, mtu: mtu, encoding: video.profile)
-        let proof = supportsWake ? PlankWakeProof() : nil
+        let proof = supportsSessionRecovery ? PlankWakeProof() : nil
         let reply = try await macRequest("launch", body: desktop.launchRequest(challenge: proof?.challenge))
         let token = try desktop.token(from: reply, port: host.port)
         guard let pin = serverCertificateSHA256 else { throw PlankHTTPError.invalidCertificate }
@@ -546,9 +541,7 @@ final class PlankHTTPClient: @unchecked Sendable {
         }
         return reply
     }
-#endif
 
-#if os(visionOS) || PLANK_VISION_SESSION_TESTS
     func redeem(_ grant: PlankWakeGrant) async throws -> PlankAuthentication? {
         let reply = try await postAuthentication(path: "wake",
             body: ["version": 1, "ticket": grant.ticket, "verifier": grant.verifier])
@@ -561,7 +554,6 @@ final class PlankHTTPClient: @unchecked Sendable {
         sessionToken = token
         return PlankAuthentication(sessionToken: token, desktopStage: reply["desktop_stage"] as? String ?? "")
     }
-#endif
 
     private func authorizedRequest(
         path: String,

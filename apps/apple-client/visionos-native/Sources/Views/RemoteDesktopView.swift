@@ -475,7 +475,7 @@ private final class VideoSurfaceView: UIView {
         dimensions = PlankFrameDimensions(width: frame.width, height: frame.height)
         layoutVideo()
         metalVideo.isHidden = false
-        metalVideo.display(frame.pixelBuffer, bt709: frame.bt709, frameID: frame.frameNumber)
+        metalVideo.display(frame)
         layoutCursor()
     }
 

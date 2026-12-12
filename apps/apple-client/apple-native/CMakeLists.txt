@@ -22,7 +22,6 @@ add_executable(PlankMac MACOSX_BUNDLE
     Sources/PlankMacApp.swift
     Sources/PlankMacBrowser.swift
     Sources/PlankMacDesktop.swift
-    Sources/PlankMacVideoView.swift
     Sources/PlankMacInput.swift
     Sources/PlankMacCursorOverlay.swift
     Sources/PlankMacWindowPresentation.swift
@@ -49,7 +48,7 @@ add_executable(PlankMac MACOSX_BUNDLE
     ${PLANK_APPLE_SHARED}/Input/PlankControlKeyOwnership.swift
     ${PLANK_APPLE_SHARED}/Input/PlankPencilRelayKeys.swift
     ${PLANK_APPLE_SHARED}/Input/PlankPencilRelayPeer.swift
-    ${VISION}/Sources/Views/PlankPencilRelaySettings.swift
+    ${PLANK_APPLE_SHARED}/Views/PlankPencilRelaySettings.swift
     ${VISION}/PrivacyInfo.xcprivacy)
 set_source_files_properties(${PLANK_APPLE_SHARED}/Bridge/PlankPencilImageConversion.c PROPERTIES
     COMPILE_OPTIONS "-O2;-fno-fast-math;-ffp-contract=off")

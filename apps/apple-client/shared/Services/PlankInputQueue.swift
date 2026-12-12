@@ -23,7 +23,6 @@ enum PlankInputEvent: Sendable {
 
 final class PlankInputQueue: @unchecked Sendable {
     private let lock = NSLock()
-#if os(visionOS)
     // A session-local request. Only the video worker touches its endpoint.
     private var pictureRequested = false
     func requestPicture() { lock.withLock { pictureRequested = true } }
@@ -33,7 +32,6 @@ final class PlankInputQueue: @unchecked Sendable {
             return pictureRequested
         }
     }
-#endif
     private let wakeups: AsyncStream<Void>
     private let wakeupContinuation: AsyncStream<Void>.Continuation
     private var events: [PlankInputEvent] = []
