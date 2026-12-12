@@ -38,23 +38,37 @@ The shipping Qt desktop Clients have a separate media build.
 
 ## Ordinary builds
 
-Changes to native sources, their workflow or shared input headers compile Release builds for
-native macOS, visionOS device/simulator and iPadOS device/simulator. The Mac job
-runs the shared Mac SDK policy tests once. Each target builds and verifies
-its own libraries and application, records provenance and uploads seven-day
-artifacts. TestFlight requires all five targets to pass. Mac stays
-Apple Silicon/macOS 26.7+ with SDK27+; Vision uses the recipe's visionOS deployment
-target; iPadOS uses the recipe's 26.0 minimum with SDK27 or newer. Compile/test
-success is not streaming, audio, color or Wacom acceptance.
+Ordinary pushes and pull requests build the native Mac pilot, the Vision
+headset app and both iPad targets. The Vision simulator is available on demand.
+Use `scope` on a manual unsigned run to select checks. Each app job verifies its
+own dependencies and bundle, records provenance and uploads seven-day artifacts.
+
+| Scope | Jobs |
+| --- | --- |
+| `standard` | Native Mac, Vision device, iPad device and iPad simulator |
+| `vision` | Vision device and shared checks, with the same build inputs as TestFlight |
+| `simulator` | Vision simulator only |
+| `full` | Standard plus Vision simulator |
+
+For example, exercise the Vision delivery path without uploading anything.
+
+```bash
+gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f scope=vision -f testflight=false
+```
+
+The native Mac targets Apple Silicon on macOS 26.7+. The iPad and Vision
+targets require 26.0 or newer. All builds use SDK 27 or newer. A simulator
+job compiles the app without launching it. Use a headset to validate
+streaming, audio, color, pointer behavior and Wacom input.
 
 Changes confined to the TestFlight verifier, signing action or its policy tests
 run the hosted policy suite. Each manual delivery still builds and verifies the
 selected app at the exact requested commit before signing.
 
-The Mac job links the actual Apple bridge with the same Rust library as the app, negotiates a launch with a loopback Host and verifies a video payload.
-It also runs the imported tablet-sharing, Pencil crypto/wire/loopback,
-reference-image sanitizer/codec, input/contact/zoom, diagnostic and Settings
-lifetime checks. Socket fixtures bind only to loopback and use injected approval
+The Mac pilot job verifies a video payload over loopback with its linked
+Rust library and the shared Apple bridge. It runs the common Vision tests
+plus Mac-specific Wacom, cursor, tablet-sharing and window tests and the
+iPad interaction tests. Socket fixtures bind only to loopback and use injected approval
 stores; no physical input device, Host or system Keychain is used. Extracted-body
 fixtures exercise production policies with modeled UIKit boundaries, not actual
 OS gesture delivery. Every failing check stops that job; no automatic retries
@@ -66,7 +80,7 @@ dependencies by exact platform, deployment target, SDK, toolchain, recipe,
 manifest and prefix. The recipe verifies the source files, fetches
 locked Cargo inputs and verifies the installed file inventory on a hit.
 Policy tests and the application build still run. Only a successful trusted
-build saves the libraries. TestFlight builds skip the prepared library cache.
+build saves the libraries. TestFlight and unsigned Vision rehearsals skip the prepared library cache.
 No app or transport objects, signing material or Xcode archives are cached.
 
 SDK27 native Mac builds retain the shipping `strip=none` workaround. Set the
@@ -96,6 +110,15 @@ compilation does not claim a simulator runtime or headset was exercised.
 
 ## TestFlight
 
+Selecting `testflight=true` always selects the Vision delivery checks in the
+native Client workflow. Two jobs run in parallel. One produces the real
+headset archive and verifies its executable, bundle version and symbols.
+The other runs Vision and shared tests for networking, playback, input,
+toolbar behavior, pairing, Pencil and image processing on the Mac SDK.
+It compiles the Rust library for the runner to test a real loopback
+connection without building a Mac app. Both must pass before signing.
+Only the Vision device archive is submitted.
+
 PLANK Vision and PLANK AVP Relay Setup have distinct App Store records and
 internal groups. Each publishes independently from `refs/heads/main`, using
 the same protected `vision-testflight` environment. Each product binds that
@@ -113,7 +136,7 @@ gh workflow run avp-relay-setup.yml --ref main -f source_sha="$(git rev-parse HE
 
 All PLANK apps and installers use [packaging/VERSION](../../../packaging/VERSION).
 Change that file once for a new release. It selects all product workflows.
-A change specific to Vision still runs just the native Apple workflow.
+A Vision-only source change selects the native Apple workflow.
 CI checks the built apps against the shared version before delivery. The
 Linux relay builder renders its [Debian changelog](../../../apps/avp-relay/debian/changelog.in)
 in the source snapshot and checks the finished package against the same version.

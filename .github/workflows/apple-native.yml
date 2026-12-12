@@ -39,8 +39,13 @@ on:
         description: Exact parent commit to build
         required: true
         type: string
+      scope:
+        description: Unsigned checks (standard, Vision delivery rehearsal, Vision simulator, or all five targets)
+        type: choice
+        options: [standard, vision, simulator, full]
+        default: standard
       testflight:
-        description: Sign and upload Vision to the protected internal TestFlight group
+        description: Verify and upload only Vision to internal TestFlight (overrides scope)
         type: boolean
         default: false
 
@@ -49,7 +54,7 @@ permissions:
 
 # Never cancel an upload half-way through; newer compile-only runs may replace older ones.
 concurrency:
-  group: native-apple-${{ inputs.testflight && 'testflight' || github.ref }}
+  group: native-apple-${{ inputs.testflight && 'testflight' || format('{0}-{1}', github.ref, inputs.scope || 'standard') }}
   cancel-in-progress: ${{ !inputs.testflight }}
 
 env:
@@ -59,6 +64,8 @@ env:
 
 jobs:
   policy:
+    outputs:
+      platforms: ${{ steps.plan.outputs.platforms }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -67,6 +74,11 @@ jobs:
           persist-credentials: false
       - run: python3 -m unittest discover -s tests/ci -p test_apple_native.py -v
       - run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+      - name: Select native builds
+        id: plan
+        env:
+          PLANK_NATIVE_SCOPE: ${{ inputs.testflight && 'vision' || inputs.scope || 'standard' }}
+        run: python3 scripts/ci/apple-native.py plan
 
   build:
     needs: policy
@@ -77,9 +89,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        platform: [macos, device, simulator, ios-device, ios-simulator]
+        platform: ${{ fromJSON(needs.policy.outputs.platforms) }}
     env:
-      PLANK_NATIVE_PLATFORM: ${{ matrix.platform }}
+      PLANK_NATIVE_PLATFORM: ${{ matrix.platform == 'vision-checks' && 'macos' || matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -99,7 +111,7 @@ jobs:
         id: rust
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: native-apple-rust-v1-${{ matrix.platform }}-${{ steps.context.outputs.rust }}
+          key: native-apple-rust-v1-${{ env.PLANK_NATIVE_PLATFORM }}-${{ steps.context.outputs.rust }}
           path: ${{ env.RUSTUP_HOME }}
       - name: Bootstrap exact sources and toolchain
         id: prepared
@@ -114,18 +126,18 @@ jobs:
         if: ${{ github.event_name != 'pull_request' && steps.rust.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: native-apple-rust-v1-${{ matrix.platform }}-${{ steps.context.outputs.rust }}
+          key: native-apple-rust-v1-${{ env.PLANK_NATIVE_PLATFORM }}-${{ steps.context.outputs.rust }}
           path: ${{ env.RUSTUP_HOME }}
       - name: Restore locked Cargo downloads (never compiled objects)
         id: cargo
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: native-apple-cargo-v2-${{ matrix.platform }}-${{ steps.context.outputs.cargo }}
+          key: native-apple-cargo-v2-${{ env.PLANK_NATIVE_PLATFORM }}-${{ steps.context.outputs.cargo }}
           path: |
             ${{ env.PLANK_NATIVE_WORK }}/cargo/registry
             ${{ env.PLANK_NATIVE_WORK }}/cargo/git
       - name: Restore exact SDK and platform libraries
-        if: ${{ !inputs.testflight }}
+        if: ${{ !inputs.testflight && inputs.scope != 'vision' }}
         id: libraries
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
@@ -136,19 +148,21 @@ jobs:
       - name: Prepare libraries and run native policy tests
         env:
           PLANK_NATIVE_LIBRARY_HIT: ${{ steps.libraries.outputs.cache-hit }}
+          PLANK_VISION_CHECKS_ONLY: ${{ matrix.platform == 'vision-checks' }}
         run: python3 scripts/ci/apple-native.py dependencies
       - name: Save locked Cargo downloads
         if: ${{ github.event_name != 'pull_request' && steps.cargo.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: native-apple-cargo-v2-${{ matrix.platform }}-${{ steps.context.outputs.cargo }}
+          key: native-apple-cargo-v2-${{ env.PLANK_NATIVE_PLATFORM }}-${{ steps.context.outputs.cargo }}
           path: |
             ${{ env.PLANK_NATIVE_WORK }}/cargo/registry
             ${{ env.PLANK_NATIVE_WORK }}/cargo/git
       - name: Build and verify unsigned Release application
+        if: ${{ matrix.platform != 'vision-checks' }}
         run: python3 scripts/ci/apple-native.py build
       - name: Save verified native libraries
-        if: ${{ !inputs.testflight && github.event_name != 'pull_request' && steps.libraries.outputs.cache-hit != 'true' }}
+        if: ${{ !inputs.testflight && inputs.scope != 'vision' && github.event_name != 'pull_request' && steps.libraries.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           key: ${{ steps.prepared.outputs.libraries }}
@@ -156,6 +170,7 @@ jobs:
             ${{ env.PLANK_NATIVE_WORK }}/install
             ${{ env.PLANK_NATIVE_WORK }}/dependencies.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ matrix.platform != 'vision-checks' }}
         with:
           name: native-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PLANK_NATIVE_ARTIFACTS }}/

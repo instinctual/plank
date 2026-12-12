@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """GitHub-hosted orchestration of the Client's pinned, unsigned native recipe."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -23,6 +24,19 @@ TARGETS = {
     "ios-device": ("iphoneos", "aarch64-apple-ios"),
     "ios-simulator": ("iphonesimulator", "aarch64-apple-ios-sim"),
 }
+
+
+def build_platforms(scope):
+    # TestFlight and its unsigned rehearsal run the same two independent jobs.
+    if scope == "vision":
+        return ["device", "vision-checks"]
+    if scope == "simulator":
+        return ["simulator"]
+    if scope == "standard":
+        return [target for target in TARGETS if target != "simulator"]
+    if scope == "full":
+        return list(TARGETS)
+    raise ValueError("Unknown native build scope")
 
 
 def require(ok, message):
@@ -116,26 +130,53 @@ def prepare(target):
         stream.write(f"libraries=native-apple-libraries-v1-{target}-{key}\n")
 
 
+def shared_checks(work):
+    # These Swift and C fixtures run on the build Mac without launching a pilot.
+    run(["bash", CLIENT / "scripts/apple-native/test.sh", work / "policy-tests"])
+    run(["bash", CLIENT / "apple-native/Tests/run-pencil-image-checks.sh", work, work / "image-tests"])
+    run(["bash", CLIENT / "scripts/test-apple-pencil.sh", work, work / "pencil-tests"])
+    run([sys.executable, CLIENT / "visionos-native/Tests/run-pencil-flow-diagnostics-checks.py",
+         "--output", work / "pencil-flow-diagnostics-tests"])
+
+
+def transport_check(work):
+    # The headset library cannot execute on the runner. Build only its host
+    # counterpart for the shared C bridge and loopback test.
+    inputs = settings()["toolchain"]
+    triple = TARGETS["macos"][1]
+    output_dir = work / "transport-check"
+    transport = ROOT / "protocol/plank-transport"
+    env = dict(os.environ, RUSTUP_TOOLCHAIN=inputs["rust"], CARGO_HOME=str(work / "cargo"),
+               MACOSX_DEPLOYMENT_TARGET=inputs["macos_deployment"], CARGO_PROFILE_RELEASE_STRIP="none")
+    run(["cargo", "build", "--locked", "--offline", "--release", "--jobs", "2",
+         "--target", triple, "--target-dir", output_dir, "--manifest-path", transport / "Cargo.toml"],
+        cwd=transport, env=env)
+    run([sys.executable, CLIENT / "shared/Tests/run-transport-roundtrip.py",
+         output_dir / triple / "release/libplank_transport.a"])
+
+
 def dependencies(target):
     work = Path(os.environ["PLANK_NATIVE_WORK"])
+    checks_only = os.environ.get("PLANK_VISION_CHECKS_ONLY") == "true"
+    require(not checks_only or target == "macos", "Vision checks require the Mac SDK")
     recipe("deps", target)
-    if target == "macos":
-        # These shared Swift and C fixtures always compile against the Mac SDK.
-        # TestFlight requires the entire matrix, including this job, to pass.
-        run(["bash", CLIENT / "scripts/apple-native/test.sh", work / "policy-tests"])
-        run(["bash", CLIENT / "apple-native/Tests/run-pencil-image-checks.sh",
-             work, work / "image-tests"])
-        run(["bash", CLIENT / "scripts/test-macos-native.sh", work / "mac-tests"])
-        env = dict(os.environ, PLANK_RELAY_SODIUM_PREFIX=str(work / "install"))
-        run(["bash", CLIENT / "scripts/test-macos-relay.sh", work / "relay-tests"], env=env)
-        run(["bash", CLIENT / "scripts/test-apple-pencil.sh", work, work / "pencil-tests"])
-        for directory, name in (
-            ("ios-native", "zoom-policy"), ("ios-native", "zoom-input-integration"),
-            ("ios-native", "finger-input"), ("ios-native", "automatic-image"),
-            ("visionos-native", "pencil-flow-diagnostics"),
-        ):
-            run([sys.executable, CLIENT / directory / "Tests" / f"run-{name}-checks.py",
-                 "--output", work / f"{name}-tests"])
+    if target != "macos":
+        return
+    if checks_only:
+        # Use independent output directories. Both failures block signing.
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            transport = worker.submit(transport_check, work)
+            shared_checks(work)
+            transport.result()
+        return
+
+    shared_checks(work)
+    run(["bash", CLIENT / "scripts/test-macos-native.sh", work / "mac-tests"])
+    env = dict(os.environ, PLANK_RELAY_SODIUM_PREFIX=str(work / "install"))
+    run(["bash", CLIENT / "scripts/test-macos-relay.sh", work / "relay-tests"], env=env)
+    for name in ("zoom-policy", "zoom-input-integration", "finger-input", "automatic-image"):
+        run([sys.executable, CLIENT / "ios-native/Tests" / f"run-{name}-checks.py",
+             "--output", work / f"{name}-tests"])
 
 
 def collect_symbols(archive, generated, name="PLANK"):
@@ -221,6 +262,11 @@ def build(target):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["plan"]:
+        platforms = build_platforms(os.environ["PLANK_NATIVE_SCOPE"])
+        with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
+            stream.write(f"platforms={json.dumps(platforms)}\n")
+        sys.exit(0)
     try:
         runner()
         target = os.environ["PLANK_NATIVE_PLATFORM"]

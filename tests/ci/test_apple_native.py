@@ -92,7 +92,9 @@ class NativePolicyTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
         self.assertNotIn("self-hosted", workflow)
         self.assertNotIn("pull_request_target", workflow)
-        self.assertIn("platform: [macos, device, simulator, ios-device, ios-simulator]", workflow)
+        self.assertIn("platform: ${{ fromJSON(needs.policy.outputs.platforms) }}", workflow)
+        self.assertIn("inputs.testflight && 'vision' || inputs.scope || 'standard'", workflow)
+        self.assertIn("archive_name: native-device-${{ github.run_id }}-${{ github.run_attempt }}", workflow)
         signing = (ROOT / ".github/actions/apple-internal-testflight/action.yml").read_text()
         setup = (ROOT / ".github/workflows/avp-relay-setup.yml").read_text()
         for product in (workflow, setup):
@@ -178,7 +180,8 @@ class NativePolicyTests(unittest.TestCase):
         self.assertEqual(text.count("key: ${{ steps.prepared.outputs.libraries }}"), 2)
         self.assertEqual(text.count("${{ env.PLANK_NATIVE_WORK }}/install\n"), 2)
         self.assertEqual(text.count("${{ env.PLANK_NATIVE_WORK }}/dependencies.json\n"), 2)
-        self.assertIn("!inputs.testflight && github.event_name != 'pull_request'", text)
+        self.assertIn("!inputs.testflight && inputs.scope != 'vision' && github.event_name != 'pull_request'", text)
+        self.assertIn("if: ${{ !inputs.testflight && inputs.scope != 'vision' }}", text)
         self.assertLess(text.index("Build and verify unsigned"), text.index("Save verified native libraries"))
         self.assertIn("github.event_name != 'pull_request'", text)
         self.assertNotIn("restore-keys:", text)
@@ -213,8 +216,48 @@ class NativePolicyTests(unittest.TestCase):
                                  int(target == "macos"))
                 run.reset_mock()
         workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
-        self.assertRegex(workflow, r"platform: \[[^\]]*\bmacos\b")
+        self.assertIn("macos", native.build_platforms("standard"))
+        self.assertIn("macos", native.build_platforms("full"))
         self.assertIn("needs: build", workflow.split("\n  testflight:\n")[1])
+
+    def test_vision_dispatch_builds_only_headset_and_checks(self):
+        self.assertEqual(native.build_platforms("vision"), ["device", "vision-checks"])
+        self.assertEqual(native.build_platforms("simulator"), ["simulator"])
+        self.assertEqual(native.build_platforms("standard"), ["macos", "device", "ios-device", "ios-simulator"])
+        self.assertEqual(native.build_platforms("full"), list(native.TARGETS))
+        with self.assertRaises(ValueError):
+            native.build_platforms("skip-tests")
+        workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
+        self.assertIn("PLANK_VISION_CHECKS_ONLY: ${{ matrix.platform == 'vision-checks' }}", workflow)
+        self.assertIn("matrix.platform == 'vision-checks' && 'macos' || matrix.platform", workflow)
+        for marker in ("- name: Build and verify unsigned Release application", "- uses: actions/upload-artifact@"):
+            step = workflow.split(marker, 1)[1].split("\n      - ", 1)[0]
+            self.assertIn("if: ${{ matrix.platform != 'vision-checks' }}", step)
+
+    def test_vision_checks_run_shared_suites_without_building_a_pilot(self):
+        env = {"PLANK_NATIVE_WORK": "/tmp/native-fixture", "PLANK_VISION_CHECKS_ONLY": "true"}
+        with patch.dict(os.environ, env), patch.object(native, "recipe") as recipe, patch.object(native, "run") as run:
+            native.dependencies("macos")
+            recipe.assert_called_once_with("deps", "macos")
+            commands = [list(map(str, call.args[0])) for call in run.call_args_list]
+            for name in ("apple-native/test.sh", "test-apple-pencil.sh", "run-pencil-image-checks.sh",
+                         "run-pencil-flow-diagnostics-checks.py", "run-transport-roundtrip.py"):
+                self.assertEqual(sum(any(part.endswith(name) for part in cmd) for cmd in commands), 1, name)
+            for name in ("test-macos-native.sh", "test-macos-relay.sh", "run-zoom-policy-checks.py", "xcodebuild"):
+                self.assertFalse(any(part.endswith(name) for cmd in commands for part in cmd), name)
+            cargo, = (cmd for cmd in commands if cmd[0] == "cargo")
+            self.assertTrue({"--locked", "--offline", "--release", "aarch64-apple-darwin"} <= set(cargo))
+            with self.assertRaisesRegex(RuntimeError, "Mac SDK"):
+                native.dependencies("device")
+
+    def test_either_vision_check_failure_prevents_delivery(self):
+        env = {"PLANK_NATIVE_WORK": "/tmp/native-fixture", "PLANK_VISION_CHECKS_ONLY": "true"}
+        with patch.dict(os.environ, env), patch.object(native, "recipe"):
+            for failing in ("shared_checks", "transport_check"):
+                with self.subTest(failing=failing), patch.object(native, "shared_checks"), patch.object(native, "transport_check"):
+                    getattr(native, failing).side_effect = RuntimeError("failed check")
+                    with self.assertRaisesRegex(RuntimeError, "failed check"):
+                        native.dependencies("macos")
 
     def test_imported_component_tests_are_mandatory_and_fail_closed(self):
         with patch.dict(os.environ, {"PLANK_NATIVE_WORK": "/tmp/native-fixture"}), \
