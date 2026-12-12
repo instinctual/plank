@@ -104,206 +104,6 @@ enum PlankRelayKeys {
     }
 }
 
-private final class PlankConnectWaiter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var continuation: CheckedContinuation<Void, Error>?
-
-    init(_ continuation: CheckedContinuation<Void, Error>) {
-        self.continuation = continuation
-    }
-
-    @discardableResult
-    func finish(_ result: Result<Void, Error>) -> Bool {
-        lock.lock()
-        let pending = continuation
-        continuation = nil
-        lock.unlock()
-        pending?.resume(with: result)
-        return pending != nil
-    }
-}
-
-final class PlankRelayTCP: @unchecked Sendable {
-    private let connection: NWConnection
-    private let queue = DispatchQueue(label: "la.instinctual.plank.tablet-relay")
-
-    init(endpoint: NWEndpoint) {
-        connection = NWConnection(to: endpoint, using: .tcp)
-    }
-
-    func connect() async throws {
-        try await withCheckedThrowingContinuation { continuation in
-            let waiter = PlankConnectWaiter(continuation)
-            connection.stateUpdateHandler = { state in
-                switch state {
-                case .ready: waiter.finish(.success(()))
-                case let .failed(error): waiter.finish(.failure(error))
-                case .cancelled: waiter.finish(.failure(PlankRelayError.connectionClosed))
-                default: break
-                }
-            }
-            connection.start(queue: queue)
-            queue.asyncAfter(deadline: .now() + .seconds(6)) { [weak self] in
-                if waiter.finish(.failure(PlankRelayError.connectionTimedOut)) {
-                    self?.connection.cancel()
-                }
-            }
-        }
-    }
-
-    func send(_ data: Data) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            connection.send(content: data, completion: .contentProcessed { error in
-                if let error { continuation.resume(throwing: error) }
-                else { continuation.resume() }
-            })
-        }
-    }
-
-    func receive() async throws -> Data {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Data, Error>) in
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 4096) {
-                data, _, isComplete, error in
-                if let error { continuation.resume(throwing: error) }
-                else if let data, !data.isEmpty { continuation.resume(returning: data) }
-                else if isComplete { continuation.resume(throwing: PlankRelayError.connectionClosed) }
-                else { continuation.resume(throwing: PlankRelayError.connectionClosed) }
-            }
-        }
-    }
-
-    func cancel() { connection.cancel() }
-}
-
-/// PLANK's existing physical drawing approval, run once for a validated
-/// handoff descriptor from the transient registration sheet. It proves the
-/// Relay's key and returns it; it never selects a Relay, never writes route
-/// defaults and never stores a pin. The inbox decides what to keep.
-@MainActor
-final class PlankRelayDrawingApproval: ObservableObject {
-    @Published private(set) var code: [UInt8]?
-    @Published private(set) var status = ""
-    @Published private(set) var isApproving = false
-
-    private var task: Task<String?, Never>?
-
-    /// Returns the 64-character drawing identity the Relay proved, or nil when
-    /// canceled or failed. Routes are tried in descriptor order.
-    func approve(_ descriptor: PlankDrawingHandoffDescriptor) async -> String? {
-        guard !isApproving else { return nil }
-        var random = [UInt8](repeating: 0, count: 5)
-        guard SecRandomCopyBytes(kSecRandomDefault, random.count, &random) == errSecSuccess else {
-            status = PlankRelayError.random.localizedDescription
-            return nil
-        }
-        let digits = random.map { UInt8(49 + ($0 & 7)) }
-        code = digits.map { $0 - 48 }
-        isApproving = true
-        status = "Connecting to \(descriptor.displayName)…"
-        let task = Task { [weak self] () -> String? in
-            guard let self else { return nil }
-            let lastError: Error
-            do {
-                return try await PlankRelayApprovalRoutes.approve(routes: descriptor.routes) { route in
-                    guard let port = NWEndpoint.Port(rawValue: route.port) else {
-                        throw PlankRelayError.connectionTimedOut
-                    }
-                    let key = try await self.pair(
-                        endpoint: .hostPort(host: NWEndpoint.Host(route.address), port: port),
-                        digits: digits)
-                    return key.hexadecimalText
-                }
-            } catch {
-                lastError = error
-            }
-            if Task.isCancelled {
-                self.status = "Approval canceled. Existing approvals and the selected Relay are unchanged."
-            } else if let networkError = lastError as? NWError,
-                      case .posix(.ECONNRESET) = networkError {
-                self.status = "The Relay closed the approval window. Hold ExpressKeys 1 and 8 for five seconds, then try again. Nothing was changed."
-            } else {
-                self.status = lastError.localizedDescription + " Nothing was changed."
-            }
-            return nil
-        }
-        self.task = task
-        let key = await task.value
-        code = nil
-        isApproving = false
-        self.task = nil
-        return key
-    }
-
-    func cancel() { task?.cancel() }
-
-    func reset() {
-        guard !isApproving else { return }
-        status = ""
-        code = nil
-    }
-
-    private func pair(endpoint: NWEndpoint, digits: [UInt8]) async throws -> Data {
-        let privateKey = try PlankRelayKeys.clientPrivateKey()
-        let name = Array("Apple Vision Pro".utf8)
-        let pair: OpaquePointer? = privateKey.withUnsafeBytes { privateBytes in
-            digits.withUnsafeBufferPointer { codeBytes in
-                name.withUnsafeBufferPointer { nameBytes in
-                    pltr_client_pair_create(
-                        privateBytes.bindMemory(to: UInt8.self).baseAddress,
-                        codeBytes.baseAddress, nameBytes.baseAddress,
-                        nameBytes.count, 2
-                    )
-                }
-            }
-        }
-        guard let pair else { throw PlankRelayError.crypto }
-        defer { pltr_client_pair_destroy(pair) }
-        let stream = PlankRelayTCP(endpoint: endpoint)
-        defer { stream.cancel() }
-        let timeout = Task {
-            try? await Task.sleep(for: .seconds(70))
-            if !Task.isCancelled { stream.cancel() }
-        }
-        defer { timeout.cancel() }
-        return try await withTaskCancellationHandler {
-            try await stream.connect()
-            var outgoing = [UInt8](repeating: 0, count: 256)
-            var written = 0
-            guard pltr_client_pair_start(pair, &outgoing, outgoing.count, &written) == 0 else {
-                throw PlankRelayError.crypto
-            }
-            try await stream.send(Data(outgoing.prefix(written)))
-            status = "Press the five displayed ExpressKeys on the tablet."
-            let deadline = ContinuousClock.now.advanced(by: .seconds(65))
-            while ContinuousClock.now < deadline {
-                try Task.checkCancellation()
-                let data = try await stream.receive()
-                var offset = 0
-                while offset < data.count {
-                    var consumed = 0
-                    var replySize = 0
-                    var relayKey = [UInt8](repeating: 0, count: 32)
-                    let result = data.withUnsafeBytes { bytes in
-                        pltr_client_pair_receive(
-                            pair,
-                            bytes.bindMemory(to: UInt8.self).baseAddress?.advanced(by: offset),
-                            data.count - offset, &consumed,
-                            &outgoing, outgoing.count, &replySize, &relayKey
-                        )
-                    }
-                    guard result >= 0, consumed > 0 else { throw PlankRelayError.pairingRejected }
-                    offset += consumed
-                    if replySize > 0 { try await stream.send(Data(outgoing.prefix(replySize))) }
-                    if result == 2 { return Data(relayKey) }
-                }
-            }
-            throw PlankRelayError.pairingRejected
-        } onCancel: {
-            stream.cancel()
-        }
-    }
-}
-
 // MARK: - Identity-indexed drawing connections (contract §10.9, §10.4)
 
 enum PlankDrawingDefaultsKeys {
@@ -474,11 +274,6 @@ extension PlankRelayKeys {
         }, forKey: PlankDrawingDefaultsKeys.routes)
     }
 
-    /// The selected registered Relay, or nil for Off or an earlier pairing.
-    static func savedDrawingSelection() -> PlankDrawingRouteSelection? {
-        relayRegistry().activeRouteSelection
-    }
-
     /// The pre-picker identity selection, read only for the one-time migration.
     private static func legacyDrawingSelection() -> PlankDrawingRouteSelection? {
         let defaults = UserDefaults.standard
@@ -582,7 +377,6 @@ final class PlankRelayHandoffInbox: ObservableObject {
     private var enrollmentTask: Task<Void, Never>?
     private var currentDesktopSessionActive = false
 
-
     init() {
         let conflicts = PlankRelayKeys.migrationConflictAccounts()
         if !conflicts.isEmpty { state = .migrationConflict(accounts: conflicts) }
@@ -591,7 +385,7 @@ final class PlankRelayHandoffInbox: ObservableObject {
     func receive(_ url: URL, desktopSessionActive: Bool) {
         currentDesktopSessionActive = desktopSessionActive
         if url.host == "enrollment" {
-            finishSetupRegistration(url, desktopSessionActive: desktopSessionActive)
+            finishSetupRegistration(url)
             return
         }
         // Validation is pure: no Keychain, socket, Bonjour or DNS work happens
@@ -694,7 +488,7 @@ final class PlankRelayHandoffInbox: ObservableObject {
         }
     }
 
-    private func finishSetupRegistration(_ url: URL, desktopSessionActive: Bool) {
+    private func finishSetupRegistration(_ url: URL) {
         do {
             let reply = try DrawingRegistrationRequest.parse(url, reply: true)
             guard let pending = setupRequest, reply == pending,
@@ -751,59 +545,14 @@ final class PlankRelayHandoffInbox: ObservableObject {
         }
     }
 
-    /// Runs PLANK's existing physical drawing approval for the pending
-    /// descriptor. Only the exact drawing identity is saved, under its
-    /// identity-indexed account; the descriptor is then re-evaluated by the
-    /// same gate before the Relay is registered and selected.
-    func approvePendingRegistration(with approval: PlankRelayDrawingApproval,
-                                    desktopSessionActive: @escaping () -> Bool) async {
-        guard let descriptor = registration.beginApproval() else { return }
-        let relayKey = await approval.approve(descriptor)
-        // Cancel wins over a late result: a key that arrives after the user
-        // canceled is discarded before any Keychain write or registration.
-        if registration.cancelRequested {
-            _ = registration.finish(relayKey: nil)
-            state = .idle
-            return
-        }
-        var savedKey = relayKey
-        if let relayKey, relayKey == descriptor.drawingIdentity {
-            let account = PlankDrawingIdentityAccounts.identityAccount(relayKey)
-            do {
-                guard let pin = Data(hexadecimal: relayKey), pin.count == 32 else {
-                    throw CancellationError()
-                }
-                try PlankRelayKeys.write(pin, account: account)
-            } catch {
-                savedKey = nil  // Nothing was saved; treat as a failed approval.
-            }
-        }
-        switch registration.finish(relayKey: savedKey) {
-        case let .approved(approved):
-            evaluate(approved, desktopSessionActive: desktopSessionActive())
-        case let .identityMismatch(name):
-            state = .identityChanged(name: name)
-        case .abandoned:
-            // Keep the sheet open with the failure so the user can retry the
-            // same link; nothing was saved or selected.
-            _ = registration.offer(descriptor)
-            state = .needsApproval(name: descriptor.displayName)
-        }
-    }
-
     /// Closes the registration sheet. A running approval is canceled first;
     /// the prior selection and every approval are left exactly as they were.
-    func cancelRegistration(_ approval: PlankRelayDrawingApproval) {
+    func cancelRegistration() {
         enrollmentTask?.cancel()
         if let request = setupRequest { DrawingRegistrationReceipt.remove(request) }
         setupRequest = nil; setupDeadline = nil; enrollmentStatus = ""
-        if registration.approving {
-            registration.cancel()
-            approval.cancel()
-            return
-        }
         registration.cancel()
-        approval.reset()
+        if registration.approving { return }
         if case .needsApproval = state { state = .idle }
     }
 

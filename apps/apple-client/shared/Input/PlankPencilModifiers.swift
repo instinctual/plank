@@ -7,22 +7,8 @@ enum PlankPencilModifier: UInt16, CaseIterable, Sendable {
     var title: String {
         switch self { case .shift: "Shift"; case .control: "Ctrl"; case .option: "Option"; case .command: "⌘"; case .space: "Space" }
     }
-    var accessibilityTitle: String { self == .command ? "Command" : title }
     var mask: UInt8 {
         switch self { case .shift: 1; case .control: 2; case .option: 4; case .command: 8; case .space: 0 }
-    }
-}
-struct PlankPencilModifierState {
-    private(set) var held = Set<PlankPencilModifier>()
-    mutating func accept(_ key: PlankPencilModifier, pressed: Bool) throws {
-        if pressed {
-            guard held.insert(key).inserted else { throw PlankPencilWireError.invalid }
-        } else {
-            guard held.remove(key) != nil else { throw PlankPencilWireError.invalid }
-        }
-    }
-    mutating func retire() -> [PlankPencilModifier] {
-        let keys = held.sorted { $0.rawValue < $1.rawValue }; held.removeAll(); return keys
     }
 }
 

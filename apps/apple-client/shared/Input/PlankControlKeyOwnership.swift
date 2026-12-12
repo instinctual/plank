@@ -99,7 +99,6 @@ struct PlankControlKeyOwnership {
     var controlOwners: Set<UUID> {
         Set(state.bindings.keys.compactMap { if case .control(let id) = $0 { id } else { nil } })
     }
-    var activeModifiers: UInt8 { state.modifiers }
 
     private func changed(_ operation: (inout State, inout [Event]) -> Bool) -> Change? {
         guard revision != .max else { return nil }

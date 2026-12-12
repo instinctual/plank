@@ -11,9 +11,9 @@ sodium="$PLANK_RELAY_SODIUM_PREFIX"
 version=$(<"$root/../../packaging/VERSION")
 [[ $version =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
 objects=()
-for src in "$raw"/{protocol,session,noise,link,client_link,client_pair,client_enrollment,identity}.c "$pairing"/{confirm,cpace}.c; do
+for src in "$raw"/{protocol,session,noise,link,client_link,client_enrollment,identity}.c; do
     name=${src##*/}; obj="$out/raw-${name%.c}.o"
-    xcrun clang -O0 -D_DARWIN_C_SOURCE -DPLTR_SOFTWARE_VERSION=\"$version\" -I"$raw" -I"$pairing" -I"$sodium/include" -c "$src" -o "$obj"
+    xcrun clang -O0 -D_DARWIN_C_SOURCE -DPLTR_SOFTWARE_VERSION=\"$version\" -I"$raw" -I"$sodium/include" -c "$src" -o "$obj"
     objects+=("$obj")
 done
 ar rcs "$out/raw.a" "${objects[@]}"
@@ -30,7 +30,7 @@ ar rcs "$out/setup.a" "${objects[@]}"
 xcrun clang -O0 -D_DARWIN_C_SOURCE -Iapple-native/Bridge -I"$managed" -I"$pairing" -I"$sodium/include" apple-native/Tests/PlankMacSetupTests.c \
     "$out/setup.a" "$sodium/lib/libsodium.a" -o "$out/setup-test"
 "$out/setup-test"
-cpp=(-std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge -Iapp/streaming/input -I../../protocol/plank-transport/include -I../client/app/streaming/input -I"$raw" -I"$pairing" -I"$sodium/include")
+cpp=(-std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge -Iapp/streaming/input -I../../protocol/plank-transport/include -I../client/app/streaming/input -I"$raw" -I"$sodium/include")
 xcrun clang++ "${cpp[@]}" apple-native/Bridge/PlankMacRelay.cpp apple-native/Tests/PlankMacRelayTests.cpp \
     "$out/raw.a" "$sodium/lib/libsodium.a" -o "$out/relay-core"
 "$out/relay-core"

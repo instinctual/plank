@@ -6,8 +6,6 @@ import SwiftUI
 /// enrollment; PLANK verifies it before saving its own drawing pin.
 struct PlankRelayRegistrationSheet: View {
     @ObservedObject var inbox: PlankRelayHandoffInbox
-    @ObservedObject var approval: PlankRelayDrawingApproval
-    let desktopSessionActive: () -> Bool
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -22,7 +20,7 @@ struct PlankRelayRegistrationSheet: View {
                 Text(inbox.enrollmentStatus).font(.callout).foregroundStyle(.secondary)
             }
             HStack {
-                Button("Cancel", role: .cancel) { inbox.cancelRegistration(approval) }
+                Button("Cancel", role: .cancel) { inbox.cancelRegistration() }
                 Spacer()
                 if inbox.registration.approving {
                     ProgressView().controlSize(.small)

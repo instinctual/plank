@@ -454,13 +454,6 @@ struct PlankLaunchCredentials: Equatable, Sendable {
     var macDesktop: Bool { video.profile.apple }
 }
 
-struct PlankFrameProbe: Equatable, Sendable {
-    let byteCount: Int
-    let frameNumber: UInt64
-    let isKeyFrame: Bool
-    let negotiationSummary: String
-}
-
 // CVPixelBuffer is immutable after VideoToolbox returns it. The Metal renderer
 // retains it until its command buffer completes.
 struct PlankRenderedFrame: @unchecked Sendable {

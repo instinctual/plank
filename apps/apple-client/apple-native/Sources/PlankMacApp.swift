@@ -40,7 +40,7 @@ struct PlankMacSettings: View {
             }
             Section("Tablet Relay") {
                 Toggle("Share tablet with PLANK", isOn: Binding(get: { relay.sharing }, set: { if $0 { relay.start() } else { relay.stop() } }))
-                    .disabled(client.phase.macHasVideoSession)
+                    .disabled(client.hasActiveDesktopSession)
                 Text(relay.message).font(.caption).foregroundStyle(.secondary)
                 if relay.approvalPending {
                     Button("Approve Relay Setup") { relay.approveSetup() }.buttonStyle(.borderedProminent)
@@ -69,11 +69,5 @@ struct PlankMacSettings: View {
         guard let client else { return .terminateNow }
         Task { await client.reset()?.value; sender.reply(toApplicationShouldTerminate: true) }
         return .terminateLater
-    }
-}
-
-private extension ConnectionPhase {
-    var macHasVideoSession: Bool {
-        switch self { case .streaming, .frameReceived, .startingSession: true; default: false }
     }
 }

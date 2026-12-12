@@ -62,11 +62,13 @@ import Foundation
         var mixedValues: [PlankPencilMessage] = []
         while let value = try mixed.take() { mixedValues.append(value) }
         assert(mixedValues.count == 8, "Motion coalescing must not cross a modifier edge")
-        var modifiers = PlankPencilModifierState()
-        rejects { try modifiers.accept(.shift,pressed:false) }
-        try modifiers.accept(.shift,pressed:true)
-        rejects { try modifiers.accept(.shift,pressed:true) }
-        assert(modifiers.retire() == [.shift] && modifiers.retire().isEmpty)
+        var modifiers = PlankPencilKeyOwnership()
+        let shift = PlankPencilModifier.shift.rawValue
+        assert(modifiers.update(code: shift, pressed: false, source: .pad) == nil)
+        assert(modifiers.update(code: shift, pressed: true, source: .pad)?.modifiers == 1)
+        assert(modifiers.update(code: shift, pressed: true, source: .pad) == nil)
+        assert(modifiers.retirePad() == [.init(code: shift, pressed: false, modifiers: 0)])
+        assert(modifiers.retirePad().isEmpty)
         let mailbox = PlankPencilMailbox(limit:4)
         assert(mailbox.offer(.pen(hover)).wake)
         assert(!mailbox.offer(.pen(hover)).wake)
@@ -119,7 +121,7 @@ import Foundation
             assert(sender.offerPencilRelayPen(down)); assert(sender.offerPencilRelayPen(up))
         }
         assert(!sender.offerPencilRelayPen(down))
-        assert(!sender.offerPencilRelayKey(code:0x10,pressed:true,modifiers:1))
+        assert(!sender.offerControlKeys([.init(code: 0x10, pressed: true, modifiers: 1)]))
         sender.stop(); assert(!sender.offerPencilRelayPen(hover))
 #endif
         print("Pencil relay codec, malformed data, edge ordering, bounded coalescing and fresh-contact checks passed")

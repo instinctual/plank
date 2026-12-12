@@ -117,8 +117,6 @@ indirect enum PlankJSON: Equatable {
     /// scan can observe them before any dictionary decode (§7.2).
     case object([PlankJSONMember])
 
-    var isObject: Bool { if case .object = self { return true }; return false }
-
     var members: [PlankJSONMember]? {
         if case let .object(members) = self { return members }
         return nil

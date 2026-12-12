@@ -9,26 +9,23 @@ enum PlankRelayError: LocalizedError {
     case crypto
     case connectionClosed
     case connectionTimedOut
-    case pairingRejected
 
     var errorDescription: String? {
         switch self {
         case let .keychain(status): "Relay trust storage failed (\(status))."
-        case .random: "Could not generate a secure headset approval code."
+        case .random: "Could not generate a secure Relay key."
         case .crypto: "The Relay approval exchange failed verification."
         case .connectionClosed: "The tablet Relay closed the connection."
         case .connectionTimedOut: "The Relay could not be reached at the network address Relay Setup provided."
-        case .pairingRejected: "The Relay rejected headset approval. Check the ExpressKey order and try again."
         }
     }
 }
-
 
 /// Address failures may try the next advertised route. Verification, storage,
 /// cancellation and TLS failures cannot be repaired by changing an address.
 @MainActor
 enum PlankRelayApprovalRoutes {
-    static func canTryNextRoute(after error: Error) -> Bool {
+    private static func canTryNextRoute(after error: Error) -> Bool {
         if let relay = error as? PlankRelayError {
             switch relay {
             case .connectionTimedOut, .connectionClosed: return true
@@ -51,16 +48,21 @@ enum PlankRelayApprovalRoutes {
         }
     }
 
-    /// Each supplied route is attempted at most once, using the existing
-    /// per-attempt connection/approval deadlines. Preserve the final error.
-    static func approve<Route, Value>(routes: [Route],
+    /// Retry only connection establishment. The single-use enrollment proof
+    /// must run once, outside this loop, even if its reply never arrives.
+    static func connect<Route, Value>(routes: [Route], until deadline: ContinuousClock.Instant,
+                                     discard: @MainActor (Value) -> Void,
                                      attempt: @MainActor (Route) async throws -> Value) async throws -> Value {
         var lastError: Error = PlankRelayError.connectionTimedOut
         for route in routes {
             try Task.checkCancellation()
+            guard ContinuousClock.now < deadline else { break }
             do {
                 let value = try await attempt(route)
-                try Task.checkCancellation()
+                if Task.isCancelled {
+                    discard(value)
+                    throw CancellationError()
+                }
                 return value
             } catch {
                 try Task.checkCancellation()

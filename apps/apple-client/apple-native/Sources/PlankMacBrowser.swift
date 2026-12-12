@@ -40,7 +40,7 @@ struct PlankMacBrowser: View {
                             Button("Sign In") { authenticate() }.disabled(client.phase.isBusy)
                         case .authenticated:
                             Button("Open Desktop") { start(host) }.buttonStyle(.borderedProminent).disabled(relay.sharing)
-                        case .streaming, .frameReceived, .startingSession:
+                        case .streaming, .startingSession:
                             Button("Show Desktop") {
                                 openWindow(id: "desktop")
                                 if client.sessionTopology?.splitPresentation == true { openWindow(id: "desktop-secondary") }

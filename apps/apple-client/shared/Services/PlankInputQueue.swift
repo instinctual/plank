@@ -185,9 +185,6 @@ final class PlankInputQueue: @unchecked Sendable {
         if shouldWake { wakeupContinuation.yield(()) }
         return true
     }
-    func offerPencilRelayKey(code: UInt16, pressed: Bool, modifiers: UInt8) -> Bool {
-        offerControlKeys([.init(code:code,pressed:pressed,modifiers:modifiers)])
-    }
     // New source-specific admission: do not expand the shared sender queue
     // indefinitely if the workstation stops accepting input. Terminal release
     // requests remain the existing upstream sender-lifetime boundary.

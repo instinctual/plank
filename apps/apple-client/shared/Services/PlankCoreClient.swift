@@ -8,7 +8,6 @@ enum ConnectionPhase: Equatable, Sendable {
     case authenticating(PlankHostIdentity)
     case authenticated(PlankHostIdentity, PlankAuthentication)
     case startingSession(PlankHostIdentity, PlankAuthentication)
-    case frameReceived(PlankHostIdentity, PlankAuthentication, PlankFrameProbe)
     case streaming(PlankHostIdentity, PlankAuthentication, UInt64)
     case failed(String)
 }
@@ -100,34 +99,11 @@ private final class PlankCursorMailbox: @unchecked Sendable {
     }
 }
 
-// The Relay will install a receiver here. Host control frames stay on the
-// control receiver and are never stored in UI state or copied to logs.
-private final class PlankTabletControlReceiver: @unchecked Sendable {
-    private let lock = NSLock()
-    private var receiver: (@Sendable (Data) -> Void)?
-
-    func set(_ next: (@Sendable (Data) -> Void)?) {
-        lock.lock()
-        receiver = next
-        lock.unlock()
-    }
-
-    func deliver(_ frame: Data) {
-        lock.lock()
-        let current = receiver
-        lock.unlock()
-        current?(frame)
-    }
-}
-
 @MainActor
 final class PlankCoreClient: ObservableObject {
 #if PLANK_PENCIL_RELAY_RECEIVER
     lazy var pencilRelay = PlankPencilRelayReceiver(client: self)
     private var pencilKeyOwnership = PlankPencilKeyOwnership()
-    func sendPencilRelayModifier(_ key: PlankPencilModifier, pressed: Bool) -> Bool {
-        sendPencilRelayKeys([.init(code:key.rawValue,pressed:pressed)])
-    }
     func sendPencilRelayKeys(_ batch: [PlankPencilKeyEvent]) -> Bool {
         guard pencilRelayCanDraw, pencilRelay.ownsPen,
               (try? PlankPencilMessage.keys(batch).encoded()) != nil else { return false }
@@ -259,7 +235,6 @@ final class PlankCoreClient: ObservableObject {
     private var wakeExpiry: Task<Void, Never>?
     @Published private(set) var resumingAfterSleep = false
 #endif
-    private let tabletControlReceiver = PlankTabletControlReceiver()
     private let videoDiagnostics = PlankVideoDiagnosticsGate()
     private var liveBitrateController: PlankLiveBitrate?
     @Published private(set) var hostSupportsNormalizedPen = false
@@ -273,13 +248,9 @@ final class PlankCoreClient: ObservableObject {
     private var tabletWaitTimeoutID = UUID()
 #endif
 
-    func setTabletControlReceiver(_ receiver: (@Sendable (Data) -> Void)?) {
-        tabletControlReceiver.set(receiver)
-    }
-
     var hasActiveDesktopSession: Bool {
         switch phase {
-        case .startingSession, .frameReceived, .streaming: true
+        case .startingSession, .streaming: true
         default: false
         }
     }
@@ -295,20 +266,7 @@ final class PlankCoreClient: ObservableObject {
         videoDiagnostics.setEnabled(enabled)
     }
 
-    func sendTabletFrame(_ frame: Data) {
-        guard case .streaming = phase, hostSupportsTabletRelay else { return }
 #if PLANK_TABLET_RELAY
-        if rawTabletMessageType(frame) == 3 && !tabletInputPolicy.forwardsTabletReports { return }
-#endif
-        inputQueue.append(.rawHid(frame))
-    }
-
-#if PLANK_TABLET_RELAY
-    private func rawTabletMessageType(_ frame: Data) -> UInt16? {
-        guard frame.count >= 8 else { return nil }
-        return UInt16(frame[6]) | UInt16(frame[7]) << 8
-    }
-
     private func updateTabletPreflight(_ snapshot: PlankWacomPreflightSnapshot,
                                       generation: UUID) {
         // A Relay can disappear while a drag or key is held. Release what the
@@ -345,7 +303,7 @@ final class PlankCoreClient: ObservableObject {
     /// selection changes outside a session; a live session keeps its evidence.
     func clearTabletRelayObservation() {
         switch phase {
-        case .startingSession, .frameReceived, .streaming: return
+        case .startingSession, .streaming: return
         default:
             tabletRelayLinkTracker = PlankRelayLinkTracker()
             tabletRelayLink = tabletRelayLinkTracker.observation
@@ -437,7 +395,7 @@ final class PlankCoreClient: ObservableObject {
     func connect(to host: HostBookmark, approving change: PlankHostTrust.Change? = nil) async {
         guard !isClosingSession else { return }
         switch phase {
-        case .probing, .authenticating, .startingSession, .frameReceived, .streaming:
+        case .probing, .authenticating, .startingSession, .streaming:
             return
         default:
             break
@@ -888,7 +846,7 @@ final class PlankCoreClient: ObservableObject {
                         self.scheduleTabletAvailabilityGrace(generation: generation)
                     }
                 }
-            } onRawHid: { [tabletControlReceiver] frame in
+            } onRawHid: { frame in
 #if PLANK_TABLET_RELAY
                 preflight.observeHostFrame(frame)
 #if PLANK_NATIVE_MAC_WACOM
@@ -897,8 +855,6 @@ final class PlankCoreClient: ObservableObject {
 #else
                 sessionTabletBridge.forwardHostFrame(frame)
 #endif
-#else
-                tabletControlReceiver.deliver(frame)
 #endif
             } onTabletFrameSent: { frame in
 #if PLANK_TABLET_RELAY
@@ -929,7 +885,6 @@ final class PlankCoreClient: ObservableObject {
             showingTabletWaitScreen = false
             tabletWaitTimeoutID = UUID()
 #endif
-            tabletControlReceiver.set(nil)
             hostSupportsNormalizedPen = false
             hostSupportsTabletRelay = false
             clearPresentation()
@@ -1192,7 +1147,6 @@ final class PlankCoreClient: ObservableObject {
         let resumable: (PlankHostIdentity, PlankAuthentication)?
         switch phase {
         case let .startingSession(identity, authentication),
-             let .frameReceived(identity, authentication, _),
              let .streaming(identity, authentication, _):
             resumable = (identity, authentication)
         case let .authenticated(identity, authentication):
@@ -1227,7 +1181,6 @@ final class PlankCoreClient: ObservableObject {
         showingTabletWaitScreen = false
         tabletWaitTimeoutID = UUID()
 #endif
-        tabletControlReceiver.set(nil)
         hostSupportsNormalizedPen = false
         hostSupportsTabletRelay = false
         streamGeneration = UUID()
@@ -1349,10 +1302,6 @@ final class PlankCoreClient: ObservableObject {
         inputQueue.append(.pen(pen))
     }
 
-    func setLeftButton(pressed: Bool) {
-        setMouseButton(number: 1, pressed: pressed)
-    }
-
     func setMouseButton(number: UInt8, pressed: Bool) {
 #if PLANK_PENCIL_RELAY_RECEIVER
         guard !pressed || !pencilRelay.strokeActive else { return }
@@ -1361,15 +1310,6 @@ final class PlankCoreClient: ObservableObject {
         guard tabletInputPolicy.allowsMouseButton(number, pressed: pressed) else { return }
 #endif
         inputQueue.append(.button(number: number, pressed: pressed))
-    }
-
-    func clickLeftButton() {
-        clickMouseButton(number: 1)
-    }
-
-    func clickMouseButton(number: UInt8) {
-        setMouseButton(number: number, pressed: true)
-        setMouseButton(number: number, pressed: false)
     }
 
     func scroll(vertical: Int16, horizontal: Int16 = 0) {
@@ -1451,11 +1391,6 @@ final class PlankCoreClient: ObservableObject {
             lastAuthentication = nil
             phase = .failed(Self.message(for: error))
         }
-    }
-
-    func retryCredentials() {
-        guard let identity = lastIdentity else { return }
-        phase = .needsCredentials(identity)
     }
 
     func requiresSessionCloseForBookmark(_ edited: HostBookmark) -> Bool {

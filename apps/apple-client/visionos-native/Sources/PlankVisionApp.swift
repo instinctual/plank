@@ -10,7 +10,6 @@ struct PlankVisionApp: App {
     // The inbox lives at App scope so a Relay handoff link is parsed and
     // decided independently of which window happens to be showing.
     @StateObject private var relayHandoff = PlankRelayHandoffInbox.shared
-    @StateObject private var relayApproval = PlankRelayDrawingApproval()
 #endif
 
     init() {
@@ -58,11 +57,9 @@ struct PlankVisionApp: App {
                 }
                 .sheet(isPresented: Binding(
                     get: { relayHandoff.registration.pending != nil },
-                    set: { if !$0 { relayHandoff.cancelRegistration(relayApproval) } }
+                    set: { if !$0 { relayHandoff.cancelRegistration() } }
                 )) {
-                    PlankRelayRegistrationSheet(inbox: relayHandoff, approval: relayApproval) {
-                        desktopSessionActive
-                    }
+                    PlankRelayRegistrationSheet(inbox: relayHandoff)
                 }
 #endif
         }

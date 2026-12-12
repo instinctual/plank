@@ -198,13 +198,6 @@ struct HostDetailView: View {
             ProgressView("Opening desktop…")
         case let .startingSession(identity, _):
             ProgressView("Starting secure stream from \(identity.name)…")
-        case let .frameReceived(_, _, probe):
-            VStack(spacing: 8) {
-                Label("Live video reached Vision Pro", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Text(probe.negotiationSummary)
-                    .foregroundStyle(.secondary)
-            }
         case let .streaming(identity, _, _):
             Label("Live video from \(identity.name)", systemImage: "dot.radiowaves.left.and.right")
                 .foregroundStyle(.green)

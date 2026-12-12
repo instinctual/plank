@@ -19,40 +19,34 @@ enum PlankRelayEnrollmentProof {
             throw DrawingRegistrationError.invalidRequest
         }
         let routeDeadline = ContinuousClock.now + .seconds(40)
-        var lastError: any Error = PlankRelayError.connectionTimedOut
         let routes = descriptor.routes.map(PlankRelayDrawingRoute.network) +
             (descriptor.bluetoothIdentifier.map { [PlankRelayDrawingRoute.bluetooth($0)] } ?? [])
-        for route in routes {
-            try Task.checkCancellation()
-            guard ContinuousClock.now < routeDeadline else { break }
+        let stream: PlankEnrollmentByteStream = try await PlankRelayApprovalRoutes.connect(
+            routes: routes, until: routeDeadline, discard: { $0.cancel() }
+        ) { route in
             let transport: any PlankRelayByteTransport
-            switch route {
-            case let .network(network):
-                guard let port = NWEndpoint.Port(rawValue: network.port) else { continue }
-                transport = PlankRelayTCPTransport(endpoint: .hostPort(host: NWEndpoint.Host(network.address), port: port))
-            case let .bluetooth(identifier): transport = PlankRelayBluetoothTransport(identifier: identifier)
-            }
-            let stream = PlankEnrollmentByteStream(transport: transport)
-            defer { stream.cancel() }
-            // Only connection establishment retries alternate routes. Once a
-            // proof is sent it may have claimed the single-use grant; never
-            // replay that mutation after an ambiguous result.
             let connectionDeadline: ContinuousClock.Instant
             switch route {
-            case .network: connectionDeadline = min(routeDeadline, ContinuousClock.now + .seconds(6))
-            case .bluetooth: connectionDeadline = routeDeadline
+            case let .network(network):
+                guard let port = NWEndpoint.Port(rawValue: network.port) else { throw PlankRelayError.connectionTimedOut }
+                transport = PlankRelayTCPTransport(endpoint: .hostPort(host: NWEndpoint.Host(network.address), port: port))
+                connectionDeadline = min(routeDeadline, ContinuousClock.now + .seconds(6))
+            case let .bluetooth(identifier):
+                transport = PlankRelayBluetoothTransport(identifier: identifier)
+                connectionDeadline = routeDeadline
             }
-            do { try await stream.connect(deadline: connectionDeadline) }
-            catch {
-                try Task.checkCancellation()
-                guard PlankRelayApprovalRoutes.canTryNextRoute(after: error) || error is PlankDrawingBluetoothError else { throw error }
-                lastError = error
-                continue
+            let stream = PlankEnrollmentByteStream(transport: transport)
+            do {
+                try await stream.connect(deadline: connectionDeadline)
+                return stream
+            } catch {
+                stream.cancel()
+                throw error
             }
-            try await proveConnected(stream, privateKey: privateKey, target: target, requestID: id)
-            return descriptor.drawingIdentity
         }
-        throw lastError
+        defer { stream.cancel() }
+        try await proveConnected(stream, privateKey: privateKey, target: target, requestID: id)
+        return descriptor.drawingIdentity
     }
 
     private static func proveConnected(_ stream: PlankEnrollmentByteStream, privateKey: Data,
