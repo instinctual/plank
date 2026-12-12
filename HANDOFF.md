@@ -22,8 +22,8 @@ from `1d7d1e98acbf3da021716c03c1dba728bb11fabc` on `main`. Apple confirmed
 `VALID`, internal group membership and `IN_BETA_TESTING`. The delivery
 receipt matches the device archive SHA-256
 `c8e7c91b37844f592408a244c4e466867d806e28b7d6efdbec3f9ac331639ffb`.
-This build is internal only. Check a previously trusted Linux bookmark on the
-headset before treating the certificate issue as resolved.
+This build is internal only. The operator confirmed the previously failing
+Linux bookmark connects on the headset with 79.1.
 
 **External TestFlight** · Apple received [Vision 64.1](https://github.com/instinctual/plank/actions/runs/48958901217)
 for beta review on 2026-12-12. App Store Connect reports
@@ -89,8 +89,7 @@ Vision 76.1 reported a certificate error as Offline on a previously working
 bookmark. The server-info request now supplies the PLANK trust delegate
 explicitly. A rejected certificate shows **Certificate Error**. The hosted
 tests exercise valid and refused TLS, key identity, redirects, response
-limits and a loopback wake service. Verify the same saved bookmark on the
-headset without changing its trusted key.
+limits and a loopback wake service.
 
 [Vision](apps/apple-client/visionos-native/README.md) opens the desktop on
 successful **Sign In** or Return. Switching bookmarks cancels a pending
@@ -135,11 +134,14 @@ window bar once video arrives. **Move or Resize Window** restores both.
 the width per bookmark. If visionOS rejects resizing, the move bar and
 **Done** remain available. The toolbar pin has no effect on the system bar.
 
-Only Vision opts into [sleep recovery](protocol/vision-sleep-resume.md).
-A live stream requests a fresh picture. If it times out, a one-use ticket in
-memory allows up to five minutes for recovery without resubmitting a password.
-When the ticket expires, Vision asks the user to sign in again. Detailed
-transport errors stay in the log.
+Only Vision opts into [session recovery](protocol/vision-sleep-resume.md).
+A surviving stream requests a fresh picture after unlock. Build 82.1 also
+uses the one-use ticket when an established stream fails during active use.
+**Waiting for Workstation** allows up to five minutes for recovery in the
+same window. Disconnect, denial, a changed identity or expiry stops recovery.
+Vision never resubmits a password to recover a stream. The connected Host
+must advertise `PlankSleepResume=1` and return a ticket at launch.
+The 79.1 headset build still limits recovery to headset sleep.
 
 - The [toolbar checks](https://github.com/instinctual/plank/actions/runs/48945544302)
   passed the timing, packet loss, idle, pin and focus tests.
@@ -170,7 +172,10 @@ measured Apple tunnel route. Verify **Tunnel** and the negotiated payload
 on Tether, then compare a direct Wi-Fi connection. Other active tunnels
 must not affect a direct connection.
 
-On a headset with each updated Host, try Sign In and Return separately.
+On a headset with each updated Host, interrupt the network during active
+use long enough to end the transport. Restore it and verify video, input
+and audio in the same window. Repeat with Disconnect during the wait.
+Try Sign In and Return separately.
 Check that rejected credentials, a duplicate submit and changing bookmarks
 during sign-in never start an unintended stream. Compare short removal,
 a sleep longer than the QUIC timeout, five-minute expiry and a deliberate
@@ -214,10 +219,9 @@ and [NVENC headers](https://github.com/instinctual/plank/pull/45#issuecomment-76
 
 The [desktop workflow](https://github.com/instinctual/plank/actions/runs/48955553987)
 built the Linux installers and passed unsigned checks for both macOS products.
-The local catalog at `artifacts/packages/releases/1.7.2/` also contains both
-original Linux relay installers and the Mac pilot ZIPs from native builds
-59.1, 75.1 and 80.1. These are unsigned pilot builds. The manifest
-records source and hashes. All package checksums passed.
+The table records verified mainline builds, including the original relay
+installers and unsigned Mac pilots. Check `artifacts/packages/releases/1.7.2/manifest.json`
+for files available in this checkout. The Mac Host installer below is signed.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
@@ -225,6 +229,7 @@ records source and hashes. All package checksums passed.
 | `linux/plank-avp-relay_1.7.2_arm64.deb` | 512,968 | `c847577d9f7d881cca4c2572d7efa0389d90dc14aabb2698b3ba32048480e34d` |
 | `linux/plank-client_1.7.2_amd64.deb` | 15,135,552 | `8fe99cabb9c867a7e1a77a4ec99da526d38640ffdef34df0717f116b4f7b4047` |
 | `linux/plank-host-1.7.2-1.el9.x86_64.rpm` | 5,506,024 | `fae42a3e14e40bd5528c232ab7523437291cb50d53d1212797d99fb26a78ee60` |
+| `macos/plank-host_1.7.2_arm64.pkg` | 6,645,142 | `1f8e3ace5230e3b7cbaa98ac322a3ac28dab14da67d10c88ab27a1d838dae2c8` |
 | `macos/plank-native-macos-1.7.2-main-59.1-unsigned.zip` | 7,793,165 | `b5ef0319258455076cb276aed04980f7baf525e9627578b7fb7de62d0b1e1ccd` |
 | `macos/plank-native-macos-1.7.2-main-75.1-unsigned.zip` | 7,760,339 | `c5b0da7cbe92bfb96f6962c709ac3e5716ba8dfddc3ea529f25807b54f67f246` |
 | `macos/plank-native-macos-1.7.2-main-80.1-unsigned.zip` | 7,762,405 | `c709b3c24aa603550d5adada054a9e4e7a483033123f39527f7dc580bb8fe53b` |
@@ -258,22 +263,30 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Native Apple clients and Setup
 
-[Unsigned 1.7.2 (80.1)](https://github.com/instinctual/plank/actions/runs/49019849745)
-passed for Vision and iPad devices and the Mac pilot at `1d7d1e98a`.
-All three application and executable checksums matched the build receipts.
-The Vision executable matches the one in the device archive for delivery 79.1.
-Vision and the Mac pilot had no Swift warnings. The iPad pilot still has
-12 warnings in UIKit gesture handling, keyboard dismissal and orientation.
-The Mac and iPad pilots have no TestFlight delivery.
+[Unsigned 1.7.2 (82.1)](https://github.com/instinctual/plank/actions/runs/49023437561)
+passed for Vision and iPad devices and the Mac pilot on `apple-shared-host-trust`
+at `67f791105636e160bf55d52666c1817ad296dc75`. The 13 external revisions
+above are unchanged. Real loopback HTTPS tests passed for both ticket formats,
+temporary service errors, a busy Host and a changed key. Cancellation and
+expiry tests also passed. The headset still needs an installed test.
 
-All three native clients use the same HTTP trust delegate. Only Vision
-currently checks a saved Host key before sign-in. The native Mac and iPad
-pilots check key continuity within an HTTP client instance. Qualify persistent
-trust and replacement prompts before wider pilot use.
+All three application and executable checksums matched their receipts.
+The 82.1 Mac pilot ZIP in `artifacts/packages/candidates/1.7.2-apple-shared-host-trust/macos/`
+has SHA-256 `b14de77f260dfe475aa77fa1df10d668195fd01fecd2f4615986b45ebfa666d5`.
+Vision and the Mac pilot had no Swift warnings. The iPad pilot retains 12
+warnings in UIKit gesture handling, keyboard dismissal and orientation.
+82.1 has no TestFlight delivery. The previous [unsigned Vision 80.1](https://github.com/instinctual/plank/actions/runs/49019849745)
+executable matches the device archive for delivery 79.1.
 
-For Mac Host handoff, check the change from login to desktop. Desktop Qt
-pins the machine public key across workers. Vision currently pins the leaf
-public key. The single-certificate Linux test does not cover this difference.
+The [shared Host identity checks](https://github.com/instinctual/plank/actions/runs/49022361849)
+passed for the three native apps at `f3ab001bf8b78e69f36b6dd399077b9a7417d91e`.
+Each app remembers the machine key per endpoint in its own local store.
+All three verify it before sign-in and share the replacement prompt.
+The Mac Host can change its desktop certificate within that identity.
+QUIC still checks the exact session certificate. An older Vision bookmark
+that saved a Mac desktop key may require one verified replacement.
+Test a real login-to-desktop handoff and both choices in the changed-key
+prompt on each applicable device.
 
 Relay Setup grants drawing access. Vision verifies the identity and uses saved
 keys on reconnect. The separate drawing pairing screen is gone. Native tests
@@ -303,13 +316,16 @@ alone run policy checks. [Shared source](apps/avp-relay/shared/) ·
 
 ## Last signed Mac desktop packages
 
-The Apple Silicon Host and Client **1.6.16** PKGs were signed, notarized, stapled and
-accepted by Gatekeeper. Both were built from
-[`934352c29`](https://github.com/instinctual/plank/commit/934352c29d9a5596b80a5eb74c14cf4045ce3be3)
-with SDK 27 or newer for macOS 26.7+. The installers and verified manifest are in
-`artifacts/packages/releases/1.6.16/`.
+The [1.7.2 Mac Host](https://github.com/instinctual/plank/actions/runs/49022899542/artifacts/16638032006)
+was built from `d0db48d1115314a2e4f3d00499f94a47c538a166` on `main`.
+Signing, notarization, stapling and Gatekeeper passed. The downloaded PKG
+matched the runner checksum and the arm64, 26.7 minimum and restart metadata.
+It includes session recovery. Installation and headset testing remain open.
 
-| Package | SHA-256 | Build artifact |
+The earlier signed Apple Silicon pair used SDK 27 or newer for macOS 26.7+
+at [`934352c29`](https://github.com/instinctual/plank/commit/934352c29d9a5596b80a5eb74c14cf4045ce3be3).
+
+| 1.6.16 package | SHA-256 | Build artifact |
 | --- | --- | --- |
 | macOS Host | `d66056b0bf4af9278b6998cb89ebf57c3cfaf8c3af53b193d9e8f347bf4a7fc8` | [Host PKG](https://github.com/instinctual/plank/actions/runs/48861026250/artifacts/16562802380) |
 | macOS Client | `5764820bd30d351261bdaabd401337e661ad2617be8fb00e131b1a0c853f9ef4` | [Client PKG](https://github.com/instinctual/plank/actions/runs/48861045825/artifacts/16564126451) |
