@@ -11,6 +11,7 @@
 //     Tests/PlankVideoDecoderRecoveryTests.swift -o out && out
 import Foundation
 import VideoToolbox
+import CoreMedia
 
 @main
 @MainActor
@@ -25,6 +26,8 @@ enum PlankVideoDecoderRecoveryTests {
     }
 
     static func main() {
+        quietRecovery()
+        samplePacking()
         classification()
         repeatedBadDataKeepsHardware()
         consecutiveBadDataBeforeAFrame()
@@ -33,6 +36,41 @@ enum PlankVideoDecoderRecoveryTests {
         keyFrameGate()
         requestPacing()
         print("PlankVideoDecoderRecoveryTests: \(checks) checks passed")
+    }
+
+    static func quietRecovery() {
+        var policy = Recovery()
+        check(!policy.quietRequestDue(now: second / 2, lastDecoded: 0), "first picture grace")
+        check(policy.quietRequestDue(now: second, lastDecoded: 0), "retry first picture on timeout")
+        check(!policy.quietRequestDue(now: second + 1, lastDecoded: 0), "pace quiet retries")
+        _ = policy.frameDecoded(now: 2 * second)
+        check(!policy.quietRequestDue(now: 30 * second, lastDecoded: 2 * second), "still desktop")
+        _ = policy.badData(now: 30 * second)
+        check(policy.keyFrameRequestDue(now: 30 * second), "bad frame")
+        check(policy.quietRequestDue(now: 31 * second, lastDecoded: 2 * second), "lost recovery picture")
+        _ = policy.admit(isKeyFrame: true)
+        check(policy.quietRequestDue(now: 32 * second, lastDecoded: 2 * second), "undecoded keyframe")
+        _ = policy.frameDecoded(now: 33 * second)
+        check(!policy.quietRequestDue(now: 36 * second, lastDecoded: 33 * second), "recovered")
+    }
+
+    static func samplePacking() {
+        typealias Decoder = PlankHardwareVideoDecoder
+        var packet: [UInt8] = [0,0,0,1,64,1,9, 0,0,1,70,1, 0,0,1,78,1,8, 0,0,0,1,38,1,7,6]
+        let block = packet.withUnsafeBufferPointer { bytes -> CMBlockBuffer in
+            let sample = Decoder.scan(bytes)!
+            check(sample.parameters.count == 1 && sample.parameters[0].0 == 32, "VPS kept separately")
+            check(sample.units.count == 2 && sample.byteCount == 15, "SEI plus picture, no delimiter")
+            return sample.makeBlock(from: bytes)!
+        }
+        packet.removeAll()
+        var output = [UInt8](repeating: 0, count: 15)
+        let status = output.withUnsafeMutableBytes {
+            CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!)
+        }
+        check(status == noErr && output == [0,0,0,3,78,1,8, 0,0,0,4,38,1,7,6], "owned big-endian sample")
+        let truncated: [UInt8] = [0,0,1,38]
+        check(truncated.withUnsafeBufferPointer { Decoder.scan($0) == nil }, "truncated NAL")
     }
 
     /// One rejection answered the way the video loop answers it: rebuild,

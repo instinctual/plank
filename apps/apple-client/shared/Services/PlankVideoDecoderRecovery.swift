@@ -40,6 +40,7 @@ struct PlankVideoDecoderRecovery {
     private(set) var badDataRejections = 0
     private(set) var resumptions = 0
     private(set) var awaitingKeyFrame = false
+    private var waitingForPicture = true
     private var reason: Reason?
     private var recoveryStart: UInt64 = 0
     private var discardedFrames = 0
@@ -72,6 +73,14 @@ struct PlankVideoDecoderRecovery {
         return true
     }
 
+    mutating func needsOutput() { waitingForPicture = true }
+
+    mutating func quietRequestDue(now: UInt64, lastDecoded: UInt64) -> Bool {
+        guard waitingForPicture || reason != nil, now >= lastDecoded,
+              now - lastDecoded >= Self.keyFrameRequestInterval else { return false }
+        return keyFrameRequestDue(now: now)
+    }
+
     /// Whether to request a keyframe now. The first request goes out at once
     /// unless one was sent within the interval; the rest are spaced by it.
     mutating func keyFrameRequestDue(now: UInt64) -> Bool {
@@ -91,6 +100,7 @@ struct PlankVideoDecoderRecovery {
 
     /// Called for every decoded frame; returns a finished recovery once.
     mutating func frameDecoded(now: UInt64) -> Resumption? {
+        waitingForPicture = false
         guard let reason, !awaitingKeyFrame else { return nil }
         let resumption = Resumption(
             reason: reason, hardware: usesHardware,

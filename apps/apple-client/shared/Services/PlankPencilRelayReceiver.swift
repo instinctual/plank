@@ -264,7 +264,7 @@ struct PlankDiscoveredPencilPad: Identifiable, Sendable {
         logFlowDiagnostics()
         syncImage()
         guard let peer else {
-            if client.pencilRelayCanDraw, let chosenPad { connect(chosenPad) }
+            if let chosenPad, client.pencilRelayCanDraw { connect(chosenPad) }
             return
         }
         let nextDimensions = client.frameDimensions ?? .init(width:1920,height:1200)
@@ -286,6 +286,7 @@ struct PlankDiscoveredPencilPad: Identifiable, Sendable {
         defer {
             flowDiagnostics.recordDrain(startedAt: drainStartedAt, at: DispatchTime.now().uptimeNanoseconds,
                                         messages: messageCount, normalizedPens: normalizedPenCount)
+            logFlowDiagnostics()
         }
         do {
             while let message = try peer.incoming.take() {

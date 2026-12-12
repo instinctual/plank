@@ -64,10 +64,14 @@ struct RemoteDesktopView: View {
 
             VStack {
                 HStack {
+                    if let warning = client.audioWarning, !showStatistics {
+                        Label(warning, systemImage: "speaker.slash")
+                            .font(.callout).padding(10).glassBackgroundEffect()
+                    }
                     if showStatistics {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(client.videoDiagnosticText)
-                            Text(client.audioDiagnosticText)
+                            Text(client.audioWarning ?? client.audioDiagnosticText)
                             Text(displayTiming.summary)
                         }
                         .font(.caption2.monospacedDigit())

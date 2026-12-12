@@ -43,15 +43,17 @@ final class PlankHardwareVideoDecoder {
 
     func decode(_ bytes: UnsafeBufferPointer<UInt8>) -> Outcome {
         if failed { return .unavailable }
-        let nals = Self.splitNALs(bytes)
-        guard !nals.isEmpty else { return .waiting }
-
+        guard let sampleData = Self.scan(bytes) else {
+            return reject(.badData(decodeStatus: kVTVideoDecoderBadDataErr, frameStatus: noErr),
+                          "Invalid HEVC access unit")
+        }
         var changed = false
-        for nal in nals {
-            switch Self.nalType(nal) {
-            case 32 where nal != vps: vps = nal; changed = true
-            case 33 where nal != sps: sps = nal; changed = true
-            case 34 where nal != pps: pps = nal; changed = true
+        for (kind, range) in sampleData.parameters {
+            let value = Array(bytes[range])
+            switch kind {
+            case 32 where value != vps: vps = value; changed = true
+            case 33 where value != sps: sps = value; changed = true
+            case 34 where value != pps: pps = value; changed = true
             default: break
             }
         }
@@ -62,33 +64,12 @@ final class PlankHardwareVideoDecoder {
         }
         if session == nil && !configure() { return failed ? .unavailable : .waiting }
 
-        var accessUnit = [UInt8]()
-        for nal in nals {
-            let kind = Self.nalType(nal)
-            guard kind < 32 || kind == 39 || kind == 40 else { continue }
-            var length = UInt32(nal.count).bigEndian
-            withUnsafeBytes(of: &length) { accessUnit.append(contentsOf: $0) }
-            accessUnit.append(contentsOf: nal)
+        guard sampleData.byteCount > 0, let format, let session else { return .waiting }
+        guard let block = sampleData.makeBlock(from: bytes) else {
+            return fail("Could not allocate the video sample.")
         }
-        guard !accessUnit.isEmpty, let format, let session else { return .waiting }
-
-        var block: CMBlockBuffer?
-        let blockStatus = CMBlockBufferCreateWithMemoryBlock(
-            allocator: kCFAllocatorDefault, memoryBlock: nil,
-            blockLength: accessUnit.count, blockAllocator: kCFAllocatorDefault,
-            customBlockSource: nil, offsetToData: 0, dataLength: accessUnit.count,
-            flags: 0, blockBufferOut: &block
-        )
-        guard blockStatus == noErr, let block else { return fail("Block buffer: \(blockStatus)") }
-        let copyStatus = accessUnit.withUnsafeBytes { raw in
-            CMBlockBufferReplaceDataBytes(
-                with: raw.baseAddress!, blockBuffer: block,
-                offsetIntoDestination: 0, dataLength: accessUnit.count
-            )
-        }
-        guard copyStatus == noErr else { return fail("Block copy: \(copyStatus)") }
         var sample: CMSampleBuffer?
-        var sampleSize = [accessUnit.count]
+        var sampleSize = [sampleData.byteCount]
         let sampleStatus = CMSampleBufferCreateReady(
             allocator: kCFAllocatorDefault, dataBuffer: block,
             formatDescription: format, sampleCount: 1,
@@ -183,29 +164,68 @@ final class PlankHardwareVideoDecoder {
         return outcome
     }
 
-    private static func nalType(_ nal: [UInt8]) -> Int { Int((nal[0] >> 1) & 63) }
+    /// Keep only offsets into the current transport packet. Core Media owns
+    /// the final contiguous sample before the receive buffer is reused.
+    struct SampleData {
+        var parameters: [(Int, Range<Int>)] = []
+        var units: [Range<Int>] = []
+        var byteCount = 0
 
-    private static func splitNALs(_ bytes: UnsafeBufferPointer<UInt8>) -> [[UInt8]] {
-        var starts: [(prefix: Int, payload: Int)] = []
-        var index = 0
-        while index + 3 < bytes.count {
-            if bytes[index] == 0 && bytes[index + 1] == 0 {
-                if bytes[index + 2] == 1 {
-                    starts.append((index, index + 3))
-                    index += 3
-                    continue
-                }
-                if bytes[index + 2] == 0 && bytes[index + 3] == 1 {
-                    starts.append((index, index + 4))
-                    index += 4
-                    continue
-                }
+        func makeBlock(from bytes: UnsafeBufferPointer<UInt8>) -> CMBlockBuffer? {
+            var result: CMBlockBuffer?
+            guard byteCount > 0, let source = bytes.baseAddress,
+                  CMBlockBufferCreateWithMemoryBlock(
+                    allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: byteCount,
+                    blockAllocator: kCFAllocatorDefault, customBlockSource: nil,
+                    offsetToData: 0, dataLength: byteCount, flags: 0,
+                    blockBufferOut: &result) == noErr, let block = result,
+                  CMBlockBufferAssureBlockMemory(block) == noErr else { return nil }
+            var pointer: UnsafeMutablePointer<Int8>?
+            var contiguous = 0
+            guard CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: &contiguous,
+                                              totalLengthOut: nil, dataPointerOut: &pointer) == noErr,
+                  let pointer, contiguous >= byteCount else { return nil }
+            var destination = UnsafeMutableRawPointer(pointer)
+            for range in units {
+                var length = UInt32(range.count).bigEndian
+                withUnsafeBytes(of: &length) { destination.copyMemory(from: $0.baseAddress!, byteCount: 4) }
+                destination += 4
+                destination.copyMemory(from: source + range.lowerBound, byteCount: range.count)
+                destination += range.count
             }
-            index += 1
+            return block
         }
-        return starts.enumerated().compactMap { number, start in
-            let end = number + 1 < starts.count ? starts[number + 1].prefix : bytes.count
-            return end > start.payload ? Array(bytes[start.payload..<end]) : nil
+    }
+
+    static func scan(_ bytes: UnsafeBufferPointer<UInt8>) -> SampleData? {
+        var result = SampleData()
+        var start = 0
+        func add(until end: Int) -> Bool {
+            guard start != 0, end > start else { return true }
+            // Bound metadata even for a corrupt packet made of tiny NALs.
+            guard end - start >= 2, result.units.count + result.parameters.count < 16384 else { return false }
+            let kind = Int((bytes[start] >> 1) & 63)
+            switch kind {
+            case 32...34: result.parameters.append((kind, start..<end))
+            case 0...31, 39, 40:
+                result.units.append(start..<end)
+                result.byteCount += 4 + (end - start)
+            default: break
+            }
+            return true
         }
+        var index = 0
+        while index + 2 < bytes.count {
+            guard bytes[index] == 0, bytes[index + 1] == 0 else { index += 1; continue }
+            let length: Int
+            if bytes[index + 2] == 1 { length = 3 }
+            else if index + 3 < bytes.count, bytes[index + 2] == 0, bytes[index + 3] == 1 { length = 4 }
+            else { index += 1; continue }
+            guard add(until: index) else { return nil }
+            index += length
+            start = index
+        }
+        guard add(until: bytes.count) else { return nil }
+        return result
     }
 }

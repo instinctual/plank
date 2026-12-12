@@ -279,6 +279,7 @@ struct PlankSessionEngine: Sendable {
         inputQueue: PlankInputQueue,
         sessionLabel: String = "-",
         relayState: @escaping @Sendable () -> String = { "not applicable" },
+        onAudioHealth: @escaping @Sendable (String?) -> Void,
         onAudioProgress: @escaping @Sendable (PlankAudioProgress) -> Void = { _ in },
         shouldReportVideoProgress: @escaping @Sendable () -> Bool = { true },
         liveBitrate: PlankLiveBitrate? = nil,
@@ -359,7 +360,7 @@ struct PlankSessionEngine: Sendable {
             // receive thread has exited before the endpoint is destroyed.
             let audio = try PlankAudioReceiver(
                 transport: transport, format: audioFormat,
-                sessionLabel: sessionLabel, onProgress: onAudioProgress
+                sessionLabel: sessionLabel, onHealth: onAudioHealth, onProgress: onAudioProgress
             )
             defer { audio.stop() }
             audio.start()
@@ -383,18 +384,13 @@ struct PlankSessionEngine: Sendable {
             controls.start()
             defer { controls.stop() } // Join before endpoint destruction on every exit.
 
-            guard let decoder = plank_video_decoder_create(&error, error.count) else {
-                throw PlankSessionError.transport(String(cString: error))
-            }
-            defer { plank_video_decoder_destroy(decoder) }
+            var softwareDecoder: OpaquePointer?
+            defer { if let softwareDecoder { plank_video_decoder_destroy(softwareDecoder) } }
             var hardwareDecoder: PlankHardwareVideoDecoder? = PlankHardwareVideoDecoder()
 
             let decoderPadding = Int(plank_video_decoder_input_padding())
             var payload = [UInt8](repeating: 0, count: 4 * 1024 * 1024 + decoderPadding)
-            var pixels = [UInt8](
-                repeating: 0,
-                count: topology.desktopWidth * topology.desktopHeight * 4
-            )
+            var pixels = [UInt8]()
             var frame = PlankVisionVideoFrame()
             var receivedFrames: UInt64 = 0
             var decodedFrames: UInt64 = 0
@@ -502,7 +498,7 @@ struct PlankSessionEngine: Sendable {
                                 frameGaps: frameGaps,
                                 averageDecodeMilliseconds: decodeCalls == 0 ? 0 :
                                     Double(decodeNanos) / Double(decodeCalls) / 1_000_000,
-                                decoder: hardwareDecoder == nil ? "FFmpeg software" : "VideoToolbox xf44"
+                                decoder: hardwareDecoder == nil ? "FFmpeg software · 8-bit display" : "VideoToolbox xf44 · 10-bit"
                             ))
                         }
                         decodeNanos = 0
@@ -516,7 +512,13 @@ struct PlankSessionEngine: Sendable {
                         payload = [UInt8](repeating: 0, count: payloadSize + decoderPadding)
                         continue
                     }
-                    if result == PLANK_VISION_TRANSPORT_TIMEOUT { continue }
+                    if result == PLANK_VISION_TRANSPORT_TIMEOUT {
+                        try Task.checkCancellation()
+                        if recovery.quietRequestDue(now: reportTime, lastDecoded: lastDecodedFrameTime) {
+                            try Self.requestPicture(transport)
+                        }
+                        continue
+                    }
                     if result == PLANK_VISION_TRANSPORT_BUFFER_TOO_SMALL {
                         throw PlankSessionError.transport(
                             "The native video receiver stopped unexpectedly: " +
@@ -542,21 +544,10 @@ struct PlankSessionEngine: Sendable {
                     // keyframe recovery, frame waits, and synchronous decoding.
                     if !recovery.admit(isKeyFrame: frame.flags & 1 != 0) {
                         if recovery.keyFrameRequestDue(now: reportTime) {
-                            guard plank_vision_transport_request_idr(transport) ==
-                                    PLANK_VISION_TRANSPORT_OK else {
-                                throw PlankSessionError.transport("Unable to request a fresh video frame.")
-                            }
+                            try Self.requestPicture(transport)
                         }
                         continue
                     }
-
-                    // libavcodec may read beyond the compressed packet size for
-                    // vectorized bitstream parsing. The transport buffer is reused,
-                    // so clear the trailing bytes after every received frame.
-                    payload.replaceSubrange(
-                        payloadSize..<(payloadSize + decoderPadding),
-                        with: repeatElement(0, count: decoderPadding)
-                    )
 
                     if let hardware = hardwareDecoder {
                         let decodeStart = DispatchTime.now().uptimeNanoseconds
@@ -580,12 +571,9 @@ struct PlankSessionEngine: Sendable {
                             ))
                             continue
                         case .waiting:
-                            if reportTime - lastDecodedFrameTime >= 1_000_000_000 &&
-                               recovery.keyFrameRequestDue(now: reportTime) {
-                                guard plank_vision_transport_request_idr(transport) ==
-                                        PLANK_VISION_TRANSPORT_OK else {
-                                    throw PlankSessionError.transport("Unable to request a fresh video frame.")
-                                }
+                            recovery.needsOutput()
+                            if recovery.quietRequestDue(now: reportTime, lastDecoded: lastDecodedFrameTime) {
+                                try Self.requestPicture(transport)
                             }
                             continue
                         case let .badData(decodeStatus, frameStatus):
@@ -597,10 +585,7 @@ struct PlankSessionEngine: Sendable {
                                   decodeStatus, frameStatus, recovery.badDataRejections)
                             hardwareDecoder = PlankHardwareVideoDecoder()
                             if recovery.keyFrameRequestDue(now: reportTime) {
-                                guard plank_vision_transport_request_idr(transport) ==
-                                        PLANK_VISION_TRANSPORT_OK else {
-                                    throw PlankSessionError.transport("Unable to request a fresh video frame.")
-                                }
+                                try Self.requestPicture(transport)
                             }
                             continue
                         case .unavailable:
@@ -612,15 +597,23 @@ struct PlankSessionEngine: Sendable {
                                       "rebuilt the hardware decoder")
                             hardwareDecoder = action == .rebuildHardware ?
                                 PlankHardwareVideoDecoder() : nil
-                            guard plank_vision_transport_request_idr(transport) ==
-                                    PLANK_VISION_TRANSPORT_OK else {
-                                throw PlankSessionError.transport("Unable to request a fresh video frame.")
-                            }
+                            try Self.requestPicture(transport)
                             recovery.recordKeyFrameRequest(now: reportTime)
                             continue
                         }
                     }
 
+                    // Allocate FFmpeg and its full-size output only on fallback.
+                    if softwareDecoder == nil {
+                        softwareDecoder = plank_video_decoder_create(&error, error.count)
+                        guard softwareDecoder != nil else {
+                            throw PlankSessionError.transport(String(cString: error))
+                        }
+                        pixels = [UInt8](repeating: 0, count: topology.desktopWidth * topology.desktopHeight * 4)
+                    }
+                    // libavcodec can read padding bytes beyond this packet.
+                    payload.replaceSubrange(payloadSize..<(payloadSize + decoderPadding),
+                                            with: repeatElement(0, count: decoderPadding))
                     var decodedWidth: UInt32 = 0
                     var decodedHeight: UInt32 = 0
                     var decodedStride: UInt32 = 0
@@ -628,7 +621,7 @@ struct PlankSessionEngine: Sendable {
                     let decodeResult = payload.withUnsafeBytes { encodedBytes in
                         pixels.withUnsafeMutableBytes { pixelBytes in
                             plank_video_decoder_decode(
-                                decoder,
+                                softwareDecoder,
                                 encodedBytes.bindMemory(to: UInt8.self).baseAddress,
                                 payloadSize,
                                 pixelBytes.bindMemory(to: UInt8.self).baseAddress,
@@ -645,12 +638,9 @@ struct PlankSessionEngine: Sendable {
                     decodeNanos &+= softwareDecodeNanos
                     decodeCalls &+= 1
                     if decodeResult == PLANK_VIDEO_DECODER_NO_FRAME {
-                        if reportTime - lastDecodedFrameTime >= 1_000_000_000 &&
-                           recovery.keyFrameRequestDue(now: reportTime) {
-                            guard plank_vision_transport_request_idr(transport) ==
-                                    PLANK_VISION_TRANSPORT_OK else {
-                                throw PlankSessionError.transport("Unable to request a fresh video frame.")
-                            }
+                        recovery.needsOutput()
+                        if recovery.quietRequestDue(now: reportTime, lastDecoded: lastDecodedFrameTime) {
+                            try Self.requestPicture(transport)
                         }
                         continue
                     }
@@ -715,6 +705,13 @@ struct PlankSessionEngine: Sendable {
             controlLifetime.requestStop()
             inputQueue.stop()
             worker.cancel()
+        }
+    }
+
+    private static func requestPicture(_ transport: OpaquePointer) throws {
+        try Task.checkCancellation()
+        guard plank_vision_transport_request_idr(transport) == PLANK_VISION_TRANSPORT_OK else {
+            throw PlankSessionError.transport("Unable to request a fresh video frame.")
         }
     }
 

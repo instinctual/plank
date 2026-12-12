@@ -36,6 +36,14 @@ struct PlankAudioLevelTests {
     static func near(_ a: Double, _ b: Double, _ tolerance: Double = 0.01) -> Bool { abs(a - b) <= tolerance }
 
     static func main() {
+        var status = PlankAudioHealth()
+        precondition(!status.update(outputError: nil, receiverStopped: true, endingSession: true))
+        precondition(status.update(outputError: "route", receiverStopped: false, endingSession: false))
+        precondition(!status.update(outputError: "route", receiverStopped: false, endingSession: false))
+        precondition(status.update(outputError: nil, receiverStopped: false, endingSession: false))
+        precondition(status.message == nil)
+        precondition(status.update(outputError: nil, receiverStopped: true, endingSession: false))
+        precondition(status.message?.contains("Reconnect") == true)
         let sine = { (i: Int) -> Float in Float(sin(2 * Double.pi * 1000 * Double(i) / 48_000)) }
 
         // A full-scale sine: 0 dBFS peak, -3.01 dBFS RMS on both channels.

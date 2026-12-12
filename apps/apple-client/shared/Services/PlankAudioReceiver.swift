@@ -47,6 +47,8 @@ final class PlankAudioReceiver: @unchecked Sendable {
     private let ring: PlankAudioRingHandle
     private let output: PlankAudioOutput
     private let sessionLabel: String
+    private var health = PlankAudioHealth()
+    private let onHealth: @Sendable (String?) -> Void
     private let onProgress: @Sendable (PlankAudioProgress) -> Void
     private let lock = NSLock()
     private let finished = DispatchSemaphore(value: 0)
@@ -66,6 +68,7 @@ final class PlankAudioReceiver: @unchecked Sendable {
         format: PlankAudioFormat,
         sessionLabel: String,
         output: PlankAudioOutput = .shared,
+        onHealth: @escaping @Sendable (String?) -> Void,
         onProgress: @escaping @Sendable (PlankAudioProgress) -> Void
     ) throws {
         var error = [CChar](repeating: 0, count: 256)
@@ -89,6 +92,7 @@ final class PlankAudioReceiver: @unchecked Sendable {
         self.output = output
         self.sessionLabel = sessionLabel
         self.onProgress = onProgress
+        self.onHealth = onHealth
     }
 
     deinit { plank_audio_decoder_destroy(decoder) }
@@ -145,14 +149,24 @@ final class PlankAudioReceiver: @unchecked Sendable {
             )
             let now = DispatchTime.now().uptimeNanoseconds
             if now - lastReport >= 1_000_000_000 {
-                onProgress(progress(level: windowLevel.level))
+                let sample = progress(level: windowLevel.level)
+                if health.update(outputError: sample.outputError, receiverStopped: false, endingSession: isStopping) {
+                    onHealth(health.message)
+                }
+                onProgress(sample)
                 windowLevel = PlankAudioLevelMeter()
                 lastReport = now
             }
             if result == PLANK_VISION_TRANSPORT_TIMEOUT { continue }
             guard result == PLANK_VISION_TRANSPORT_OK else {
-                // The video lane owns session failure; audio just stops.
-                if !isStopping {
+                var failure = PlankVisionTransportFailure()
+                var reason = [CChar](repeating: 0, count: 256)
+                _ = plank_vision_transport_first_failure(transport, &failure, &reason, reason.count)
+                let closing = isStopping || failure.kind == UInt32(PLANK_VISION_FAILURE_CANCELLED)
+                    || failure.kind == UInt32(PLANK_VISION_FAILURE_TERMINATED)
+                if health.update(outputError: nil, receiverStopped: true, endingSession: closing) {
+                    plank_audio_ring_request_flush(ring.pointer)
+                    onHealth(health.message)
                     NSLog("PLANK session %@ audio receive stopped (%d)", sessionLabel, result)
                 }
                 return

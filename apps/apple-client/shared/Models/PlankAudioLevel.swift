@@ -62,3 +62,19 @@ struct PlankAudioLevelMeter: Sendable {
         )
     }
 }
+
+/// Route interruptions may recover. A receiver that has exited cannot
+/// produce another progress tick until a new desktop starts.
+struct PlankAudioHealth {
+    private(set) var message: String?
+
+    mutating func update(outputError: String?, receiverStopped: Bool,
+                         endingSession: Bool) -> Bool {
+        guard !endingSession else { return false }
+        let next = receiverStopped ? "Audio stream stopped. Reconnect to restore sound." :
+            outputError.map { "Audio output unavailable. " + $0 }
+        guard next != message else { return false }
+        message = next
+        return true
+    }
+}

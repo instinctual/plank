@@ -146,6 +146,7 @@ final class PlankCoreClient: ObservableObject {
         }
     }
     func resetPencilKeyOwnership() { pencilKeyOwnership = .init() }
+    private var runningPencilAllowed: Bool?
     var pencilRelaySourceAllowed: Bool {
 #if PLANK_NATIVE_MAC_WACOM
         // Use the immutable running-session choice, not preferences changed
@@ -153,6 +154,7 @@ final class PlankCoreClient: ObservableObject {
         return PlankMacTabletSource.allowsPencil(sessionActive: hasActiveDesktopSession,
             sessionSource: sessionNativeSource, savedSource: .saved)
 #else
+        if hasActiveDesktopSession, let runningPencilAllowed { return runningPencilAllowed }
         return PlankRelayKeys.relayRegistry().selection == .off
 #endif
     }
@@ -208,6 +210,7 @@ final class PlankCoreClient: ObservableObject {
     @Published private(set) var sessionLocalDisplayLayout: PlankLocalDisplayLayout?
     @Published private(set) var videoDiagnosticsEnabled = false
     @Published private(set) var videoDiagnosticText = "Video starting…"
+    @Published private(set) var audioWarning: String?
     @Published private(set) var audioDiagnosticText = "Audio starting…"
     /// The running session's live encoder target; nil outside a session.
     @Published private(set) var liveBitrate: PlankLiveBitrateStatus?
@@ -515,6 +518,9 @@ final class PlankCoreClient: ObservableObject {
         connectedHost.streamFrameRate = StreamFrameRate.normalized(frameRate)
         connectedHost.videoBitrateKbps = StreamBitrate.normalized(videoBitrateKbps)
         self.connectedHost = connectedHost
+        audioWarning = nil
+        audioDiagnosticText = "Audio starting…"
+        videoDiagnosticText = "Video starting…"
 
         let previousStreamTask = streamTask ?? stoppingStreamTask
         previousStreamTask?.cancel()
@@ -557,6 +563,9 @@ final class PlankCoreClient: ObservableObject {
         tabletInputPolicy.begin(hasPairedTablet: relayConfigured)
         waitingForTablet = tabletInputPolicy.waitsForTablet
         applyRelayLink(.sessionStarted(configured: relayConfigured))
+#endif
+#if PLANK_PENCIL_RELAY_RECEIVER && !PLANK_NATIVE_MAC_WACOM
+        runningPencilAllowed = PlankRelayKeys.relayRegistry().selection == .off
 #endif
         phase = .startingSession(identity, authentication)
         streamTask = Task { [weak self] in
@@ -752,6 +761,13 @@ final class PlankCoreClient: ObservableObject {
                 inputQueue: inputQueue,
                 sessionLabel: String(generation.uuidString.prefix(8)),
                 relayState: relayDiagnostics,
+                onAudioHealth: { [weak self] warning in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.streamGeneration == generation else { return }
+                        self.audioWarning = warning
+                        self.audioDiagnosticText = warning ?? "Audio resuming…"
+                    }
+                },
                 onAudioProgress: { [weak self, videoDiagnostics] progress in
                     // Like video statistics, audio statistics reach the main
                     // actor only while the overlay is shown.
@@ -774,13 +790,11 @@ final class PlankCoreClient: ObservableObject {
                         let dimensions = PlankFrameDimensions(
                             width: newest.width, height: newest.height
                         )
-                        if self.frameDimensions != dimensions {
-                            self.frameDimensions = dimensions
-                        }
+                        let changed = self.frameDimensions != dimensions
+                        if changed { self.frameDimensions = dimensions }
                         self.videoSurfaces.frame(newest)
                         if case .streaming = self.phase {
-                            // Frame presentation already updates the surface directly.
-                            // Connection phase changes only on a lifecycle transition.
+                            guard changed else { return }
                         } else {
                             self.phase = .streaming(identity, activeAuthentication, newest.frameNumber)
                         }
@@ -833,6 +847,9 @@ final class PlankCoreClient: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self, self.streamGeneration == generation else { return }
                     self.hostSupportsNormalizedPen = flags & PlankHostFeature.normalizedPen != 0
+#if PLANK_PENCIL_RELAY_RECEIVER
+                    self.pencilRelay.sync()
+#endif
                     self.hostSupportsTabletRelay =
                         flags & PlankHostFeature.tabletRelayRequired ==
                         PlankHostFeature.tabletRelayRequired
