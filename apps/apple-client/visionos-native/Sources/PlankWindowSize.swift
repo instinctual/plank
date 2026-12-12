@@ -6,6 +6,7 @@ import SwiftUI
 /// produce a resize completion, so Done stays available above the window.
 enum PlankWindowAdjustment: Equatable {
     case inactive
+    case disconnected
     case moveOrResize(UUID)
     case moveOnly
 
@@ -14,9 +15,17 @@ enum PlankWindowAdjustment: Equatable {
         return nil
     }
 
-    func systemOverlays(sessionActive: Bool) -> Visibility {
-        guard sessionActive else { return .automatic }
-        return self == .inactive ? .hidden : .visible
+    var isAdjusting: Bool {
+        switch self {
+        case .moveOrResize, .moveOnly: true
+        case .inactive, .disconnected: false
+        }
+    }
+
+    // The desktop scene is registered before the first connection. Reserve
+    // the system bar for deliberate adjustment and a visible disconnected view.
+    var systemOverlays: Visibility {
+        self == .inactive ? .hidden : .visible
     }
 
     mutating func finishResize(_ id: UUID, failed: Bool) {

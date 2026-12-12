@@ -78,9 +78,7 @@ struct PlankVisionApp: App {
         }
         .defaultSize(width: PlankWindowSize.defaultWidth, height: 720)
         .windowStyle(.plain)
-        // Apply the preference when opening the desktop, before the first
-        // frame. A transport interruption still belongs to this same session.
-        .persistentSystemOverlays(adjustment.systemOverlays(sessionActive: client.hasActiveDesktopSession))
+        .persistentSystemOverlays(adjustment.systemOverlays)
         // Let visionOS restore the scene and offer Lock in Place.
         .defaultLaunchBehavior(.suppressed)
 

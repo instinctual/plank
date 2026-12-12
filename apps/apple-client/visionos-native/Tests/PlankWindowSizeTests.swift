@@ -50,35 +50,35 @@ struct PlankWindowSizeTests {
 
     private static func testWindowControls() {
         var adjustment = PlankWindowAdjustment.inactive
-        precondition(adjustment.systemOverlays(sessionActive: false) == .automatic)
-        precondition(adjustment.systemOverlays(sessionActive: true) == .hidden,
-                     "Hide the system controls from session start, even without a picture")
+        precondition(adjustment.systemOverlays == .hidden && !adjustment.isAdjusting,
+                     "Hide the bar when registering the scene, before any session or picture")
 
         let first = UUID()
         adjustment = .moveOrResize(first)
-        precondition(adjustment.systemOverlays(sessionActive: true) == .visible)
-        precondition(adjustment.resizeRequest == first)
+        precondition(adjustment.systemOverlays == .visible)
+        precondition(adjustment.resizeRequest == first && adjustment.isAdjusting)
         adjustment = .inactive // Done after moving, without a corner drag.
-        precondition(adjustment.systemOverlays(sessionActive: true) == .hidden)
+        precondition(adjustment.systemOverlays == .hidden)
 
         let next = UUID()
         adjustment = .moveOrResize(next)
         adjustment.finishResize(first, failed: true)
         precondition(adjustment.resizeRequest == next, "Ignore late callbacks from previous adjustments")
         adjustment.finishResize(next, failed: false)
-        precondition(adjustment.systemOverlays(sessionActive: true) == .hidden)
+        precondition(adjustment.systemOverlays == .hidden)
         precondition(adjustment.resizeRequest == nil)
 
         let denied = UUID()
         adjustment = .moveOrResize(denied)
         adjustment.finishResize(denied, failed: true)
         precondition(adjustment.resizeRequest == nil)
-        precondition(adjustment.systemOverlays(sessionActive: true) == .visible)
+        precondition(adjustment.systemOverlays == .visible)
         adjustment.finishResize(denied, failed: false)
         precondition(adjustment == .moveOnly)
-        precondition(adjustment.systemOverlays(sessionActive: false) == .automatic,
-                     "A closed session must override even a pending adjustment")
-        adjustment = .inactive
-        precondition(adjustment.systemOverlays(sessionActive: false) == .automatic)
+        adjustment = .disconnected
+        precondition(adjustment.systemOverlays == .visible && !adjustment.isAdjusting)
+        precondition(adjustment.resizeRequest == nil)
+        adjustment = .inactive  // Reopen the desktop or start a new session.
+        precondition(adjustment.systemOverlays == .hidden && !adjustment.isAdjusting)
     }
 }

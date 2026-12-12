@@ -19,7 +19,7 @@ struct RemoteDesktopView: View {
     @AppStorage("plank.vision.pinSessionToolbar") private var toolbarPinned = false
     @State private var toolbar = PlankSessionToolbar()
     @State private var toolbarFocusGeneration = 0
-    private var showingSessionControls: Bool { toolbar.panel != nil || adjustment != .inactive }
+    private var showingSessionControls: Bool { toolbar.panel != nil || adjustment.isAdjusting }
     @EnvironmentObject private var controlWindows: PlankSessionControlWindows
     @StateObject private var mouseCapture = PlankMouseCaptureRequest()
     @AppStorage(PlankMouseSensitivity.storageKey) private var mouseSensitivity = PlankMouseSensitivity.defaultValue
@@ -246,7 +246,7 @@ struct RemoteDesktopView: View {
 
     private var sessionControlsOrnament: some View {
         Group {
-            if adjustment != .inactive {
+            if adjustment.isAdjusting {
                 HStack(spacing: 16) {
                     if adjustment == .moveOnly {
                         Text("Drag the bar to move. Resizing is unavailable.")

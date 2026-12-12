@@ -27,7 +27,7 @@ struct PlankDesktopWindow: View {
         }
         .onChange(of: liveID, initial: true) { _, id in
             // Never persist a login or begin a connection during scene restoration.
-            adjustment = .inactive
+            adjustment = id == nil ? .disconnected : .inactive
             if let id { previousBookmark = id.uuidString }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -48,7 +48,7 @@ struct PlankDesktopWindow: View {
     }
 
     private func updateActivity(_ phase: ScenePhase, unlocked: Bool) {
-        if phase == .background || !unlocked { adjustment = .inactive }
+        if adjustment.isAdjusting && (phase == .background || !unlocked) { adjustment = .inactive }
         client.desktopActivity(active: phase == .active && unlocked,
                                background: phase == .background || !unlocked)
     }
