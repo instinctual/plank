@@ -11,8 +11,11 @@ final class PlankRelayWake: ObservableObject {
     static let enabledKey = "plank.vision.relayWakeEnabled"
     struct Feedback: Equatable {
         enum State: Equatable { case sending, accepted, failed(String) }
-        let host: HostBookmark
+        let id = UUID()
+        var host: HostBookmark
         let state: State
+
+        var autoDismissAfter: Duration? { state == .accepted ? .seconds(5) : nil }
 
         // A relay acknowledgement confirms delivery of the request. Only the
         // independent workstation probe can say the desktop is reachable.
@@ -92,8 +95,14 @@ final class PlankRelayWake: ObservableObject {
             return
         }
         if current.name != feedback.host.name {
-            self.feedback = Feedback(host: current, state: feedback.state)
+            self.feedback?.host = current
         }
+    }
+
+    // A previous banner can finish fading while a new request is in flight.
+    func dismiss(_ id: UUID) {
+        guard feedback?.id == id, pendingID == nil else { return }
+        feedback = nil
     }
 
     func cancel() {

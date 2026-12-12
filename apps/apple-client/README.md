@@ -23,8 +23,8 @@ The browser checks saved workstations while it is open. **Wake PC** starts
 off and requires a PLANK Relay with wake support. Turn it on in Vision’s
 **Settings → General**, the native Mac pilot’s **Settings** or the iPad
 pilot’s **Client Options**. Select a manually saved offline bookmark and
-choose **Wake PC**. The banner confirms whether the relay accepted the
-request and shows any error. Wait for **Online** before connecting.
+choose **Wake PC**. The confirmation fades after five seconds. Errors stay
+visible until dismissed. Wait for **Online** before connecting.
 
 To delete a saved entry, choose **Remove Bookmark** and confirm the name
 and address. Disconnect first if you are using that bookmark. Other

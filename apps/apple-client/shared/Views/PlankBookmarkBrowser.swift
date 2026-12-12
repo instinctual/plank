@@ -42,7 +42,10 @@ private struct PlankBookmarkBrowser: ViewModifier {
             // separate from the browser's security prompt.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let feedback = wake.feedback {
-                    PlankWakeFeedback(feedback: feedback, status: monitor[feedback.host], dismiss: wake.cancel)
+                    PlankWakeFeedback(feedback: feedback, status: monitor[feedback.host]) {
+                        wake.dismiss(feedback.id)
+                    }
+                    .transition(.opacity)
                 }
             }
             .plankBookmarkRemoval(store: store, client: client)
@@ -110,6 +113,11 @@ private struct PlankWakeFeedback: View {
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
         .background(.regularMaterial)
+        .task(id: feedback.id) {
+            guard let delay = feedback.autoDismissAfter else { return }
+            do { try await Task.sleep(for: delay) } catch { return }
+            withAnimation(.easeOut(duration: 0.25)) { dismiss() }
+        }
     }
 }
 

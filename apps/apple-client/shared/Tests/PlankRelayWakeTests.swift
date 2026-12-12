@@ -66,9 +66,14 @@ enum PlankRelayWakeTests {
         await monitor.refresh([local]) { _ in .offline }
         let request = wake.request(local, store: store, monitor: monitor, defaults: defaults)
         precondition(wake.pendingID == local.id && wake.feedback?.state == .sending)
+        precondition(wake.feedback?.autoDismissAfter == nil)
+        wake.dismiss(wake.feedback!.id)
+        precondition(wake.pendingID == local.id, "dismissing feedback cannot cancel a pending request")
         precondition(wake.request(local, store: store, monitor: monitor, defaults: defaults) == nil)
         await request?.value
         precondition(wake.pendingID == nil && wake.feedback?.state == .accepted)
+        let accepted = wake.feedback!
+        precondition(accepted.autoDismissAfter == .seconds(5))
         precondition(monitor[local] == .offline, "a relay acknowledgement is not a workstation response")
         precondition(wake.feedback?.message(status: monitor[local]).contains("Wake request accepted") == true)
         await monitor.refresh([local]) { _ in .init(fields: ["PlankAuth": "1"]) }
@@ -77,12 +82,17 @@ enum PlankRelayWakeTests {
         store.update(local)
         wake.bookmarksChanged(store.hosts)
         precondition(wake.feedback?.message(status: monitor[local]) == "Renamed is online.")
+        precondition(wake.feedback?.id == accepted.id, "status and name changes must not restart the timer")
+        wake.dismiss(accepted.id)
+        precondition(wake.feedback == nil && monitor[local].state == .online)
         await monitor.refresh([local]) { _ in .offline }
         let missing = PlankRelayWake.Failure(message: "wake MAC is not configured for this forwarding row")
         await wake.request(local, store: store, monitor: monitor, defaults: defaults)?.value
+        wake.dismiss(accepted.id)
+        precondition(wake.feedback?.autoDismissAfter == nil, "failures remain visible")
         precondition(wake.feedback?.state == .failed(missing.message))
         precondition(wake.feedback?.message(status: monitor[local]).contains(missing.message) == true)
-        wake.cancel()
+        wake.dismiss(wake.feedback!.id)
         precondition(wake.pendingID == nil && wake.feedback == nil)
 
         // Simulate deleting a target before the request task has run.

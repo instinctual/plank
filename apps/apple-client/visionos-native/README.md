@@ -70,10 +70,9 @@ enter a whole number from 1 to 60. Bookmarks saved above 60 fps open at
 If your workstation uses a PLANK Relay with wake support, enable **Settings →
 General → Wake PC**. This switch starts off. Select an offline bookmark and
 choose **Wake PC** below the connection button, or press and hold its row
-to open the menu. The banner
-shows the request in progress, then the relay's reply. If the relay accepts
-the request, wait for **Online** before connecting. An independent status
-check confirms when the workstation responds. Use **Dismiss** to close the banner.
+to open the menu. The relay's confirmation fades after five seconds.
+The bookmark keeps checking the workstation. Wait for **Online** before
+connecting. If the request fails, the error stays visible until dismissed.
 
 Use a manually entered workstation address. New entries from **Nearby** do
 not offer Wake PC. Vision treats older saved bookmarks as manually entered
