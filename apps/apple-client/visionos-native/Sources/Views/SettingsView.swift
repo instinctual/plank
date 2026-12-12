@@ -4,7 +4,6 @@ struct SettingsView: View {
     @ObservedObject var client: PlankCoreClient
     @AppStorage("plank.vision.showStatistics") private var showStatistics = false
     @AppStorage("plank.vision.debugPrefer96Hz") private var debugPrefer96Hz = false
-    @AppStorage("plank.vision.preferHEVC") private var preferHEVC = true
     @AppStorage("plank.vision.keyboardFunctionKeyMode") private var keyboardFunctionKeyMode = KeyboardFunctionKeyMode.pc.rawValue
     @AppStorage(PlankAudioPreferences.playOnHostKey) private var playAudioOnHost = true
     @AppStorage(PlankVisionNetwork.automaticKey) private var automaticMTU = true
@@ -16,19 +15,10 @@ struct SettingsView: View {
     @State private var setupOpenFailed = false
 #endif
 
-    private var desktopSessionActive: Bool {
-        switch client.phase {
-        case .startingSession, .frameReceived, .streaming: true
-        default: false
-        }
-    }
+    private var desktopSessionActive: Bool { client.hasActiveDesktopSession }
 
     var body: some View {
         Form {
-            Section("Streaming") {
-                Toggle("Prefer HEVC", isOn: $preferHEVC)
-            }
-
             Section("Network") {
                 Toggle("Determine QUIC MTU automatically", isOn: $automaticMTU)
                 if !automaticMTU {

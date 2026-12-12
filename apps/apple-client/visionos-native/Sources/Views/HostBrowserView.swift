@@ -23,6 +23,9 @@ struct HostBrowserView: View {
         NavigationSplitView {
             List(selection: $selection) {
                 Section("Saved") {
+                    if let warning = store.loadWarning {
+                        Text(warning).font(.footnote).foregroundStyle(.orange)
+                    }
                     if store.hosts.isEmpty {
                         ContentUnavailableView(
                             "No Workstations",
@@ -37,15 +40,26 @@ struct HostBrowserView: View {
                     }
                 }
 
+                if let message = discovery.resolutionError {
+                    Text(message).font(.footnote).foregroundStyle(.secondary)
+                    if !discovery.isSearching { Button("Retry Discovery") { updateDiscovery() } }
+                }
                 if !discovery.hosts.isEmpty {
                     Section("Nearby") {
                         ForEach(discovery.hosts) { host in
                             Button {
-                                store.add(discoveredHost: host)
-                                selection = store.hosts.first(where: { $0.name == host.serviceName })?.id
+                                Task {
+                                    if let target = await discovery.resolve(host) {
+                                        selection = store.add(discoveredHost: target)
+                                    }
+                                }
                             } label: {
-                                Label(host.serviceName, systemImage: "bonjour")
+                                HStack {
+                                    Label(host.serviceName, systemImage: "bonjour")
+                                    if discovery.resolving == host { ProgressView() }
+                                }
                             }
+                            .disabled(discovery.resolving != nil)
                             .buttonStyle(.plain)
                         }
                     }

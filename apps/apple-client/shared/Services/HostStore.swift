@@ -5,6 +5,7 @@ import Foundation
 final class HostStore: ObservableObject {
     @Published private(set) var hosts: [HostBookmark] = []
 
+    @Published private(set) var loadWarning: String?
     private let defaults: UserDefaults
     private let storageKey = "plank.vision.hosts.v1"
 
@@ -26,15 +27,11 @@ final class HostStore: ObservableObject {
         sortAndSave()
     }
 
-    func add(discoveredHost: DiscoveredHost) {
-        guard !hosts.contains(where: { $0.name == discoveredHost.serviceName }) else { return }
-        hosts.append(
-            HostBookmark(
-                name: discoveredHost.serviceName,
-                address: discoveredHost.endpointDescription
-            )
-        )
+    func add(discoveredHost: HostBookmark) -> UUID {
+        if let known = hosts.first(where: { $0.endpoint == discoveredHost.endpoint }) { return known.id }
+        hosts.append(discoveredHost)
         sortAndSave()
+        return discoveredHost.id
     }
 
     func update(_ host: HostBookmark) {
@@ -55,19 +52,27 @@ final class HostStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = defaults.data(forKey: storageKey),
-              let decoded = try? JSONDecoder().decode([HostBookmark].self, from: data) else {
-            return
-        }
+        guard let data = defaults.data(forKey: storageKey) else { return }
+        let items = (try? JSONSerialization.jsonObject(with: data)) as? [Any]
+        let decoder = JSONDecoder()
+        var seen = Set<UUID>()
         var migrated = false
-        hosts = decoded.map { host in
-            guard host.port == 47989 else { return host }
-            var corrected = host
-            corrected.port = 28989
-            migrated = true
-            return corrected
+        for item in items ?? [] {
+            guard let bytes = try? JSONSerialization.data(withJSONObject: item, options: .fragmentsAllowed),
+                  var host = try? decoder.decode(HostBookmark.self, from: bytes),
+                  !host.address.isEmpty, host.port != 0, seen.insert(host.id).inserted else { continue }
+            if host.port == 47989 {
+                host.port = 28989
+                migrated = true
+            }
+            hosts.append(host)
         }
-        if migrated {
+        if items == nil || hosts.count != items?.count {
+            // Save the original bytes once before any later change can overwrite them.
+            let backup = storageKey + ".recovery"
+            if defaults.object(forKey: backup) == nil { defaults.set(data, forKey: backup) }
+            loadWarning = "Some bookmarks could not be read. PLANK kept a copy of the original list."
+        } else if migrated {
             save()
         }
     }

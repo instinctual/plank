@@ -158,10 +158,9 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
             (try? values.decodeIfPresent(Int.self, forKey: .streamFrameRate)) ??
             StreamFrameRate.defaultValue
         )
-        secondDisplaySize = try? values.decodeIfPresent(SpatialDisplaySize.self, forKey: .secondDisplaySize)
+        secondDisplaySize = try values.decodeIfPresent(SpatialDisplaySize.self, forKey: .secondDisplaySize)
         // Bookmarks saved before this field existed keep the previous fixed
-        // 50 Mbps target. A malformed value must not throw: HostStore decodes
-        // the whole list, so one failure would drop every bookmark.
+        // 50 Mbps target even when a stored bitrate value is malformed.
         videoBitrateKbps = StreamBitrate.normalized(
             (try? values.decodeIfPresent(Int.self, forKey: .videoBitrateKbps)) ??
             StreamBitrate.defaultKbps
@@ -384,7 +383,9 @@ enum PlankCursorUpdate: Sendable {
 
 struct DiscoveredHost: Identifiable, Hashable, Sendable {
     let serviceName: String
-    let endpointDescription: String
+    let type: String
+    let domain: String
+    let interfaceIndex: UInt32
 
-    var id: String { serviceName }
+    var id: Self { self }
 }

@@ -11,6 +11,46 @@
 #include <sys/socket.h>
 #ifdef __APPLE__
 #include <sys/sockio.h>
+#include <dns_sd.h>
+#include <poll.h>
+
+struct resolved_service {
+    char *target;
+    size_t capacity;
+    uint16_t port;
+};
+
+static void resolved(DNSServiceRef ref, DNSServiceFlags flags, uint32_t interface_index,
+                     DNSServiceErrorType error, const char *full_name, const char *host,
+                     uint16_t port, uint16_t txt_length, const unsigned char *txt, void *context) {
+    (void)ref; (void)flags; (void)interface_index; (void)full_name; (void)txt_length; (void)txt;
+    struct resolved_service *service = context;
+    if (error || !host || !port) return;
+    size_t length = strlen(host);
+    if (length && host[length - 1] == '.') --length;
+    if (!length || length >= service->capacity) return;
+    memcpy(service->target, host, length);
+    service->target[length] = 0;
+    service->port = ntohs(port);
+}
+
+int plank_vision_resolve_service(const char *name, const char *type, const char *domain,
+                                 uint32_t interface_index, char *target, size_t capacity,
+                                 uint16_t *port) {
+    if (!name || !type || !domain || !target || !capacity || !port) return -1;
+    struct resolved_service service = {target, capacity, 0};
+    DNSServiceRef ref = NULL;
+    if (DNSServiceResolve(&ref, 0, interface_index, name, type, domain, resolved, &service)) return -1;
+    struct pollfd fd = {.fd = DNSServiceRefSockFD(ref), .events = POLLIN};
+    if (fd.fd >= 0 && poll(&fd, 1, 3000) == 1 && (fd.revents & POLLIN)) {
+        DNSServiceProcessResult(ref);
+    }
+    DNSServiceRefDeallocate(ref);
+    if (!service.port) return -1;
+    *port = service.port;
+    return 0;
+}
+
 #endif
 #include <unistd.h>
 

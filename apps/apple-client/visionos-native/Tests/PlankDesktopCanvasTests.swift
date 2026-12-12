@@ -13,6 +13,25 @@ struct PlankDesktopCanvasTests {
         let suite = "plank.vision.canvas-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
+        let key = "plank.vision.hosts.v1"
+        let survivor = HostBookmark(name: "Studio", address: "first.example", port: 29876)
+        var future = try JSONSerialization.jsonObject(with: JSONEncoder().encode(survivor)) as! [String: Any]
+        future["spatialDisplaySize"] = "futureMode"
+        let valid = try JSONSerialization.jsonObject(with: JSONEncoder().encode(survivor))
+        let source = try JSONSerialization.data(withJSONObject: [future, valid, NSNull(), valid])
+        defaults.set(source, forKey: key)
+        let repaired = HostStore(defaults: defaults)
+        check(repaired.hosts == [survivor] && repaired.loadWarning != nil, "recover good record once")
+        let other = HostBookmark(name: "Studio", address: "second.example", port: 29876)
+        check(repaired.add(discoveredHost: other) == other.id, "duplicate labels are different Hosts")
+        let alias = HostBookmark(name: "Alias", address: "FIRST.example.", port: 29876)
+        check(repaired.add(discoveredHost: alias) == survivor.id, "nearby selects the exact existing endpoint")
+        check(HostStore(defaults: defaults).hosts.count == 2, "valid bookmarks survive another save")
+        check(defaults.data(forKey: key + ".recovery") == source, "keep original archive")
+        defaults.set(Data([0xff]), forKey: key)
+        check(HostStore(defaults: defaults).loadWarning != nil, "warn for a damaged top level")
+        check(defaults.data(forKey: key + ".recovery") == source, "never overwrite recovery data")
+        defaults.removePersistentDomain(forName: suite)
         let store = HostStore(defaults: defaults)
         store.add(name: "Workstation", address: "workstation.example", port: 28989,
                   displaySize: .ultraHD, secondDisplaySize: .portrait1280)
