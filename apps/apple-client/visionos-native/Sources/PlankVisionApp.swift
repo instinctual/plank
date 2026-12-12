@@ -4,6 +4,7 @@ import SwiftUI
 struct PlankVisionApp: App {
     @StateObject private var store = HostStore()
     @StateObject private var client = PlankCoreClient()
+    @State private var adjustment = PlankWindowAdjustment.inactive
 #if PLANK_TABLET_RELAY
     // The inbox lives at App scope so a Relay handoff link is parsed and
     // decided independently of which window happens to be showing.
@@ -67,10 +68,9 @@ struct PlankVisionApp: App {
         .defaultSize(width: 980, height: 700)
         .defaultLaunchBehavior(.presented)
 
-        // Both Host outputs share one spatial window and one stream. Open
-        // Session should reveal that window, not create another stream owner.
+        // Show Desktop reveals this single window for either Host layout.
         Window("PLANK Desktop", id: "plank-desktop") {
-            PlankDesktopWindow(store: store, client: client)
+            PlankDesktopWindow(store: store, client: client, adjustment: $adjustment)
 #if PLANK_TABLET_RELAY
             // A link delivered while the desktop window is front is declined
             // with an offer for after disconnect; a stroke is never interrupted.
@@ -79,6 +79,11 @@ struct PlankVisionApp: App {
         }
         .defaultSize(width: PlankWindowSize.defaultWidth, height: 720)
         .windowStyle(.plain)
+        // Request chrome visibility on the desktop scene itself, including
+        // when its input controller or toolbar ornament has focus.
+        .persistentSystemOverlays(adjustment.systemOverlays(
+            streaming: client.hasActiveDesktopSession && client.frameDimensions != nil && !client.resumingAfterSleep
+        ))
         // Let visionOS restore the scene and offer Lock in Place.
         .defaultLaunchBehavior(.suppressed)
     }

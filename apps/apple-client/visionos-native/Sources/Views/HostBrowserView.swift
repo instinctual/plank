@@ -108,9 +108,11 @@ struct HostBrowserView: View {
         }
         .sheet(isPresented: $showingAddHost) {
             AddHostView(store: store, client: client)
+                .plankSettingsSheet()
         }
         .sheet(item: $editingHost) { host in
             AddHostView(store: store, client: client, host: host)
+                .plankSettingsSheet()
         }
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
@@ -121,6 +123,7 @@ struct HostBrowserView: View {
                         }
                     }
             }
+            .plankSettingsSheet()
         }
         .task {
             browserVisible = true

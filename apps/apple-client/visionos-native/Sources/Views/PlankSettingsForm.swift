@@ -39,6 +39,15 @@ struct PlankSettingsForm<Page: Hashable & RawRepresentable, Rows: View>: View wh
                     .padding(.bottom, 12)
             }
         }
-        .frame(minWidth: 740, idealWidth: 800, minHeight: 550, idealHeight: 610)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+extension View {
+    /// Size the actual presentation. A minimum on the form inside a narrower
+    /// system sheet clips both margins, including the switches and text fields.
+    func plankSettingsSheet() -> some View {
+        self.frame(idealWidth: 840, idealHeight: 650)
+            .presentationSizing(.fitted)
     }
 }

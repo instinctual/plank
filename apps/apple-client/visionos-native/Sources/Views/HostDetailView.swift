@@ -29,7 +29,7 @@ struct HostDetailView: View {
             VStack(spacing: 8) {
                 Text(host.name)
                     .font(.largeTitle.weight(.semibold))
-                Text("\(host.address):\(host.port)")
+                Text(verbatim: "\(host.address):\(host.port)")
                     .font(.title3.monospaced())
                     .foregroundStyle(.secondary)
                 VStack(spacing: 5) {
@@ -71,7 +71,7 @@ struct HostDetailView: View {
                     Button {
                         openWindow(id: "plank-desktop")
                     } label: {
-                        Label("Open Session", systemImage: "macwindow.on.rectangle")
+                        Label("Show Desktop", systemImage: "macwindow.on.rectangle")
                     }
                     .buttonStyle(.borderedProminent)
 

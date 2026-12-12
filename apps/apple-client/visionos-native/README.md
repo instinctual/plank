@@ -21,7 +21,7 @@ Deleting a bookmark keeps this protection for other bookmarks on that Host.
 
 Choose **Connect**, enter your username and password, then select **Sign In**
 or press Return in the password field. Successful sign-in starts the stream
-and opens the desktop window immediately. **Open Session** brings an existing
+and opens the desktop window immediately. **Show Desktop** brings an existing
 session back into view. Switching bookmarks during sign-in cancels that request.
 
 A display change can require PLANK to renew sign-in during startup. PLANK

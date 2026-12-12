@@ -7,7 +7,7 @@ struct PlankDesktopWindow: View {
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
     @SceneStorage("plank.vision.desktopBookmark") private var previousBookmark: String?
-    @State private var adjustment = PlankWindowAdjustment.inactive
+    @Binding var adjustment: PlankWindowAdjustment
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
 
@@ -40,6 +40,7 @@ struct PlankDesktopWindow: View {
             updateActivity(scenePhase, unlocked: true)
         }
         .onDisappear {
+            adjustment = .inactive
             // A user closing the window must release the Host. Replacing the
             // live content with the reconnect controls must not close it twice.
             if client.hasActiveDesktopSession { client.disconnectSession() }

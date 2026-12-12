@@ -107,11 +107,6 @@ struct RemoteDesktopView: View {
             sessionControlsOrnament
                 .padding(.bottom, 12)
         }
-        // Scope this preference to the remote desktop. Pinning the PLANK
-        // toolbar must not bring back the system controls below the picture.
-        .persistentSystemOverlays(adjustment.systemOverlays(
-            streaming: client.frameDimensions != nil && !client.resumingAfterSleep
-        ))
         .onAppear {
             toolbar.restore(pinned: toolbarPinned)
             mouseCapture.beginDesktop()
