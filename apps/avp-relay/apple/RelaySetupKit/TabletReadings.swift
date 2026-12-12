@@ -101,24 +101,61 @@ public struct TabletReportRates: Sendable {
 public final class TabletTestReadings: ObservableObject {
     @Published public private(set) var latest: TabletReadings?
     public private(set) var count = 0
-    public private(set) var trail: [TabletReadings] = []
     public private(set) var rates = TabletReportRates()
+    private var samples: [TabletReadings] = []
+    private var oldest = 0
+    private var pending: TabletReadings?
+    private var displayUpdate: Task<Void, Never>?
+
+    public var trail: [TabletReadings] {
+        guard oldest != 0 else { return samples }
+        return Array(samples[oldest...] + samples[..<oldest])
+    }
 
     public init() {}
 
     public func reset() {
-        count = 0; trail.removeAll(); rates = TabletReportRates()
+        count = 0
+        rates = TabletReportRates()
+        clearTrail()
         latest = nil
     }
 
+    private func clearTrail() {
+        displayUpdate?.cancel()
+        displayUpdate = nil
+        pending = nil
+        samples.removeAll(keepingCapacity: true)
+        oldest = 0
+    }
+
     public func accept(_ sample: TabletReadings) {
-        if !sample.attached || sample.generation != latest?.generation { trail.removeAll() }
-        if sample.attached, sample.reports != latest?.reports {
-            trail.append(sample)
-            if trail.count > 256 { trail.removeFirst(trail.count - 256) }
+        let previous = pending ?? latest
+        let changed = sample.attached != previous?.attached || sample.generation != previous?.generation
+        if changed { clearTrail() }
+        if sample.attached && (changed || sample.reports != previous?.reports) {
+            if samples.count < 256 {
+                samples.append(sample)
+            } else {
+                samples[oldest] = sample
+                oldest = (oldest + 1) % samples.count
+            }
         }
         count += 1
         rates.accept(sample, at: ProcessInfo.processInfo.systemUptime)
-        latest = sample
+        // Count and retain every report. Only batch the diagnostic view repaint.
+        if changed {
+            latest = sample
+            return
+        }
+        pending = sample
+        guard displayUpdate == nil else { return }
+        displayUpdate = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+            guard !Task.isCancelled, let self, let sample = self.pending else { return }
+            self.pending = nil
+            self.displayUpdate = nil
+            self.latest = sample
+        }
     }
 }

@@ -40,3 +40,45 @@ struct RelayDiscovery {
         relays.removeAll { $0.id == id }
     }
 }
+
+/// One visit per discovered service per round. Changed endpoints retire the
+/// previous ticket immediately, even if its canceled socket is still closing.
+struct RelayProbeQueue<Address: Equatable> {
+    struct Ticket {
+        let id: String
+        let address: Address
+        let token = UUID()
+    }
+
+    private(set) var candidates: [String: Address] = [:]
+    private var pending: [String] = []
+    private var running: [String: UUID] = [:]
+
+    mutating func update(_ found: [String: Address]) -> [String] {
+        let retired = candidates.keys.filter { candidates[$0] != found[$0] }
+        for id in retired { running.removeValue(forKey: id) }
+        pending.removeAll { candidates[$0] != found[$0] }
+        pending += found.keys.filter { found[$0] != candidates[$0] }.sorted()
+        candidates = found
+        return retired
+    }
+
+    mutating func refresh() {
+        let scheduled = Set(pending).union(running.keys)
+        pending += candidates.keys.filter { !scheduled.contains($0) }.sorted()
+    }
+
+    mutating func next() -> Ticket? {
+        guard running.count < 4, let id = pending.first, let address = candidates[id] else { return nil }
+        pending.removeFirst()
+        let ticket = Ticket(id: id, address: address)
+        running[id] = ticket.token
+        return ticket
+    }
+
+    mutating func finish(_ ticket: Ticket) -> Bool {
+        guard running[ticket.id] == ticket.token else { return false }
+        running.removeValue(forKey: ticket.id)
+        return true
+    }
+}

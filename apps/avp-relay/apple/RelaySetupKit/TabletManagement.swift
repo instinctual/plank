@@ -175,7 +175,7 @@ extension RelayPairingClient {
         guard pltr_client_link_enable_tablet_management(codec) == 0 else { throw RelaySetupError.protocolError }
         var handshakeComplete = false
         do {
-            let completed = try await bounded(socket: socket, seconds: 300) {
+            return try await bounded(socket: socket, seconds: 300) {
                 try await socket.connect()
                 var output = [UInt8](repeating: 0, count: 8448)
                 var written = 0
@@ -220,10 +220,7 @@ extension RelayPairingClient {
                 }
                 throw RelaySetupError.timedOut
             }
-            await socket.finishDisconnect()
-            return completed
         } catch {
-            await socket.finishDisconnect()
             if !wasAuthorized && !handshakeComplete && !(error is CancellationError) {
                 throw RelaySetupError.network("Could not verify this headset with the relay. Retry the connection. If this is a replacement headset, reset ownership through SSH on the relay first.")
             }
@@ -233,31 +230,24 @@ extension RelayPairingClient {
 
     func setupStatus(_ address: RelayAddress, onProgress: @escaping (String) -> Void) async throws -> TabletSetupStatus {
         let socket = connection(address, channel: .setup, onProgress: onProgress)
-        do {
-            let status = try await bounded(socket: socket, seconds: 40) {
-                try await socket.connect()
-                let payload = try JSONEncoder().encode(TabletSetupCommand(id: 1, op: "status", tablet: nil))
-                var record = Data([UInt8(truncatingIfNeeded: payload.count), UInt8(payload.count >> 8)])
-                record.append(payload)
-                try await socket.send(record)
-                var buffer = Data()
-                while true {
-                    buffer.append(try await self.receiveWithDeadline(socket))
-                    guard buffer.count <= 4098 else { throw RelaySetupError.protocolError }
-                    if buffer.count >= 2 {
-                        let size = Int(buffer[0]) | Int(buffer[1]) << 8
-                        guard (2...4096).contains(size), buffer.count <= size + 2 else { throw RelaySetupError.protocolError }
-                        if buffer.count == size + 2 {
-                            return try TabletSetupStatus.decode(Data(buffer.dropFirst(2)), request: 1)
-                        }
+        return try await bounded(socket: socket, seconds: 40) {
+            try await socket.connect()
+            let payload = try JSONEncoder().encode(TabletSetupCommand(id: 1, op: "status", tablet: nil))
+            var record = Data([UInt8(truncatingIfNeeded: payload.count), UInt8(payload.count >> 8)])
+            record.append(payload)
+            try await socket.send(record)
+            var buffer = Data()
+            while true {
+                buffer.append(try await self.receiveWithDeadline(socket))
+                guard buffer.count <= 4098 else { throw RelaySetupError.protocolError }
+                if buffer.count >= 2 {
+                    let size = Int(buffer[0]) | Int(buffer[1]) << 8
+                    guard (2...4096).contains(size), buffer.count <= size + 2 else { throw RelaySetupError.protocolError }
+                    if buffer.count == size + 2 {
+                        return try TabletSetupStatus.decode(Data(buffer.dropFirst(2)), request: 1)
                     }
                 }
             }
-            await socket.finishDisconnect()
-            return status
-        } catch {
-            await socket.finishDisconnect()
-            throw error
         }
     }
 

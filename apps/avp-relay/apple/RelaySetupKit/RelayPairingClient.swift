@@ -212,7 +212,7 @@ public final class RelayPairingClient {
     public func testConnection(address: RelayAddress, onProgress: @escaping (String) -> Void) async throws -> String {
         let socket = makeDiagnosticConnection?(address, onProgress)
             ?? connection(address, channel: .echo, onProgress: onProgress)
-        let result = try await bounded(socket: socket, seconds: 40) {
+        return try await bounded(socket: socket, seconds: 40) {
             try await socket.connect()
             var total = 0
             for (index, size) in [64, 512, 1024].enumerated() {
@@ -239,8 +239,6 @@ public final class RelayPairingClient {
             }
             return "3 round trips verified; \(total) bytes sent and \(total) matching bytes returned."
         }
-        await socket.finishDisconnect()
-        return result
     }
 
     /// Route selection for a byte test uses the echo itself. A preliminary
@@ -283,7 +281,7 @@ public final class RelayPairingClient {
         guard let codec else { throw RelaySetupError.protocolError }
         defer { pltr_client_pair_destroy(codec) }
         let socket = connection(address, onProgress: onProgress)
-        let result = try await bounded(socket: socket, seconds: 85) {
+        return try await bounded(socket: socket, seconds: 85) {
             try await socket.connect()
             var output = [UInt8](repeating: 0, count: 512)
             var written = 0
@@ -324,8 +322,6 @@ public final class RelayPairingClient {
                 }
             }
         }
-        await socket.finishDisconnect()
-        return result
     }
 
     public func observe(address: RelayAddress, privateKey: Data, relayKey: Data,
@@ -418,14 +414,16 @@ public final class RelayPairingClient {
             expired = true
             socket.cancel()
         }
-        defer { timer.cancel(); if closing { socket.cancel() } }
+        // Scoped management connections close in withManagementSession.
+        // A one-shot request owns its socket until disconnect has finished.
+        defer { timer.cancel() }
         return try await withTaskCancellationHandler {
             do {
                 let result = try await operation()
                 if closing { await socket.finishDisconnect() }
                 return result
             } catch {
-                await socket.finishDisconnect()
+                if closing { await socket.finishDisconnect() }
                 if Task.isCancelled { throw CancellationError() }
                 if expired { throw RelaySetupError.timedOut }
                 throw error

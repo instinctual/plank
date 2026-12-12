@@ -4,7 +4,7 @@ import RelaySetupKit
 
 @main
 enum TabletReadingsTests {
-    static func main() throws {
+    @MainActor static func main() async throws {
         var sample = Data(repeating: 0, count: 80)
         sample[0] = 1
         let offline = try TabletReadings(data: sample)
@@ -50,6 +50,31 @@ enum TabletReadingsTests {
         set(24, Int32.max)
         let saturated = try TabletReadings(data: sample)
         precondition(saturated.normalizedPressure == 1)
+        let model = TabletTestReadings()
+        for report in 1...600 {
+            set(68, Int32(report))
+            model.accept(try TabletReadings(data: sample))
+        }
+        precondition(model.trail.map(\.reports) == Array(UInt32(345)...UInt32(600)))
+        precondition(model.count == 600 && model.latest?.reports == 1)
+        let deadline = ContinuousClock.now + .seconds(2)
+        while model.latest?.reports != 600 && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        precondition(model.latest?.reports == 600)
+        set(64, 3)
+        let nextTablet = try TabletReadings(data: sample)
+        model.accept(nextTablet)
+        precondition(model.trail == [nextTablet])
+        model.accept(nextTablet) // heartbeat
+        precondition(model.trail.count == 1)
+        model.accept(offline)
+        precondition(model.latest == offline && model.trail.isEmpty)
+        model.accept(nextTablet)
+        model.accept(nextTablet)
+        model.reset()
+        try await Task.sleep(for: .milliseconds(40))
+        precondition(model.latest == nil && model.trail.isEmpty && model.count == 0)
         func reject(_ data: Data) {
             do { _ = try TabletReadings(data: data); fatalError("Accepted invalid snapshot") }
             catch { }

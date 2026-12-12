@@ -41,6 +41,9 @@ target_link_libraries(CRelayProtocol PUBLIC "${PLANK_SODIUM_PREFIX}/lib/libsodiu
 add_library(RelaySetupKit STATIC
     "${RELAY_ROOT}/apple/RelaySetupKit/SetupState.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/SetupCoordinator.swift"
+    "${RELAY_ROOT}/apple/RelaySetupKit/SetupCoordinator+Network.swift"
+    "${RELAY_ROOT}/apple/RelaySetupKit/SetupCoordinator+Registration.swift"
+    "${RELAY_ROOT}/apple/RelaySetupKit/SetupCoordinator+Tablets.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayTestTransport.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayTabletTest.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayBackgroundRefresh.swift"

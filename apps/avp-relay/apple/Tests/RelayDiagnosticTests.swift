@@ -9,6 +9,7 @@ private final class Socket: RelayByteConnection {
     var stallReply = false
     var receiving = false
     var closed = false
+    var finishes = 0
     var connectCount = 0
     var sent: [Data] = []
     var pending = Data()
@@ -35,6 +36,7 @@ private final class Socket: RelayByteConnection {
     }
     nonisolated func cancel() {}
     func finishDisconnect() async {
+        finishes += 1
         guard !closed else { return }
         closed = true
         await onClose?()
@@ -65,6 +67,7 @@ enum RelayDiagnosticTests {
         let (address, result) = try await client.testConnection(addresses: [bluetooth]) { _, _ in }
         precondition(address == bluetooth && result.contains("3 round trips verified"))
         precondition(connections == [bluetooth] && socket.connectCount == 1 && socket.closed)
+        precondition(socket.finishes == 1)
         precondition(socket.sent.map(\.count) == [64, 512, 1024],
                      "One echo connection must carry all three random payloads")
 
@@ -80,6 +83,8 @@ enum RelayDiagnosticTests {
         }
         let (fallback, _) = try await client.testConnection(addresses: [network, bluetooth]) { _, _ in }
         precondition(fallback == bluetooth && connections == [network, bluetooth] && reachable.closed)
+
+        precondition(unreachable.finishes == 1 && reachable.finishes == 1)
 
         // A Bluetooth-only failure must never reach an otherwise usable network.
         if RelayTestTransport.isAvailable {

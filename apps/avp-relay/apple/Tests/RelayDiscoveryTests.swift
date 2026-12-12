@@ -4,6 +4,34 @@ import Foundation
 @main
 enum RelayDiscoveryTests {
     static func main() {
+        var queue = RelayProbeQueue<String>()
+        let found = Dictionary(uniqueKeysWithValues: (0..<32).map { ("service-\($0)", "relay-\($0)") })
+        precondition(queue.update(found).isEmpty)
+        let active = (0..<4).map { _ in queue.next()! }
+        precondition(queue.next() == nil)
+        for ticket in active { precondition(queue.finish(ticket)) }
+        queue.refresh() // A new round must not displace unvisited services.
+        var visited = Set(active.map(\.id))
+        for _ in 4..<32 {
+            let ticket = queue.next()!
+            precondition(visited.insert(ticket.id).inserted && queue.finish(ticket))
+        }
+        precondition(visited.count == 32)
+        let prior = queue.next()!
+        var changed = found
+        changed[prior.id] = "renamed"
+        precondition(queue.update(changed) == [prior.id])
+        for _ in 0..<3 {
+            let ticket = queue.next()!
+            precondition(queue.finish(ticket))
+        }
+        let replacement = queue.next()!
+        precondition(replacement.id == prior.id && replacement.address == "renamed")
+        precondition(!queue.finish(prior))
+        _ = queue.update([:])
+        _ = queue.update([replacement.id: "renamed"])
+        let returned = queue.next()!
+        precondition(!queue.finish(replacement) && queue.finish(returned) && queue.next() == nil)
         let first = UUID(), second = UUID()
         var scan = RelayDiscovery()
         precondition(scan.relays.isEmpty)
