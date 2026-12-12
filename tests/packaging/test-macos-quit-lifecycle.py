@@ -31,7 +31,13 @@ class QuitLifecycle(unittest.TestCase):
 
     def test_native_suites_are_mandatory(self):
         build = (ROOT / "scripts/build/build-macos-client.sh").read_text()
-        self.assertIn("desktopstage macquitshortcut macapplication", build)
+        lists = build.split("suites=(")[1:]
+        self.assertEqual(len(lists), 2)
+        for block in lists:
+            suites = block.split(")", 1)[0].split()
+            for required in ("desktopstage", "macquitshortcut", "macapplication"):
+                self.assertIn(required, suites)
+        self.assertIn('for suite in "${suites[@]}"', build)
         main = (CLIENT / "app/main.cpp").read_text()
         self.assertIn("#ifdef Q_OS_MACOS\n    MacApplication app(argc, argv);\n#else\n    QGuiApplication app(argc, argv);", main)
 

@@ -62,6 +62,7 @@ BUILD_INPUTS = {
         'scripts/build/macos-client-target.sh', 'scripts/build/relocate-openssl-pc.py',
         'scripts/test/test-macos-qt-metal.sh', 'scripts/test/test-macos-metal-scaling.sh',
         'scripts/test/build-macos-client-permissions.sh',
+        'tests/packaging/test-macos-quit-lifecycle.py', 'tests/packaging/test-macos-keyboard-capture.py',
         'apps/client/app/deploy/linux/ffmpeg-patches/0002-videotoolbox-require-hevc-hardware.patch',
     },
 }

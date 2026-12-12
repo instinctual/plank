@@ -166,7 +166,8 @@ suites=(bookmarks pollingthread outputtopology hostchoices plankdisplaymode desk
         macquitshortcut macapplication mackeyboardcapture plankpresentation macrawwacom
         macclipboardsync changelog authenticationtakeover hosttruststore hosttlsguard)
 if [[ $development == true ]]; then
-    suites=(bookmarks outputtopology macquitshortcut plankpresentation hosttlsguard)
+    suites=(bookmarks outputtopology desktopstage macquitshortcut macapplication
+            mackeyboardcapture plankpresentation hosttlsguard)
 fi
 for suite in "${suites[@]}"; do
     run_shared_client_test "$suite"

@@ -26,6 +26,43 @@ No self-hosted machine,
 deployment credential, private repository or signing secret is available to
 these jobs. Actions are pinned to commit IDs and receive read-only permissions.
 
+### Fast development builds
+
+For repeated edits, use a scratch branch named `dev-<topic>`, such as
+`dev-toolbar`. Pushing to that branch compiles the affected desktop products
+and runs focused checks. Open a pull request or dispatch a normal build on
+the same commit for full validation. Ordinary branches keep their usual
+builds.
+
+For a single product on an existing feature branch, push the commit and run
+one of these commands from a clean checkout.
+
+```bash
+bash scripts/ci/dispatch.sh linux-client false --development
+bash scripts/ci/dispatch.sh linux-host false --development
+bash scripts/ci/dispatch.sh macos-client false --development
+bash scripts/ci/dispatch.sh macos-host false --development
+```
+
+The same option appears in **Hosted builds → Run workflow**. Choose one
+desktop product and enable **development**. An ordinary manual dispatch
+defaults to full qualification even on a `dev-` branch.
+
+| Product | Examples of checks in a development build |
+| --- | --- |
+| Ubuntu Client | Qt application link, offscreen startup, bookmarks, trust policy and display layout |
+| Rocky Host | Native10 fixtures, PAM isolation, Host and helper links, runtime checks |
+| Mac Client | Qt session controls, audio, bookmark layout, decoder policy and deployment target |
+| Mac Host | Transport, account verification, display layout, input and app assembly |
+
+Development builds restore verified dependencies and compiler objects. They
+save no cache snapshots and publish no installers. The job summary identifies
+the reduced scope. Performance, fault injection, sanitizer, compositor and
+packaging coverage varies by product. Require the full workflow before
+distribution. The development option is unavailable on main, release branches,
+tags, pull requests, clean bootstraps, signed jobs and the Mac 27.0 comparison.
+The separate native Apple and relay workflows are unchanged.
+
 When reviewing an Actions dependency update, update the exact reviewed hashes
 in `tests/ci/test_context.py` and `tests/ci/test_dependency_cache.py` alongside
 the workflow pins and version comments. Verify upstream runtime/input changes
@@ -449,8 +486,20 @@ cache eligible Rust compilations. Qt builds additionally wrap Clang for C
 and C++. Each product gets a 512 MiB local store. The key includes the SDK
 build, Xcode, compiler, deployment floor, Rust pin, tool recipe and paths.
 Linking, test binaries and application assembly run from clean directories.
-The Mac Host runs independent synthetic display lease and retirement checks
-in parallel using private identities and ephemeral ports.
+The Host compiles Objective-C sources individually and preserves source order
+at link time. The two synthetic preview servers share objects except for the
+TLS close implementation under test. The production Host has its own
+compilation flags and object directory. A hosted probe verifies an actual
+Objective-C cache hit and a miss after a header edit before clearing its
+test counters.
+
+The Host overlaps registry and display checks, then runs the isolated display
+lease, retirement and HTTPS tests with temporary identities and ephemeral
+ports. Cross-user port handoff and its negative control still run in
+sequence. The Mac Client runs connectivity alongside desktop controls.
+Ubuntu runs five offscreen layouts alongside the isolated Wayland launcher.
+Each group collects the exit status and log of every child. One failed
+child fails the group.
 
 An unsigned Mac job that restored a snapshot and recorded zero compiler
 misses after the probe skips the duplicate upload. Signed package jobs

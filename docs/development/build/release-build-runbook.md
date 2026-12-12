@@ -8,6 +8,12 @@ all cache restore and save when qualifying a fresh bootstrap.
 Those workflows establish the same OS, dependency, clean-source and package
 contracts through `scripts/ci/`; they do not deploy or replace hardware gates.
 
+[Development checks](github-builds.md#fast-development-builds) on `dev-`
+branch pushes and explicit `--development` dispatches compile the product
+without producing an installer. For a candidate, use a normal dispatch
+without that flag. Confirm the full checks and package manifest for the
+requested commit. Signed jobs always follow the full path.
+
 A full application rebuild still permits reuse of verified, exact-input
 dependencies. Reserve `--clean-bootstrap` for an explicit dependency-bootstrap
 qualification, not ordinary rebuilds after a merge. All four hosted products
