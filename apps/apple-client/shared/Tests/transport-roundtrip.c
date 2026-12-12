@@ -41,7 +41,7 @@ int main(int argc, char **argv) {
     const uint16_t port = (uint16_t)strtoul(argv[1], NULL, 10);
     PlankVisionRoute route;
     assert(plank_vision_resolve_route("localhost", port, numeric_host, sizeof(numeric_host), &route) == 0);
-    const uint16_t payload = plank_quic_udp_payload_for_route(0, route.zero_tier, route.interface_mtu, route.ipv6);
+    const uint16_t payload = plank_vision_quic_payload(0, route);
     assert(payload == PLANK_QUIC_AUTO_PAYLOAD);
     PlankTransportConfig config = {
         .struct_size = sizeof(config), .abi_version = PLANK_TRANSPORT_ABI_VERSION,

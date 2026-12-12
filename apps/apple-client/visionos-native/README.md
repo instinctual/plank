@@ -97,10 +97,11 @@ workstation, subtracts the IP and UDP headers and reserves 20 extra bytes.
 On ordinary IPv4 Wi-Fi with an MTU of 1500, the result is 1452 bytes.
 The selection stays fixed through display setup and streaming.
 
-Recognized ZeroTier links have a 1344-byte automatic ceiling. A smaller link
-still takes precedence. A generic VPN name cannot identify ZeroTier, and a
-gateway can hide an overlay from the headset. Automatic selection cannot
-measure downstream links. If the interface MTU is unknown, the Client uses
+Recognized ZeroTier and Apple packet tunnel routes have a 1344-byte automatic
+ceiling. Smaller link limits still apply. **Tunnel** in Video Details includes
+Tether and other VPNs using a numbered `utun` interface. Only traffic routed
+through the tunnel uses that ceiling. Vision cannot identify the VPN provider
+or see a tunnel beyond a gateway. If the interface MTU is unknown, Vision uses
 1200 bytes, or 1344 on a recognized ZeroTier link.
 
 For a manual limit, turn off Automatic and enter the UDP payload in bytes,

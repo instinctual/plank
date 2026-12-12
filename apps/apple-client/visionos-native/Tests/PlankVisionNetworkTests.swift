@@ -24,9 +24,9 @@ struct PlankVisionNetworkTests {
         precondition(PlankVisionNetwork.manualPayload("1200") == 1200)
         precondition(PlankVisionNetwork.manualPayload("65527") == 65527)
 
-        func payload(_ mtu: UInt32, ipv6: Bool = false, zeroTier: Bool = false,
+        func payload(_ mtu: UInt32, ipv6: Bool = false, zeroTier: Bool = false, tunnel: Bool = false,
                      configured: Int32 = 0) -> UInt32? {
-            let route = PlankVisionRoute(interface_mtu: mtu, ipv6: ipv6, zero_tier: zeroTier)
+            let route = PlankVisionRoute(interface_mtu: mtu, ipv6: ipv6, zero_tier: zeroTier, apple_tunnel: tunnel)
             return try? PlankVisionNetwork.select(host: "localhost", route: route, configured: configured).payload
         }
         precondition(payload(1500) == 1452)
@@ -44,6 +44,17 @@ struct PlankVisionNetworkTests {
         precondition(payload(1310, zeroTier: true, configured: smaller) == 1262)
         precondition(payload(1310, zeroTier: true, configured: 1263) == nil)
         precondition(payload(1500, zeroTier: true, configured: 1400) == 1400)
+        let tunnel = PlankVisionRoute(interface_mtu: 2800, ipv6: false, zero_tier: false,
+                                      apple_tunnel: plank_vision_is_apple_tunnel("utun12"))
+        let tether = try PlankVisionNetwork.select(host: "workstation.example", route: tunnel, configured: automatic)
+        precondition(tether.payload == 1344 && tether.routeDescription == "Automatic · Tunnel IPv4 · MTU 2800")
+        precondition(payload(1500, tunnel: true) == 1344)
+        precondition(payload(1310, tunnel: true) == 1262)
+        precondition(payload(1310, ipv6: true, tunnel: true) == 1242)
+        precondition(payload(1247, tunnel: true) == nil)
+        precondition(payload(0, tunnel: true) == 1200)
+        precondition(payload(1500, tunnel: true, configured: 1400) == 1400)
+        precondition(payload(1310, tunnel: true, configured: 1344) == nil)
 
         let first = try await PlankVisionNetwork.resolve(host: "localhost", port: 28989, configured: automatic)
         precondition(first.host == "127.0.0.1" && first.payload == 1452)

@@ -34,7 +34,7 @@ struct PlankVisionNetwork: Sendable {
     }
 
     static func select(host: String, route: PlankVisionRoute, configured: Int32) throws -> Self {
-        let payload = plank_quic_udp_payload_for_route(configured, route.zero_tier, route.interface_mtu, route.ipv6)
+        let payload = plank_vision_quic_payload(configured, route)
         let family = route.ipv6 ? "IPv6" : "IPv4"
         guard payload != 0 else {
             let overhead = plank_quic_route_overhead(route.ipv6)
@@ -46,7 +46,7 @@ struct PlankVisionNetwork: Sendable {
         }
         let mtu = route.interface_mtu == 0 ? "unknown" : String(route.interface_mtu)
         let mode = configured == 0 ? "Automatic" : "Manual"
-        let link = route.zero_tier ? "ZeroTier \(family)" : family
+        let link = route.zero_tier ? "ZeroTier \(family)" : route.apple_tunnel ? "Tunnel \(family)" : family
         return Self(host: host, payload: UInt32(payload),
                     routeDescription: "\(mode) · \(link) · MTU \(mtu)")
     }

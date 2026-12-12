@@ -83,6 +83,7 @@ static void read_interface(int fd, const struct sockaddr *local, PlankVisionRout
     struct ifreq request = {0};
     if (name && strlen(name) < sizeof(request.ifr_name)) {
         route->zero_tier = plank_is_zerotier_interface(name) || strncasecmp(name, "ZeroTier", 8) == 0;
+        route->apple_tunnel = plank_vision_is_apple_tunnel(name);
 #ifdef __APPLE__
         // Use the link metadata from this same interface snapshot if available.
         for (const struct ifaddrs *it = interfaces; it; it = it->ifa_next) {

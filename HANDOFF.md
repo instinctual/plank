@@ -145,6 +145,10 @@ from `f2306b919e3c0da16d181f0654425772e42739ab`. All 13 external pins below are 
 Both [Qt desktop Clients](https://github.com/instinctual/plank/actions/runs/48929591248)
 passed all 32 network checks, now included in each full build.
 The iPad and native Mac pilots retain their previous fixed payload.
+Vision also applies the 1344-byte automatic ceiling to the selected Host's
+measured Apple tunnel route. Verify **Tunnel** and the negotiated payload
+on Tether, then compare a direct Wi-Fi connection. Other active tunnels
+must not affect a direct connection.
 
 On a headset with each updated Host, try Sign In and Return separately.
 Check that rejected credentials, a duplicate submit and changing bookmarks
