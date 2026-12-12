@@ -20,8 +20,19 @@ Both [desktop Client jobs](https://github.com/instinctual/plank/actions/runs/489
 passed all 18 authentication tests offscreen. An installed session check remains
 open. The Host, versions and 13 external pins are unchanged.
 
-Next focus is PLANK Vision and AVP Relay reliability. Start with the
-[paired headset checks](#hardware-checks-still-open) before changing enrollment
+PLANK Vision on `avp-development` uses the shared desktop QUIC payload policy
+at `f2306b919e3c0da16d181f0654425772e42739ab`. All 13 external pins below are
+unchanged. [All five native builds](https://github.com/instinctual/plank/actions/runs/48929591312)
+passed, including Swift preference tests and a multi-packet loopback video frame.
+Both [Qt desktop Clients](https://github.com/instinctual/plank/actions/runs/48929591248)
+passed all 32 network checks, now included in each full build.
+The unsigned Vision archive has not been delivered to TestFlight. The iPad and
+native Mac pilots retain their previous fixed payload.
+
+On the headset, verify [Settings → Network](apps/apple-client/visionos-native/README.md#network-settings)
+and the statistics overlay on direct Wi-Fi and a VPN. Check automatic selection,
+a manual limit, and a reconnect through a Host display change. Then run the
+[paired headset checks](#hardware-checks-still-open) before changing Relay enrollment
 or drawing behavior.
 
 The [desktop jobs](https://github.com/instinctual/plank/actions/runs/48904529295),
