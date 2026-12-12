@@ -54,11 +54,26 @@ class NativePolicyTests(unittest.TestCase):
         self.assertEqual(selected(shared + 'registration/DrawingRegistrationReceipt.swift'),
                          {'apple-native', 'avp-relay-setup'})
         self.assertEqual(selected(shared + 'pairing/cpace.c'), set(workflows))
+        self.assertEqual(selected('apps/avp-relay/VERSION'), set(workflows))
         self.assertEqual(selected(shared + 'pairing/tcp_io.hpp'), {'avp-relay'})
         self.assertEqual(selected('scripts/ci/apple-native.py'), {'apple-native'})
         self.assertEqual(selected('scripts/ci/avp-relay-setup.py'), {'avp-relay-setup'})
         hosted = (ROOT / '.github/workflows/build.yml').read_text()
         self.assertIn('python3 -m unittest discover -s tests/ci', hosted)
+
+    def test_shared_avp_version(self):
+        relay = load("relay_setup", ROOT / "scripts/ci/avp-relay-setup.py")
+        with patch.dict(os.environ, {"GITHUB_RUN_NUMBER": "15", "GITHUB_RUN_ATTEMPT": "1"}):
+            version, _ = relay.build_metadata()
+        self.assertEqual(native.native_version(), version)
+        changelog = (ROOT / "apps/avp-relay/debian/changelog").read_text()
+        self.assertTrue(changelog.startswith(f"plank-avp-relay ({version}) "))
+        for bad in ("0.9", "0.9.0.1", "v0.9.0", "0.9.0-beta", "0.9.0\nother=1"):
+            with self.assertRaises(ValueError):
+                native.native_version(bad)
+        for workflow in ("apple-native", "avp-relay-setup"):
+            source = (ROOT / f".github/workflows/{workflow}.yml").read_text()
+            self.assertIn("PLANK_NATIVE_VERSION: ${{ needs.build.outputs.version }}", source)
 
     def test_only_hosted_mac_builders_and_protected_signing(self):
         workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
@@ -162,12 +177,13 @@ class NativePolicyTests(unittest.TestCase):
         self.assertEqual(native.TARGETS["ios-simulator"], ("iphonesimulator", "aarch64-apple-ios-sim"))
         self.assertEqual(native.TARGETS["macos"], ("macosx", "aarch64-apple-darwin"))
         env = {"PLANK_NATIVE_WORK": "/tmp/native-fixture", "PLANK_NATIVE_DOWNLOADS": "/tmp/archives-fixture",
-               "PLANK_NATIVE_VERSION": "0.1.0", "PLANK_NATIVE_BUILD": "42.1", "PLANK_BUILD_BRANCH": "native-builds"}
+               "PLANK_NATIVE_VERSION": native.native_version(), "PLANK_NATIVE_BUILD": "42.1", "PLANK_BUILD_BRANCH": "native-builds"}
         with patch.dict(os.environ, env, clear=True), patch.object(native, "run") as run:
             for target in native.TARGETS:
                 native.recipe("build", target)
                 args = run.call_args.args[0]
                 self.assertEqual(args[args.index("--platform") + 1], target)
+                self.assertEqual(args[args.index("--version") + 1], native.native_version())
                 self.assertEqual(args[args.index("--bundle-id") + 1],
                                  native.bundle_identifier(target))
                 self.assertEqual(args[args.index("--configuration") + 1], "Release")

@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import plistlib
 from types import SimpleNamespace
 import tarfile
 import tempfile
@@ -15,6 +16,16 @@ spec.loader.exec_module(build)
 
 
 class TargetIntegrationTests(unittest.TestCase):
+    def test_bundle_version_and_build_must_match(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plist = Path(directory) / "Info.plist"
+            plist.write_bytes(plistlib.dumps({"CFBundleShortVersionString": "0.9.0",
+                                              "CFBundleVersion": "52.1"}, fmt=plistlib.FMT_BINARY))
+            build.verify_app_version(plist, "0.9.0", "52.1")
+            for version, number in (("0.1.0", "52.1"), ("0.9.0", "52.2")):
+                with self.assertRaises(RuntimeError):
+                    build.verify_app_version(plist, version, number)
+
     def test_native_library_cache_checks_target_tools_and_every_file(self):
         with tempfile.TemporaryDirectory() as directory:
             work = Path(directory)

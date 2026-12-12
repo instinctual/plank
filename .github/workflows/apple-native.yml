@@ -18,6 +18,7 @@ on:
       - 'third_party/kyber-kymux/**'
       - 'third_party/quinn-*/**'
       - 'rust-toolchain.toml'
+      - 'apps/avp-relay/VERSION'
       - 'apps/avp-relay/src/**'
       - 'apps/avp-relay/drawing/**'
       - 'apps/avp-relay/shared/registration/**'
@@ -41,10 +42,6 @@ on:
         description: Sign and upload Vision to the protected internal TestFlight group
         type: boolean
         default: false
-      version:
-        description: Vision marketing version (numeric, not the shipping desktop version)
-        type: string
-        default: '0.1.0'
 
 permissions:
   contents: read
@@ -56,7 +53,6 @@ concurrency:
 
 env:
   PYTHONDONTWRITEBYTECODE: '1'
-  PLANK_NATIVE_VERSION: ${{ inputs.version || '0.1.0' }}
   PLANK_NATIVE_BUILD: ${{ github.run_number }}.${{ github.run_attempt }}
   EXPECTED_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
 
@@ -75,6 +71,8 @@ jobs:
     needs: policy
     runs-on: xcode-27
     timeout-minutes: 120
+    outputs:
+      version: ${{ steps.context.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -171,6 +169,7 @@ jobs:
     timeout-minutes: 60
     env:
       PLANK_TESTFLIGHT_PRODUCT: vision
+      PLANK_NATIVE_VERSION: ${{ needs.build.outputs.version }}
       PLANK_APPLE_TEAM_ID: ${{ vars.PLANK_APPLE_TEAM_ID }}
       PLANK_VISION_APP_ID: ${{ vars.PLANK_VISION_APP_ID }}
       PLANK_VISION_GROUP_ID: ${{ vars.PLANK_VISION_GROUP_ID }}

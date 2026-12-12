@@ -106,9 +106,15 @@ gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)
 gh workflow run avp-relay-setup.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f testflight=true
 ```
 
-Select the workflow for the app being delivered. Vision uses the existing
-workflow run and attempt for its build number. Setup continues after standalone
-build 41 and reads its marketing version from `apps/avp-relay/VERSION`. The Setup
+The native Apple apps and both Linux relay packages share one `x.y.z` version
+in [apps/avp-relay/VERSION](../../../apps/avp-relay/VERSION). Advance it with
+each AVP delivery and add the matching [Debian changelog](../../../apps/avp-relay/debian/changelog)
+entry. CI verifies the application versions and build numbers in the bundles.
+Desktop installers use their own version in `packaging/VERSION`.
+
+Select the workflow for the app being delivered. Vision uses the workflow
+run and attempt for its build number. Setup continues after standalone
+build 41. The Setup
 workflow tests the native Mac harness and builds a visionOS simulator app and a
 device archive with matching dSYMs. The public steps use no distribution
 credentials. The private steps restrict delivery to internal TestFlight.

@@ -1,6 +1,12 @@
 # The three native projects build the same checked-out sources and Cargo.lock.
-get_filename_component(PLANK_TRANSPORT_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../protocol/plank-transport" ABSOLUTE)
 get_filename_component(PLANK_MANAGED_RELAY_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../../avp-relay" ABSOLUTE)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${PLANK_MANAGED_RELAY_SOURCE_DIR}/VERSION")
+file(STRINGS "${PLANK_MANAGED_RELAY_SOURCE_DIR}/VERSION" PLANK_NATIVE_DEFAULT_VERSION)
+if(NOT PLANK_NATIVE_DEFAULT_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
+    message(FATAL_ERROR "The native Client version must have three numeric components")
+endif()
+
+get_filename_component(PLANK_TRANSPORT_DIR "${CMAKE_CURRENT_LIST_DIR}/../../../protocol/plank-transport" ABSOLUTE)
 set(PLANK_RELAY_SOURCE_DIR "${PLANK_MANAGED_RELAY_SOURCE_DIR}/drawing")
 set(PLANK_RELAY_PAIRING_DIR "${PLANK_MANAGED_RELAY_SOURCE_DIR}/shared/pairing")
 

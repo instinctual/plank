@@ -10,6 +10,13 @@ MANIFEST = RECIPE / "inputs.json"
 TRANSPORT = ROOT / "protocol/plank-transport"
 
 
+def native_version(override=None):
+    version = override or (ROOT / "apps/avp-relay/VERSION").read_text().strip()
+    if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError("Native Client version must have three numeric components")
+    return version
+
+
 def bundle_identifier(target):
     if target == "macos":
         return "la.instinctual.PLANK.NativeMac"

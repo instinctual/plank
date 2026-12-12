@@ -13,7 +13,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "apps/apple-client/scripts/apple-native"))
-from source_inputs import CLIENT, bundle_identifier, settings
+from source_inputs import CLIENT, bundle_identifier, native_version, settings
 
 RECIPE = CLIENT / "scripts/apple-native/build.py"
 TARGETS = {
@@ -74,6 +74,7 @@ def context(target):
     require(int(output(["xcrun", "--sdk", sdk, "--show-sdk-version"]).split(".")[0]) >= 27,
             "SDK 27+ is required")
     env = {
+        "PLANK_NATIVE_VERSION": native_version(),
         "PLANK_NATIVE_WORK": str(scratch / f"plank-native-{target}"),
         "PLANK_NATIVE_DOWNLOADS": str(scratch / "plank-native-downloads"),
         "PLANK_NATIVE_ARTIFACTS": str(scratch / f"plank-native-artifacts-{target}"),
@@ -86,6 +87,7 @@ def context(target):
             require("\n" not in value and "\r" not in value, "Invalid environment path")
             stream.write(f"{key}={value}\n")
     with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
+        stream.write(f"version={env['PLANK_NATIVE_VERSION']}\n")
         stream.write(f"inputs={sha(CLIENT / 'scripts/apple-native/inputs.json')}\n")
         stream.write(f"rust={inputs['toolchain']['rust']}\n")
         stream.write(f"cargo={sha(ROOT / 'protocol/plank-transport/Cargo.lock')}\n")
@@ -160,8 +162,10 @@ def build(target):
     receipt = json.loads((work / "application.json").read_text())
     require(receipt["source_commit"] == os.environ["EXPECTED_SOURCE_SHA"],
             "Native build used an unexpected PLANK commit")
+    require(receipt["version"] == os.environ["PLANK_NATIVE_VERSION"] == native_version(),
+            "Native app version differs from the shared AVP version")
     receipt.update(parent_commit=os.environ["EXPECTED_SOURCE_SHA"], inputs=inputs,
-                   version=os.environ["PLANK_NATIVE_VERSION"], bundle_id=bundle_identifier(target))
+                   bundle_id=bundle_identifier(target))
     if target in ("device", "ios-device"):
         ipad = target == "ios-device"
         project = "PlankIPad" if ipad else "PlankVision"
@@ -173,7 +177,9 @@ def build(target):
              "-configuration", "Release", "-destination", "generic/platform=" + ("iOS" if ipad else "visionOS"), "-archivePath", archive,
              "archive", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY=", "DEVELOPMENT_TEAM="], env=env)
         require((archive / "Products/Applications" / f"{name}.app" / name).is_file(), "Archive application is absent")
-        from build import verify_video_backend
+        from build import verify_app_version, verify_video_backend
+        verify_app_version(archive / "Products/Applications" / f"{name}.app/Info.plist",
+                           receipt["version"], receipt["build_number"])
         verify_video_backend(archive / "Products/Applications" / f"{name}.app" / name)
         collect_symbols(archive, work / "app-build" / f"Release-{TARGETS[target][0]}" / f"{name}.app.dSYM", name)
         artifact = destination / f"{project}.xcarchive.tar.gz"

@@ -6,11 +6,12 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import re
 import subprocess
 import tarfile
 
-from source_inputs import CLIENT as REPOSITORY, MANIFEST, ROOT, TRANSPORT, bundle_identifier, settings
+from source_inputs import CLIENT as REPOSITORY, MANIFEST, ROOT, TRANSPORT, bundle_identifier, native_version, settings
 
 
 def digest(path):
@@ -222,6 +223,13 @@ def dependencies(inputs, args):
         "toolchain": versions, "prefix_inventory": tree_inventory(prefix)}, indent=2) + "\n")
 
 
+def verify_app_version(plist, version, build_number):
+    info = plistlib.loads(plist.read_bytes())
+    require(info.get("CFBundleShortVersionString") == version and info.get("CFBundleVersion") == build_number,
+            "Apple app version or build number differs from the requested build")
+    print(f"Verified Apple app version {version} ({build_number})")
+
+
 def verify_video_backend(binary):
     libraries = output(["otool", "-L", binary])
     require("VideoToolbox.framework/" in libraries, "Missing VideoToolbox linkage")
@@ -262,6 +270,7 @@ def application(inputs, args):
                f"-DPLANK_RELAY_SODIUM_PREFIX={prefix}", f"-DPLANK_OPUS_DIR={prefix}"]
     if args.platform == "macos":
         command += [f"-DPLANK_APPLE_BUILD_NUMBER={args.build_number}",
+                    f"-DPLANK_APPLE_VERSION={args.version}",
                     f"-DPLANK_BUILD_BRANCH={args.branch}"]
     elif args.platform.startswith("ios-"):
         command += ["-DCMAKE_SYSTEM_NAME=iOS",
@@ -282,6 +291,8 @@ def application(inputs, args):
         "PLANK iPad Pilot.app" if args.platform.startswith("ios-") else
         "PLANK Native Pilot.app" if args.platform == "macos" else "PLANK.app")
     require(app.is_dir(), "Expected app bundle is absent")
+    verify_app_version(app / ("Contents/Info.plist" if args.platform == "macos" else "Info.plist"),
+                       args.version, args.build_number)
     executable = app / "Contents/MacOS/PLANK Native Pilot" if args.platform == "macos" else app / ("PLANK iPad Pilot" if args.platform.startswith("ios-") else "PLANK")
     require(executable.is_file(), "Expected app executable is absent")
     verify_video_backend(executable)
@@ -296,7 +307,7 @@ def application(inputs, args):
         "source_commit": commit, "client_tree": client_tree, "protocol_header_blob": protocol_header,
         "manifest_sha256": digest(MANIFEST), "recipe_sha256": digest(Path(__file__)), "toolchain": versions,
         "platform": args.platform, "configuration": args.configuration,
-        "build_number": args.build_number, "branch": args.branch,
+        "version": args.version, "build_number": args.build_number, "branch": args.branch,
         "signed": False, "executable_sha256": digest(executable)}, indent=2) + "\n")
     print(f"Unsigned compile completed: {app}")
 
@@ -310,7 +321,7 @@ def main():
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Debug")
     parser.add_argument("--build-number", default="1")
-    parser.add_argument("--version", default="0.1.0")
+    parser.add_argument("--version", help="Defaults to the shared AVP version")
     parser.add_argument("--bundle-id")
     parser.add_argument("--branch", default="local")
     args = parser.parse_args()
@@ -318,7 +329,7 @@ def main():
     require(args.jobs > 0, "jobs must be positive")
     require(re.fullmatch(r"[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}", args.build_number),
             "Build number must fit Apple's numeric version fields")
-    require(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version), "Invalid marketing version")
+    args.version = native_version(args.version)
     require(re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", args.bundle_id), "Invalid bundle identifier")
     require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.branch), "Use a lowercase kebab-case branch")
     args.work = args.work.expanduser().resolve()

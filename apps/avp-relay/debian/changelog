@@ -1,3 +1,10 @@
+plank-avp-relay (0.9.0) experimental; urgency=medium
+
+  * Align the relay version with PLANK Vision and Relay Setup.
+    Pairing, drawing and the wire protocols are unchanged.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Fri, 11 Dec 2026 23:28:00 -0800
+
 plank-avp-relay (0.6.9) experimental; urgency=medium
 
   * Build management, drawing and enrollment from the PLANK source tree.
