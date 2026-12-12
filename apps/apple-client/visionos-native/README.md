@@ -31,7 +31,7 @@ open **Workstations** to sign in again. PLANK never saves your password to disk.
 ## Video and audio
 
 PLANK Vision uses hardware HEVC 10-bit 4:4:4 decoding and Metal. Select
-**Settings → Debug Overlays → Show video decoding statistics** to see
+**Settings → Diagnostics → Show video decoding statistics** to see
 the decoder and frame counts. The simulator may lack the required hardware.
 
 For a Linux Host, Vision uses the full-range RGB identity profile. For a

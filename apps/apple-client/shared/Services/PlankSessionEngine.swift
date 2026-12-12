@@ -350,7 +350,11 @@ struct PlankSessionEngine: Sendable {
             controls.start()
             defer { controls.stop() } // Join before endpoint destruction on every exit.
 
-            var decoder = PlankHardwareVideoDecoder()
+            let profile = launch.video.profile
+            func makeDecoder() -> PlankHardwareVideoDecoder {
+                PlankHardwareVideoDecoder(h264: profile == .h264, pixelFormat: profile.pixelFormat)
+            }
+            var decoder = makeDecoder()
             var payload = [UInt8](repeating: 0, count: 4 * 1024 * 1024)
             var frame = PlankVisionVideoFrame()
             var receivedFrames: UInt64 = 0
@@ -468,8 +472,8 @@ struct PlankSessionEngine: Sendable {
                                 frameGaps: frameGaps,
                                 averageDecodeMilliseconds: decodeCalls == 0 ? 0 :
                                     Double(decodeNanos) / Double(decodeCalls) / 1_000_000,
-                                decoder: launch.macDesktop ? "VideoToolbox · HEVC 10-bit 4:4:4 · BT.709" :
-                                    "VideoToolbox · HEVC 10-bit 4:4:4 · RGB identity"
+                                decoder: "VideoToolbox · \(profile.title) · " +
+                                    (profile.apple ? "BT.709" : "RGB identity")
                             ))
                         }
                         decodeNanos = 0
@@ -547,7 +551,7 @@ struct PlankSessionEngine: Sendable {
                         _ = recovery.badData(now: reportTime)
                         NSLog("PLANK VideoToolbox damaged input %d/%d, requesting a fresh picture",
                               decodeStatus, frameStatus)
-                        decoder = PlankHardwareVideoDecoder()
+                        decoder = makeDecoder()
                         if recovery.keyFrameRequestDue(now: reportTime) {
                             try Self.requestPicture(transport)
                         }
@@ -555,12 +559,12 @@ struct PlankSessionEngine: Sendable {
                         let reason = decoder.lastError ?? "decoder unavailable"
                         guard recovery.hardwareFailed(now: reportTime) == .rebuildHardware else {
                             throw PlankSessionError.transport(
-                                "HEVC 10-bit 4:4:4 needs hardware decoding. VideoToolbox could not recover at " +
+                                "\(profile.title) needs hardware decoding. VideoToolbox could not recover at " +
                                 "\(topology.desktopWidth) × \(topology.desktopHeight). \(reason)"
                             )
                         }
                         NSLog("PLANK VideoToolbox rebuilding hardware decoder after %@", reason)
-                        decoder = PlankHardwareVideoDecoder()
+                        decoder = makeDecoder()
                         try Self.requestPicture(transport)
                         recovery.recordKeyFrameRequest(now: reportTime)
                     }
@@ -633,7 +637,7 @@ struct PlankSessionEngine: Sendable {
         let request = PlankStreamRequest.negotiation(
             topology: topology,
             frameRate: frameRate,
-            encoderTargetKbps: encoderTargetKbps
+            encoderTargetKbps: encoderTargetKbps, profile: launch.video.profile
         )
         NSLog("PLANK session %@ requesting encoder target %d kbps at %d fps",
               sessionLabel, StreamBitrate.normalized(encoderTargetKbps), frameRate)
@@ -659,7 +663,7 @@ struct PlankSessionEngine: Sendable {
         }
         let responseData = Data(response.prefix(responseSize))
         guard let responseObject = try JSONSerialization.jsonObject(with: responseData) as? [String: Any],
-              responseObject["video_format"] as? Int == 0x0800 else {
+              responseObject["video_format"] as? Int == launch.video.profile.format else {
             throw PlankSessionError.invalidNegotiation
         }
         guard let audioFormat = PlankAudioFormat.negotiated(from: responseObject) else {

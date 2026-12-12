@@ -465,6 +465,17 @@ final class PlankCoreClient: ObservableObject {
 #if os(visionOS)
             guard let key = client.serverKey else { throw PlankHTTPError.invalidCertificate }
             try PlankHostTrust.standard.check(endpoint: host.endpoint, key: key, approval: change)
+            if let problem = host.videoProblem(mac: client.macHost) {
+                throw PlankHTTPError.invalidResponse(problem)
+            }
+            let video = host.videoSelection(mac: client.macHost)
+            let supported = await PlankVisionVideoProbe.shared.supports(video)
+            guard client === httpClient else { return }
+            try Task.checkCancellation()
+            guard supported else {
+                throw PlankHTTPError.invalidResponse(
+                    "This headset could not decode \(video.profile.title) in hardware. Choose another encoding profile in Video.")
+            }
 #endif
             lastIdentity = identity
             phase = .needsCredentials(identity)
@@ -493,7 +504,7 @@ final class PlankCoreClient: ObservableObject {
 
     func invalidateBookmark(_ old: HostBookmark, replacingWith edited: HostBookmark? = nil) {
         guard activeHostID == old.id, !hasActiveDesktopSession,
-              edited?.sameDestination(as: connectedHost) != true else { return }
+              edited?.sameDestination(as: connectedHost) != true || edited?.video != connectedHost?.video else { return }
         reset()
     }
 
@@ -921,6 +932,9 @@ final class PlankCoreClient: ObservableObject {
         presentation: PlankDesktopPresentation, localDisplayLayout: PlankLocalDisplayLayout?, mtu udpPayloadMTU: UInt32
     ) async throws -> (PlankAuthentication, PlankTopology, PlankLaunchCredentials) {
 #if os(visionOS)
+        if let problem = connectedHost.videoProblem(mac: httpClient.macHost) {
+            throw PlankHTTPError.invalidResponse(problem)
+        }
         if httpClient.macHost {
             let (topology, credentials) = try await httpClient.launchMac(connectedHost, mtu: udpPayloadMTU)
             return (authentication, topology, credentials)
@@ -1010,7 +1024,8 @@ final class PlankCoreClient: ObservableObject {
         @Sendable func launch(_ topology: PlankTopology) async throws -> PlankLaunchCredentials {
             try await client.launchDesktop(
                 topology: topology, applicationID: applicationID, frameRate: host.streamFrameRate,
-                presentation: presentation, udpPayloadMTU: udpPayloadMTU, playAudioOnHost: playAudioOnHost
+                presentation: presentation, udpPayloadMTU: udpPayloadMTU, playAudioOnHost: playAudioOnHost,
+                video: host.videoSelection(mac: false)
             )
         }
         try Task.checkCancellation()

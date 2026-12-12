@@ -179,6 +179,16 @@ final class PlankHTTPClient: @unchecked Sendable {
     private var supportsWake = false
 #if os(visionOS)
     private(set) var macHost = false
+
+    // The editor uses public information only as a hint. Trust and format
+    // validation still happen on the real connection before sign-in.
+    static func discoverMac(_ host: HostBookmark) async throws -> Bool {
+        let probe = try PlankHTTPClient(host: host)
+        defer { probe.cancel() }
+        let identity = try await probe.fetchServerInfo()
+        guard identity.supportsAuthentication else { throw PlankHTTPError.invalidResponse("Unknown workstation.") }
+        return probe.macHost
+    }
 #endif
 
     init(host: HostBookmark) throws {
@@ -324,14 +334,17 @@ final class PlankHTTPClient: @unchecked Sendable {
         frameRate: Int,
         presentation: PlankDesktopPresentation,
         udpPayloadMTU: UInt32,
-        playAudioOnHost: Bool
+        playAudioOnHost: Bool,
+        video: PlankVideoSelection
     ) async throws -> PlankLaunchCredentials {
-        let encodingMode = "hevc-10-444-nvenc"
+        guard !video.profile.apple, video.capture.profiles.contains(video.profile) else {
+            throw PlankHTTPError.invalidResponse("Choose a Linux capture source and encoding profile.")
+        }
         var query: [URLQueryItem] = [
             .init(name: "appid", value: String(applicationID)),
             .init(name: "mode", value: "\(topology.desktopWidth)x\(topology.desktopHeight)x\(frameRate)"),
             .init(name: "additionalStates", value: "1"),
-            .init(name: "hdrMode", value: "1"),
+            .init(name: "hdrMode", value: video.profile.tenBit ? "1" : "0"),
             .init(name: "clientHdrCapVersion", value: "0"),
             .init(name: "clientHdrCapSupportedFlagsInUint32", value: "0"),
             .init(name: "clientHdrCapMetaDataId", value: "1"),
@@ -345,9 +358,9 @@ final class PlankHTTPClient: @unchecked Sendable {
             .init(name: "plankProtocolVersion", value: String(topology.schemaVersion)),
             .init(name: "plankFeatureFlags", value: String(topology.featureFlags)),
             .init(name: "plankDisplayMode", value: presentation.launchMode(for: topology)),
-            .init(name: "plankCaptureSource", value: "nvfbc"),
+            .init(name: "plankCaptureSource", value: video.capture.rawValue),
             .init(name: "plankEncoderBackend", value: "nvenc-direct"),
-            .init(name: "plankEncodingMode", value: encodingMode),
+            .init(name: "plankEncodingMode", value: video.profile.rawValue),
             .init(name: "plankQuicUdpPayloadMtu", value: String(udpPayloadMTU)),
             .init(name: "plankHostLayout", value: topology.layout.kind),
             .init(name: "plankTopologyGeneration", value: topology.generation),
@@ -370,7 +383,7 @@ final class PlankHTTPClient: @unchecked Sendable {
         guard let portValue = UInt16(values["PlankTransportPort"] ?? ""), portValue > 0,
               let certificate = values["PlankTransportCertificateSha256"], certificate.count == 64,
               let token = values["PlankTransportToken"], token.count == 64,
-              values["PlankEncodingMode"] == encodingMode,
+              video.matchesLinuxReply(values),
               UInt32(values["PlankQuicUdpPayloadMtu"] ?? "") == udpPayloadMTU else {
             throw PlankHTTPError.invalidResponse("The Host returned invalid streaming credentials.")
         }
@@ -379,7 +392,7 @@ final class PlankHTTPClient: @unchecked Sendable {
             certificateSHA256: certificate,
             transportToken: token,
             udpPayloadMTU: udpPayloadMTU,
-            encodingMode: encodingMode,
+            video: video,
             wake: proof?.grant(ticket: values["PlankWakeTicket"])
         )
     }
@@ -388,20 +401,21 @@ final class PlankHTTPClient: @unchecked Sendable {
     /// Mac launch uses a distinct HTTPS media agreement. In particular, the
     /// QUIC connection is already negotiated when the Host returns its token.
     func launchMac(_ host: HostBookmark, mtu: UInt32) async throws -> (PlankTopology, PlankLaunchCredentials) {
-        guard host.secondDisplaySize == nil, host.streamFrameRate == 60 else {
-            throw PlankHTTPError.invalidResponse("Choose one display at 60 fps for a Mac Host.")
-        }
+        let video = host.videoSelection(mac: true)
+        if let problem = host.videoProblem(mac: true) { throw PlankHTTPError.invalidResponse(problem) }
         let (width, height) = host.spatialDisplaySize.pixelSize
-        let agreement = try await macRequest("negotiate", body: PlankMacDesktop.offer)
-        try PlankMacDesktop.validate(agreement)
-        let display = try await macRequest("display", body: PlankMacDesktop.display(width: width, height: height))
-        let desktop = try PlankMacDesktop(display, width: width, height: height, bitrate: host.videoBitrateKbps, mtu: mtu)
+        let agreement = try await macRequest("negotiate", body: PlankMacDesktop.offer(video.profile))
+        try PlankMacDesktop.validate(agreement, encoding: video.profile)
+        let display = try await macRequest("display", body: PlankMacDesktop.display(
+            width: width, height: height, encoding: video.profile))
+        let desktop = try PlankMacDesktop(display, width: width, height: height,
+                                          bitrate: host.videoBitrateKbps, mtu: mtu, encoding: video.profile)
         let proof = supportsWake ? PlankWakeProof() : nil
         let reply = try await macRequest("launch", body: desktop.launchRequest(challenge: proof?.challenge))
         let token = try desktop.token(from: reply, port: host.port)
         guard let pin = trust.certificateSHA256 else { throw PlankHTTPError.invalidCertificate }
         return (desktop.topology, PlankLaunchCredentials(transportPort: host.port,
-            certificateSHA256: pin, transportToken: token, udpPayloadMTU: mtu, encodingMode: PlankMacDesktop.mode,
+            certificateSHA256: pin, transportToken: token, udpPayloadMTU: mtu, video: video,
             wake: proof?.grant(ticket: reply["wake_ticket"] as? String)))
     }
 

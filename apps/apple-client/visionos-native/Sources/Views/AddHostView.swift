@@ -1,6 +1,11 @@
 import SwiftUI
 
 struct AddHostView: View {
+    private enum Page: String, CaseIterable { case connection = "Connection", displays = "Displays", video = "Video" }
+    @State private var page: Page = .connection
+    @State private var detectedMac: Bool?
+    @State private var video: PlankVideoSelection?
+    @State private var targets: [String: Int] = [:]
     private enum Field: Hashable { case name, address, port, frameRate }
 
     @Environment(\.dismiss) private var dismiss
@@ -32,6 +37,10 @@ struct AddHostView: View {
         _displaySize = State(initialValue: host?.spatialDisplaySize ?? .standard)
         _useSecondDisplay = State(initialValue: host?.secondDisplaySize != nil)
         _secondDisplaySize = State(initialValue: host?.secondDisplaySize ?? .standard)
+        _video = State(initialValue: host?.video)
+        var rates = host?.profileTargets ?? [:]
+        if let host, let choice = host.video { rates[choice.profile.rawValue] = host.videoBitrateKbps }
+        _targets = State(initialValue: rates)
         let savedRate = host?.streamFrameRate ?? StreamFrameRate.defaultValue
         _frameRateSelection = State(initialValue:
             StreamFrameRate.presets.contains(savedRate) ? savedRate : 0)
@@ -39,20 +48,44 @@ struct AddHostView: View {
             StreamFrameRate.presets.contains(savedRate) ? "" : String(savedRate))
     }
 
+    private var endpoint: String { address.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var parsedPort: UInt16? { UInt16(port) }
+    private var selection: PlankVideoSelection? {
+        video ?? detectedMac.map { .standard(mac: $0) }
+    }
+    private var isMac: Bool { selection?.capture == .screenCaptureKit }
+    private var target: Int {
+        if let saved = targets[(selection?.profile ?? .nvenc10).rawValue] { return saved }
+        if editingHost?.video == nil, let host = editingHost,
+           selection?.profile == nil || selection?.profile == .nvenc10 || selection?.profile == .apple444 {
+            return host.videoBitrateKbps
+        }
+        return selection?.profile.defaultBitrate ?? StreamBitrate.defaultKbps
+    }
+    private var videoProblem: String? {
+        selection?.problem(mac: detectedMac, dimensions: desktopDimensions,
+                           dual: selectedSecondDisplay != nil, fps: parsedFrameRate ?? 0)
+    }
+    private var sources: [PlankCaptureSource] {
+        PlankCaptureSource.allCases.filter { source in
+            guard let detectedMac else { return true }
+            return source == video?.capture || (source == .screenCaptureKit) == detectedMac
+        }
+    }
     private var parsedFrameRate: Int? {
+        if isMac { return 60 }
         let value = frameRateSelection == 0 ? Int(customFrameRate) : frameRateSelection
         guard let value, (1...240).contains(value) else { return nil }
         return value
     }
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        !address.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
-        parsedPort.map { $0 > 0 } == true && parsedFrameRate != nil && validCanvas
+        !endpoint.isEmpty && parsedPort.map { $0 > 0 } == true &&
+        parsedFrameRate != nil && validCanvas && videoProblem == nil
     }
 
     private var selectedSecondDisplay: SpatialDisplaySize? {
-        useSecondDisplay ? secondDisplaySize : nil
+        !isMac && useSecondDisplay ? secondDisplaySize : nil
     }
     private var validCanvas: Bool {
         PlankTopology.validCanvas(first: displaySize, second: selectedSecondDisplay)
@@ -67,93 +100,39 @@ struct AddHostView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Workstation") {
-                    TextField("Name", text: $name)
-                        .focused($focusedField, equals: .name)
-                    TextField("Address or hostname", text: $address)
-                        .focused($focusedField, equals: .address)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField("Port", text: $port)
-                        .focused($focusedField, equals: .port)
-                        .keyboardType(.numberPad)
+            VStack(spacing: 8) {
+                Picker("Bookmark", selection: $page) {
+                    ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
-
-                Section {
-                    Picker("Host display layout", selection: $useSecondDisplay) {
-                        Text("One Virtual Display").tag(false)
-                        Text("Two Virtual Displays").tag(true)
-                    }
-                    .pickerStyle(.menu)
-
-                    Picker(useSecondDisplay ? "Display 1 — Left" : "Resolution", selection: $displaySize) {
-                        ForEach(SpatialDisplaySize.allCases) { size in
-                            Text(size.title).tag(size)
-                        }
-                    }
-                    .pickerStyle(.menu)
-
-                    if useSecondDisplay {
-                        Picker("Display 2 — Right", selection: $secondDisplaySize) {
-                            ForEach(SpatialDisplaySize.allCases) { size in
-                                Text(size.title).tag(size)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                    }
-
-                    if validCanvas {
-                        LabeledContent("Desktop canvas",
-                            value: "\(desktopDimensions.width) × \(desktopDimensions.height)")
-                    } else {
-                        Label("The two display widths must total no more than 8192 pixels.",
-                              systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
-                    }
-
-                } header: {
-                    Text("Virtual displays")
-                } footer: {
-                    if useSecondDisplay {
-                        Text("Both displays appear side by side in one spatial window. Display 1 is on the left. Displays are aligned along the top.")
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 26)
+                .onChange(of: page) { _, _ in focusedField = nil }
+                Form {
+                    switch page {
+                    case .connection: connectionSection
+                    case .displays: displaySection
+                    case .video: videoSection
                     }
                 }
-
-                Section("Streaming") {
-                    Picker("Stream frame rate", selection: $frameRateSelection) {
-                        ForEach(StreamFrameRate.presets, id: \.self) { rate in
-                            Text("\(rate) fps").tag(rate)
-                        }
-                        Text("Custom…").tag(0)
-                    }
-                    .pickerStyle(.menu)
-                    if frameRateSelection == 0 {
-                        TextField("Custom frame rate (1–240 fps)", text: $customFrameRate)
-                            .focused($focusedField, equals: .frameRate)
-                            .keyboardType(.numberPad)
-                    }
-                }
-
-                Section {
-                    Text("The default PLANK host port is 28989.")
-                        .foregroundStyle(.secondary)
-                }
-
-                if editingHost != nil {
-                    Section {
-                        Button("Remove Workstation", role: .destructive) {
-                            showingRemoveConfirmation = true
-                        }
-                        .disabled(isSessionActive)
-                    } footer: {
-                        Text("Remove this saved workstation from PLANK.")
-                    }
+                .id(page)
+                if let videoProblem {
+                    Label(videoProblem, systemImage: "exclamationmark.triangle")
+                        .font(.callout).foregroundStyle(.orange).padding(.bottom, 12)
                 }
             }
             .navigationTitle(editingHost == nil ? "Add Workstation" : "Edit Workstation")
-            .onAppear {
-                if editingHost != nil { focusedField = .name }
+            .task(id: [endpoint, port]) {
+                detectedMac = nil
+                guard !endpoint.isEmpty, let parsedPort, parsedPort > 0 else { return }
+                let candidate = HostBookmark(name: name, address: endpoint, port: parsedPort)
+                do {
+                    try await Task.sleep(for: .milliseconds(500))
+                    let mac = try await PlankHTTPClient.discoverMac(candidate)
+                    try Task.checkCancellation()
+                    detectedMac = mac
+                } catch {
+                    // Offline editing keeps all choices. Never replace a manual selection.
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -165,7 +144,7 @@ struct AddHostView: View {
                 }
             }
             .disabled(saving)
-            .interactiveDismissDisabled(saving)
+            .interactiveDismissDisabled()
             .overlay {
                 if saving {
                     ProgressView("Closing workstation session…")
@@ -198,34 +177,181 @@ struct AddHostView: View {
                 Text("This removes the saved workstation from PLANK.")
             }
         }
-        .frame(minWidth: 540, minHeight: 420)
+        .frame(minWidth: 660, idealWidth: 740, minHeight: 510, idealHeight: 610)
     }
+
+    @ViewBuilder private var connectionSection: some View {
+        Section {
+            TextField("Name", text: $name)
+                .focused($focusedField, equals: .name)
+            TextField("Address or hostname", text: $address)
+                .focused($focusedField, equals: .address)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            LabeledContent("Port") {
+                TextField("28989", text: $port)
+                    .multilineTextAlignment(.trailing)
+                    .focused($focusedField, equals: .port)
+                    .keyboardType(.numberPad)
+                    .frame(width: 130)
+            }
+            if let detectedMac {
+                LabeledContent("Host", value: detectedMac ? "macOS" : "Linux")
+            }
+        }
+        if editingHost != nil {
+            Section {
+                Button("Remove Workstation", role: .destructive) { showingRemoveConfirmation = true }
+                    .disabled(isSessionActive)
+            }
+        }
+    }
+
+    @ViewBuilder private var displaySection: some View {
+        Section {
+            if isMac {
+                LabeledContent("Layout", value: "One virtual display")
+            } else {
+                Picker("Layout", selection: $useSecondDisplay) {
+                    Text("One display").tag(false)
+                    Text("Two displays").tag(true)
+                }.pickerStyle(.segmented)
+            }
+            resolution(selectedSecondDisplay == nil ? "Resolution" : "Display 1 · Left", $displaySize)
+            if selectedSecondDisplay != nil { resolution("Display 2 · Right", $secondDisplaySize) }
+        }
+        Section {
+            displayPreview
+                .accessibilityHidden(true)
+            LabeledContent("Desktop", value: "\(desktopDimensions.width) × \(desktopDimensions.height)")
+                .monospacedDigit()
+        } footer: {
+            if !validCanvas {
+                Text("The two displays can be up to 8192 pixels wide together.").foregroundStyle(.orange)
+            } else if isMac {
+                Text("ScreenCaptureKit uses one display at 60 fps.")
+            } else if selectedSecondDisplay != nil {
+                Text("Both displays share one window, aligned along the top.")
+            }
+        }
+    }
+
+    private func resolution(_ label: String, _ size: Binding<SpatialDisplaySize>) -> some View {
+        Picker(label, selection: size) {
+            ForEach(SpatialDisplaySize.allCases) { Text($0.title).tag($0) }
+        }.pickerStyle(.menu)
+    }
+
+    private var displayPreview: some View {
+        GeometryReader { geometry in
+            let sizes = [displaySize] + (selectedSecondDisplay.map { [$0] } ?? [])
+            let gap: CGFloat = sizes.count == 1 ? 0 : 5
+            let scale = min((geometry.size.width - gap) / CGFloat(desktopDimensions.width),
+                            geometry.size.height / CGFloat(desktopDimensions.height))
+            HStack(alignment: .top, spacing: gap) {
+                ForEach(sizes.indices, id: \.self) { index in
+                    let dimensions = sizes[index].pixelSize
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(.cyan.opacity(index == 0 ? 0.24 : 0.14))
+                        .stroke(.cyan.opacity(0.8), lineWidth: 1.5)
+                        .overlay { Text("\(index + 1)").font(.title3.weight(.medium)) }
+                        .frame(width: CGFloat(dimensions.width) * scale, height: CGFloat(dimensions.height) * scale)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(height: 128)
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder private var videoSection: some View {
+        Section {
+            Picker("Capture source", selection: Binding(
+                get: { selection?.capture },
+                set: { video = $0.map { PlankVideoSelection($0) } }
+            )) {
+                if detectedMac == nil { Text("Automatic").tag(PlankCaptureSource?.none) }
+                ForEach(sources, id: \.self) { Text($0.title).tag(Optional($0)) }
+            }.pickerStyle(.menu)
+            if let selection {
+                if selection.capture.profiles.count > 1 {
+                    Picker("Encoding profile", selection: Binding(
+                        get: { selection.profile },
+                        set: { video = PlankVideoSelection(selection.capture, $0) }
+                    )) {
+                        ForEach(selection.capture.profiles, id: \.self) { Text($0.title).tag($0) }
+                    }.pickerStyle(.menu)
+                } else {
+                    LabeledContent("Encoding profile", value: selection.profile.title)
+                }
+            } else {
+                LabeledContent("Encoding profile", value: PlankVideoProfile.nvenc10.title)
+            }
+            if isMac {
+                LabeledContent("Frame rate", value: "60 fps")
+            } else {
+                Picker("Frame rate", selection: $frameRateSelection) {
+                    ForEach(StreamFrameRate.presets, id: \.self) { Text("\($0) fps").tag($0) }
+                    Text("Custom…").tag(0)
+                }.pickerStyle(.menu)
+                if frameRateSelection == 0 {
+                    TextField("Custom frame rate (1–240 fps)", text: $customFrameRate)
+                        .focused($focusedField, equals: .frameRate)
+                        .keyboardType(.numberPad)
+                }
+            }
+        } footer: {
+            if let profile = selection?.profile {
+                Text("\(profile.encoder) · \(profile.apple ? "Full-range BT.709" : "Full-range RGB identity")")
+            } else {
+                Text("Automatic uses NvFBC on Linux and ScreenCaptureKit on Mac.")
+            }
+        }
+        Section {
+            LabeledContent("Encoder target", value: StreamBitrate.megabitsLabel(target))
+                .monospacedDigit()
+            Slider(value: Binding(get: { Double(target) }, set: { value in
+                let kbps = StreamBitrate.normalized(Int(value))
+                if let selection {
+                    targets[selection.profile.rawValue] = kbps
+                } else {
+                    targets[PlankVideoProfile.nvenc10.rawValue] = kbps
+                    targets[PlankVideoProfile.apple444.rawValue] = kbps
+                }
+            }), in: Double(StreamBitrate.minimumKbps)...Double(StreamBitrate.maximumKbps),
+               step: Double(StreamBitrate.stepKbps))
+            .accessibilityLabel("Encoder target")
+            .accessibilityValue(StreamBitrate.megabitsLabel(target))
+        } footer: {
+            Text("Adjustments during a session apply until you disconnect.")
+        }
+    }
+
     private func requestSave() {
         guard !saving, canSave, let parsedPort, let parsedFrameRate else { return }
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let cleanAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        var edited = editingHost ?? HostBookmark(name: cleanName, address: endpoint)
+        edited.name = cleanName
+        edited.address = endpoint
+        edited.port = parsedPort
+        edited.spatialDisplaySize = displaySize
+        edited.secondDisplaySize = selectedSecondDisplay
+        edited.streamFrameRate = parsedFrameRate
+        edited.video = selection
+        edited.videoBitrateKbps = target
+        edited.profileTargets = targets
         if let editingHost {
-            var edited = editingHost
-            edited.name = cleanName
-            edited.address = cleanAddress
-            edited.port = parsedPort
-            edited.spatialDisplaySize = displaySize
-            edited.secondDisplaySize = selectedSecondDisplay
-            edited.streamFrameRate = parsedFrameRate
             if client.requiresSessionCloseForBookmark(edited) {
                 pendingEdit = edited
                 showingSessionCloseConfirmation = true
-            } else {
-                client.invalidateBookmark(editingHost, replacingWith: edited)
-                store.update(edited)
-                dismiss()
+                return
             }
+            client.invalidateBookmark(editingHost, replacingWith: edited)
+            store.update(edited)
         } else {
-            store.add(name: cleanName, address: cleanAddress,
-                      port: parsedPort, displaySize: displaySize,
-                      frameRate: parsedFrameRate, secondDisplaySize: selectedSecondDisplay)
-            dismiss()
+            store.add(edited)
         }
+        dismiss()
     }
 
     private func saveEditedHost(_ edited: HostBookmark) {

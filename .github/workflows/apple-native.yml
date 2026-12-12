@@ -11,6 +11,8 @@ on:
       - 'apps/client/app/streaming/input/linuxrawwacom.h'
       - 'apps/client/app/streaming/input/linuxwacomreportworker.h'
       - 'apps/client/app/streaming/input/macrawwacomasync.h'
+      - 'apps/client/app/streaming/video/ffmpeg-testframes.h'
+      - 'apps/client/app/streaming/video/applevideo-test-frame.h'
       - 'protocol/plank-transport/**'
       - 'third_party/kyber-kymux/**'
       - 'third_party/quinn-*/**'

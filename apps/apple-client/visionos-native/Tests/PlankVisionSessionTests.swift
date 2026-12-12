@@ -78,14 +78,74 @@ import Foundation
         }
         active.cancel()
         do { _ = try await active.value; fatalError("Cancellation ignored") } catch is CancellationError {}
-        try macContract(token: macToken, challenge: proof.challenge)
+        try bookmarkProfiles()
+        for encoding in [PlankVideoProfile.apple444, .apple420] {
+            try macContract(token: macToken, challenge: proof.challenge, encoding: encoding)
+        }
         print("Vision sleep ordering, expiry, cancellation, Mac launch and exact color profile passed.")
     }
 
-    static func macContract(token: String, challenge: String) throws {
+    @MainActor static func bookmarkProfiles() throws {
+        let saved = HostBookmark(name: "Default", address: "workstation.example")
+        precondition(saved.videoSelection(mac: true).profile == .apple444)
+        precondition(saved.videoSelection(mac: false).capture == .nvfbc)
+        let suite = "plank.video.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = HostStore(defaults: defaults)
+        store.add(saved)
+        for capture in PlankCaptureSource.allCases {
+            for profile in PlankVideoProfile.allCases {
+                var count = 0
+                let sample = plank_vision_video_sample(capture.rawValue, profile.rawValue, Int32(profile.format), &count)
+                let video = PlankVideoSelection(capture, profile)
+                var bookmark = HostBookmark(name: "\(capture.rawValue)-\(profile.rawValue)", address: saved.address)
+                bookmark.video = video
+                let accepted = bookmark.videoProblem(mac: profile.apple) == nil
+                precondition(accepted == (sample != nil && count > 0))
+                guard accepted, let sample else { continue }
+                let units = PlankHardwareVideoDecoder.scan(UnsafeBufferPointer(start: sample, count: count),
+                                                           h264: profile == .h264)
+                precondition(units?.parameters.count == (profile == .h264 ? 2 : 3))
+                precondition((units?.byteCount ?? 0) > 0)
+                precondition(bookmark.videoProblem(mac: !profile.apple) != nil)
+                bookmark.profileTargets = [profile.rawValue: 65_000]
+                bookmark.videoBitrateKbps = 65_000
+                store.add(bookmark)
+                bookmark.spatialDisplaySize = .ultrawide
+                if !profile.apple {
+                    precondition((bookmark.videoProblem(mac: false) != nil) == (profile == .h264))
+                    var reply = ["PlankCaptureSource": capture.rawValue,
+                                 "PlankEncodingMode": profile.rawValue, "PlankEncoderBackend": "nvenc-direct"]
+                    precondition(video.matchesLinuxReply(reply))
+                    reply["PlankCaptureSource"] = "other"
+                    precondition(!video.matchesLinuxReply(reply))
+                    let topology = PlankTopology(schemaVersion: 13, featureFlags: 0, generation: "test",
+                        desktopWidth: 1920, desktopHeight: 1080, layout: .init(kind: "single", virtualModes: []))
+                    let request = PlankStreamRequest.negotiation(topology: topology, frameRate: 60,
+                                                               encoderTargetKbps: 65_000, profile: profile)
+                    let settings = request["video"] as! [String: Any]
+                    precondition(settings["negotiated_format"] as? Int == profile.format)
+                    precondition(settings["codec"] as? Int == (profile == .h264 ? 0 : 1))
+                    precondition(settings["ten_bit"] as? Bool == (profile == .nvenc10))
+                } else {
+                    bookmark.streamFrameRate = 90
+                    precondition(bookmark.videoProblem(mac: true) != nil)
+                    bookmark.streamFrameRate = 60
+                    bookmark.secondDisplaySize = .portrait1280
+                    precondition(bookmark.videoProblem(mac: true) != nil)
+                }
+            }
+        }
+        let reloaded = HostStore(defaults: defaults)
+        precondition(reloaded.hosts.count == 7 && reloaded.hosts == store.hosts)
+        print("Vision bookmark profiles: six capture/profile pairs, shared test frames, Host and layout checks passed.")
+    }
+
+    static func macContract(token: String, challenge: String, encoding: PlankVideoProfile) throws {
         let profile: [String: Any] = ["capture_source": "screencapturekit", "encoder_backend": "videotoolbox",
-            "encoding_mode": "hevc-10-444-videotoolbox", "codec": "hevc", "profile": "rext",
-            "bit_depth": 10, "chroma": "4:4:4", "matrix": "bt709", "range": "full",
+            "encoding_mode": encoding.rawValue, "codec": "hevc", "profile": encoding == .apple420 ? "main10" : "rext",
+            "bit_depth": 10, "chroma": encoding == .apple420 ? "4:2:0" : "4:4:4", "matrix": "bt709", "range": "full",
             "rgb_identity": false, "primaries": "bt709", "transfer": "srgb"]
         let capture: [String: Any] = ["id": "test", "width": 5120, "height": 2160,
             "logical_bounds": ["x": 0, "y": 0, "width": 5120, "height": 2160], "encoding_profile": profile]
@@ -94,7 +154,7 @@ import Foundation
         func decode(_ object: [String: Any]) throws -> PlankMacDesktop {
             let wire = try JSONSerialization.data(withJSONObject: object)
             let decoded = try JSONSerialization.jsonObject(with: wire) as! [String: Any]
-            return try PlankMacDesktop(decoded, width: 5120, height: 2160, bitrate: 50000, mtu: 1344)
+            return try PlankMacDesktop(decoded, width: 5120, height: 2160, bitrate: 50000, mtu: 1344, encoding: encoding)
         }
         let mac = try decode(values)
         precondition(mac.topology.outputs.count == 1 && mac.topology.desktopWidth == 5120)
@@ -102,13 +162,14 @@ import Foundation
         var invalid = values
         invalid["capture"] = capture.merging(["encoding_profile": changed]) { _, new in new }
         expectFailure { _ = try decode(invalid) }
-        var agreement = PlankMacDesktop.offer
+        var agreement = PlankMacDesktop.offer(encoding)
         let offers = agreement["features"] as! [String: [[String: Any]]]
         agreement["features"] = offers.mapValues { $0[0] }
         agreement["launch_schema"] = 7
-        try PlankMacDesktop.validate(agreement)
+        try PlankMacDesktop.validate(agreement, encoding: encoding)
+        expectFailure { try PlankMacDesktop.validate(agreement, encoding: encoding == .apple444 ? .apple420 : .apple444) }
         agreement["required_features"] = ["desktop", "input", "camera"]
-        expectFailure { try PlankMacDesktop.validate(agreement) }
+        expectFailure { try PlankMacDesktop.validate(agreement, encoding: encoding) }
         var reply = mac.launchRequest(challenge: challenge)
         precondition(reply.removeValue(forKey: "sleep_resume_v1") as? String == challenge)
         reply["capture"] = capture

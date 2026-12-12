@@ -28,7 +28,13 @@ xcrun --sdk macosx swiftc -Onone -parse-as-library \
     "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
     "$vision/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration"
 PLANK_HANDOFF_FIXTURES="$repo/../avp-relay/tests/fixtures/plank-drawing-handoff-v1" "$output/drawing-registration"
+xcrun --sdk macosx clang++ -std=c++17 -Wall -Wextra -Werror \
+    -I"$repo/../../protocol/plank-transport/include" -I"$repo/../client/app/streaming/video" \
+    -c "$vision/Sources/PlankVideoSamples.cpp" -o "$output/video-samples.o"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    -import-objc-header "$shared/Bridge/PlankVideoSamples.h" "$output/video-samples.o" -lc++ \
+    "$shared/Models/PlankStreamRequest.swift" "$shared/Services/PlankHardwareVideoDecoder.swift" \
+    "$shared/Services/HostStore.swift" \
     "$shared/Models/HostBookmark.swift" "$shared/Services/PlankHostTrust.swift" \
     "$shared/Services/PlankHTTPError.swift" "$vision/Sources/PlankMacDesktop.swift" \
     "$vision/Sources/PlankSleepRecovery.swift" "$vision/Tests/PlankVisionSessionTests.swift" \

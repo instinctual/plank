@@ -89,6 +89,96 @@ enum StreamBitrate {
     }
 }
 
+/// Wire names match plank_encoding_profiles.h. Vision uses an explicit
+/// capture and profile together. A missing selection on an older bookmark
+/// keeps its previous Host-specific default.
+enum PlankCaptureSource: String, CaseIterable, Codable, Sendable {
+    case nvfbc
+    case native10 = "x11-native10"
+    case screenCaptureKit = "screencapturekit"
+
+    var title: String {
+        switch self {
+        case .nvfbc: "NvFBC · 8-bit source"
+        case .native10: "Native X11 · 10-bit source"
+        case .screenCaptureKit: "ScreenCaptureKit · macOS"
+        }
+    }
+
+    var profiles: [PlankVideoProfile] {
+        switch self {
+        case .nvfbc: [.nvenc10, .nvenc8, .h264]
+        case .native10: [.nvenc10]
+        case .screenCaptureKit: [.apple444, .apple420]
+        }
+    }
+}
+
+enum PlankVideoProfile: String, CaseIterable, Codable, Sendable {
+    case nvenc10 = "hevc-10-444-nvenc"
+    case nvenc8 = "hevc-8-444-nvenc"
+    case h264 = "h264-8-444-nvenc"
+    case apple444 = "hevc-10-444-videotoolbox"
+    case apple420 = "hevc-10-420-videotoolbox"
+
+    var apple: Bool { self == .apple444 || self == .apple420 }
+    var tenBit: Bool { self != .nvenc8 && self != .h264 }
+    var chroma: String { self == .apple420 ? "4:2:0" : "4:4:4" }
+    var pixelFormat: OSType {
+        switch self {
+        case .apple420: kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+        case .apple444, .nvenc10: kCVPixelFormatType_444YpCbCr10BiPlanarFullRange
+        case .nvenc8, .h264: kCVPixelFormatType_444YpCbCr8BiPlanarFullRange
+        }
+    }
+    var format: Int {
+        switch self {
+        case .nvenc10, .apple444: 0x0800
+        case .nvenc8: 0x0400
+        case .h264: 0x0004
+        case .apple420: 0x0200
+        }
+    }
+    var title: String {
+        let codec = self == .h264 ? "H.264" : "H.265"
+        return "\(codec) \(tenBit ? 10 : 8)-bit \(chroma)"
+    }
+    var encoder: String { apple ? "VideoToolbox" : "NVENC" }
+    var defaultBitrate: Int { self == .h264 ? 80_000 : StreamBitrate.defaultKbps }
+}
+
+struct PlankVideoSelection: Codable, Hashable, Sendable {
+    let capture: PlankCaptureSource
+    let profile: PlankVideoProfile
+
+    init(_ capture: PlankCaptureSource, _ profile: PlankVideoProfile? = nil) {
+        self.capture = capture
+        self.profile = profile ?? capture.profiles[0]
+    }
+
+    static func standard(mac: Bool) -> Self { Self(mac ? .screenCaptureKit : .nvfbc) }
+
+    func matchesLinuxReply(_ values: [String: String]) -> Bool {
+        !profile.apple && values["PlankCaptureSource"] == capture.rawValue &&
+            values["PlankEncoderBackend"] == "nvenc-direct" && values["PlankEncodingMode"] == profile.rawValue
+    }
+
+    func problem(mac: Bool?, dimensions: PlankFrameDimensions, dual: Bool, fps: Int) -> String? {
+        if !capture.profiles.contains(profile) { return "Choose an encoding profile for this capture source." }
+        if let mac, mac != profile.apple {
+            return mac ? "Choose ScreenCaptureKit for this Mac Host." :
+                         "Choose NvFBC or Native X11 for this Linux Host."
+        }
+        if profile.apple && (dual || fps != 60) {
+            return "ScreenCaptureKit requires one display at 60 fps."
+        }
+        if profile == .h264 && (dimensions.width > 4096 || dimensions.height > 2160) {
+            return "H.264 supports up to 4096 × 2160. Choose H.265 or a smaller desktop."
+        }
+        return nil
+    }
+}
+
 struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
     var id: UUID
     var name: String
@@ -109,6 +199,17 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
     var spatialDisplaySize: SpatialDisplaySize
     var streamFrameRate: Int
     var videoBitrateKbps: Int
+    var video: PlankVideoSelection?
+    var profileTargets: [String: Int]?
+
+    func videoSelection(mac: Bool) -> PlankVideoSelection {
+        video ?? .standard(mac: mac)
+    }
+
+    func videoProblem(mac: Bool) -> String? {
+        videoSelection(mac: mac).problem(mac: mac, dimensions: desktopDimensions,
+                                          dual: secondDisplaySize != nil, fps: streamFrameRate)
+    }
     /// Display 1 is left, Display 2 is right. nil selects one virtual display.
     var secondDisplaySize: SpatialDisplaySize?
 
@@ -140,7 +241,7 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, address, port, lastConnectedAt, spatialDisplaySize, streamFrameRate
-        case videoBitrateKbps, secondDisplaySize
+        case videoBitrateKbps, secondDisplaySize, video, profileTargets
     }
 
     init(from decoder: Decoder) throws {
@@ -158,6 +259,9 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
             (try? values.decodeIfPresent(Int.self, forKey: .streamFrameRate)) ??
             StreamFrameRate.defaultValue
         )
+        video = try values.decodeIfPresent(PlankVideoSelection.self, forKey: .video)
+        profileTargets = try? values.decode([String: Int].self, forKey: .profileTargets)
+            .filter { PlankVideoProfile(rawValue: $0.key) != nil }.mapValues(StreamBitrate.normalized)
         secondDisplaySize = try values.decodeIfPresent(SpatialDisplaySize.self, forKey: .secondDisplaySize)
         // Bookmarks saved before this field existed keep the previous fixed
         // 50 Mbps target even when a stored bitrate value is malformed.
@@ -195,6 +299,7 @@ enum PlankBookmarkSessionPolicy {
             edited.secondDisplaySize != connected.secondDisplaySize ||
             StreamFrameRate.normalized(edited.streamFrameRate) !=
                 StreamFrameRate.normalized(connected.streamFrameRate) ||
+            edited.video != connected.video ||
             edited.endpoint != connected.endpoint
     }
 }
@@ -338,9 +443,9 @@ struct PlankLaunchCredentials: Equatable, Sendable {
     let certificateSHA256: String
     let transportToken: String
     let udpPayloadMTU: UInt32
-    let encodingMode: String
+    let video: PlankVideoSelection
     var wake: PlankWakeGrant? = nil
-    var macDesktop: Bool { encodingMode == "hevc-10-444-videotoolbox" }
+    var macDesktop: Bool { video.profile.apple }
 }
 
 struct PlankFrameProbe: Equatable, Sendable {

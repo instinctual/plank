@@ -29,13 +29,14 @@ struct HostDetailView: View {
                 Text("\(host.address):\(host.port)")
                     .font(.title3.monospaced())
                     .foregroundStyle(.secondary)
-                VStack(spacing: 4) {
+                VStack(spacing: 5) {
+                    let size = host.desktopDimensions
+                    Text("\(size.width) × \(size.height) · \(host.streamFrameRate) fps · \(StreamBitrate.megabitsLabel(host.videoBitrateKbps))")
                     if let second = host.secondDisplaySize {
-                        Text("Display 1 — Left: \(host.spatialDisplaySize.title)")
-                        Text("Display 2 — Right: \(second.title)")
-                        Text("One window · \(host.desktopDimensions.width) × \(host.desktopDimensions.height) · \(host.streamFrameRate) fps")
-                    } else {
-                        Text("Virtual display: \(host.spatialDisplaySize.title) · \(host.streamFrameRate) fps")
+                        Text("Left \(host.spatialDisplaySize.title)    Right \(second.title)")
+                    }
+                    if let video = host.video {
+                        Text("\(video.capture.title) · \(video.profile.title)")
                     }
                 }
                 .font(.footnote)

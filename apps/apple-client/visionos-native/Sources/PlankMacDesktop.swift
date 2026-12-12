@@ -4,7 +4,7 @@ import Foundation
 /// Only the three required features are requested. No implicit profile changes.
 struct PlankMacDesktop {
     static let flags = 7897201
-    static let mode = "hevc-10-444-videotoolbox"
+    let encoding: PlankVideoProfile
     static let transport = "plank-native/2"
     static let required = ["desktop", "audio", "input"]
     let width: Int
@@ -15,20 +15,20 @@ struct PlankMacDesktop {
     let capture: [String: Any]
     let captureID: String
 
-    private static var profiles: [String: [String: Any]] {
-        ["desktop": ["schema_version": 1, "encoding_mode": mode],
+    private static func profiles(_ encoding: PlankVideoProfile) -> [String: [String: Any]] {
+        ["desktop": ["schema_version": 1, "encoding_mode": encoding.rawValue],
          "audio": ["schema_version": 1, "codec": "opus", "sample_rate": 48000,
                    "channels": 2, "packet_duration_ms": 5],
          "input": ["schema_version": 1, "keyboard": true, "mouse": "absolute", "pen": "normalized"]]
     }
 
-    static var offer: [String: Any] {
+    static func offer(_ encoding: PlankVideoProfile) -> [String: Any] {
         ["schema_version": 1, "transport": transport, "required_features": required,
-         "features": profiles.mapValues { [$0] }]
+         "features": profiles(encoding).mapValues { [$0] }]
     }
 
-    static func display(width: Int, height: Int) -> [String: Any] {
-        ["schema_version": 3, "width": width, "height": height, "scale": 1, "encoding_mode": mode]
+    static func display(width: Int, height: Int, encoding: PlankVideoProfile) -> [String: Any] {
+        ["schema_version": 3, "width": width, "height": height, "scale": 1, "encoding_mode": encoding.rawValue]
     }
 
     private static func matches(_ object: [String: Any], _ expected: [String: Any]) -> Bool {
@@ -40,9 +40,11 @@ struct PlankMacDesktop {
         }
     }
 
-    static func validate(_ response: [String: Any], launch: PlankMacDesktop? = nil) throws {
-        let error = PlankHTTPError.invalidResponse("The Mac Host did not confirm HEVC 10-bit 4:4:4, stereo audio and input.")
-        var expected = profiles
+    static func validate(_ response: [String: Any], encoding: PlankVideoProfile,
+                         launch: PlankMacDesktop? = nil) throws {
+        let error = PlankHTTPError.invalidResponse("The Mac Host did not confirm \(encoding.title), stereo audio and input.")
+        guard encoding.apple else { throw error }
+        var expected = profiles(encoding)
         let schema: Int
         if let launch {
             expected = launch.features
@@ -62,8 +64,9 @@ struct PlankMacDesktop {
         for (name, profile) in selected where expected[name] == nil && !(profile is NSNull) { throw error }
     }
 
-    init(_ data: [String: Any], width: Int, height: Int, bitrate: Int, mtu: UInt32) throws {
-        guard Self.matches(data, ["schema_version": 13, "feature_flags": Self.flags]),
+    init(_ data: [String: Any], width: Int, height: Int, bitrate: Int, mtu: UInt32,
+         encoding: PlankVideoProfile) throws {
+        guard encoding.apple, Self.matches(data, ["schema_version": 13, "feature_flags": Self.flags]),
               let generation = data["generation"] as? String,
               UUID(uuidString: generation)?.uuidString.lowercased() == generation,
               generation != "00000000-0000-0000-0000-000000000000",
@@ -76,11 +79,13 @@ struct PlankMacDesktop {
               abs(x) <= 65536, abs(y) <= 65536,
               let profile = capture["encoding_profile"] as? [String: Any],
               Self.matches(profile, ["capture_source": "screencapturekit", "encoder_backend": "videotoolbox",
-                  "encoding_mode": Self.mode, "codec": "hevc", "profile": "rext", "bit_depth": 10,
-                  "chroma": "4:4:4", "matrix": "bt709", "range": "full", "rgb_identity": false,
+                  "encoding_mode": encoding.rawValue, "codec": "hevc",
+                  "profile": encoding == .apple420 ? "main10" : "rext", "bit_depth": 10,
+                  "chroma": encoding.chroma, "matrix": "bt709", "range": "full", "rgb_identity": false,
                   "primaries": "bt709", "transfer": "srgb"]) else {
             throw PlankHTTPError.invalidResponse("The Mac Host did not confirm the requested display and color profile.")
         }
+        self.encoding = encoding
         self.width = width
         self.height = height
         self.bitrate = bitrate
@@ -99,8 +104,8 @@ struct PlankMacDesktop {
     }
 
     var features: [String: [String: Any]] {
-        var profiles = Self.profiles
-        profiles["desktop"] = ["schema_version": 1, "encoding_mode": Self.mode, "width": width,
+        var profiles = Self.profiles(encoding)
+        profiles["desktop"] = ["schema_version": 1, "encoding_mode": encoding.rawValue, "width": width,
                                "height": height, "frame_rate": 60, "bitrate_kbps": bitrate]
         return profiles
     }
@@ -114,7 +119,7 @@ struct PlankMacDesktop {
     }
 
     func token(from reply: [String: Any], port: UInt16) throws -> String {
-        try Self.validate(reply, launch: self)
+        try Self.validate(reply, encoding: encoding, launch: self)
         guard Self.matches(reply, ["state": "connecting", "udp_port": port, "max_udp_payload_size": mtu]),
               let actual = reply["capture"] as? NSDictionary, actual.isEqual(to: capture),
               let token = reply["transport_token"] as? String, token.utf8.count == 44,

@@ -23,6 +23,10 @@ final class HostStore: ObservableObject {
                                 spatialDisplaySize: displaySize,
                                 streamFrameRate: frameRate,
                                 videoBitrateKbps: videoBitrateKbps, secondDisplaySize: secondDisplaySize)
+        add(host)
+    }
+
+    func add(_ host: HostBookmark) {
         hosts.append(host)
         sortAndSave()
     }

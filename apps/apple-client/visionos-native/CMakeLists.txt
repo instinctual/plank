@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.30)
 
-project(PlankVision LANGUAGES Swift C)
+project(PlankVision LANGUAGES Swift C CXX)
+set(CMAKE_CXX_STANDARD 17)
 include(../shared/Dependencies.cmake)
 
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
@@ -24,6 +25,7 @@ add_executable(PlankVision MACOSX_BUNDLE
     Sources/PlankVisionApp.swift
     Sources/PlankVisionNetwork.swift
     Sources/PlankMacDesktop.swift
+    Sources/PlankVideoSamples.cpp
     Sources/PlankSleepRecovery.swift
     Sources/PlankWindowSize.swift
     ../shared/Input/PlankControlKeyOwnership.swift
@@ -67,7 +69,8 @@ endif()
 plank_link_native_transport(PlankVision "${rust_target}" XROS_DEPLOYMENT_TARGET)
 target_link_libraries(PlankVision PRIVATE
     "-framework Security" "-framework SystemConfiguration" "-framework GameController")
-target_compile_definitions(PlankVision PRIVATE PLANK_NATIVE_TRANSPORT=1)
+target_compile_definitions(PlankVision PRIVATE PLANK_NATIVE_TRANSPORT=1 PLANK_VISION_VIDEO_SAMPLES=1)
+target_include_directories(PlankVision PRIVATE ../../client/app/streaming/video)
 
 set(PLANK_RELAY_SODIUM_PREFIX "" CACHE PATH "Path to the target-built libsodium prefix")
 if(PLANK_RELAY_SODIUM_PREFIX)

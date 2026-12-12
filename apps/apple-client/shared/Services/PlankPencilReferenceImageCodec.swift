@@ -131,19 +131,28 @@ nonisolated enum PlankPencilReferenceImageCodec {
         _ buffer: CVPixelBuffer, bt709: Bool, sourceWidth: Int, sourceHeight: Int,
         output: inout Data, width: Int, height: Int
     ) throws {
-        guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_444YpCbCr10BiPlanarFullRange else {
+        let format = CVPixelBufferGetPixelFormatType(buffer)
+        let half = format == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange
+        let eightBit = format == kCVPixelFormatType_444YpCbCr8BiPlanarFullRange
+        let strideUnit = eightBit ? 1 : 2
+        let factor = half ? 2 : 1
+        guard format == kCVPixelFormatType_444YpCbCr10BiPlanarFullRange ||
+              (half && bt709) || (eightBit && !bt709) else {
             throw Failure.unsupportedPixelFormat
         }
         guard CVPixelBufferGetWidth(buffer) == sourceWidth, CVPixelBufferGetHeight(buffer) == sourceHeight,
               CVPixelBufferIsPlanar(buffer), CVPixelBufferGetPlaneCount(buffer) == 2,
-              (0..<2).allSatisfy({ CVPixelBufferGetWidthOfPlane(buffer, $0) == sourceWidth &&
-                                  CVPixelBufferGetHeightOfPlane(buffer, $0) == sourceHeight }) else {
+              CVPixelBufferGetWidthOfPlane(buffer, 0) == sourceWidth,
+              CVPixelBufferGetHeightOfPlane(buffer, 0) == sourceHeight,
+              CVPixelBufferGetWidthOfPlane(buffer, 1) * factor == sourceWidth,
+              CVPixelBufferGetHeightOfPlane(buffer, 1) * factor == sourceHeight else {
             throw Failure.invalidSourceStorage
         }
         let greenStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 0)
         let blueRedStride = CVPixelBufferGetBytesPerRowOfPlane(buffer, 1)
-        let greenCount = try storageSize(stride: greenStride, height: sourceHeight, minimumStride: sourceWidth * 2)
-        let blueRedCount = try storageSize(stride: blueRedStride, height: sourceHeight, minimumStride: sourceWidth * 4)
+        let greenCount = try storageSize(stride: greenStride, height: sourceHeight, minimumStride: sourceWidth * strideUnit)
+        let blueRedCount = try storageSize(stride: blueRedStride, height: sourceHeight / factor,
+                                           minimumStride: sourceWidth / factor * 2 * strideUnit)
         let total = greenCount.addingReportingOverflow(blueRedCount)
         guard !total.overflow, total.partialValue <= maximumSourceStorage,
               CVPixelBufferGetDataSize(buffer) >= total.partialValue else { throw Failure.invalidSourceStorage }
@@ -156,7 +165,7 @@ nonisolated enum PlankPencilReferenceImageCodec {
             throw Failure.unavailablePixelStorage
         }
         let converted = output.withUnsafeMutableBytes { destination in
-            plank_pencil_image_convert_xf44(bt709 ? 1 : 0,
+            plank_pencil_image_convert(bt709 ? 1 : 0, eightBit ? 1 : 0, half ? 1 : 0,
                 green.assumingMemoryBound(to: UInt8.self), greenCount, greenStride,
                 blueRed.assumingMemoryBound(to: UInt8.self), blueRedCount, blueRedStride,
                 UInt32(sourceWidth), UInt32(sourceHeight),

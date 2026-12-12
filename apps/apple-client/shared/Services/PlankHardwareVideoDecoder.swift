@@ -3,8 +3,8 @@ import CoreVideo
 import Foundation
 import VideoToolbox
 
-// The Host's exact-colour HEVC stream stores G in Y and B/R in Cb/Cr.
-// VideoToolbox must return xf44; ordinary RGB output applies an unwanted YUV matrix.
+// Require the selected full-range planes. Asking for RGB conversion would
+// apply a YUV matrix to the Linux Host's identity GBR samples.
 final class PlankHardwareVideoDecoder {
     enum Outcome {
         case frame(CVPixelBuffer)
@@ -31,6 +31,14 @@ final class PlankHardwareVideoDecoder {
         var image: CVPixelBuffer?
     }
 
+    private let h264: Bool
+    private let pixelFormat: OSType
+
+    init(h264: Bool = false, pixelFormat: OSType = kCVPixelFormatType_444YpCbCr10BiPlanarFullRange) {
+        self.h264 = h264
+        self.pixelFormat = pixelFormat
+    }
+
     private var vps: [UInt8]?
     private var sps: [UInt8]?
     private var pps: [UInt8]?
@@ -43,17 +51,21 @@ final class PlankHardwareVideoDecoder {
 
     func decode(_ bytes: UnsafeBufferPointer<UInt8>) -> Outcome {
         if failed { return .unavailable }
-        guard let sampleData = Self.scan(bytes) else {
+        guard let sampleData = Self.scan(bytes, h264: h264) else {
             return reject(.badData(decodeStatus: kVTVideoDecoderBadDataErr, frameStatus: noErr),
-                          "Invalid HEVC access unit")
+                          "Invalid video access unit")
         }
         var changed = false
         for (kind, range) in sampleData.parameters {
             let value = Array(bytes[range])
             switch kind {
             case 32 where value != vps: vps = value; changed = true
-            case 33 where value != sps: sps = value; changed = true
-            case 34 where value != pps: pps = value; changed = true
+            case 33, 7:
+                guard value != sps else { continue }
+                sps = value; changed = true
+            case 34, 8:
+                guard value != pps else { continue }
+                pps = value; changed = true
             default: break
             }
         }
@@ -94,21 +106,31 @@ final class PlankHardwareVideoDecoder {
             return fail("VideoToolbox decode: \(status)/\(output.status)")
         }
         guard let image = output.image else { return .waiting }
-        guard CVPixelBufferGetPixelFormatType(image) ==
-                kCVPixelFormatType_444YpCbCr10BiPlanarFullRange else {
+        let factor = pixelFormat == kCVPixelFormatType_420YpCbCr10BiPlanarFullRange ? 2 : 1
+        guard CVPixelBufferGetPixelFormatType(image) == pixelFormat,
+              CVPixelBufferGetPlaneCount(image) == 2,
+              CVPixelBufferGetWidthOfPlane(image, 1) * factor == CVPixelBufferGetWidth(image),
+              CVPixelBufferGetHeightOfPlane(image, 1) * factor == CVPixelBufferGetHeight(image) else {
             return fail("Unexpected VideoToolbox pixel format")
         }
         return .frame(image)
     }
 
     private func configure() -> Bool {
-        guard let vps, let sps, let pps else { return false }
+        guard let sps, let pps, h264 || vps != nil else { return false }
         var newFormat: CMVideoFormatDescription?
-        let status = vps.withUnsafeBufferPointer { v in
+        let status = (vps ?? []).withUnsafeBufferPointer { v in
             sps.withUnsafeBufferPointer { s in
                 pps.withUnsafeBufferPointer { p in
+                    if h264 {
+                        return CMVideoFormatDescriptionCreateFromH264ParameterSets(
+                            allocator: kCFAllocatorDefault, parameterSetCount: 2,
+                            parameterSetPointers: [s.baseAddress!, p.baseAddress!],
+                            parameterSetSizes: [sps.count, pps.count], nalUnitHeaderLength: 4,
+                            formatDescriptionOut: &newFormat)
+                    }
                     let pointers = [v.baseAddress!, s.baseAddress!, p.baseAddress!]
-                    let sizes = [vps.count, sps.count, pps.count]
+                    let sizes = [v.count, sps.count, pps.count]
                     return CMVideoFormatDescriptionCreateFromHEVCParameterSets(
                         allocator: kCFAllocatorDefault, parameterSetCount: 3,
                         parameterSetPointers: pointers, parameterSetSizes: sizes,
@@ -126,8 +148,7 @@ final class PlankHardwareVideoDecoder {
             kVTVideoDecoderSpecification_RequireHardwareAcceleratedVideoDecoder as String: true
         ]
         let output: [String: Any] = [
-            kCVPixelBufferPixelFormatTypeKey as String:
-                kCVPixelFormatType_444YpCbCr10BiPlanarFullRange,
+            kCVPixelBufferPixelFormatTypeKey as String: pixelFormat,
             kCVPixelBufferMetalCompatibilityKey as String: true
         ]
         var newSession: VTDecompressionSession?
@@ -197,20 +218,19 @@ final class PlankHardwareVideoDecoder {
         }
     }
 
-    static func scan(_ bytes: UnsafeBufferPointer<UInt8>) -> SampleData? {
+    static func scan(_ bytes: UnsafeBufferPointer<UInt8>, h264: Bool = false) -> SampleData? {
         var result = SampleData()
         var start = 0
         func add(until end: Int) -> Bool {
             guard start != 0, end > start else { return true }
             // Bound metadata even for a corrupt packet made of tiny NALs.
             guard end - start >= 2, result.units.count + result.parameters.count < 16384 else { return false }
-            let kind = Int((bytes[start] >> 1) & 63)
-            switch kind {
-            case 32...34: result.parameters.append((kind, start..<end))
-            case 0...31, 39, 40:
+            let kind = Int(h264 ? bytes[start] & 31 : (bytes[start] >> 1) & 63)
+            if h264 ? (7...8).contains(kind) : (32...34).contains(kind) {
+                result.parameters.append((kind, start..<end))
+            } else if h264 ? (1...6).contains(kind) : (kind <= 31 || kind == 39 || kind == 40) {
                 result.units.append(start..<end)
                 result.byteCount += 4 + (end - start)
-            default: break
             }
             return true
         }
@@ -229,3 +249,24 @@ final class PlankHardwareVideoDecoder {
         return result
     }
 }
+
+#if os(visionOS)
+/// Run the actual decoder once per selected profile before requesting a
+/// password. The codec-level capability flag alone cannot qualify 4:4:4.
+actor PlankVisionVideoProbe {
+    static let shared = PlankVisionVideoProbe()
+    private var verified = Set<PlankVideoSelection>()
+
+    func supports(_ video: PlankVideoSelection) -> Bool {
+        if verified.contains(video) { return true }
+        let profile = video.profile
+        var length = 0
+        guard let bytes = plank_vision_video_sample(video.capture.rawValue, profile.rawValue,
+                                                    Int32(profile.format), &length), length > 0 else { return false }
+        let decoder = PlankHardwareVideoDecoder(h264: profile == .h264, pixelFormat: profile.pixelFormat)
+        guard case .frame = decoder.decode(UnsafeBufferPointer(start: bytes, count: length)) else { return false }
+        verified.insert(video)
+        return true
+    }
+}
+#endif

@@ -6,8 +6,6 @@ enum { maximum_source_dimension = 16384, maximum_destination_dimension = 1920 };
 static const size_t maximum_source_pixels = 33554432;
 static const size_t maximum_source_storage = 256 * 1024 * 1024;
 
-typedef struct { double b, g, r; } Pixel;
-
 static int dimensions_valid(uint32_t sw, uint32_t sh, uint32_t dw, uint32_t dh) {
     return sw > 0 && sh > 0 && sw <= maximum_source_dimension && sh <= maximum_source_dimension &&
         (size_t)sw <= maximum_source_pixels / sh && dw > 0 && dh > 0 &&
@@ -34,24 +32,10 @@ static inline double word_channel(const uint8_t *p) {
     return value > 255.0 ? 255.0 : value;
 }
 
-static inline Pixel gbr_sample(const uint8_t *green_row, const uint8_t *blue_red_row, uint32_t x) {
-    const uint8_t *br = blue_red_row + (size_t)x * 4;
-    return (Pixel){word_channel(br), word_channel(green_row + (size_t)x * 2), word_channel(br + 2)};
-}
-
 static inline double interpolate(double a, double b, double c, double d, double horizontal, double vertical) {
     const double upper = a * (1.0 - horizontal) + b * horizontal;
     const double lower = c * (1.0 - horizontal) + d * horizontal;
     return upper * (1.0 - vertical) + lower * vertical;
-}
-
-static inline void write_pixel(uint8_t *out, Pixel a, Pixel b, Pixel c, Pixel d, double horizontal, double vertical) {
-    // C round and Swift .rounded() both round ties away from zero. Per-source
-    // compilation disables contraction/fast-math to preserve this operation order.
-    out[0] = (uint8_t)round(interpolate(a.b, b.b, c.b, d.b, horizontal, vertical));
-    out[1] = (uint8_t)round(interpolate(a.g, b.g, c.g, d.g, horizontal, vertical));
-    out[2] = (uint8_t)round(interpolate(a.r, b.r, c.r, d.r, horizontal, vertical));
-    out[3] = 255;
 }
 
 static inline double source_coordinate(uint32_t destination, double scale, uint32_t extent) {
@@ -63,40 +47,57 @@ static inline uint8_t channel(double x) {
     return (uint8_t)round(fmin(255.0, fmax(0.0, x)));
 }
 
-static inline void write_bt709(uint8_t *out, Pixel a, Pixel b, Pixel c, Pixel d, double u, double v) {
-    const double y = interpolate(a.g, b.g, c.g, d.g, u, v);
-    const double cb = interpolate(a.b, b.b, c.b, d.b, u, v) - 512.0 * 255.0 / 1023.0;
-    const double cr = interpolate(a.r, b.r, c.r, d.r, u, v) - 512.0 * 255.0 / 1023.0;
-    out[0] = channel(y + 1.8556 * cb);
-    out[1] = channel(y - 0.187324 * cb - 0.468124 * cr);
-    out[2] = channel(y + 1.5748 * cr);
-    out[3] = 255;
+static inline double sample(const uint8_t *a, const uint8_t *b, size_t step, double sx,
+                            double v, uint32_t width, int eight_bit) {
+    const uint32_t l = (uint32_t)sx;
+    const size_t left = (size_t)l * step;
+    const size_t right = l + 1 < width ? left + step : left;
+    if (eight_bit)
+        return interpolate(a[left], a[right], b[left], b[right], sx - l, v);
+    return interpolate(word_channel(a + left), word_channel(a + right),
+                       word_channel(b + left), word_channel(b + right), sx - l, v);
 }
 
-int plank_pencil_image_convert_xf44(int bt709,
+int plank_pencil_image_convert(int bt709, int eight_bit, int subsampled,
     const uint8_t *green, size_t green_length, size_t green_stride,
     const uint8_t *blue_red, size_t blue_red_length, size_t blue_red_stride,
     uint32_t sw, uint32_t sh, uint8_t *destination, size_t destination_length, uint32_t dw, uint32_t dh) {
     if (!dimensions_valid(sw, sh, dw, dh) || green == NULL || blue_red == NULL ||
-        !storage_valid(green_stride, green_length, sw, sh, 2) ||
-        !storage_valid(blue_red_stride, blue_red_length, sw, sh, 4) ||
-        green_stride * sh > maximum_source_storage - blue_red_stride * sh ||
+        (eight_bit && bt709) || (subsampled && (!bt709 || (sw & 1) || (sh & 1)))) return 0;
+    const uint32_t cw = subsampled ? sw / 2 : sw, ch = subsampled ? sh / 2 : sh;
+    const size_t step = eight_bit ? 1 : 2;
+    if (!storage_valid(green_stride, green_length, sw, sh, step) ||
+        !storage_valid(blue_red_stride, blue_red_length, cw, ch, 2 * step) ||
+        green_stride * sh > maximum_source_storage - blue_red_stride * ch ||
         !destination_valid(destination, destination_length, dw, dh)) return 0;
     const double scale_x = (double)sw / dw, scale_y = (double)sh / dh;
     for (uint32_t y = 0; y < dh; ++y) {
         const double sy = source_coordinate(y, scale_y, sh);
-        const uint32_t top = (uint32_t)sy, bottom = top + 1 < sh ? top + 1 : sh - 1;
-        const double vertical = sy - top;
-        const uint8_t *green_upper = green + (size_t)top * green_stride;
-        const uint8_t *green_lower = green + (size_t)bottom * green_stride;
-        const uint8_t *br_upper = blue_red + (size_t)top * blue_red_stride;
-        const uint8_t *br_lower = blue_red + (size_t)bottom * blue_red_stride;
+        const double cy = subsampled ? source_coordinate(y, (double)ch / dh, ch) : sy;
+        const uint32_t top = (uint32_t)sy, uv_top = (uint32_t)cy;
+        const uint8_t *gy = green + (size_t)top * green_stride;
+        const uint8_t *gy_next = top + 1 < sh ? gy + green_stride : gy;
+        const uint8_t *uv = blue_red + (size_t)uv_top * blue_red_stride;
+        const uint8_t *uv_next = uv_top + 1 < ch ? uv + blue_red_stride : uv;
         uint8_t *out = destination + (size_t)y * dw * 4;
         for (uint32_t x = 0; x < dw; ++x, out += 4) {
             const double sx = source_coordinate(x, scale_x, sw);
-            const uint32_t left = (uint32_t)sx, right = left + 1 < sw ? left + 1 : sw - 1;
-            (bt709 ? write_bt709 : write_pixel)(out, gbr_sample(green_upper, br_upper, left), gbr_sample(green_upper, br_upper, right),
-                        gbr_sample(green_lower, br_lower, left), gbr_sample(green_lower, br_lower, right), sx - left, vertical);
+            const double cx = subsampled ? source_coordinate(x, (double)cw / dw, cw) : sx;
+            const double g = sample(gy, gy_next, step, sx, sy - top, sw, eight_bit);
+            double b = sample(uv, uv_next, step * 2, cx, cy - uv_top, cw, eight_bit);
+            double r = sample(uv + step, uv_next + step, step * 2, cx, cy - uv_top, cw, eight_bit);
+            if (bt709) {
+                b -= 512.0 * 255.0 / 1023.0;
+                r -= 512.0 * 255.0 / 1023.0;
+                out[0] = channel(g + 1.8556 * b);
+                out[1] = channel(g - 0.187324 * b - 0.468124 * r);
+                out[2] = channel(g + 1.5748 * r);
+            } else {
+                out[0] = (uint8_t)round(b);
+                out[1] = (uint8_t)round(g);
+                out[2] = (uint8_t)round(r);
+            }
+            out[3] = 255;
         }
     }
     return 1;

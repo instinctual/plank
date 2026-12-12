@@ -34,6 +34,14 @@ struct PlankBookmarkSessionPolicyTests {
         edited.videoBitrateKbps = 100_000
         check(!requires(edited), "bitrate does not change the display session")
         edited = connected
+        edited.video = PlankVideoSelection(.native10)
+        check(requires(edited), "capture changes need a new launch")
+        var nvfbc = connected
+        nvfbc.video = PlankVideoSelection(.nvfbc)
+        edited.video = PlankVideoSelection(.nvfbc, .nvenc8)
+        check(PlankBookmarkSessionPolicy.requiresClosure(edited: edited, connected: nvfbc, authenticated: true),
+              "profile changes need a new launch")
+        edited = connected
         edited.address = "other.example"
         check(requires(edited), "address change cannot retain credentials for old endpoint")
         edited = connected

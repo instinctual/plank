@@ -6,7 +6,8 @@ enum PlankStreamRequest {
     static func negotiation(
         topology: PlankTopology,
         frameRate: Int,
-        encoderTargetKbps: Int
+        encoderTargetKbps: Int,
+        profile: PlankVideoProfile = .nvenc10
     ) -> [String: Any] {
         [
             "video": [
@@ -17,12 +18,12 @@ enum PlankStreamRequest {
                 "slices_per_frame": 1,
                 "reference_frames": 1,
                 "encoder_csc_mode": 7,
-                "codec": 1,
-                "ten_bit": true,
+                "codec": profile == .h264 ? 0 : 1,
+                "ten_bit": profile.tenBit,
                 "chroma": 1,
                 "intra_refresh": 0,
                 "encoder_target_kbps": StreamBitrate.normalized(encoderTargetKbps),
-                "negotiated_format": 0x0800,
+                "negotiated_format": profile.format,
             ],
             "audio": [
                 "channels": 2,

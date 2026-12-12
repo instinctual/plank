@@ -4,7 +4,7 @@ import Metal
 import QuartzCore
 import UIKit
 
-// One decoded xf44 image is mapped directly to two Metal textures. The Host
+// One decoded bi-planar image is mapped directly to two Metal textures. The Host
 // supplies either identity GBR (Linux) or full-range BT.709 (Mac).
 final class PlankMetalVideoView: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
@@ -96,7 +96,7 @@ final class PlankMetalVideoView: UIView {
         case .fail:
             guard visible else { presentation.invalidate(); return }
             onFailure?(result == .unavailable
-                ? "Metal could not prepare the 10-bit video renderer."
+                ? "Metal could not prepare the video renderer."
                 : "Metal could not display the desktop after several attempts.")
         }
     }
@@ -158,12 +158,13 @@ private final class PlankMetalRenderer: @unchecked Sendable {
         fragment float4 plankVideoColor(Vertex input [[stage_in]],
                 texture2d<float> greenPlane [[texture(0)]],
                 texture2d<float> blueRedPlane [[texture(1)]],
-                constant uint &bt709 [[buffer(0)]]) {
+                constant uint &mode [[buffer(0)]]) {
             float green = greenPlane.sample(pixelSampler, input.uv).r;
             float2 blueRed = blueRedPlane.sample(pixelSampler, input.uv).rg;
-            // xf44 stores each 10-bit code left-aligned in a 16-bit word.
-            float scale = 65535.0 / 65472.0;
-            if (bt709 != 0) {
+            // Eight-bit planes use the full UNORM range. The ten-bit
+            // planes are left aligned. Normalized UVs also handle 4:2:0.
+            float scale = mode == 2 ? 1.0 : 65535.0 / 65472.0;
+            if (mode == 1) {
                 float y = green * scale;
                 float2 cbcr = blueRed * scale - 512.0 / 1023.0;
                 float3 rgb = float3(y + 1.5748 * cbcr.y,
@@ -195,15 +196,16 @@ private final class PlankMetalRenderer: @unchecked Sendable {
         guard let queue, let cache, let pipeline else { completion(.unavailable); return }
         let metalLayer = request.layer
         let buffer = request.buffer
+        let eightBit = CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_444YpCbCr8BiPlanarFullRange
         var green: CVMetalTexture?
         var blueRed: CVMetalTexture?
         let greenStatus = CVMetalTextureCacheCreateTextureFromImage(
-            kCFAllocatorDefault, cache, buffer, nil, .r16Unorm,
+            kCFAllocatorDefault, cache, buffer, nil, eightBit ? .r8Unorm : .r16Unorm,
             CVPixelBufferGetWidthOfPlane(buffer, 0),
             CVPixelBufferGetHeightOfPlane(buffer, 0), 0, &green
         )
         let blueRedStatus = CVMetalTextureCacheCreateTextureFromImage(
-            kCFAllocatorDefault, cache, buffer, nil, .rg16Unorm,
+            kCFAllocatorDefault, cache, buffer, nil, eightBit ? .rg8Unorm : .rg16Unorm,
             CVPixelBufferGetWidthOfPlane(buffer, 1),
             CVPixelBufferGetHeightOfPlane(buffer, 1), 1, &blueRed
         )
@@ -236,8 +238,8 @@ private final class PlankMetalRenderer: @unchecked Sendable {
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { completion(.missed); return }
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBytes(&vertices, length: MemoryLayout<SIMD4<Float>>.stride * 4, index: 0)
-        var bt709: UInt32 = request.bt709 ? 1 : 0
-        encoder.setFragmentBytes(&bt709, length: MemoryLayout<UInt32>.size, index: 0)
+        var mode: UInt32 = request.bt709 ? 1 : (eightBit ? 2 : 0)
+        encoder.setFragmentBytes(&mode, length: MemoryLayout<UInt32>.size, index: 0)
         encoder.setFragmentTexture(greenTexture, index: 0)
         encoder.setFragmentTexture(blueRedTexture, index: 1)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
