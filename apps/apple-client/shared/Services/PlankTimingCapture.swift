@@ -3,8 +3,7 @@ import Foundation
 /// A bounded, opt-in per-second timing capture of every video stage, so a
 /// slow or hitching stream can be attributed to Host content cadence,
 /// arrival, decode, the hand-off to the main thread, or presentation. It is
-/// independent of the statistics overlay and costs one uncontended lock per
-/// recorded event while enabled, nothing measurable while disabled.
+/// independent of the toolbar's always-on count of completed video frames.
 final class PlankTimingCapture: @unchecked Sendable {
     static let shared = PlankTimingCapture()
 
@@ -33,7 +32,7 @@ final class PlankTimingCapture: @unchecked Sendable {
         var presented = 0
         var repeated = 0
         var skipped = 0
-        var lastPresentedFrame: UInt64 = 0
+        var lastPresentedFrame: UInt64?
         var lastPresent: Double = 0
         var maxPresentGap: Double = 0
         var drawableWaitMax: UInt64 = 0
@@ -44,12 +43,9 @@ final class PlankTimingCapture: @unchecked Sendable {
 
     private let lock = NSLock()
     private var enabled = false
-#if os(visionOS)
-    // The toolbar only needs a counter, even when timing capture is off.
-    private var displayed: UInt64 = 0
-    private var lastDisplayed: UInt64?
-    var presentedCount: UInt64 { lock.withLock { displayed } }
-#endif
+    private var rendered: UInt64 = 0
+    private var lastRenderedFrame: UInt64?
+    var renderedCount: UInt64 { lock.withLock { rendered } }
     private var window = Window()
     private var session = "-"
     private var sessionStart: UInt64 = 0
@@ -68,10 +64,8 @@ final class PlankTimingCapture: @unchecked Sendable {
     func beginSession(_ label: String) {
         lock.lock()
         session = label
-#if os(visionOS)
-        lastDisplayed = nil
-        displayed = 0
-#endif
+        lastRenderedFrame = nil
+        rendered = 0
         sessionStart = now()
         lastRoll = sessionStart
         lines = 0
@@ -132,30 +126,32 @@ final class PlankTimingCapture: @unchecked Sendable {
         record { w, _ in w.submitted += 1 }
     }
 
-    func gpuCompleted(seconds: Double, succeeded: Bool) {
-        record { w, _ in
-            if succeeded { w.gpuCompleted += 1 }
-            else { w.gpuFailed += 1 }
-            if seconds.isFinite && seconds >= 0 { w.gpuMax = max(w.gpuMax, seconds) }
+    func gpuCompleted(seconds: Double, succeeded: Bool, frameID: UInt64? = nil,
+                      drawStartedAt: UInt64? = nil) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let drawStartedAt, drawStartedAt < sessionStart { return }
+        // A resumed window can draw the same video picture more than once.
+        if succeeded, let frameID, frameID != lastRenderedFrame {
+            rendered &+= 1
+            lastRenderedFrame = frameID
         }
+        guard enabled else { return }
+        if succeeded { window.gpuCompleted += 1 }
+        else { window.gpuFailed += 1 }
+        if seconds.isFinite && seconds >= 0 { window.gpuMax = max(window.gpuMax, seconds) }
     }
 
-    /// Metal's completion handler supplies actual presentation host time.
+    /// Only the drawable callback supplies actual presentation host time.
     /// Layout redraws reuse the frame ID and do not count as new video frames.
     func presented(frameID: UInt64, time: Double) {
         lock.lock()
         defer { lock.unlock() }
+        guard enabled else { return }
         guard time.isFinite && time > 0 else {
-            if enabled { window.skipped += 1 }
+            window.skipped += 1
             return
         }
-#if os(visionOS)
-        if lastDisplayed != frameID {
-            displayed &+= 1
-            lastDisplayed = frameID
-        }
-#endif
-        guard enabled else { return }
         if window.lastPresentedFrame == frameID { window.repeated += 1; return }
         window.presented += 1
         if window.lastPresent > 0 { window.maxPresentGap = max(window.maxPresentGap, time - window.lastPresent) }

@@ -97,7 +97,10 @@ frames before sign-in. The iPad and native Mac pilots keep their existing
 profile. All three run without FFmpeg.
 
 The [session toolbar](apps/apple-client/visionos-native/README.md#session-toolbar)
-uses the desktop FEC calculation and device presentation callbacks. It starts
+uses the desktop FEC calculation. FPS counts distinct frames successfully
+rendered by Metal. Only the optional timing log uses drawable presentation
+timestamps. Verify both the toolbar and Performance during headset playback.
+The toolbar starts
 collapsed, remembers the pin, and folds after six seconds when unpinned with
 no open panel. **Show Bookmarks** reopens the browser while connected.
 Closing the browser leaves the stream open. **FPS → Open in Window** opens

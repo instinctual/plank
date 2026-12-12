@@ -45,6 +45,7 @@ xcrun --sdk macosx clang++ -std=c++17 -Wall -Wextra -Werror \
     "$vision/Sources/PlankVisionMeter.cpp" "$vision/Tests/test_vision_meter.cpp" -o "$output/vision-meter"
 "$output/vision-meter"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    "$shared/Services/PlankTimingCapture.swift" \
     "$vision/Sources/PlankSessionToolbar.swift" "$vision/Tests/PlankSessionToolbarTests.swift" \
     -o "$output/vision-toolbar"
 "$output/vision-toolbar"

@@ -3,6 +3,7 @@ import Foundation
 @main
 struct PlankSessionToolbarTests {
     static func main() {
+        testRenderedFrames()
         var toolbar = PlankSessionToolbar()
         precondition(!toolbar.expanded && !toolbar.autoHides && !toolbar.pinned)
         toolbar.show(.target)
@@ -50,5 +51,34 @@ struct PlankSessionToolbarTests {
         blank.lossAfter = 0
         precondition(blank.rttText == "18 ms" && blank.beforeText == "0.120%" && blank.afterText == "0.000%")
         print("Vision toolbar reveal, pin, dismissal, idle, background and readings passed.")
+    }
+
+    static func testRenderedFrames() {
+        let timing = PlankTimingCapture()
+        timing.beginSession("first")
+        let start = DispatchTime.now().uptimeNanoseconds
+        func complete(_ id: UInt64, succeeded: Bool = true) {
+            timing.gpuCompleted(seconds: 0.002, succeeded: succeeded, frameID: id, drawStartedAt: start)
+        }
+        // Metal may supply no usable presentation timestamps while video renders.
+        for id in UInt64(0)..<60 {
+            complete(id)
+            timing.presented(frameID: id, time: 0)
+        }
+        precondition(timing.renderedCount == 60)
+        timing.setEnabled(true)
+        complete(59)
+        complete(60, succeeded: false)
+        timing.presented(frameID: 59, time: 1)
+        precondition(timing.renderedCount == 60)
+        complete(60)
+        timing.setEnabled(false)
+        precondition(timing.renderedCount == 61)
+        timing.beginSession("second")
+        complete(61)
+        precondition(timing.renderedCount == 0)
+        timing.gpuCompleted(seconds: 0.002, succeeded: true, frameID: 0,
+                            drawStartedAt: DispatchTime.now().uptimeNanoseconds)
+        precondition(timing.renderedCount == 1)
     }
 }

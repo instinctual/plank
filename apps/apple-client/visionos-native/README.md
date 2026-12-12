@@ -121,8 +121,10 @@ Choose **FPS → Open in Window** to keep Performance beside the session.
 Move it with its own window bar. You can close it without interrupting
 the stream. It closes automatically when the session ends.
 
-**FPS** counts pictures presented by Metal on the headset. The simulator
-does not report display timing. **Video** shows the received video payload
+**FPS** counts distinct video frames that Metal finishes rendering each
+second. **Decoded** counts frames produced by the decoder. Repainting an
+unchanged picture does not increase FPS. The optional video log records
+display timestamps separately when available. **Video** shows the received video payload
 rate. **Loss** shows the peak incoming video loss before FEC over the last
 ten seconds, using the same calculation as the desktop Client. **RTT** is
 the QUIC round trip. A dash means no measurement is available.

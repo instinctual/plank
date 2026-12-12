@@ -304,7 +304,7 @@ private struct PlankPerformanceReadings: View {
             group("Video packet loss", "Before FEC", reading.beforeText, "After FEC", reading.afterText,
                   recovered: reading.lossAfter == 0)
             Divider()
-            group("Playback", "Presented FPS", reading.fpsText, "Decoded", reading.decodedText)
+            group("Playback", "Rendered FPS", reading.fpsText, "Decoded", reading.decodedText)
             LabeledContent("Decode time", value: reading.decodeText).monospacedDigit()
         }
     }

@@ -369,7 +369,7 @@ struct PlankSessionEngine: Sendable {
             var decodeCalls: UInt64 = 0
             var lastVideoReport = DispatchTime.now().uptimeNanoseconds
 #if os(visionOS)
-            let meter = plank_vision_meter_create(lastVideoReport, timing.presentedCount)
+            let meter = plank_vision_meter_create(lastVideoReport, timing.renderedCount)
             defer { plank_vision_meter_destroy(meter) }
 #endif
             var lastDecodedFrameTime = lastVideoReport
@@ -485,11 +485,9 @@ struct PlankSessionEngine: Sendable {
 #if os(visionOS)
                             if statsResult == PLANK_VISION_TRANSPORT_OK {
                                 let rates = plank_vision_meter_sample(meter, reportTime, stats.video_bytes_received,
-                                    decodedFrames, timing.presentedCount, stats.fec_source_symbols,
+                                    decodedFrames, timing.renderedCount, stats.fec_source_symbols,
                                     stats.fec_symbols_missing, stats.fec_symbols_unrecovered)
-#if !targetEnvironment(simulator)
-                                if rates.presented_fps >= 0 { progress.readings.fps = rates.presented_fps }
-#endif
+                                if rates.rendered_fps >= 0 { progress.readings.fps = rates.rendered_fps }
                                 if rates.mbps >= 0 { progress.readings.videoMbps = rates.mbps }
                                 if rates.decoded_fps >= 0 { progress.readings.decodedFPS = rates.decoded_fps }
                                 if decodeCalls != 0 { progress.readings.decodeMilliseconds = progress.averageDecodeMilliseconds }

@@ -11,6 +11,7 @@ final class PlankMetalVideoView: UIView {
 
     private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
     private var latestBuffer: CVPixelBuffer?
+    private var videoFrameID: UInt64?
     private var bt709 = false
     private var presentation = PlankPresentation()
     var onFailure: ((String) -> Void)?
@@ -37,9 +38,10 @@ final class PlankMetalVideoView: UIView {
         latestBuffer = nil
     }
 
-    func display(_ buffer: CVPixelBuffer, bt709: Bool = false) {
+    func display(_ buffer: CVPixelBuffer, bt709: Bool = false, frameID: UInt64? = nil) {
         self.bt709 = bt709
         latestBuffer = buffer
+        videoFrameID = frameID
         presentation.offer()
         drawLatest()
     }
@@ -72,7 +74,7 @@ final class PlankMetalVideoView: UIView {
         // The drawable tracks source pixels, not the spatial window's point size.
         let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
         if metalLayer.drawableSize != size { metalLayer.drawableSize = size }
-        let request = PlankMetalRequest(layer: metalLayer, buffer: buffer, id: id, bt709: bt709)
+        let request = PlankMetalRequest(layer: metalLayer, buffer: buffer, id: videoFrameID ?? id, bt709: bt709)
         PlankMetalRenderer.worker.async { [weak self] in
             autoreleasepool {
                 PlankMetalRenderer.shared.render(request) { [weak self] result in
@@ -245,18 +247,19 @@ private final class PlankMetalRenderer: @unchecked Sendable {
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)
         encoder.endEncoding()
         let lease = FrameLease(buffer: buffer, green: green, blueRed: blueRed)
+        let submittedFrameID = request.id
         command.addCompletedHandler { buffer in
             withExtendedLifetime(lease) {}
             PlankTimingCapture.shared.gpuCompleted(
                 seconds: buffer.gpuEndTime - buffer.gpuStartTime,
-                succeeded: buffer.status == .completed
+                succeeded: buffer.status == .completed,
+                frameID: submittedFrameID, drawStartedAt: drawableStart
             )
             completion(buffer.status == .completed ? .presented : .missed)
         }
         // The simulator Metal SDK omits presentation callbacks. Do not invent
         // scanout timing from GPU completion; retain real-device measurements.
 #if !targetEnvironment(simulator)
-        let submittedFrameID = request.id
         drawable.addPresentedHandler { shown in
             PlankTimingCapture.shared.presented(frameID: submittedFrameID, time: shown.presentedTime)
         }
