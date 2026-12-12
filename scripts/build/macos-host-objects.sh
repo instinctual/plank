@@ -4,7 +4,8 @@
 plank_macos_compile_objects() {
     local directory=$1 jobs=${PLANK_BUILD_JOBS:-3} compiler source object index=0
     shift
-    local -a flags=() arguments=()
+    local pid status=0
+    local -a flags=() pids=()
     while [[ $# -gt 0 && $1 != -- ]]; do
         flags+=("$1")
         shift
@@ -19,18 +20,27 @@ plank_macos_compile_objects() {
     else
         compiler=$(xcrun --sdk macosx --find clang) || return 1
     fi
+    for source in "$@"; do
+        [[ $source = *.m || $source = *.c ]] || return 2
+    done
     mkdir "$directory" || return 1
     PLANK_MACOS_OBJECTS=()
     for source in "$@"; do
-        [[ $source = *.m || $source = *.c ]] || return 2
         object="$directory/$index-${source##*/}.o"
         index=$((index + 1))
         PLANK_MACOS_OBJECTS+=("$object")
-        arguments+=("$source" -o "$object")
+        "$compiler" "${flags[@]}" -c "$source" -o "$object" &
+        pids+=("$!")
+        # Keep each input and its output in the same invocation on Bash 3.2.
+        # Drain even a failed batch before returning or starting more work.
+        if (( index % jobs == 0 || index == $# )); then
+            for pid in "${pids[@]}"; do
+                wait "$pid" || status=$?
+            done
+            [[ $status == 0 ]] || return "$status"
+            pids=()
+        fi
     done
-    # BSD xargs waits for every compiler and reports any failed child.
-    printf '%s\0' "${arguments[@]}" |
-        xargs -0 -n 3 -x -P "$jobs" "$compiler" "${flags[@]}" -c || return 1
     for object in "${PLANK_MACOS_OBJECTS[@]}"; do
         [[ -s $object ]] || { echo "Missing object: $object" >&2; return 1; }
     done
