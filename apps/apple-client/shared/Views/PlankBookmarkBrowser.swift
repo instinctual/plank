@@ -1,7 +1,7 @@
 import SwiftUI
 
 private extension EnvironmentValues {
-    @Entry var requestBookmarkRemoval: @MainActor (HostBookmark) -> Void = { _ in }
+    @Entry var pendingBookmarkRemoval: Binding<HostBookmark?>?
 }
 
 /// One monitor and one outstanding wake request per visible browser. Rows,
@@ -59,7 +59,7 @@ private struct PlankBookmarkRemoval: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .environment(\.requestBookmarkRemoval, { removing = $0 })
+            .environment(\.pendingBookmarkRemoval, $removing)
             .confirmationDialog("Remove Bookmark?", isPresented: Binding(
                 get: { removing != nil }, set: { if !$0 { removing = nil } }
             ), titleVisibility: .visible, presenting: removing) { host in
@@ -162,13 +162,13 @@ struct PlankBookmarkActions: View {
 struct PlankRemoveBookmarkButton: View {
     let host: HostBookmark
     @EnvironmentObject private var client: PlankCoreClient
-    @Environment(\.requestBookmarkRemoval) private var requestRemoval
+    @Environment(\.pendingBookmarkRemoval) private var pendingRemoval
 
     var body: some View {
         Button("Remove Bookmark", systemImage: "trash", role: .destructive) {
-            requestRemoval(host)
+            pendingRemoval?.wrappedValue = host
         }
-        .disabled(client.isClosingSession || client.liveBookmarkID == host.id)
+        .disabled(pendingRemoval == nil || client.isClosingSession || client.liveBookmarkID == host.id)
     }
 }
 
