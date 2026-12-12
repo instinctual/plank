@@ -1,8 +1,4 @@
-// Focused checks for the Host-audio decoder and playback queue. Build against
-// a host libopus from scripts/build-visionos-opus.sh, for example:
-//   cc -std=c11 -O0 -Wall -Wextra -DPLANK_OPUS_AUDIO=1 -I<opus>/include/opus \
-//      -IBridge Tests/test_audio_pipeline.c Bridge/PlankAudioDecoder.c \
-//      Bridge/PlankAudioRing.c <opus>/lib/libopus.a -lm -o test_audio_pipeline
+// The native Apple workflow runs this against its pinned macOS Opus library.
 // Failures are counted explicitly, so NDEBUG and optimisation cannot hide them.
 #include "PlankAudioDecoder.h"
 #include "PlankAudioRing.h"
@@ -43,7 +39,7 @@ static int encode_left_tone(OpusMSEncoder *encoder, int frame_index,
     float pcm[FRAME * 2];
     for (int index = 0; index < FRAME; ++index) {
         const double t = (double)(frame_index * FRAME + index) / 48000.0;
-        pcm[index * 2] = (float)(0.5 * sin(2 * M_PI * 1000 * t));
+        pcm[index * 2] = (float)(0.5 * sin(2 * acos(-1.0) * 1000 * t));
         pcm[index * 2 + 1] = 0;
     }
     return opus_multistream_encode_float(encoder, pcm, FRAME, packet, capacity);

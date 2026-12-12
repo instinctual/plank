@@ -161,6 +161,14 @@ def prepare(target):
 def shared_checks(work):
     # These Swift and C fixtures run on the build Mac without launching a pilot.
     run(["bash", CLIENT / "scripts/apple-native/test.sh", work / "policy-tests"])
+    bridge = CLIENT / "shared/Bridge"
+    opus = work / "install"
+    audio = work / "policy-tests/audio-pipeline"
+    run(["xcrun", "--sdk", "macosx", "clang", "-std=c11", "-O2", "-DPLANK_OPUS_AUDIO=1",
+         "-fsanitize=address,undefined", "-fno-omit-frame-pointer", "-I", bridge, "-I", opus / "include/opus",
+         CLIENT / "visionos-native/Tests/test_audio_pipeline.c", bridge / "PlankAudioDecoder.c",
+         bridge / "PlankAudioRing.c", opus / "lib/libopus.a", "-o", audio])
+    run([audio])
     run(["bash", CLIENT / "apple-native/Tests/run-pencil-image-checks.sh", work, work / "image-tests"])
     run(["bash", CLIENT / "scripts/test-apple-pencil.sh", work, work / "pencil-tests"])
     run([sys.executable, CLIENT / "visionos-native/Tests/run-pencil-flow-diagnostics-checks.py",

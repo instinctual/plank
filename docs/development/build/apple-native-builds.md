@@ -6,7 +6,9 @@ pilot targets are tracked in this repository under `apps/apple-client/`. Develop
 [apps/apple-client/shared](../../../apps/apple-client/shared/). The three native
 clients compile the shipping [Rust transport](../../../protocol/plank-transport/)
 and [drawing library](../../../apps/avp-relay/drawing/) from the same checkout.
-Setup and these clients compile the same [registration types and pairing helpers](../../../apps/avp-relay/shared/).
+Setup and the clients share the [registration request and receipt](../../../apps/avp-relay/shared/registration/).
+The drawing client verifies the one-time enrollment proof. Setup and the
+native Mac relay still use the separate pairing helpers for management.
 The native [input manifest](../../../apps/apple-client/scripts/apple-native/inputs.json)
 pins the Opus and libsodium archives. Rust uses the root toolchain and
 the transport's Cargo.lock.
@@ -68,13 +70,14 @@ run the hosted policy suite. Each manual delivery still builds and verifies the
 selected app at the exact requested commit before signing.
 
 The Mac pilot job verifies a video payload over loopback with its linked
-Rust library and the shared Apple bridge. It runs the common Vision tests
-plus Mac-specific Wacom, cursor, tablet-sharing and window tests and the
-iPad interaction tests. Socket fixtures bind only to loopback and use injected approval
-stores; no physical input device, Host or system Keychain is used. Extracted-body
-fixtures exercise production policies with modeled UIKit boundaries, not actual
-OS gesture delivery. Every failing check stops that job; no automatic retries
-or weakened assertions substitute for a pass.
+Rust library and the shared Apple bridge. Shared tests cover Relay Setup
+handoff, identity migration, approval, transport selection and cancellation.
+The shared audio test uses the pinned Mac Opus library and sanitizers to
+check decoding, loss concealment, queue limits, drift correction and flushes.
+The Mac job adds Wacom, cursor, tablet sharing, window and iPad interaction
+tests, including shortcut ownership. Socket fixtures use loopback and
+injected approval stores. The tests use simulated input and UIKit events.
+Each check must pass without retries.
 
 CI caches verified source archives, the pinned Rust toolchain and locked Cargo
 downloads. Unsigned checks also reuse installed Opus and libsodium
@@ -87,11 +90,11 @@ No app or transport objects, signing material or Xcode archives are cached.
 
 SDK27 native Mac builds retain the shipping `strip=none` workaround. Set the
 Cargo **release profile** override too: target-only Rust flags do not cover host
-proc-macro dylibs with an explicit `--target`. Simulator Metal omits drawable
-presentation timestamps, so its build excludes only that diagnostic callback;
-real-device and Mac presentation measurements remain enabled. CMake writes
-dSYMs outside Xcode's archive folder; collect them explicitly and require their
-UUIDs to match the archived executable before upload.
+proc-macro dylibs with an explicit `--target`. Vision counts completed
+Metal renders for the toolbar. Only the optional performance log requests
+drawable presentation timestamps on the headset. Simulator builds omit that
+callback. CMake writes dSYMs outside Xcode's archive folder. Collect them
+explicitly and require their UUIDs to match the archived executable before upload.
 Each device application must explicitly use `SKIP_INSTALL=NO` and the
 `/Applications` install path. A successful Xcode compile/archive command alone
 does not prove that its `.xcarchive` contains the app; retain the application

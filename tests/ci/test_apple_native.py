@@ -269,9 +269,11 @@ class NativePolicyTests(unittest.TestCase):
             native.dependencies("macos")
             recipe.assert_called_once_with("deps", "macos")
             commands = [list(map(str, call.args[0])) for call in run.call_args_list]
-            for name in ("apple-native/test.sh", "test-apple-pencil.sh", "run-pencil-image-checks.sh",
+            for name in ("apple-native/test.sh", "test_audio_pipeline.c", "install/lib/libopus.a",
+                         "test-apple-pencil.sh", "run-pencil-image-checks.sh",
                          "run-pencil-flow-diagnostics-checks.py", "run-transport-roundtrip.py"):
                 self.assertEqual(sum(any(part.endswith(name) for part in cmd) for cmd in commands), 1, name)
+            self.assertEqual(commands.count(["/tmp/native-fixture/policy-tests/audio-pipeline"]), 1)
             for name in ("test-macos-native.sh", "test-macos-relay.sh", "run-zoom-policy-checks.py", "xcodebuild"):
                 self.assertFalse(any(part.endswith(name) for cmd in commands for part in cmd), name)
             cargo, = (cmd for cmd in commands if cmd[0] == "cargo")
