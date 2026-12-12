@@ -74,6 +74,11 @@ selected app at the exact requested commit before signing.
 The Mac pilot job verifies a video payload over loopback with its linked
 Rust library and the shared Apple bridge. Shared tests cover Relay Setup
 handoff, identity migration, approval, transport selection and cancellation.
+The [native HTTPS tests](../../../apps/apple-client/shared/Tests/PlankServerInfoTests.swift)
+use temporary certificates and a local key store. They exercise enrollment,
+worker certificate rotation under one Mac machine key and refusal when a
+different machine appears between username and password. The fixture checks
+which HTTP requests reached each endpoint without recording credentials.
 The shared audio test uses the pinned Mac Opus library and sanitizers to
 check decoding, loss concealment, queue limits, drift correction and flushes.
 The Mac job adds Wacom, cursor, tablet sharing, window and iPad interaction

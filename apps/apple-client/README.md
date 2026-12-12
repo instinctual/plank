@@ -14,6 +14,12 @@ documented in the [Vision client guide](visionos-native/README.md).
 The native projects share [models, services, input and media bridges](shared/)
 and the [tablet drawing implementation](../avp-relay/drawing/).
 
+All three apps remember a workstation's key on the first connection you
+start. Each app keeps its own keys on that device. Bookmarks with the same
+address and port share a key. If you see **Workstation identity changed**,
+cancel and verify the new fingerprint with your administrator before choosing
+**Trust New Key**. See [Host identity](../../docs/security/host-identity-trust.md#native-apple-clients).
+
 All three native apps use VideoToolbox hardware decoding, Metal for display
 and Opus for audio. Vision checks the [selected video profile](visionos-native/README.md#workstation-bookmarks)
 before sign-in. The Mac and iPad pilots use H.265 10-bit 4:4:4.

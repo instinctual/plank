@@ -15,6 +15,8 @@ deliberately not required by this product workflow.
 
 ## Storage and replacement
 
+### Qt desktop Clients
+
 Trust is per local Client account, scoped to the configured destination and
 port. It is not indexed by an unauthenticated Host UUID or an advertised
 alternate route. Pins live in `host-trust/identities.json` under Qt's application
@@ -35,6 +37,24 @@ Trusting a replacement is appropriate only when its replacement/reinstallation
 is expected. Cancelling leaves the previous identity intact. Reinstalling the
 Host while retaining its machine private key does not require a reset. Removing
 that key creates a genuinely new identity and requires Client confirmation.
+
+### Native Apple clients
+
+PLANK Vision, the native Mac pilot and the iPad pilot share the HTTPS
+certificate checks, sign-in flow and **Workstation identity changed** prompt.
+Each app stores SHA-256 public-key fingerprints in `PLANK/HostKeys` under
+its local Application Support directory. The configured address and port
+identify a workstation across bookmarks. Discovery can check a saved key
+but only an explicit connection can save one. Each authentication request
+rechecks the saved key, including the password response and session recovery.
+
+**Trust New Key** reconnects to the selected workstation and checks both
+displayed fingerprints again. Cancel keeps the old key. Changing the selected
+destination cancels a pending sign-in. For macOS Hosts, the app remembers
+the machine key and checks that the machine signed each desktop certificate.
+An older Vision build may have saved a desktop key. In that case, verify
+the machine fingerprint with the administrator before approving the change.
+Linux machine keys keep their existing representation.
 
 ## Host lifecycle
 
