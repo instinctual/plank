@@ -11,7 +11,7 @@ NavigableDialog {
     focus: true
     width: Math.min(450, parent.width - 24)
     closePolicy: Popup.CloseOnEscape
-    onOpened: cancelButton.forceActiveFocus(Qt.TabFocus)
+    onOpened: takeOverButton.forceActiveFocus(Qt.TabFocusReason)
     PlankTheme { id: paletteTheme }
     contentItem: PlankFormScroll {
         fieldSpacing: 14
@@ -33,18 +33,33 @@ NavigableDialog {
             }
         }
     }
+    component TakeoverAction: PlankButton {
+        id: actionButton
+        primary: activeFocus
+        Keys.onPressed: event => {
+            if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
+                return
+            event.accepted = true
+            // Holding Return through sign-in must not approve a takeover.
+            if (!event.isAutoRepeat)
+                actionButton.click()
+        }
+    }
     footer: PlankDialogActions {
         alignment: Qt.AlignRight
-        PlankButton {
+        TakeoverAction {
             id: cancelButton
             text: qsTr("Cancel")
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
-            Keys.onReturnPressed: dialog.reject()
-            Keys.onEnterPressed: dialog.reject()
+            KeyNavigation.tab: takeOverButton
+            KeyNavigation.backtab: takeOverButton
         }
-        PlankButton {
-            primary: true; text: qsTr("Take Over")
+        TakeoverAction {
+            id: takeOverButton
+            text: qsTr("Take Over")
             DialogButtonBox.buttonRole: DialogButtonBox.AcceptRole
+            KeyNavigation.tab: cancelButton
+            KeyNavigation.backtab: cancelButton
         }
         onAccepted: dialog.accept()
         onRejected: dialog.reject()

@@ -1,5 +1,6 @@
 #include "../../app/backend/authenticationtakeover.h"
 #include <QtTest>
+#include <QKeyEvent>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -56,23 +57,38 @@ private slots:
 
     void responsiveConsent_data()
     {
-        QTest::addColumn<QString>("buttonText");
         QTest::addColumn<QString>("componentName");
+        QTest::addColumn<QString>("buttonText");
+        QTest::addColumn<QList<int>>("keys");
         QTest::addColumn<bool>("accepted");
-        QTest::newRow("take-over") << QString("Take Over") << QString("SessionTakeoverDialog") << true;
-        QTest::newRow("cancel") << QString("Cancel") << QString("SessionTakeoverDialog") << false;
-        QTest::newRow("escape") << QString() << QString("SessionTakeoverDialog") << false;
-        QTest::newRow("takeover-default-return") << QString("Return") << QString("SessionTakeoverDialog") << false;
-        QTest::newRow("trust-replacement") << QString("Trust Replacement Host") << QString("HostTrustDialog") << true;
-        QTest::newRow("trust-cancel") << QString("Cancel") << QString("HostTrustDialog") << false;
-        QTest::newRow("trust-escape") << QString() << QString("HostTrustDialog") << false;
-        QTest::newRow("trust-default-return") << QString("Return") << QString("HostTrustDialog") << false;
+        const QString takeover = QStringLiteral("SessionTakeoverDialog");
+        const QString trust = QStringLiteral("HostTrustDialog");
+        const QString confirm = QStringLiteral("Take Over");
+        const QString cancel = QStringLiteral("Cancel");
+        const QList<int> click;
+        QTest::newRow("take-over") << takeover << confirm << click << true;
+        QTest::newRow("cancel") << takeover << cancel << click << false;
+        QTest::newRow("escape") << takeover << QString() << QList<int>{Qt::Key_Escape} << false;
+        QTest::newRow("takeover-default-return") << takeover << confirm << QList<int>{Qt::Key_Return} << true;
+        QTest::newRow("takeover-default-enter") << takeover << confirm << QList<int>{Qt::Key_Enter} << true;
+        QTest::newRow("takeover-tab-return") << takeover << cancel
+            << QList<int>{Qt::Key_Tab, Qt::Key_Return} << false;
+        QTest::newRow("takeover-backtab-enter") << takeover << cancel
+            << QList<int>{Qt::Key_Backtab, Qt::Key_Enter} << false;
+        QTest::newRow("takeover-tab-back") << takeover << confirm
+            << QList<int>{Qt::Key_Tab, Qt::Key_Backtab, Qt::Key_Return} << true;
+        QTest::newRow("trust-replacement") << trust << QString("Trust Replacement Host") << click << true;
+        QTest::newRow("trust-cancel") << trust << cancel << click << false;
+        QTest::newRow("trust-escape") << trust << QString() << QList<int>{Qt::Key_Escape} << false;
+        QTest::newRow("trust-default-return") << trust << cancel << QList<int>{Qt::Key_Return} << false;
+        QTest::newRow("trust-default-enter") << trust << cancel << QList<int>{Qt::Key_Enter} << false;
     }
 
     void responsiveConsent()
     {
         QFETCH(QString, buttonText);
         QFETCH(QString, componentName);
+        QFETCH(QList<int>, keys);
         QFETCH(bool, accepted);
         QQmlEngine engine;
         QSignalSpy warnings(&engine, &QQmlEngine::warnings);
@@ -110,19 +126,35 @@ private slots:
         const int ticks = root->property("ticks").toInt();
         QTRY_VERIFY(root->property("ticks").toInt() >= ticks + 3);
         QVERIFY(waiting.wait_for(std::chrono::milliseconds(0)) == std::future_status::timeout);
-        if (buttonText.isEmpty()) QTest::keyClick(window, Qt::Key_Escape);
-        else if (buttonText == "Return") QTest::keyClick(window, Qt::Key_Return);
-        else {
-            auto *footer = qvariant_cast<QObject*>(dialog->property("footer"));
-            QVERIFY(footer);
-            QQuickItem *button = nullptr;
-            for (auto *item : footer->findChildren<QQuickItem*>()) {
-                if (item->property("text").toString() == buttonText &&
-                        item->metaObject()->indexOfSignal("clicked()") >= 0) { button = item; break; }
-            }
+        auto *footer = qvariant_cast<QObject*>(dialog->property("footer"));
+        QVERIFY(footer);
+        const auto buttons = footer->findChildren<QQuickItem*>();
+        QQuickItem *button = nullptr;
+        for (auto *item : buttons) {
+            if (item->property("text").toString() == buttonText &&
+                    item->metaObject()->indexOfSignal("clicked()") >= 0) { button = item; break; }
+        }
+        if (keys.isEmpty()) {
             QVERIFY(button);
             QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
                 button->mapToScene(QPointF(button->width()/2, button->height()/2)).toPoint());
+        }
+        for (int key : keys) {
+            const auto modifiers = key == Qt::Key_Backtab ? Qt::ShiftModifier :
+                                   key == Qt::Key_Enter ? Qt::KeypadModifier : Qt::NoModifier;
+            if (key == Qt::Key_Return || key == Qt::Key_Enter) {
+                QVERIFY(button);
+                QCOMPARE(window->activeFocusItem(), button);
+                if (componentName == "SessionTakeoverDialog") {
+                    for (auto *item : buttons)
+                        QCOMPARE(item->property("primary").toBool(), item == button);
+                    QKeyEvent repeat(QEvent::KeyPress, key, modifiers, QString(), true);
+                    QCoreApplication::sendEvent(window, &repeat);
+                    QCOMPARE(root->property("choice").toInt(), -1);
+                    QVERIFY(dialog->property("opened").toBool());
+                }
+            }
+            QTest::keyClick(window, static_cast<Qt::Key>(key), modifiers);
         }
         QTRY_COMPARE(root->property("choice").toInt(), accepted ? 1 : 0);
         QTRY_VERIFY(!dialog->property("visible").toBool());
