@@ -31,62 +31,47 @@ struct SettingsView: View {
     @State private var page: Page = .general
 
     var body: some View {
-        VStack(spacing: 8) {
-            Picker("Settings", selection: $page) {
-                ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .padding(.horizontal, 26)
-            Form {
-                switch page {
-                case .general: general
-                case .network: network
+        PlankSettingsForm(title: "Settings", pages: Page.allCases, selection: $page) {
+            switch page {
+            case .general: general
+            case .network: network
 #if PLANK_TABLET_RELAY
-                case .tablet: tablet
+            case .tablet: tablet
 #endif
 #if PLANK_PENCIL_RELAY_RECEIVER
-                case .pencil: PlankPencilRelaySettings(receiver: client.pencilRelay)
+            case .pencil: PlankPencilRelaySettings(receiver: client.pencilRelay)
 #endif
-                case .diagnostics: diagnostics
-                }
+            case .diagnostics: diagnostics
             }
-            .id(page)
         }
         .onChange(of: timingCapture) { _, enabled in
             PlankTimingCapture.shared.setEnabled(enabled)
         }
         .navigationTitle("Settings")
-        .frame(minWidth: 740, idealWidth: 800, minHeight: 510, idealHeight: 610)
 #if PLANK_TABLET_RELAY
         .onAppear { relayHandoff.reloadRegistry() }
 #endif
     }
 
     @ViewBuilder private var general: some View {
-        Section {
+        Section("Audio") {
             Toggle("Also play on workstation speakers", isOn: $playAudioOnHost)
-        } header: { Text("Audio") } footer: {
-            Text("Applies to the next connection. Adjust headset volume in Session controls.")
+                .accessibilityHint("Applies to the next connection.")
         }
-        Section {
+        Section("Physical keyboard") {
             Picker("Keyboard type", selection: $keyboardFunctionKeyMode) {
                 ForEach(KeyboardFunctionKeyMode.allCases) { mode in
                     Text(mode.title).tag(mode.rawValue)
                 }
-            }.pickerStyle(.menu)
-        } header: { Text("Physical keyboard") } footer: {
-            Text(keyboardFunctionKeyMode == KeyboardFunctionKeyMode.appleExtended.rawValue ?
-                 "Apple F13 through F24 send their own key codes." :
-                 "The top-right keys act as Print Screen, Scroll Lock and Pause.")
+            }
+            .pickerStyle(.menu)
+            .accessibilityHint(keyboardFunctionKeyMode == KeyboardFunctionKeyMode.appleExtended.rawValue ?
+                "Apple F13 through F24 send their own key codes." :
+                "The top-right keys act as Print Screen, Scroll Lock and Pause.")
         }
         Section("About") {
             let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
-            let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
-            LabeledContent("PLANK Vision", value: "\(version) (\(build))")
-            if let branch = Bundle.main.infoDictionary?["PLANKBuildBranch"] as? String,
-               !branch.isEmpty, branch != "main" {
-                LabeledContent("Branch", value: branch)
-            }
+            LabeledContent("PLANK Vision", value: version)
         }
     }
 
@@ -126,6 +111,13 @@ struct SettingsView: View {
             Toggle("Record video timing capture", isOn: $timingCapture)
         } header: { Text("Session log") } footer: {
             Text("Logs frame sizes, arrival, decode and presentation times once a second for up to 15 minutes. No picture or sound is recorded.")
+        }
+        Section {
+            LabeledContent("Build", value: Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown")
+            if let branch = Bundle.main.infoDictionary?["PLANKBuildBranch"] as? String,
+               !branch.isEmpty, branch != "main" {
+                LabeledContent("Branch", value: branch)
+            }
         }
     }
 

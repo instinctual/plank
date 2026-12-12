@@ -100,26 +100,15 @@ struct AddHostView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 8) {
-                Picker("Bookmark", selection: $page) {
-                    ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 26)
-                .onChange(of: page) { _, _ in focusedField = nil }
-                Form {
-                    switch page {
-                    case .connection: connectionSection
-                    case .displays: displaySection
-                    case .video: videoSection
-                    }
-                }
-                .id(page)
-                if let videoProblem {
-                    Label(videoProblem, systemImage: "exclamationmark.triangle")
-                        .font(.callout).foregroundStyle(.orange).padding(.bottom, 12)
+            PlankSettingsForm(title: "Bookmark", pages: Page.allCases, selection: $page,
+                              warning: videoProblem) {
+                switch page {
+                case .connection: connectionSection
+                case .displays: displaySection
+                case .video: videoSection
                 }
             }
+            .onChange(of: page) { _, _ in focusedField = nil }
             .navigationTitle(editingHost == nil ? "Add Workstation" : "Edit Workstation")
             .task(id: [endpoint, port]) {
                 detectedMac = nil
@@ -141,6 +130,7 @@ struct AddHostView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button(editingHost == nil ? "Add" : "Save") { requestSave() }
                     .disabled(!canSave || saving)
+                    .buttonStyle(.borderedProminent)
                 }
             }
             .disabled(saving)
@@ -177,7 +167,6 @@ struct AddHostView: View {
                 Text("This removes the saved workstation from PLANK.")
             }
         }
-        .frame(minWidth: 660, idealWidth: 740, minHeight: 510, idealHeight: 610)
     }
 
     @ViewBuilder private var connectionSection: some View {
@@ -215,7 +204,10 @@ struct AddHostView: View {
                 Picker("Layout", selection: $useSecondDisplay) {
                     Text("One display").tag(false)
                     Text("Two displays").tag(true)
-                }.pickerStyle(.segmented)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .listRowBackground(Color.clear)
             }
             resolution(selectedSecondDisplay == nil ? "Resolution" : "Display 1 · Left", $displaySize)
             if selectedSecondDisplay != nil { resolution("Display 2 · Right", $secondDisplaySize) }
@@ -231,8 +223,6 @@ struct AddHostView: View {
                 Text("The two displays can be up to 8192 pixels wide together.").foregroundStyle(.orange)
             } else if isMac {
                 Text("ScreenCaptureKit uses one display at 60 fps.")
-            } else if selectedSecondDisplay != nil {
-                Text("Both displays share one window, aligned along the top.")
             }
         }
     }
@@ -261,7 +251,7 @@ struct AddHostView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(height: 128)
+        .frame(height: 166)
         .padding(.vertical, 8)
     }
 
@@ -321,10 +311,10 @@ struct AddHostView: View {
                 }
             }), in: Double(StreamBitrate.minimumKbps)...Double(StreamBitrate.maximumKbps),
                step: Double(StreamBitrate.stepKbps))
+            .tint(.cyan)
             .accessibilityLabel("Encoder target")
             .accessibilityValue(StreamBitrate.megabitsLabel(target))
-        } footer: {
-            Text("Adjustments during a session apply until you disconnect.")
+            .accessibilityHint("Adjustments during a session apply until you disconnect.")
         }
     }
 
