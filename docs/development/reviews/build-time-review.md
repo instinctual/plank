@@ -213,10 +213,44 @@ changes. The [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/4
 also needs separate ordinary, instrumented and Wayland runs. Its former
 frontend identity variants used a compiler definition with no consumers.
 
-For the next measurement, compare a fresh Rocky FFmpeg build with a repeat
-after the new key is populated. Check compiler hits separately from
-dependency restores and measure the elapsed time for each product. The
-figures above predate the follow-up changes.
+The [first run on main](https://github.com/instinctual/plank/actions/runs/48904529295)
+spent 81 seconds bootstrapping the Rocky dependencies, including the new
+FFmpeg build. The subsequent jobs below restored that FFmpeg tree and
+verified its patches.
+
+## Desktop development checks
+
+These timings cover checkout through job completion, excluding queue waits.
+They include different runner speeds and cache hit rates. Each link points
+to the individual successful job. The initial combined runs also contained
+Mac failures, corrected and retested separately.
+
+| Product | Development | Full | Development time saved |
+| --- | ---: | ---: | ---: |
+| Ubuntu Client | [3m 25s](https://github.com/instinctual/plank/actions/runs/48907832478/job/150415456385) | [11m 28s](https://github.com/instinctual/plank/actions/runs/48907884787/job/150415638314) | 8m 03s |
+| Rocky Host | [3m 42s](https://github.com/instinctual/plank/actions/runs/48907832478/job/150415456389) | [7m 12s](https://github.com/instinctual/plank/actions/runs/48907884787/job/150415638145) | 3m 30s |
+| Mac Client | [5m 42s](https://github.com/instinctual/plank/actions/runs/48908228393/job/150416828789) | [6m 37s](https://github.com/instinctual/plank/actions/runs/48908241155/job/150416849121) | 55s |
+| Mac Host | [4m 35s](https://github.com/instinctual/plank/actions/runs/48908082372/job/150416299017) | [6m 03s](https://github.com/instinctual/plank/actions/runs/48908237599/job/150416810762) | 1m 28s |
+
+The full Linux jobs produced the RPM and DEB. Mac jobs ran unsigned. The
+[development option](../build/github-builds.md#fast-development-builds)
+kept the existing caches read-only and skipped installer uploads.
+
+In full validation, both Ubuntu launcher groups completed in 31 seconds
+with the Wayland job taking 16 of those seconds. The Mac Client's 29-second
+connectivity suite overlapped its 31-second controls group. Mac Host
+registry and display checks took 35 and 51 seconds concurrently. The
+three isolated preview groups took 63, 82 and 36 seconds concurrently.
+The two cross-user handoff tests then ran in sequence and the negative
+control detected the expected port conflict.
+
+The [Mac Host development repeat](https://github.com/instinctual/plank/actions/runs/48909025408/job/150419486282)
+ran on another worker after the full build saved its compiler snapshot.
+It took 3m 36s, with 138 hits and zero misses among cacheable requests.
+The initial development run had 92 hits and 46 misses. Both runs verified
+that changing an Objective-C header produced a different object. These
+numbers exclude non-cacheable commands such as linking. Runner speed also
+varies, so the timing difference cannot be attributed to the cache alone.
 
 ## Shorter checks during development
 

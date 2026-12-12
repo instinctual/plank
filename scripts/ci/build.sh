@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 role=${1:?product role required}
+development=${PLANK_CI_DEVELOPMENT:-false}
+case $development in
+  true)
+    bash "$PLANK_SOURCE_ROOT/scripts/ci/require-development.sh"
+    echo "### $role development build — focused checks only, no installer or release qualification" >> "$GITHUB_STEP_SUMMARY"
+    ;;
+  false) ;;
+  *) exit 2 ;;
+esac
 export CARGO_HOME="$PLANK_CARGO_ROOT" RUSTUP_HOME="$PLANK_RUSTUP_ROOT"
 export PATH="$CARGO_HOME/bin:$PATH"
 export CARGO_NET_OFFLINE=true
@@ -11,16 +20,20 @@ case $role in
     export PLANK_HOST_FFMPEG_BUILD="$PLANK_SOURCE_ROOT/apps/host/linux/third-party/build-deps/build"
     export PLANK_HOST_FFMPEG_ROOT="$PLANK_DEP_ROOT/host-ffmpeg"
     export PLANK_BOOST_SOURCE_DIR="$PLANK_DEP_ROOT/boost-1.92.0"
-    # Add the sanitizer runtimes after sealing prepared media dependencies.
-    dnf install -y --setopt=install_weak_deps=False \
-      gcc-toolset-14-libasan-devel gcc-toolset-14-libubsan-devel
     python3 "$PLANK_SOURCE_ROOT/tests/packaging/test-host-build-version.py"
-    CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc CXX=/opt/rh/gcc-toolset-14/root/usr/bin/g++ PLANK_NATIVE10_SANITIZERS=1 \
-      bash "$PLANK_SOURCE_ROOT/scripts/test/test-linux-native10.sh" "$PLANK_WORK_ROOT/native10-sanitizers"
-    bash "$PLANK_SOURCE_ROOT/scripts/test/build-linux-native10-probes.sh" "$PLANK_ARTIFACT_ROOT/qualification/native10"
-    mkdir -p "$PLANK_WORK_ROOT/tmp"
-    bash "$PLANK_SOURCE_ROOT/scripts/ci/test-linux-host-input.sh" "$PLANK_WORK_ROOT/host-build"
-    TMPDIR="$PLANK_WORK_ROOT/tmp" bash "$PLANK_SOURCE_ROOT/scripts/package/build-host-rpm.sh" "$PLANK_WORK_ROOT/host-build" "$PLANK_WORK_ROOT/host-package"
+    if [[ $development == true ]]; then
+      bash "$PLANK_SOURCE_ROOT/scripts/build/build-host-package-binaries.sh" --development "$PLANK_WORK_ROOT/host-build"
+    else
+      # Add the sanitizer runtimes after sealing prepared media dependencies.
+      dnf install -y --setopt=install_weak_deps=False \
+        gcc-toolset-14-libasan-devel gcc-toolset-14-libubsan-devel
+      CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc CXX=/opt/rh/gcc-toolset-14/root/usr/bin/g++ PLANK_NATIVE10_SANITIZERS=1 \
+        bash "$PLANK_SOURCE_ROOT/scripts/test/test-linux-native10.sh" "$PLANK_WORK_ROOT/native10-sanitizers"
+      bash "$PLANK_SOURCE_ROOT/scripts/test/build-linux-native10-probes.sh" "$PLANK_ARTIFACT_ROOT/qualification/native10"
+      mkdir -p "$PLANK_WORK_ROOT/tmp"
+      bash "$PLANK_SOURCE_ROOT/scripts/ci/test-linux-host-input.sh" "$PLANK_WORK_ROOT/host-build"
+      TMPDIR="$PLANK_WORK_ROOT/tmp" bash "$PLANK_SOURCE_ROOT/scripts/package/build-host-rpm.sh" "$PLANK_WORK_ROOT/host-build" "$PLANK_WORK_ROOT/host-package"
+    fi
     ;;
   linux-client)
     # Application-only USB headers: install after sealing prepared media
@@ -29,20 +42,30 @@ case $role in
     python3 "$PLANK_SOURCE_ROOT/tests/packaging/test-client-policy-upgrade.py"
     source "$PLANK_SOURCE_ROOT/scripts/package/client-package-identity.sh"
     plank_client_package_identity
-    # Qualify and build the exact ordinary Client once, then package that binary.
-    bash "$PLANK_SOURCE_ROOT/scripts/ci/test-qt-session.sh"
-    bash "$PLANK_SOURCE_ROOT/scripts/package/build-client-deb.sh" \
-      "$PLANK_WORK_ROOT/client-build/app/$client_package" "$PLANK_DEP_ROOT/client-ffmpeg" \
-      "$PLANK_WORK_ROOT/client-package" "$PLANK_SOURCE_ROOT/apps/client"
+    if [[ $development == true ]]; then
+      bash "$PLANK_SOURCE_ROOT/scripts/build/build-client-package-binaries.sh" --development \
+        "$PLANK_SOURCE_ROOT/apps/client" "$PLANK_DEP_ROOT/client-ffmpeg" "$PLANK_WORK_ROOT/client-build"
+    else
+      # Qualify and build the exact ordinary Client once, then package that binary.
+      bash "$PLANK_SOURCE_ROOT/scripts/ci/test-qt-session.sh"
+      bash "$PLANK_SOURCE_ROOT/scripts/package/build-client-deb.sh" \
+        "$PLANK_WORK_ROOT/client-build/app/$client_package" "$PLANK_DEP_ROOT/client-ffmpeg" \
+        "$PLANK_WORK_ROOT/client-package" "$PLANK_SOURCE_ROOT/apps/client"
+    fi
     ;;
   macos-host)
     source "$PLANK_SOURCE_ROOT/scripts/package/package-version.sh"
     plank_load_macos_host_package_version "$PLANK_SOURCE_ROOT"
     # Isolated installer filesystem fixture only; never install the product or
     # start its services on a builder. This also checks administrator log access.
-    sudo -n /bin/bash "$PLANK_SOURCE_ROOT/tests/packaging/macos-pkg-scripts.sh" --filesystem
+    if [[ $development == false ]]; then
+      sudo -n /bin/bash "$PLANK_SOURCE_ROOT/tests/packaging/macos-pkg-scripts.sh" --filesystem
+    fi
     PLANK_MACOS_SENDER_TIMING=1 bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-transport.sh" "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/transport"
-    if [[ ${PLANK_CI_SIGNED:-false} = true ]]; then
+    if [[ $development == true ]]; then
+      PLANK_MACOS_HOST_VERSION="$PLANK_PACKAGE_VERSION" bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-host.sh" \
+        --development "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/host-build" "$PLANK_WORK_ROOT/transport/release/libplank_transport.a"
+    elif [[ ${PLANK_CI_SIGNED:-false} = true ]]; then
       bash "$PLANK_SOURCE_ROOT/scripts/package/build-macos-host-pkg.sh" "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/host-package" "$PLANK_WORK_ROOT/transport/release/libplank_transport.a"
     else
       (
@@ -56,7 +79,9 @@ case $role in
   macos-client)
     bash "$PLANK_SOURCE_ROOT/scripts/test/build-macos-configuration.sh" "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/client-config-tests"
     export PLANK_MAC_CLIENT_DEPS="$PLANK_DEP_ROOT/macos-client" PLANK_QT_ROOT="$PLANK_DEP_ROOT/qt/6.10.2/macos"
-    if [[ ${PLANK_CI_SIGNED:-false} = true ]]; then
+    if [[ $development == true ]]; then
+      bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-client.sh" --development "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/client-build"
+    elif [[ ${PLANK_CI_SIGNED:-false} = true ]]; then
       bash "$PLANK_SOURCE_ROOT/scripts/package/build-macos-client-pkg.sh" "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/client-package"
     else
       bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-client.sh" "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/client-build"
@@ -65,7 +90,11 @@ case $role in
   *) exit 2 ;;
 esac
 test -z "$(git -C "$PLANK_SOURCE_ROOT" status --porcelain)"
-echo 'hosted_build_gate=pass hardware_acceptance=not-performed'
+if [[ $development == true ]]; then
+  echo 'development_checks=pass installer=none full_qualification=not-performed'
+else
+  echo 'hosted_build_gate=pass hardware_acceptance=not-performed'
+fi
 if [[ -n ${GITHUB_STEP_SUMMARY:-} ]]; then
   echo "Build and qualification took ${SECONDS}s for $role." >> "$GITHUB_STEP_SUMMARY"
 fi

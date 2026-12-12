@@ -8,6 +8,7 @@ fi
 source_root=$1
 source "$source_root/scripts/build/macos-host-target.sh"
 plank_macos_host_target
+source "$source_root/scripts/build/macos-host-objects.sh"
 auth_output=$2
 if [[ $(uname -s) != Darwin ||
       $(xcrun --sdk macosx --show-sdk-version | cut -d . -f 1) -lt 27 ]]; then
@@ -19,23 +20,24 @@ mkdir -p "$auth_output"
 xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -std=c11 -Wall -Wextra -Wpedantic -Werror \
     -I"$source_root/apps/host/macos/auth" "$source_root/tests/auth/macos-account-policy.c" \
     -o "$auth_output/account-policy-test"
-xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
+auth_flags=(-mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
+    -I"$source_root/apps/host/macos/auth")
+plank_macos_compile_objects "$auth_output/session" "${auth_flags[@]}" -- \
+    "$source_root/apps/host/macos/auth/authentication-session.m"
+xcrun clang "${auth_flags[@]}" \
     -framework Foundation -framework OpenDirectory -framework Security \
-    -I"$source_root/apps/host/macos/auth" \
     "$source_root/apps/host/macos/auth/account-verifier.m" \
     "$source_root/apps/host/macos/auth/account-channel.m" \
-    "$source_root/apps/host/macos/auth/authentication-session.m" \
+    "${PLANK_MACOS_OBJECTS[0]}" \
     "$source_root/probes/macos/account-verification.m" \
     -o "$auth_output/account-verification"
-xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
+xcrun clang "${auth_flags[@]}" \
     -framework Foundation -framework Security \
-    -I"$source_root/apps/host/macos/auth" \
     "$source_root/tests/auth/macos-account-channel.m" \
     -o "$auth_output/account-channel-test"
-xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
+xcrun clang "${auth_flags[@]}" \
     -framework Foundation -framework Security \
-    -I"$source_root/apps/host/macos/auth" \
-    "$source_root/apps/host/macos/auth/authentication-session.m" \
+    "${PLANK_MACOS_OBJECTS[0]}" \
     "$source_root/tests/auth/macos-authentication-session.m" \
     -o "$auth_output/authentication-session-test"
 "$auth_output/account-policy-test"

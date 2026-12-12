@@ -11,6 +11,7 @@ fi
 source_root=$1
 source "$source_root/scripts/build/macos-host-target.sh"
 plank_macos_host_target
+source "$source_root/scripts/build/macos-host-objects.sh"
 output=$2
 archive=$3
 test -f "$archive"
@@ -20,22 +21,23 @@ if lsof -nP -iUDP:47494 >/dev/null 2>&1; then
 fi
 mkdir "$output"
 cd "$source_root"
-xcrun --sdk macosx clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
-    -Iapps/host/macos/input -Iprotocol/plank-transport/include \
-    apps/host/macos/input/input-events.m apps/host/macos/input/quartz-input.m tests/input/macos-user-activity.m \
+input_flags=(-mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
+    -Iapps/host/macos/input -Iprotocol/plank-transport/include)
+plank_macos_compile_objects "$output/events" "${input_flags[@]}" -- \
+    apps/host/macos/input/input-events.m apps/host/macos/input/quartz-input.m
+xcrun --sdk macosx clang "${input_flags[@]}" \
+    "${PLANK_MACOS_OBJECTS[@]}" tests/input/macos-user-activity.m \
     -framework Foundation -framework CoreGraphics -framework Carbon -framework AppKit -framework ApplicationServices -framework IOKit \
     -o "$output/user-activity"
 "$output/user-activity"
 shasum -a 256 apps/host/macos/input/input-events.{h,m} tests/input/macos-input-events.m
-xcrun --sdk macosx clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
-    -Iapps/host/macos/input -Iprotocol/plank-transport/include \
-    apps/host/macos/input/input-events.m apps/host/macos/input/quartz-input.m tests/input/macos-input-events.m \
+xcrun --sdk macosx clang "${input_flags[@]}" \
+    "${PLANK_MACOS_OBJECTS[@]}" tests/input/macos-input-events.m \
     -framework Foundation -framework CoreGraphics -framework Carbon -framework AppKit -framework ApplicationServices -framework IOKit \
     -Wl,-sectcreate,__CGPreLoginApp,__cgpreloginapp,/dev/null -o "$output/input-events"
 "$output/input-events"
-xcrun --sdk macosx clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
-    -Iapps/host/macos/input -Iprotocol/plank-transport/include \
-    apps/host/macos/input/input-events.m tests/input/macos-pen-events.m \
+xcrun --sdk macosx clang "${input_flags[@]}" \
+    "${PLANK_MACOS_OBJECTS[0]}" tests/input/macos-pen-events.m \
     -framework Foundation -framework CoreGraphics -framework Carbon -framework AppKit \
     -o "$output/pen-events"
 "$output/pen-events"

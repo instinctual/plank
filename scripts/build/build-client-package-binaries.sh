@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 
 set -euo pipefail
+development=false
+if [[ ${1:-} == --development ]]; then
+    bash "$(dirname -- "${BASH_SOURCE[0]}")/../ci/require-development.sh"
+    development=true
+    shift
+fi
 
 if (($# < 2 || $# > 3)); then
   echo "usage: $0 PLANK_CLIENT_SOURCE_DIR FFMPEG_WORK_DIR [BUILD_DIR]" >&2
@@ -1593,7 +1599,12 @@ echo "client_no_video_reconnect_status_gate=pass"
 
 bookmark_test_build="$build_dir/tests/bookmark"
 mkdir "$bookmark_test_build"
-for bookmark_test in launchersizing bookmarks outputtopology hostchoices changelog authenticationtakeover hosttruststore hosttlsguard internetconnectivity plankpresentation; do
+bookmark_suites=(launchersizing bookmarks outputtopology hostchoices changelog authenticationtakeover
+                 hosttruststore hosttlsguard internetconnectivity plankpresentation)
+if [[ $development == true ]]; then
+  bookmark_suites=(launchersizing bookmarks outputtopology hosttlsguard plankpresentation)
+fi
+for bookmark_test in "${bookmark_suites[@]}"; do
   mkdir "$bookmark_test_build/$bookmark_test"
   qmake6 "$source_dir/tests/$bookmark_test/$bookmark_test.pro" \
     -o "$bookmark_test_build/$bookmark_test/Makefile"
@@ -1603,23 +1614,25 @@ for bookmark_test in launchersizing bookmarks outputtopology hostchoices changel
     QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
     "$bookmark_test_build/$bookmark_test/$bookmark_test"
 done
-mkdir "$bookmark_test_build/persistence"
-qmake6 "$repo_dir/tests/protocol/macos-client-discovery.pro" \
-  "PLANK_CLIENT_SOURCE=$source_dir" \
-  -o "$bookmark_test_build/persistence/Makefile"
-make -C "$bookmark_test_build/persistence" -j"$(nproc)"
-"$bookmark_test_build/persistence/macos-client-discovery" \
-  "$repo_dir/tests/protocol/macos-server-information.xml"
-mkdir "$bookmark_test_build/tls-launch"
-qmake6 "$repo_dir/tests/protocol/macos-client-launch.pro" \
-  "PLANK_CLIENT_SOURCE=$source_dir" \
-  -o "$bookmark_test_build/tls-launch/Makefile"
-make -C "$bookmark_test_build/tls-launch" -j"$(nproc)"
-python3 "$repo_dir/tests/auth/macos-client-launch.py" \
-  --client "$bookmark_test_build/tls-launch/macos-client-launch" \
-  --topology "$repo_dir/tests/protocol/macos-output-topology-v13.json" \
-  --certificate-config "$repo_dir/probes/macos/https-cert.cnf"
-echo "client_host_aware_bookmark_test=pass"
+if [[ $development == false ]]; then
+  mkdir "$bookmark_test_build/persistence"
+  qmake6 "$repo_dir/tests/protocol/macos-client-discovery.pro" \
+    "PLANK_CLIENT_SOURCE=$source_dir" \
+    -o "$bookmark_test_build/persistence/Makefile"
+  make -C "$bookmark_test_build/persistence" -j"$(nproc)"
+  "$bookmark_test_build/persistence/macos-client-discovery" \
+    "$repo_dir/tests/protocol/macos-server-information.xml"
+  mkdir "$bookmark_test_build/tls-launch"
+  qmake6 "$repo_dir/tests/protocol/macos-client-launch.pro" \
+    "PLANK_CLIENT_SOURCE=$source_dir" \
+    -o "$bookmark_test_build/tls-launch/Makefile"
+  make -C "$bookmark_test_build/tls-launch" -j"$(nproc)"
+  python3 "$repo_dir/tests/auth/macos-client-launch.py" \
+    --client "$bookmark_test_build/tls-launch/macos-client-launch" \
+    --topology "$repo_dir/tests/protocol/macos-output-topology-v13.json" \
+    --certificate-config "$repo_dir/probes/macos/https-cert.cnf"
+  echo "client_host_aware_bookmark_test=pass"
+fi
 
 export PKG_CONFIG_PATH="${ffmpeg_prefix}/lib/pkgconfig"
 export LD_LIBRARY_PATH="${ffmpeg_prefix}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
@@ -1628,44 +1641,46 @@ export LD_LIBRARY_PATH="${ffmpeg_prefix}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PAT
   exit 1
 }
 
-echo "client_render_shutdown_gate=pass"
+if [[ $development == false ]]; then
+  echo "client_render_shutdown_gate=pass"
 
-mkdir -p "$build_dir/tests"
-c++ -std=c++17 -Wall -Wextra -Werror -I"$source_dir/app/streaming" \
-  "$repo_dir/tests/auth/client-reconnect-policy.cpp" -o "$build_dir/tests/client-reconnect-policy"
-"$build_dir/tests/client-reconnect-policy"
-c++ -std=c++17 -Wall -Wextra -Werror -I"$source_dir/app/streaming" \
-  -I"$source_dir/streaming-core/src" \
-  -I"$repo_dir/protocol/plank-transport/include" \
-  "$repo_dir/tests/video/decoder-policy.cpp" -o "$build_dir/tests/decoder-policy"
-"$build_dir/tests/decoder-policy"
-c++ -std=c++17 -Wall -Wextra -Werror -I"$source_dir/app/streaming" \
-  "$repo_dir/tests/video/client-hardware-formats.cpp" $(pkg-config --cflags --libs libavcodec libavutil) \
-  -o "$build_dir/tests/client-hardware-formats"
-"$build_dir/tests/client-hardware-formats"
+  mkdir -p "$build_dir/tests"
+  c++ -std=c++17 -Wall -Wextra -Werror -I"$source_dir/app/streaming" \
+    "$repo_dir/tests/auth/client-reconnect-policy.cpp" -o "$build_dir/tests/client-reconnect-policy"
+  "$build_dir/tests/client-reconnect-policy"
+  c++ -std=c++17 -Wall -Wextra -Werror -I"$source_dir/app/streaming" \
+    -I"$source_dir/streaming-core/src" \
+    -I"$repo_dir/protocol/plank-transport/include" \
+    "$repo_dir/tests/video/decoder-policy.cpp" -o "$build_dir/tests/decoder-policy"
+  "$build_dir/tests/decoder-policy"
+  c++ -std=c++17 -Wall -Wextra -Werror -I"$source_dir/app/streaming" \
+    "$repo_dir/tests/video/client-hardware-formats.cpp" $(pkg-config --cflags --libs libavcodec libavutil) \
+    -o "$build_dir/tests/client-hardware-formats"
+  "$build_dir/tests/client-hardware-formats"
 
-c++ -std=c++17 -Wall -Wextra -Werror -I"$source_dir/app/streaming/audio" \
-  "$repo_dir/tests/audio/client-microphone-clock.cpp" -o "$build_dir/tests/client-microphone-clock"
-"$build_dir/tests/client-microphone-clock"
-mkdir -p "$build_dir/tests/client-microphone"
-(
-  cd "$build_dir/tests/client-microphone"
-  qmake6 "$repo_dir/tests/audio/client-microphone.pro" "PLANK_CLIENT_SOURCE=$source_dir" CONFIG+=release
-  make -j2
-  timeout 30 ./client-microphone
-)
-mkdir -p "$build_dir/tests/client-microphone-timed"
-(
-  cd "$build_dir/tests/client-microphone-timed"
-  qmake6 "$repo_dir/tests/audio/client-microphone.pro" "PLANK_CLIENT_SOURCE=$source_dir" PLANK_TIMED_CAPTURE_TEST=1 CONFIG+=release
-  make -j2
-  timeout 30 ./client-microphone
-)
+  c++ -std=c++17 -Wall -Wextra -Werror -I"$source_dir/app/streaming/audio" \
+    "$repo_dir/tests/audio/client-microphone-clock.cpp" -o "$build_dir/tests/client-microphone-clock"
+  "$build_dir/tests/client-microphone-clock"
+  mkdir -p "$build_dir/tests/client-microphone"
+  (
+    cd "$build_dir/tests/client-microphone"
+    qmake6 "$repo_dir/tests/audio/client-microphone.pro" "PLANK_CLIENT_SOURCE=$source_dir" CONFIG+=release
+    make -j2
+    timeout 30 ./client-microphone
+  )
+  mkdir -p "$build_dir/tests/client-microphone-timed"
+  (
+    cd "$build_dir/tests/client-microphone-timed"
+    qmake6 "$repo_dir/tests/audio/client-microphone.pro" "PLANK_CLIENT_SOURCE=$source_dir" PLANK_TIMED_CAPTURE_TEST=1 CONFIG+=release
+    make -j2
+    timeout 30 ./client-microphone
+  )
 
-PLANK_CLIENT_SOURCE="$source_dir" bash "$repo_dir/scripts/test/test-native-camera-capture.sh" \
-  "$build_dir/tests/native-camera"
-bash "$repo_dir/scripts/test/test-client-camera-session.sh" "$repo_dir" "$source_dir" \
-  "$build_dir/tests/camera-session"
+  PLANK_CLIENT_SOURCE="$source_dir" bash "$repo_dir/scripts/test/test-native-camera-capture.sh" \
+    "$build_dir/tests/native-camera"
+  bash "$repo_dir/scripts/test/test-client-camera-session.sh" "$repo_dir" "$source_dir" \
+    "$build_dir/tests/camera-session"
+fi
 
 mkdir -p "$build_dir"
 (
@@ -1683,6 +1698,11 @@ client_binary="${build_dir}/app/${client_package}"
   echo "PLANK client package binary was not produced" >&2
   exit 1
 }
+if [[ $development == true ]]; then
+  QT_QPA_PLATFORM=offscreen timeout 20 "$client_binary" --version
+  plank_client_require_session_runtime "$source_dir" --binary "$client_binary"
+  exit 0
+fi
 # Validate inclusive coordinates and ordered edge drags through the exact
 # queued input library linked into this candidate, without a desktop or host.
 mkdir -p "$build_dir/tests"

@@ -46,6 +46,7 @@ BUILD_INPUTS = {
         'scripts/package/build-macos-host-pkg.sh', 'scripts/build/build-macos-host.sh',
         'scripts/build/build-macos-transport.sh', 'scripts/test/build-macos-preview.sh',
         'scripts/build/macos-host-target.sh', 'scripts/test/build-macos-display-recovery.sh',
+        'scripts/build/macos-host-objects.sh', 'scripts/test/test-macos-host-objects.sh',
         'scripts/test/build-macos-agent-registry.sh', 'scripts/test/build-macos-auth.sh',
         'scripts/test/build-macos-camera-device.sh', 'scripts/test/build-macos-native-camera-sample.sh',
         'scripts/test/build-macos-input.sh', 'scripts/test/build-macos-display-layout.sh',
@@ -61,6 +62,7 @@ BUILD_INPUTS = {
         'scripts/build/macos-client-target.sh', 'scripts/build/relocate-openssl-pc.py',
         'scripts/test/test-macos-qt-metal.sh', 'scripts/test/test-macos-metal-scaling.sh',
         'scripts/test/build-macos-client-permissions.sh',
+        'tests/packaging/test-macos-quit-lifecycle.py', 'tests/packaging/test-macos-keyboard-capture.py',
         'apps/client/app/deploy/linux/ffmpeg-patches/0002-videotoolbox-require-hevc-hardware.patch',
     },
 }
@@ -111,6 +113,7 @@ SHARED_INPUTS = {
     'tests/packaging/test-client-ffmpeg-identity.py': CLIENTS,
     'scripts/test/run-plank-transport-native-loopback.sh': HOSTS,
     'scripts/test/run-source-first-fec.sh': HOSTS,
+    'scripts/test/parallel-tests.sh': ('linux-client', 'macos-host', 'macos-client'),
     'tests/packaging/macos-host-configuration.m': MAC_PRODUCTS,
     'scripts/build/desktop-ffmpeg.lock': ('linux-host', 'linux-client', 'macos-client'),
 }
@@ -206,14 +209,34 @@ def validate_dispatch(inputs):
         raise ValueError('The fullscreen probe requires signing')
     if inputs.get('macos_host_min_os') == '27.0' and product != 'macos-host':
         raise ValueError('The 27.0 comparison is for macos-host only')
+    if inputs.get('development') in (True, 'true') and (
+            product not in PRODUCTS or signed or inputs.get('clean_bootstrap') in (True, 'true')
+            or inputs.get('macos_host_min_os', '26.7') != '26.7'):
+        raise ValueError('Development checks require one unsigned desktop product and standard build settings')
+
+
+def development_build(event, event_name, ref):
+    """Opt in by naming a scratch branch dev-*, or selecting a manual check."""
+    branch = ref.removeprefix('refs/heads/')
+    default = event.get('repository', {}).get('default_branch')
+    feature = (ref.startswith('refs/heads/') and branch and default and branch not in (default, 'main', 'release')
+               and not branch.startswith(('release/', 'release-', 'releases/')))
+    if event_name == 'workflow_dispatch' and event['inputs'].get('development') in (True, 'true'):
+        if not feature:
+            raise ValueError('Development checks require a feature branch')
+        return True
+    return bool(feature and event_name == 'push' and branch.startswith('dev-') and len(branch) > 4)
 
 
 if __name__ == '__main__':
     event = json.loads(Path(os.environ['GITHUB_EVENT_PATH']).read_text())
     if os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch':
         validate_dispatch(event['inputs'])
+    development = development_build(event, os.environ['GITHUB_EVENT_NAME'], os.environ['GITHUB_REF'])
     products = select(event, os.environ['GITHUB_EVENT_NAME'], os.environ['GITHUB_SHA'])
     with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+        output.write('development=' + str(development).lower() + '\n')
         output.write('products=' + json.dumps(products) + '\n')
         output.write('macos=' + json.dumps([p.removeprefix('macos-') for p in products if p.startswith('macos-')]) + '\n')
     print('Selected build jobs:', ', '.join(products) or 'none for the desktop build')
+    print('Desktop scope:', 'development checks only' if development else 'full')

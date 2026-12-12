@@ -9,6 +9,7 @@ fi
 source_root=$1
 source "$source_root/scripts/build/macos-host-target.sh"
 plank_macos_host_target
+source "$source_root/scripts/build/macos-host-objects.sh"
 video_build=$2
 transport_library=$3
 if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ||
@@ -45,8 +46,8 @@ xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -W
     -framework Foundation -framework Security -framework SystemConfiguration \
     -framework CoreFoundation -framework CoreMedia -framework CoreVideo \
     -framework VideoToolbox -lpthread -lm -o "$video_build/native-video"
-xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
-    -Iapps/host/macos/auth -Iapps/host/macos/control -Iapps/host/macos/media -Iapps/host/macos/input -Iapps/host/macos/session -Itests/input -Iprotocol/plank-transport/include \
+plank_macos_compile_objects "$video_build/session-objects" -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new \
+    -Iapps/host/macos/auth -Iapps/host/macos/control -Iapps/host/macos/media -Iapps/host/macos/input -Iapps/host/macos/session -Itests/input -Iprotocol/plank-transport/include -- \
     apps/host/macos/session/agent-registry.m apps/host/macos/session/agent-connection.m \
     apps/host/macos/auth/authentication-session.m apps/host/macos/control/fixed-capture.m \
     apps/host/macos/media/native-video.m apps/host/macos/media/preview-session.m apps/host/macos/media/clipboard-sync.m \
@@ -54,7 +55,8 @@ xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -W
     apps/host/macos/media/reverse-media-clock.m apps/host/macos/media/microphone-session.m apps/host/macos/audio-device/microphone-producer.m \
     apps/host/macos/media/screen-capture.m apps/host/macos/audio-device/output-route.m apps/host/macos/media/native-audio.m apps/host/macos/media/opus-encoder.m apps/host/macos/media/audio-tap.m \
     apps/host/macos/input/input-events.m apps/host/macos/input/native-input.m apps/host/macos/input/quartz-input.m \
-    tests/auth/macos-preview-session.m tests/input/macos-fake-input.m "$transport_library" \
+    tests/auth/macos-preview-session.m tests/input/macos-fake-input.m
+xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc "${PLANK_MACOS_OBJECTS[@]}" "$transport_library" \
     -framework Foundation -framework Security -framework SystemConfiguration \
     -framework CoreFoundation -framework CoreMedia -framework CoreGraphics \
     -framework CoreVideo -framework VideoToolbox -framework ScreenCaptureKit -framework AudioToolbox -framework CoreAudio \

@@ -11,28 +11,31 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 ## Build status and next work
 
-The first build-efficiency pass merged at
-`8464b971e7a90772c0eca344ce6c7d90c7ea94f3`. The
-[desktop jobs](https://github.com/instinctual/plank/actions/runs/48896323275),
-[native Apple matrix](https://github.com/instinctual/plank/actions/runs/48896323183),
-[Setup](https://github.com/instinctual/plank/actions/runs/48896323181) and
-[relay packages](https://github.com/instinctual/plank/actions/runs/48896323311)
-passed on main. The [timings](docs/development/reviews/build-time-review.md)
-distinguish runner waits, bootstrap and product tests.
+The [desktop jobs](https://github.com/instinctual/plank/actions/runs/48904529295),
+[native Apple matrix](https://github.com/instinctual/plank/actions/runs/48904529194),
+[relay](https://github.com/instinctual/plank/actions/runs/48904529273) and
+[scheduled compiler cleanup](https://github.com/instinctual/plank/actions/runs/48908783299)
+passed on main at `132972b563688ade6ebf348cfc15a31a27bf814d`. Rocky restored the new
+FFmpeg cache on both subsequent builds.
 
-The follow-up build review starts from
-`4750f77b8e32b8484347e61f4a01f837b2f33303`. It preserves the package version,
-runtime code, compiler cache identities and all 13 external revisions below.
-A clean local fixture verified the pinned checkouts, cache selection, build
-scripts and CI tests. The [hosted guide](docs/development/build/github-builds.md)
-describes the new checkout and cache rules.
+The `dev-build-speed` work keeps all 13 external pins, application code and
+versions unchanged. See [development builds](docs/development/build/github-builds.md#fast-development-builds)
+for the opt-in branch prefix and dispatch flag. Development jobs compile
+the actual desktop product with focused tests. They only read caches and
+produce no packages. A normal manual dispatch on the same branch runs the
+full checks. Pull requests, main, tags and signed builds retain full coverage.
 
-- Verify the four desktop products and all five native Apple targets on
-  Actions. Repeat Rocky to confirm the new FFmpeg key restores after its
-  initial build. Exercise both transport platforms and Vulkan through
-  `dependency-tests`. Check the first scheduled compiler cleanup.
+- Linux build inputs were tested at `b5ebc2c57d4b7c18d4e05cc5b8d73b04a5b621a6`.
+  The initial combined runs failed on Mac checks. The Mac Host compiler
+  invocation was corrected at `85834621b132ed078e031af1e8373257dea97443`.
+  Both Mac lifecycle checks now inspect suite membership independently of
+  line wrapping at `a9c6246faa90c013f92bf92c18922dbed865dd97`.
+  All four products passed development and full jobs. A repeat Mac Host
+  development job restored all 138 cacheable compilations. See the
+  [job timings](docs/development/reviews/build-time-review.md#desktop-development-checks).
 - Signing, TestFlight and installed hardware qualification remain separate.
-  The local release catalog is unchanged.
+  The local release catalog is unchanged. Standalone transport and Vulkan
+  qualification from the earlier cache review remains outstanding.
 
 Contributor signing branches and the PR comment build command have been
 retired. Deferred dependency PRs are

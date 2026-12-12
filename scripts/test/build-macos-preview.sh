@@ -8,6 +8,8 @@ fi
 source_root=$1
 source "$source_root/scripts/build/macos-host-target.sh"
 plank_macos_host_target
+source "$source_root/scripts/build/macos-host-objects.sh"
+source "$source_root/scripts/test/parallel-tests.sh"
 preview_build=$2
 archive=$3
 if [[ $(uname -s) != Darwin ||
@@ -21,9 +23,9 @@ fi
 mkdir -p "$preview_build"
 [[ -z $(ls -A "$preview_build") ]]
 cd "$source_root"
-common=(-O2 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new
-    -Iapps/host/macos/auth -Iapps/host/macos/control -Iapps/host/macos/media -Iapps/host/macos/input -Iapps/host/macos/session -Itests/input -Iprotocol/plank-transport/include
-    -framework Foundation -framework Security -framework SystemConfiguration -framework CoreFoundation
+compile=(-O2 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc -Wall -Wextra -Werror -Werror=unguarded-availability -Werror=unguarded-availability-new
+    -Iapps/host/macos/auth -Iapps/host/macos/control -Iapps/host/macos/media -Iapps/host/macos/input -Iapps/host/macos/session -Itests/input -Iprotocol/plank-transport/include)
+link=(-framework Foundation -framework Security -framework SystemConfiguration -framework CoreFoundation
     -framework CoreGraphics -framework AppKit -framework Network -framework CoreMedia
     -framework CoreVideo -framework ScreenCaptureKit -framework VideoToolbox -framework AudioToolbox -framework CoreAudio
     -framework Carbon -framework ApplicationServices -framework IOKit -Wl,-sectcreate,__CGPreLoginApp,__cgpreloginapp,/dev/null)
@@ -38,52 +40,61 @@ sources=(apps/host/macos/auth/authentication-session.m apps/host/macos/auth/grap
     apps/host/macos/media/native-audio.m apps/host/macos/media/opus-encoder.m apps/host/macos/media/audio-tap.m
     apps/host/macos/input/input-events.m apps/host/macos/input/native-input.m apps/host/macos/input/quartz-input.m
     probes/macos/https-auth.m)
-xcrun clang "${common[@]}" -DPLANK_MAC_PREVIEW_TEST -DPLANK_SYNTHETIC_AUTH_TEST \
-    "${sources[@]}" tests/input/macos-fake-input.m "$archive" -lpthread -lm -o "$preview_build/preview-synthetic"
-xcrun clang "${common[@]}" probes/macos/preview-receive.m "$archive" -lpthread -lm \
+# Both servers use identical synthetic flags. The negative control changes
+# one translation unit, so replace that object at the same link position.
+synthetic=("${compile[@]}" -DPLANK_MAC_PREVIEW_TEST -DPLANK_SYNTHETIC_AUTH_TEST)
+plank_macos_compile_objects "$preview_build/synthetic-objects" "${synthetic[@]}" -- \
+    "${sources[@]}" tests/input/macos-fake-input.m
+server_objects=("${PLANK_MACOS_OBJECTS[@]}")
+link_synthetic() {
+    xcrun clang -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" -fobjc-arc "${link[@]}" \
+        "${server_objects[@]}" "$archive" -lpthread -lm -o "$preview_build/$1"
+}
+link_synthetic preview-synthetic
+xcrun clang "${compile[@]}" "${link[@]}" probes/macos/preview-receive.m "$archive" -lpthread -lm \
     -o "$preview_build/preview-receive"
 if [[ ${4:-} = --synthetic-only ]]; then
-    # Each fixture owns a temporary identity and ephemeral loopback endpoints.
-    # Overlap the real expiry periods and collect both exits before continuing.
-    python3 tests/auth/macos-display-lease.py --server "$preview_build/preview-synthetic" --receiver "$preview_build/preview-receive" &
-    lease_pid=$!
-    status=0
-    python3 tests/auth/macos-display-retirement.py --server "$preview_build/preview-synthetic" --receiver "$preview_build/preview-receive" || status=$?
-    wait "$lease_pid" || status=$?
-    [[ $status == 0 ]] || exit "$status"
-    python3 tests/auth/macos-display-cancellation.py --server "$preview_build/preview-synthetic"
-    # Root is confined to synthetic loopback children and ephemeral identities;
-    # no installation, real authentication, display or input is exercised.
+    server="$preview_build/preview-synthetic"
+    receiver="$preview_build/preview-receive"
+    # Each lane owns its temporary identities, server processes and ephemeral
+    # loopback ports. Keep the privileged cross-UID rebind checks serial.
+    display_lease() {
+        python3 tests/auth/macos-display-lease.py --server "$server" --receiver "$receiver"
+        python3 tests/auth/macos-display-cancellation.py --server "$server"
+    }
+    display_retirement() {
+        python3 tests/auth/macos-display-retirement.py --server "$server" --receiver "$receiver"
+    }
+    https_auth() {
+        python3 tests/auth/macos-https-auth.py --server "$server" \
+            --config probes/macos/https-cert.cnf --preview-receiver "$receiver"
+        python3 tests/auth/macos-permission-admission.py --server "$server"
+    }
+    plank_parallel_tests "$preview_build/checks" display_lease display_retirement https_auth
     sudo -n "$(command -v python3)" tests/auth/macos-https-handoff.py \
-        --server "$preview_build/preview-synthetic" --config probes/macos/https-cert.cnf \
+        --server "$server" --config probes/macos/https-cert.cnf \
         --uid "$(id -u)" --gid "$(id -g)"
-    # Fault injection: the same real server with graceful TCP cancellation
-    # restored MUST fail cross-UID rebind specifically with EADDRINUSE.
-    # This test-only binary and synthetic TLS identity are never packaged.
-    graceful_sources=()
-    for source_file in "${sources[@]}"; do
-        if [[ $source_file = apps/host/macos/control/https-auth-server.m ]]; then
-            graceful_sources+=(tests/auth/macos-https-graceful-close.m)
-        else
-            graceful_sources+=("$source_file")
+    plank_macos_compile_objects "$preview_build/negative-control" "${synthetic[@]}" -- \
+        tests/auth/macos-https-graceful-close.m
+    replaced=0
+    for index in "${!sources[@]}"; do
+        if [[ ${sources[$index]} = apps/host/macos/control/https-auth-server.m ]]; then
+            server_objects[$index]=${PLANK_MACOS_OBJECTS[0]}
+            replaced=$((replaced + 1))
         fi
     done
-    xcrun clang "${common[@]}" -DPLANK_MAC_PREVIEW_TEST -DPLANK_SYNTHETIC_AUTH_TEST \
-        "${graceful_sources[@]}" tests/input/macos-fake-input.m "$archive" -lpthread -lm \
-        -o "$preview_build/preview-graceful-close"
+    [[ $replaced == 1 ]]
+    link_synthetic preview-graceful-close
     sudo -n "$(command -v python3)" tests/auth/macos-https-handoff.py \
         --server "$preview_build/preview-graceful-close" --config probes/macos/https-cert.cnf \
         --uid "$(id -u)" --gid "$(id -g)" --expect-lingering-close
-    python3 tests/auth/macos-https-auth.py --server "$preview_build/preview-synthetic" \
-        --config probes/macos/https-cert.cnf --preview-receiver "$preview_build/preview-receive"
-    python3 tests/auth/macos-permission-admission.py --server "$preview_build/preview-synthetic"
     exit 0
 fi
 preview_app="$preview_build/PLANK Host Probe.app"
 mkdir -p "$preview_app/Contents/MacOS"
 install -m 0644 probes/macos/Info.plist "$preview_app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 54' "$preview_app/Contents/Info.plist"
-xcrun clang "${common[@]}" -DPLANK_MAC_PREVIEW_TEST "${sources[@]}" \
+xcrun clang "${compile[@]}" "${link[@]}" -DPLANK_MAC_PREVIEW_TEST "${sources[@]}" \
     apps/host/macos/auth/account-verifier.m apps/host/macos/auth/account-channel.m -framework OpenDirectory \
     "$archive" -lpthread -lm -o "$preview_app/Contents/MacOS/plank-host-probe"
 codesign --force --sign "$PLANK_MACOS_SIGNING_IDENTITY" --timestamp=none \

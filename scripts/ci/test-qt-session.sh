@@ -25,6 +25,7 @@ plank_qt_phase_complete() {
 }
 printf '### Ubuntu Client checks\n\n| Phase | Elapsed |\n| --- | ---: |\n' >> "$GITHUB_STEP_SUMMARY"
 cd "$PLANK_SOURCE_ROOT"
+source scripts/test/parallel-tests.sh
 {
     git rev-parse HEAD
     git submodule status --recursive -- apps/client
@@ -134,26 +135,31 @@ plank_launcher_layout() (
         exit 1
     fi
 )
-# Two isolated launchers at a time. Collect every result and keep the final
-# compositor smoke test independent of these offscreen profiles.
-navigation_failed=0
-layouts=(headless 1 1.25 compact ultrawide)
-for ((i=0; i<${#layouts[@]}; i+=2)); do
-    pids=()
-    for layout in "${layouts[@]:i:2}"; do
-        plank_launcher_layout "$layout" &
-        pids+=("$!")
+# Each offscreen profile and the headless compositor have their own XDG
+# runtime and capture directory. Keep at most two offscreen processes live.
+offscreen_layouts() {
+    navigation_failed=0
+    layouts=(headless 1 1.25 compact ultrawide)
+    for ((i=0; i<${#layouts[@]}; i+=2)); do
+        pids=()
+        for layout in "${layouts[@]:i:2}"; do
+            plank_launcher_layout "$layout" &
+            pids+=("$!")
+        done
+        for pid in "${pids[@]}"; do
+            wait "$pid" || navigation_failed=1
+        done
     done
-    for pid in "${pids[@]}"; do
-        wait "$pid" || navigation_failed=1
-    done
-done
-test "$navigation_failed" = 0
-PLANK_QT_CLIENT_BINARY="$PLANK_WORK_ROOT/client-build/app/plank-client" \
-    PLANK_QT_NAVIGATION_DRIVER="$navigation" \
-    PLANK_QT_LAUNCHER_REPORTS="$reports" \
-    PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-launcher.log" \
-    bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/launcher-smoke.log"
+    test "$navigation_failed" = 0
+}
+wayland_launcher() {
+    PLANK_QT_CLIENT_BINARY="$PLANK_WORK_ROOT/client-build/app/plank-client" \
+        PLANK_QT_NAVIGATION_DRIVER="$navigation" \
+        PLANK_QT_LAUNCHER_REPORTS="$reports" \
+        PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-launcher.log" \
+        bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/launcher-smoke.log"
+}
+plank_parallel_tests "$reports/launcher-jobs" offscreen_layouts wayland_launcher
 test -z "$(git status --porcelain)"
 plank_qt_phase_complete 'Launcher layouts and shutdown'
 echo >> "$GITHUB_STEP_SUMMARY"

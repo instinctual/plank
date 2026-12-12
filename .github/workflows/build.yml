@@ -28,6 +28,10 @@ on:
         type: choice
         default: '26.7'
         options: ['26.7', '27.0']
+      development:
+        description: Compile one desktop product with focused checks on a feature branch (no installer)
+        type: boolean
+        default: false
       clean_bootstrap:
         description: Bypass dependency cache restore and save
         type: boolean
@@ -104,6 +108,7 @@ jobs:
   policy:
     outputs:
       products: ${{ steps.affected.outputs.products }}
+      development: ${{ steps.affected.outputs.development }}
       macos: ${{ steps.affected.outputs.macos }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -167,7 +172,7 @@ jobs:
           product: linux-host
       - run: bash scripts/ci/bootstrap.sh linux-host
       - name: Save dependencies
-        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' }}
         uses: ./.github/actions/dependency-cache
         with:
           operation: save
@@ -195,16 +200,19 @@ jobs:
         if: ${{ !inputs.clean_bootstrap }}
         run: python3 scripts/ci/host-object-cache.py verify
       - run: bash scripts/ci/build.sh linux-host
+        env:
+          PLANK_CI_DEVELOPMENT: ${{ needs.policy.outputs.development }}
       - name: Report Host compiler reuse
         if: ${{ always() && steps.host-compiler-setup.outcome == 'success' }}
         run: python3 scripts/ci/host-object-cache.py report
       - name: Save verified Host compiler outputs
-        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' && !contains(steps.host-objects.outputs.cache-matched-key, github.sha) }}
+        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' && !contains(steps.host-objects.outputs.cache-matched-key, github.sha) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         with:
           key: ${{ steps.host-compiler-cache.outputs.key }}
           path: ${{ steps.host-compiler-cache.outputs.path }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ needs.policy.outputs.development == 'false' }}
         with:
           name: linux-host-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PLANK_ARTIFACT_ROOT }}/
@@ -344,7 +352,7 @@ jobs:
           product: linux-client
       - run: bash scripts/ci/bootstrap.sh linux-client
       - name: Save dependencies
-        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' }}
         uses: ./.github/actions/dependency-cache
         with:
           operation: save
@@ -369,16 +377,19 @@ jobs:
         if: ${{ !inputs.clean_bootstrap }}
         run: python3 scripts/ci/compiler-cache.py verify
       - run: bash scripts/ci/build.sh linux-client
+        env:
+          PLANK_CI_DEVELOPMENT: ${{ needs.policy.outputs.development }}
       - name: Report Ubuntu compiler reuse
         if: ${{ always() && steps.compiler-setup.outcome == 'success' }}
         run: python3 scripts/ci/compiler-cache.py report
       - name: Save verified Ubuntu compiler outputs
-        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' && !contains(steps.ubuntu-objects.outputs.cache-matched-key, github.sha) }}
+        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' && !contains(steps.ubuntu-objects.outputs.cache-matched-key, github.sha) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         with:
           key: ${{ steps.compiler-cache.outputs.key }}
           path: ${{ steps.compiler-cache.outputs.path }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ needs.policy.outputs.development == 'false' }}
         with:
           name: linux-client-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PLANK_ARTIFACT_ROOT }}/
@@ -388,7 +399,7 @@ jobs:
         if: always()
         run: df -h
       - name: Retain Qt qualification evidence
-        if: always()
+        if: ${{ always() && needs.policy.outputs.development == 'false' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: qt-session-tests-${{ github.run_id }}-${{ github.run_attempt }}
@@ -462,7 +473,7 @@ jobs:
           product: macos-${{ matrix.product }}
       - run: bash scripts/ci/bootstrap.sh macos-${{ matrix.product }}
       - name: Save dependencies
-        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' }}
         uses: ./.github/actions/dependency-cache
         with:
           operation: save
@@ -481,8 +492,14 @@ jobs:
           restore-keys: ${{ steps.mac-compiler.outputs.prefix }}
       - name: Check Mac compiler reuse
         if: ${{ !inputs.clean_bootstrap }}
-        run: bash scripts/ci/macos-object-cache.sh verify
+        run: |
+          bash scripts/ci/macos-object-cache.sh verify
+          if [[ '${{ matrix.product }}' == host ]]; then
+            bash scripts/test/test-macos-host-objects.sh
+          fi
       - run: bash scripts/ci/build.sh macos-${{ matrix.product }}
+        env:
+          PLANK_CI_DEVELOPMENT: ${{ needs.policy.outputs.development }}
       - name: Report Mac compiler reuse
         id: mac-report
         if: ${{ always() && steps.mac-compiler.outcome == 'success' }}
@@ -494,7 +511,7 @@ jobs:
           fi
       - name: Save verified unsigned Mac compiler outputs
         if: >-
-          ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' &&
+          ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' &&
               steps.mac-restore.outputs.cache-hit != 'true' &&
               (steps.mac-restore.outputs.cache-matched-key == '' || steps.mac-report.outputs.fully-reused != 'true') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24

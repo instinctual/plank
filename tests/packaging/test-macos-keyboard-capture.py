@@ -62,7 +62,12 @@ class MacKeyboardCapture(unittest.TestCase):
 
     def test_mac_suite_is_mandatory(self):
         build = (ROOT / "scripts/build/build-macos-client.sh").read_text()
-        self.assertIn("macapplication mackeyboardcapture plankpresentation", build)
+        lists = build.split("suites=(")[1:]
+        self.assertEqual(len(lists), 2)
+        for block in lists:
+            suites = block.split(")", 1)[0].split()
+            for required in ("macapplication", "mackeyboardcapture", "plankpresentation"):
+                self.assertIn(required, suites)
         test = (CLIENT / "tests/mackeyboardcapture/test_mackeyboardcapture.mm").read_text()
         self.assertIn('#include "../../app/streaming/mackeyboardcapture.mm"', test)
         for name in ("commandTabAndSpaceAreQueuedOnce", "focusLossDiscardsQueuedKeys",
