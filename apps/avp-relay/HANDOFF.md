@@ -10,6 +10,24 @@ The [standalone handoff at import](https://github.com/instinctual/plank-avp-rela
 records the previous Linux 0.6.8 release and Setup build 41. The original Git
 history and [attribution](ORIGINS.md) are preserved here.
 
+The 0.9.1 candidate uses one Linux drawing reader and daemon. The CMake
+project here builds the management library and its tests. Build the
+[drawing project](drawing/README.md) as well for the daemon. The package
+workflow does both. Protocol versions and the two service identities are
+unchanged. Setup checks up to four network relays concurrently. Reading
+status or canceling a pending registration remains possible while drawing.
+New registrations must wait until drawing has stopped.
+
 On paired hardware, upgrade without resetting either service identity.
 Verify Setup sees the existing enrollment, pen and pressure work through
 Bluetooth and the network, and drawing recovers after reconnecting the tablet.
+
+1. Check more than four visible relays, then rename and rediscover one.
+2. Read status from Setup while drawing over each transport. Verify that
+   pairing and tablet tests cannot steal capture.
+3. Unplug the tablet mid-stroke. Confirm that the Host releases the tip
+   and the matching tablet returns with working pressure and buttons.
+4. Repeat with Bluetooth loss, a relay restart, sleep and a different
+   tablet. Check the first pen click after moving the Performance window.
+5. Check a new desktop takeover separately. A new desktop transport still
+   performs its initial tablet reset.

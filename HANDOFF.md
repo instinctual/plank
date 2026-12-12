@@ -1,10 +1,10 @@
 # PLANK handoff
 
 The desktop Host and Client are at **1.7.1** on `main`. PLANK Vision, the iPad
-and native Mac pilots, Relay Setup and the Linux relay packages share **0.9.0**
-from [the AVP version file](apps/avp-relay/VERSION). Advance this file and
-[the Debian changelog](apps/avp-relay/debian/changelog) together for new AVP
-deliveries. Vision and Setup have separate internal TestFlight build numbers.
+and native Mac pilots, Relay Setup and the Linux relay packages share **0.9.1**
+from [the AVP version file](apps/avp-relay/VERSION) on the candidate branch.
+The [Debian changelog](apps/avp-relay/debian/changelog) matches.
+Vision and Setup have separate internal TestFlight build numbers.
 
 The protected `macos-signing` and `vision-testflight` environments allow only
 `main`. Maintainers can request signed Mac installers through the Hosted builds
@@ -12,12 +12,61 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 ## Build status and next work
 
-The integrated source for this build is
+The **0.9.1 candidate** is on `avp-relay-recovery`. The
+[Linux packages](https://github.com/instinctual/plank/actions/runs/48952468156)
+use `e1c7979ed0ae0bd419ff070c54f2eadbf53a7031`.
+Both architectures passed 34 management and 27 drawing suites and isolated
+install, reinstall and removal. The final Apple-only changes leave those
+Linux inputs and the 13 external pins below unchanged.
+
+The candidate directory is
+`artifacts/packages/candidates/0.9.1-avp-relay-recovery/`.
+It contains the manifest, checksums, both relay installers in `linux/`
+and the unsigned native Mac pilot in `macos/`. All three checksums passed.
+
+| Candidate | SHA-256 |
+| --- | --- |
+| `plank-avp-relay_0.9.1_amd64.deb` | `1839be5ba318ff9beec291bce83f9caf4fb645d293d24a5330cb5644080ba641` |
+| `plank-avp-relay_0.9.1_arm64.deb` | `294b2dad930dfa3f22bd6d1e574e170b12cc95f22a53e7aaf6149e91949563d6` |
+| `plank-native-macos-0.9.1-avp-relay-recovery-58.1-unsigned.zip` | `cd30973ad1eb6a5032e72648fcdc27302c10275cfe7d8d5e767e76646830cfa1` |
+
+The relay uses its shared software version for HELLO and retains PLTR v1.
+The [drawing service](apps/avp-relay/drawing/README.md) suspends a lost
+tablet. Reattachment requires a fresh generation, descriptors and Host
+acknowledgement. A new desktop endpoint still performs its initial reset.
+Bluetooth drawing runs independently of management. Setup can read status
+and cancel a pending registration during drawing. New registration returns
+busy. The management build no longer produces a second drawing executable.
+
+A local one-minute socket test at 240 Hz delivered all 14,400 simulated
+reports and 1,200 reverse packets while 80 status calls timed out.
+Median wait was 0.158 ms and p95 was 0.417 ms. These numbers cover only
+the simulated Linux bridge. All 27 drawing suites passed AddressSanitizer
+and UndefinedBehaviorSanitizer. The five reader, queue, enrollment, TCP
+and Bluetooth tests each passed 100 repetitions.
+
+All five [Vision and pilot builds](https://github.com/instinctual/plank/actions/runs/48953615048)
+and three [Setup builds](https://github.com/instinctual/plank/actions/runs/48953615049)
+passed at `1213ef254d33285b29faa5d727c5747ce2205954`. Vision and both
+pilots are **0.9.1 (58.1)**. Setup is **0.9.1 (62.1)**. The six unsigned
+artifacts matched their source commit, versions, bundle identifiers,
+archive checksums and final executable checksums. The Setup Mac harness
+passed 27 tests. No 0.9.1 build has been submitted to TestFlight.
+
+Setup checks up to four network services at a time, retires outdated probes,
+and limits diagnostic repaints while keeping the full report history for
+the last 256 samples. It closes a management connection once per operation.
+
+### Internal testing baseline
+
+The last internal TestFlight and desktop build used
 [`18bd41dab8b404abd37216774f419ff0c0a3fa2c`](https://github.com/instinctual/plank/commit/18bd41dab8b404abd37216774f419ff0c0a3fa2c)
 on `main`. It contains all of `avp-development` through
 `4f3035343a37525ca642c86bc8b5deb83f298b94`. The earlier desktop Take Over
 change passed all 18 offscreen authentication tests on both Clients.
 [Installed keyboard acceptance remains open](https://github.com/instinctual/plank/actions/runs/48925119396).
+
+### PLANK Vision candidate behavior
 
 [Vision](apps/apple-client/visionos-native/README.md) opens the desktop on
 successful **Sign In** or Return. Switching bookmarks cancels a pending
@@ -26,8 +75,10 @@ bookmark and dimensions.
 
 The approved bookmark and Settings designs use a shared native visionOS
 form with fixed tabs. Bookmarks group Connection, Displays and Video.
-Settings groups General, Network, Tablet Relay, Apple Pencil and Diagnostics.
-General shows the version. Diagnostics shows the build number.
+Both sheets request a fitted 840 × 650 point presentation. Settings groups
+General, Network, Tablet Relay and Apple Pencil. General contains the build
+and version, the optional 96 Hz request and **Log video performance**.
+**Show Desktop** brings the existing desktop forward.
 **Video** holds the capture source, exact encoding profile and starting
 bitrate for each profile. Older bookmarks keep H.265 10-bit 4:4:4 with NvFBC on Linux or ScreenCaptureKit on Mac.
 The Mac Host supports one display at 60 fps. All three native apps require
@@ -40,9 +91,11 @@ The [session toolbar](apps/apple-client/visionos-native/README.md#session-toolba
 uses the desktop FEC calculation and device presentation callbacks. It starts
 collapsed, remembers the pin, and folds after six seconds when unpinned with
 no open panel. **Show Bookmarks** reopens the browser while connected.
-Closing the browser leaves the stream open.
+Closing the browser leaves the stream open. **FPS → Open in Window** opens
+one movable Performance window using the toolbar counters. Disconnecting
+dismisses it. **Video** shows frame counts, decoder and network route.
 
-Only the streaming window asks visionOS to hide the system close button and
+Only the desktop scene asks visionOS to hide the system close button and
 window bar once video arrives. **Move or Resize Window** restores both.
 **Done** ends a move. A corner drag ends adjustment when released and saves
 the width per bookmark. If visionOS rejects resizing, the move bar and
@@ -81,8 +134,8 @@ On a headset with each updated Host, try Sign In and Return separately.
 Check that rejected credentials, a duplicate submit and changing bookmarks
 during sign-in never start an unintended stream. Compare short removal,
 a sleep longer than the QUIC timeout, five-minute expiry and a deliberate
-disconnect. Test replacement by another Client. Use **Record video timing
-capture** to compare the last app event with the Host's disconnect time.
+disconnect. Test replacement by another Client. Use **General → Log video
+performance** to compare the last app event with the Host's disconnect time.
 
 Verify that each profile produces correct color or explicitly fails the
 hardware check. Compare the Pencil reference image, lost keyframe recovery,
@@ -94,6 +147,9 @@ Verify that the system controls stop taking focus, return during adjustment
 and remain available in the browser. Check moving followed by Done, closing
 from the restored bar and input after popover dismissal. Test live bitrate
 acknowledgements, Show Bookmarks and Settings with gaze and a keyboard.
+Check the left and right form edges on every page. Move Performance beside
+the desktop, check input focus and Wacom continuity, close it and reopen
+it, then disconnect with the window open.
 Test [automatic and manual MTU](apps/apple-client/visionos-native/README.md#network-settings) over direct
 Wi-Fi and a VPN. Complete the [paired Relay checks](#hardware-checks-still-open).
 
@@ -113,7 +169,7 @@ retired. Deferred dependency PRs are
 [FFmpeg](https://github.com/instinctual/plank/pull/44#issuecomment-7635771861)
 and [NVENC headers](https://github.com/instinctual/plank/pull/45#issuecomment-7635774181).
 
-## Desktop and relay builds
+## Desktop and 0.9.0 relay baseline
 
 The [Rocky and Ubuntu packages and unsigned macOS Host and Client](https://github.com/instinctual/plank/actions/runs/48947262752)
 passed at the integrated source above. The two [Linux relay packages](https://github.com/instinctual/plank/actions/runs/48947262746)
@@ -160,7 +216,7 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Native Apple clients and Setup
 
-All five [native targets](https://github.com/instinctual/plank/actions/runs/48947262801)
+At the 0.9.0 baseline all five [native targets](https://github.com/instinctual/plank/actions/runs/48947262801)
 and all three [Setup targets](https://github.com/instinctual/plank/actions/runs/48947262740)
 passed. The Mac pilot received Host video over loopback. Both Vision and iPad
 archives passed VideoToolbox linkage, software decoder exclusion and version
@@ -202,13 +258,9 @@ app's configured internal group. No external or App Store submission was made.
 - [Setup delivery](https://github.com/instinctual/plank/actions/runs/48947278740)
   reported HTTP 422 after upload, processing and compliance. Independent
   readback verified distribution to its automatic group. Do not re-upload
-  that build. A future verifier should wait for automatic assignment, then
-  check exact membership and beta state. Keep explicit assignment for manual
-  groups. [Delivery guide](docs/development/build/apple-native-builds.md)
-- The relay drawing handshake still reports the historical software string
-  `0.1.1`. The installed app and package versions are correct. Keep the
-  protocol version separate from the software version.
-  [Relay installation](apps/avp-relay/docs/complete-relay-installation.md)
+  that build. The 0.9.1 verifier waits on automatic groups and requests
+  assignment for manual groups. Both require membership and beta-state
+  readback. [Delivery guide](docs/development/build/apple-native-builds.md)
 
 ## Hardware checks still open
 
