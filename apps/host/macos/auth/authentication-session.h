@@ -50,6 +50,8 @@ typedef PLANKMacGraphicalIdentity (^PLANKMacGraphicalSnapshot)(void);
 // Optional v1 wake. Bind the active claim to a fresh headset verifier.
 // Only a failed transport can park a lease. A normal end revokes it.
 - (NSString *)issueWakeTicketForToken:(NSString *)token challenge:(NSString *)challenge;
+// Remaining lifetime of a parked grant or its one-shot setup after redemption.
+- (uint64_t)wakeSecondsRemaining;
 - (void)parkStreamLease:(PLANKMacStreamLease *)lease;
 - (NSDictionary *)wakeForPeer:(NSData *)peer ticket:(NSString *)ticket verifier:(NSString *)verifier;
 - (void)endStreamLease:(PLANKMacStreamLease *)lease;

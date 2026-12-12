@@ -150,7 +150,8 @@
                         [value[@"version"] isKindOfClass:NSNumber.class] &&
                         CFGetTypeID((__bridge CFTypeRef)value[@"version"]) != CFBooleanGetTypeID() &&
                         [value[@"version"] isEqual:@1]) {
-                    reply = [_sessions wakeForPeer:request.peer ticket:value[@"ticket"] verifier:value[@"verifier"]];
+                    reply = self.wakeReady && !self.wakeReady() ? @{@"state": @"busy"} :
+                        [_sessions wakeForPeer:request.peer ticket:value[@"ticket"] verifier:value[@"verifier"]];
                     status = 200;
                 } else if (([path isEqual:@"/plank/launch"] && _launch) ||
                            ([path isEqual:@"/plank/display"] && self.prepareDisplay) ||

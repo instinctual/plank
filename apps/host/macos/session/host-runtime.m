@@ -74,6 +74,14 @@
         if (!owner) { *status = 503; return nil; }
         return [owner prepareDisplayRequest:request token:token peer:peer valid:requestValid status:status];
     };
+    _server.wakeReady = ^BOOL {
+        typeof(self) owner = weakSelf;
+        if (!owner) return NO;
+        @synchronized(owner) {
+            return !atomic_load(&owner->_stopping) && !owner->_displayOperation &&
+                (!owner->_stream || owner->_stream.state != PLANKMacPreviewStopping);
+        }
+    };
     _server.recoverTopology = ^BOOL(BOOL (^authorized)(void)) {
         typeof(self) owner = weakSelf;
         if (!owner) return NO;
@@ -91,6 +99,20 @@
         return _displayOperation;
     }
 }
+// The physical monitor has already been restored. Keep only the worker that
+// owns the one-use grant alive. A later preparation invalidates this timer.
+- (void)retireIfStillIdle:(uint64_t)generation {
+    void (^retire)(void) = nil;
+    @synchronized(self) {
+        if (generation != _displayGeneration || _displayOperation || _displayPrepared ||
+                !_displayRetirementEligible || atomic_load(&_stopping) ||
+                (_stream && _stream.state != PLANKMacPreviewStopped) || !self.retireDisplayOwner) return;
+        atomic_store(&_stopping, true);
+        retire = self.retireDisplayOwner;
+    }
+    retire();
+}
+
 - (void)finishDisplayOperation:(dispatch_group_t)operation {
     void (^retire)(void) = nil;
     @synchronized(self) {
@@ -106,8 +128,18 @@
         // lease, and late teardown generations never reach this reservation.
         if (_displayRetirementRequested && _displayRetirementEligible && !_displayPrepared &&
                 !atomic_load(&_stopping) && self.retireDisplayOwner) {
-            atomic_store(&_stopping, true);
-            retire = self.retireDisplayOwner;
+            uint64_t remaining = [_sessions wakeSecondsRemaining];
+            if (remaining) {
+                uint64_t generation = _displayGeneration;
+                __weak typeof(self) weakSelf = self;
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)remaining * NSEC_PER_SEC),
+                    dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+                        [weakSelf retireIfStillIdle:generation];
+                    });
+            } else {
+                atomic_store(&_stopping, true);
+                retire = self.retireDisplayOwner;
+            }
         }
         _displayOperation = nil;
         _displayOperationFinishing = NO;

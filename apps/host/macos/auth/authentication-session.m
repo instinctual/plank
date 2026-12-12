@@ -301,6 +301,15 @@ static BOOL validWakeHex(NSString *value) {
     }
 }
 
+- (uint64_t)wakeSecondsRemaining {
+    @synchronized(self) {
+        [self prune];
+        PLANKMacAuthRecord *record = _parked ?: (_wakeSetup ? _tokens[_wakeSetup] : nil);
+        uint64_t now = monotonicSeconds();
+        return record.expires > now ? record.expires - now : 0;
+    }
+}
+
 - (void)parkStreamLease:(PLANKMacStreamLease *)lease {
     @synchronized(self) {
         if (!lease || lease != _lease) return;

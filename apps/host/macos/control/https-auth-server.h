@@ -28,6 +28,8 @@ typedef NSDictionary *(^PLANKMacPrepareDisplayHandler)(NSDictionary *request, NS
 @property(copy) PLANKMacPrepareDisplayHandler prepareDisplay;
 // Read-only, authenticated feature negotiation before display/stream setup.
 @property(copy) NSDictionary *(^negotiateMedia)(NSDictionary *request, unsigned *status);
+// Wait until the previous session has drained before issuing a fresh setup.
+@property(copy) BOOL (^wakeReady)(void);
 @property(copy) BOOL (^recoverTopology)(BOOL (^valid)(void));
 - (instancetype)initWithIdentity:(SecIdentityRef)identity authority:(NSData *)authority
                        sessions:(PLANKMacAuthenticationSession *)sessions

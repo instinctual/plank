@@ -305,6 +305,51 @@ def active_and_takeover(server, receiver):
     print('display_retirement_surviving_stream_and_takeover=PASS', flush=True)
 
 
+def resume_after_transport_loss(server, receiver):
+    """Only the synthetic client disappears. The Host must see a real QUIC timeout."""
+    with tempfile.TemporaryDirectory(prefix='plank-wake-') as directory:
+        fixture.create_identity(directory, ROOT / 'probes/macos/https-cert.cnf')
+        with host(server, directory) as owner:
+            token, _ = owner.auth()
+            status, topology = owner.prepare(token)
+            assert status == 200
+            proof = os.urandom(32).hex()
+            request = fixture.media_launch(topology)
+            request['features']['video_details'] = None
+            request['sleep_resume_v1'] = hashlib.sha256(proof.encode()).hexdigest()
+            status, stream = owner.post(request, token, '/plank/launch')
+            assert status == 200 and 'wake_ticket' in stream
+            fingerprint = hashlib.sha256(Path(directory, 'cert.der').read_bytes()).hexdigest()
+            with subprocess.Popen([receiver, fingerprint, '--wait-takeover'],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as current:
+                try:
+                    current.stdin.write(json.dumps(stream).encode())
+                    current.stdin.close()
+                    assert select.select([current.stdout], [], [], 7)[0]
+                    assert current.stdout.readline() == b'takeover_receiver_ready=1\n'
+                    time.sleep(.5)
+                finally:
+                    if current.poll() is None:
+                        current.kill()
+                    current.wait(timeout=5)
+            # Wait for actual restoration, including the synthetic physical monitor.
+            assert select.select([owner.process.stdout], [], [], 15)[0]
+            assert owner.process.stdout.readline().strip() == 'macos_display_released'
+            owner.alive()
+            def wake(value):
+                return fixture.request(owner.cert, owner.port, dict(version=1, ticket=stream['wake_ticket'],
+                                                                    verifier=value), '/plank/auth/wake')
+            assert wake('0' * 64) == (200, {'state': 'denied'})
+            status, reply = wake(proof)
+            assert status == 200 and reply['state'] == 'authenticated'
+            assert wake(proof) == (200, {'state': 'denied'})
+            status, topology = owner.prepare(reply['session_token'])
+            assert status == 200
+            receive(receiver, directory, owner.launch(reply['session_token'], topology))
+            owner.retired()
+    print('vision_wake_real_quic_timeout_restore_and_replay=PASS', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--server', required=True)
@@ -316,8 +361,9 @@ def main():
         failed_setup(args.server, args.receiver)
         headless_reconnect(args.server, args.receiver)
         late_restoration(args.server, args.receiver)
-        with ThreadPoolExecutor(max_workers=4) as executor:
-            pending = [executor.submit(abandoned_replacement, args.server),
+        with ThreadPoolExecutor(max_workers=5) as executor:
+            pending = [executor.submit(resume_after_transport_loss, args.server, args.receiver),
+                executor.submit(abandoned_replacement, args.server),
                 executor.submit(active_and_takeover, args.server, args.receiver),
                 executor.submit(abandoned_failure, args.server),
                 executor.submit(stalled_restoration, args.server, args.receiver)]
