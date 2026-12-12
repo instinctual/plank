@@ -63,8 +63,11 @@ struct AddHostView: View {
         return selection?.profile.defaultBitrate ?? StreamBitrate.defaultKbps
     }
     private var videoProblem: String? {
-        selection?.problem(mac: detectedMac, dimensions: desktopDimensions,
-                           dual: selectedSecondDisplay != nil, fps: parsedFrameRate ?? 0)
+        guard let parsedFrameRate else {
+            return "Enter a frame rate from 1 to \(StreamFrameRate.supported.upperBound) fps."
+        }
+        return selection?.problem(mac: detectedMac, dimensions: desktopDimensions,
+                                  dual: selectedSecondDisplay != nil, fps: parsedFrameRate)
     }
     private var sources: [PlankCaptureSource] {
         PlankCaptureSource.allCases.filter { source in
@@ -75,13 +78,13 @@ struct AddHostView: View {
     private var parsedFrameRate: Int? {
         if isMac { return 60 }
         let value = frameRateSelection == 0 ? Int(customFrameRate) : frameRateSelection
-        guard let value, (1...240).contains(value) else { return nil }
+        guard let value, StreamFrameRate.supported.contains(value) else { return nil }
         return value
     }
     private var canSave: Bool {
         !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
         !endpoint.isEmpty && parsedPort.map { $0 > 0 } == true &&
-        parsedFrameRate != nil && validCanvas && videoProblem == nil
+        validCanvas && videoProblem == nil
     }
 
     private var selectedSecondDisplay: SpatialDisplaySize? {
@@ -286,7 +289,7 @@ struct AddHostView: View {
                     Text("Custom…").tag(0)
                 }.pickerStyle(.menu)
                 if frameRateSelection == 0 {
-                    TextField("Custom frame rate (1–240 fps)", text: $customFrameRate)
+                    TextField("Custom frame rate (1–\(StreamFrameRate.supported.upperBound) fps)", text: $customFrameRate)
                         .focused($focusedField, equals: .frameRate)
                         .keyboardType(.numberPad)
                 }

@@ -78,11 +78,40 @@ import Foundation
         }
         active.cancel()
         do { _ = try await active.value; fatalError("Cancellation ignored") } catch is CancellationError {}
+        try bookmarkFrameRates()
         try bookmarkProfiles()
         for encoding in [PlankVideoProfile.apple444, .apple420] {
             try macContract(token: macToken, challenge: proof.challenge, encoding: encoding)
         }
         print("Vision sleep ordering, expiry, cancellation, Mac launch and exact color profile passed.")
+    }
+
+    @MainActor static func bookmarkFrameRates() throws {
+        precondition(StreamFrameRate.presets == [24, 25, 30, 48, 50, 60])
+        precondition(StreamFrameRate.supported == (1...60))
+        let host = HostBookmark(name: "Default", address: "workstation.example")
+        precondition(host.streamFrameRate == 60)
+        let suite = "plank.vision.fps.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let topology = PlankTopology(schemaVersion: 13, featureFlags: 0, generation: "test",
+            desktopWidth: 1920, desktopHeight: 1080, layout: .init(kind: "single", virtualModes: []))
+        for rate in [-1, 0, 1, 24, 25, 30, 37, 48, 50, 59, 60, 61, 90, 120, 240] {
+            // Simulate a bookmark written before the headset limit.
+            var saved = host
+            saved.streamFrameRate = rate
+            defaults.set(try JSONEncoder().encode([saved]), forKey: "plank.vision.hosts.v1")
+            let restored = HostStore(defaults: defaults).hosts.first!
+            let expected = (1...60).contains(rate) ? rate : 60
+            precondition(restored.id == saved.id && restored.streamFrameRate == expected)
+            precondition(restored.videoProblem(mac: false) == nil)
+            precondition((restored.videoProblem(mac: true) == nil) == (expected == 60))
+            let request = PlankStreamRequest.negotiation(topology: topology,
+                frameRate: restored.streamFrameRate, encoderTargetKbps: restored.videoBitrateKbps)
+            let video = request["video"] as! [String: Any]
+            precondition(video["fps"] as? Int == expected && video["fps_x100"] as? Int == expected * 100)
+        }
+        print("Vision frame rates: 60 fps default, lower rates, saved bookmarks and negotiation passed.")
     }
 
     @MainActor static func bookmarkProfiles() throws {

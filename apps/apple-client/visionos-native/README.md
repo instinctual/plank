@@ -36,6 +36,10 @@ encoding profile, frame rate and starting encoder target. Two bookmarks for
 the same address can use different settings. Changing the live encoder
 target in the toolbar leaves the bookmark intact.
 
+Vision defaults to **60 fps**. For Linux Hosts, choose a lower preset or
+enter a whole number from 1 to 60. Bookmarks saved above 60 fps open at
+60 fps. Mac Hosts require 60 fps.
+
 | Capture source | Encoding profiles | Display limits |
 | --- | --- | --- |
 | NvFBC on Linux | H.265 10-bit or 8-bit, H.264 8-bit, all 4:4:4 | H.264 up to 4096 × 2160 combined |
