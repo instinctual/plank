@@ -40,7 +40,11 @@ plank_link_native_transport(Pilot aarch64-apple-visionos XROS_DEPLOYMENT_TARGET)
                 cargo.chmod(0o700)
                 return dict(os.environ, PATH=str(folder) + os.pathsep + os.environ["PATH"])
 
-            configured = path_with_cargo(work / "developer tools", 'echo "$@" > "$RESULT"')
+            configured = path_with_cargo(work / "developer tools",
+                                         'rustc "$@" > "$RESULT"')
+            compiler = work / "developer tools" / "rustc"
+            compiler.write_text('#!/bin/sh\necho "$@"\n')
+            compiler.chmod(0o700)
             finder = path_with_cargo(work / "other", "exit 17")
             finder["RESULT"] = str(work / "actual")
             subprocess.run(["cmake", "-S", work, "-B", project], env=configured,
