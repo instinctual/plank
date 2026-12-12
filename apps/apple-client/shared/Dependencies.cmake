@@ -36,6 +36,7 @@ function(plank_link_drawing_client consumer)
         target_sources(PlankAppleDrawing PRIVATE "${PLANK_RELAY_SOURCE_DIR}/src/identity.c")
         target_compile_definitions(PlankAppleDrawing PRIVATE _DARWIN_C_SOURCE=1)
     endif()
+    target_compile_definitions(PlankAppleDrawing PRIVATE PLTR_SOFTWARE_VERSION="${PLANK_NATIVE_DEFAULT_VERSION}")
     target_include_directories(PlankAppleDrawing PUBLIC
         "${PLANK_RELAY_SOURCE_DIR}/src" "${PLANK_RELAY_PAIRING_DIR}" "${PLANK_RELAY_SODIUM_PREFIX}/include")
     target_link_libraries(PlankAppleDrawing PUBLIC "${PLANK_RELAY_SODIUM_PREFIX}/lib/libsodium.a")

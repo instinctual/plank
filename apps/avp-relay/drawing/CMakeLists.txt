@@ -1,6 +1,12 @@
 cmake_minimum_required(VERSION 3.20)
 project(plank_tablet_relay LANGUAGES C CXX)
 
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" PLANK_RELEASE_VERSION)
+if(NOT PLANK_RELEASE_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR "VERSION must contain Major.Minor.Ancillary")
+endif()
+add_compile_definitions(PLTR_SOFTWARE_VERSION="${PLANK_RELEASE_VERSION}")
+
 set(pairing_dir "${CMAKE_CURRENT_SOURCE_DIR}/../shared/pairing")
 
 enable_testing()
