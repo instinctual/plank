@@ -17,13 +17,13 @@ changelog entry in its temporary source tree and verifies the installed
 version. PLTR stays at v1. Wire compatibility is independent of the product
 release. All 13 external revisions below are unchanged.
 
-**PLANK Vision 1.7.2 (76.1)** passed [TestFlight delivery](https://github.com/instinctual/plank/actions/runs/48997455281)
-from `2f5cd0cf8ad8da9bb38d2c5d8e07b11fc4fd32b3` on `main`. Apple confirmed
+**PLANK Vision 1.7.2 (79.1)** passed [internal TestFlight delivery](https://github.com/instinctual/plank/actions/runs/49019849750)
+from `1d7d1e98acbf3da021716c03c1dba728bb11fabc` on `main`. Apple confirmed
 `VALID`, internal group membership and `IN_BETA_TESTING`. The delivery
 receipt matches the device archive SHA-256
-`ad47bb044e6d918c5068f6cebb31fe0b2cef5c628f841fdd2e372792138066e5`.
-Test the 60 fps limit, live bookmark status, rendered FPS, tunnel MTU,
-relay enrollment and the message after sleep recovery expires.
+`c8e7c91b37844f592408a244c4e466867d806e28b7d6efdbec3f9ac331639ffb`.
+This build is internal only. Check a previously trusted Linux bookmark on the
+headset before treating the certificate issue as resolved.
 
 **External TestFlight** · Apple received [Vision 64.1](https://github.com/instinctual/plank/actions/runs/48958901217)
 for beta review on 2026-12-12. App Store Connect reports
@@ -37,8 +37,12 @@ contain the same verified [libsodium 1.0.22 pin](apps/avp-relay/shared/archives/
 The native clients use that pin too. The Linux packages have the same filenames
 as earlier 1.7.2 builds. Get the exact `2f5cd0cf8` builds from the linked run.
 
-Relay Setup 65.1 passed the device, simulator and Mac jobs. Its archive is
-unsigned. Setup 0.9.0 (59.1) remains the current internal TestFlight build.
+[PLANK AVP Relay Setup 1.7.2 (66.1)](https://github.com/instinctual/plank/actions/runs/49017042831)
+is available to internal testers. Apple confirmed `VALID`, internal group
+membership and `IN_BETA_TESTING`. The delivery used
+`ed6b898978c5db669c9cb46764d4db80180a27be` on `main`. The archive SHA-256
+is `34dc48c03edacd8c83799d3952287a22756d97e789d3f9d3df770fcc34530c23`.
+Its executable matches the unsigned 65.1 archive.
 
 On the headset, check the fitted Settings and bookmark sheets, the bottom
 window bar during streaming, **Show Desktop** and **FPS → Open in Window**.
@@ -73,6 +77,20 @@ covers the original 0.9.1 candidate, internal 0.9.0 builds and the installed
 [Installed desktop keyboard acceptance remains open](https://github.com/instinctual/plank/actions/runs/48925119396).
 
 ### PLANK Vision behavior
+
+Vision **Settings → General → Wake PC** starts off. When enabled, only a
+manual offline bookmark offers Wake PC. Earlier saved addresses predate
+origin tracking and count as manual. Check that a nearby discovery, online
+Host or identity warning never offers wake. Test the button and row menu
+with a configured workstation relay. Verify its answer, then wait for
+the independent status poll to show the Host online before connecting.
+
+Vision 76.1 reported a certificate error as Offline on a previously working
+bookmark. The server-info request now supplies the PLANK trust delegate
+explicitly. A rejected certificate shows **Certificate Error**. The hosted
+tests exercise valid and refused TLS, key identity, redirects, response
+limits and a loopback wake service. Verify the same saved bookmark on the
+headset without changing its trusted key.
 
 [Vision](apps/apple-client/visionos-native/README.md) opens the desktop on
 successful **Sign In** or Return. Switching bookmarks cancels a pending
@@ -198,7 +216,7 @@ The [desktop workflow](https://github.com/instinctual/plank/actions/runs/4895555
 built the Linux installers and passed unsigned checks for both macOS products.
 The local catalog at `artifacts/packages/releases/1.7.2/` also contains both
 original Linux relay installers and the Mac pilot ZIPs from native builds
-59.1 and 75.1. Neither pilot has Developer ID signing or notarization. The manifest
+59.1, 75.1 and 80.1. These are unsigned pilot builds. The manifest
 records source and hashes. All package checksums passed.
 
 | File | Bytes | SHA-256 |
@@ -209,6 +227,7 @@ records source and hashes. All package checksums passed.
 | `linux/plank-host-1.7.2-1.el9.x86_64.rpm` | 5,506,024 | `fae42a3e14e40bd5528c232ab7523437291cb50d53d1212797d99fb26a78ee60` |
 | `macos/plank-native-macos-1.7.2-main-59.1-unsigned.zip` | 7,793,165 | `b5ef0319258455076cb276aed04980f7baf525e9627578b7fb7de62d0b1e1ccd` |
 | `macos/plank-native-macos-1.7.2-main-75.1-unsigned.zip` | 7,760,339 | `c5b0da7cbe92bfb96f6962c709ac3e5716ba8dfddc3ea529f25807b54f67f246` |
+| `macos/plank-native-macos-1.7.2-main-80.1-unsigned.zip` | 7,762,405 | `c709b3c24aa603550d5adada054a9e4e7a483033123f39527f7dc580bb8fe53b` |
 
 <details>
 <summary>External Git revisions for these builds, including nested dependencies</summary>
@@ -239,13 +258,22 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Native Apple clients and Setup
 
-[Unsigned 1.7.2 (75.1)](https://github.com/instinctual/plank/actions/runs/48997455238)
-passed for Vision and iPad devices and the Mac pilot at `2f5cd0cf8`.
+[Unsigned 1.7.2 (80.1)](https://github.com/instinctual/plank/actions/runs/49019849745)
+passed for Vision and iPad devices and the Mac pilot at `1d7d1e98a`.
 All three application and executable checksums matched the build receipts.
-The Vision executable matches the one in the device archive for delivery 76.1.
+The Vision executable matches the one in the device archive for delivery 79.1.
 Vision and the Mac pilot had no Swift warnings. The iPad pilot still has
 12 warnings in UIKit gesture handling, keyboard dismissal and orientation.
 The Mac and iPad pilots have no TestFlight delivery.
+
+All three native clients use the same HTTP trust delegate. Only Vision
+currently checks a saved Host key before sign-in. The native Mac and iPad
+pilots check key continuity within an HTTP client instance. Qualify persistent
+trust and replacement prompts before wider pilot use.
+
+For Mac Host handoff, check the change from login to desktop. Desktop Qt
+pins the machine public key across workers. Vision currently pins the leaf
+public key. The single-certificate Linux test does not cover this difference.
 
 Relay Setup grants drawing access. Vision verifies the identity and uses saved
 keys on reconnect. The separate drawing pairing screen is gone. Native tests
