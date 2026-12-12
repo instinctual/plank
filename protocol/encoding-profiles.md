@@ -51,7 +51,13 @@ virtual-display mode that exceeds the selected H.264 NVENC profile limit.
 pipeline test vector for this tuple. Hosts must reject it when feature `0x2000`
 is absent or when the direct NVENC HEVC Rext 10-bit 4:4:4 probe fails.
 
-Decoder choice is internal and profile-specific. The client attempts a real
+[PLANK Vision](../apps/apple-client/visionos-native/README.md#workstation-bookmarks)
+checks its selected tuple against the same catalog and uses the desktop
+test frames. Vision requires hardware decoding for every codec, including
+H.264. It rejects a failed device probe or a different format in the Host
+reply. iPad and the native Mac pilot retain their fixed HEVC profile.
+
+Desktop Client decoder choice is internal and profile-specific. The client attempts a real
 exact-format hardware test frame first, validates decoded bit depth, chroma
 geometry, full-range identity metadata, and renderer import. H.264 may fall back
 to FFmpeg software decoding of the same bookmark format; HEVC cannot. It never changes codec,

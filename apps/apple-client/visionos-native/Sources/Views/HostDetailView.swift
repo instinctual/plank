@@ -10,16 +10,19 @@ struct HostDetailView: View {
     @State private var password = ""
 
     var body: some View {
-        connectionPanel
-        .padding(20)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        ScrollView {
+            connectionPanel
+                .padding(20)
+                .frame(maxWidth: .infinity)
+        }
+        .defaultScrollAnchor(.center, for: .alignment)
         .navigationTitle(host.name)
     }
 
     private var connectionPanel: some View {
-        VStack(spacing: 28) {
+        VStack(spacing: 20) {
             Image(systemName: "display.2")
-                .font(.system(size: 64, weight: .light))
+                .font(.system(size: 48, weight: .light))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(.cyan)
 

@@ -21,14 +21,19 @@ gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)
 
 ## Video requirements
 
-Vision, iPad and the native Mac pilot require hardware HEVC 10-bit 4:4:4
-decoding. Every job checks the app for VideoToolbox linkage and rejects
-FFmpeg libraries or decoder symbols. The device jobs repeat this check on
-the archived executables. Verify actual playback, full-range RGB identity color
-and recovery with a Linux Host, including the largest intended dual display
-layout. With Vision and a Mac Host, verify full-range BT.709 conversion on
-one virtual display at 60 fps. Test sign-in and [sleep recovery](../../../protocol/vision-sleep-resume.md)
-with each Host. A simulator can pass the build checks without hardware decode support.
+All three native apps require hardware decoding. Every job checks the
+executable for VideoToolbox linkage and rejects FFmpeg libraries or decoder
+symbols. The device jobs repeat this check on the archived executables.
+iPad and the native Mac pilot still request H.265 10-bit 4:4:4.
+
+Vision uses the [bookmark profile](../../../apps/apple-client/visionos-native/README.md#workstation-bookmarks)
+and the desktop Client's encoded test frames. Check the six capture/profile
+combinations on a headset. Record whether each can decode in hardware or
+is explicitly rejected before sign-in. Verify full-range RGB identity on
+Linux, including unequal displays, and full-range BT.709 on Mac with one
+display at 60 fps. Compare a color chart in the desktop and iPad reference
+image. Test sign-in and [sleep recovery](../../../protocol/vision-sleep-resume.md)
+with both Hosts. Simulator compilation cannot qualify hardware decoding.
 The shipping Qt desktop Clients have a separate media build.
 
 ## Ordinary builds

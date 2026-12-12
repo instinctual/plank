@@ -130,8 +130,8 @@ struct SettingsView: View {
     }
 
 #if PLANK_TABLET_RELAY
-    private var tablet: some View {
-        Section("Tablet Relay") {
+    @ViewBuilder private var tablet: some View {
+        Section {
             Picker("Tablet Relay", selection: relaySelection) {
                 Text("Off").tag(RelayChoice.off.tag)
                 ForEach(relayHandoff.registry.relays, id: \.drawingIdentity) { relay in
@@ -143,6 +143,7 @@ struct SettingsView: View {
                 }
                 Text("Set up a Relay…").tag(RelayChoice.setUp.tag)
             }
+            .pickerStyle(.menu)
             if let relay = relayHandoff.registry.activeRelay {
                 Picker("Drawing connection", selection: Binding(
                     get: { relay.pendingTransport ?? relay.transport },
@@ -152,22 +153,29 @@ struct SettingsView: View {
                         Text(choice.title).tag(choice)
                     }
                 }
-                Text(relay.pendingTransport != nil ? "The connection choice will change after disconnecting." :
-                     "Automatic tries the saved network routes, then Bluetooth. Changes apply on the next connection.")
-                    .font(.footnote).foregroundStyle(.secondary)
-                if relay.bluetoothIdentifier == nil {
-                    Text("To add Bluetooth drawing, open this Relay over Bluetooth in Relay Setup and choose Use in PLANK.")
-                        .font(.footnote).foregroundStyle(.secondary)
+                .pickerStyle(.menu)
+            }
+        } footer: {
+            if let relay = relayHandoff.registry.activeRelay {
+                if relay.pendingTransport != nil {
+                    Text("The connection will change after you disconnect.")
+                } else if relay.transport == .automatic && relay.bluetoothIdentifier != nil && !relay.routes.isEmpty {
+                    Text("Tries the network first, then Bluetooth.")
                 }
             }
-            LabeledContent("Status", value: relayStatus.title)
-            Text(relayStatus.detail)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            if desktopSessionActive && relayHandoff.registry.selection != .off {
-                Text(client.tabletRelayStatus)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+        }
+        Section {
+            let connected = client.tabletRelayLink == .connected &&
+                relayHandoff.registration.pending == nil && relayHandoff.registry.selection != .off
+            LabeledContent("Status") {
+                if connected {
+                    Image(systemName: "circle.fill").font(.caption2).foregroundStyle(.green).accessibilityHidden(true)
+                }
+                Text(relayStatus.title)
+            }
+            if !connected || relayHandoff.registry.pendingSelection != nil {
+                Text(relayStatus.detail)
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             if setupOpenFailed {
                 Label("Relay Setup could not be opened. Install PLANK AVP Relay Setup on this headset, then choose Set up a Relay… again.",
@@ -182,8 +190,12 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     LabeledContent("Saved connection", value: relayHandoff.registry.activeRelay?.transport.title ?? "Network")
                     if desktopSessionActive { LabeledContent("Active connection", value: client.tabletRelayTransport ?? "Not connected") }
-                    if desktopSessionActive {
+                    if desktopSessionActive && relayHandoff.registry.selection != .off {
+                        Text(client.tabletRelayStatus)
                         Text(client.tabletPreflightSummary)
+                    }
+                    if let relay = relayHandoff.registry.activeRelay, relay.bluetoothIdentifier == nil {
+                        Text("To add Bluetooth drawing, open this Relay over Bluetooth in Relay Setup and choose Use in PLANK.")
                     }
                     Text("The workstation connection still uses the headset’s network. Discovery, tablet setup and connection tests are in Relay Setup.")
                 }

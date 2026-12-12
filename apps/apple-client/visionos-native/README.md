@@ -28,15 +28,33 @@ A display change can require PLANK to renew sign-in during startup. PLANK
 tries once. If the Host rejects the login or the saved session has expired,
 open **Workstations** to sign in again. PLANK never saves your password to disk.
 
+## Workstation bookmarks
+
+Use **Connection** for the name, address and port. **Displays** previews the
+desktop at the selected proportions. **Video** sets the capture source,
+encoding profile, frame rate and starting encoder target. Two bookmarks for
+the same address can use different settings. Changing the live encoder
+target in Session controls leaves the bookmark intact.
+
+| Capture source | Encoding profiles | Display limits |
+| --- | --- | --- |
+| NvFBC on Linux | H.265 10-bit or 8-bit, H.264 8-bit, all 4:4:4 | H.264 up to 4096 × 2160 combined |
+| Native X11 on Linux | H.265 10-bit 4:4:4 | One or two virtual displays |
+| ScreenCaptureKit on macOS | H.265 10-bit 4:4:4 or 4:2:0 | One virtual display at 60 fps |
+
+Vision uses the Host type to narrow the choices when reachable. You can
+also edit a bookmark offline. Automatic and older bookmarks use H.265
+10-bit 4:4:4 with NvFBC on Linux or ScreenCaptureKit on macOS. NvFBC
+starts with an 8-bit source. Choose Native X11 for a 10-bit Linux source.
+Vision uses full-range RGB identity for Linux and full-range BT.709 for Mac.
+
 ## Video and audio
 
-PLANK Vision uses hardware HEVC 10-bit 4:4:4 decoding and Metal. Select
-**Settings → Diagnostics → Show video decoding statistics** to see
-the decoder and frame counts. The simulator may lack the required hardware.
-
-For a Linux Host, Vision uses the full-range RGB identity profile. For a
-Mac Host, choose **One Virtual Display** and **60 fps**. Vision checks the
-full-range BT.709 profile and converts the picture to RGB for display.
+Vision checks the selected profile with a real test frame before prompting
+for credentials. The headset must decode that exact profile in VideoToolbox
+hardware. If that fails, select a different profile under **Video**.
+**Settings → Diagnostics → Show video decoding statistics** shows the
+decoder and frame counts. The simulator may lack suitable hardware.
 
 A damaged frame triggers a request for a clean picture. A quiet desktop
 that already has a good image needs no refresh. If the hardware decoder
@@ -46,6 +64,14 @@ the window available for a retry.
 
 If audio stops while the picture continues, the desktop shows an audio warning.
 A temporary output error clears when the audio device recovers.
+
+## Settings
+
+**General** covers workstation audio, keyboard type and the installed build.
+**Tablet Relay** shows drawing connection status and links to Relay Setup.
+Expand **Connection details** to investigate an attachment problem.
+**Apple Pencil** connects an iPad. **Diagnostics** contains the statistics
+overlay and the timing log. Each section opens separately.
 
 ## Network settings
 

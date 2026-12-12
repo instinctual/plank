@@ -316,7 +316,7 @@ struct PlankSessionEngine: Sendable {
             }
             guard let transport else {
                 try Task.checkCancellation()
-                throw PlankSessionError.transport(String(cString: error))
+                throw PlankSessionError.transport(Self.message(error))
             }
             defer { beforeTransportClose(); plank_vision_transport_disconnect(transport) }
 
@@ -659,7 +659,7 @@ struct PlankSessionEngine: Sendable {
         }
         try Task.checkCancellation()
         guard negotiationResult == PLANK_VISION_TRANSPORT_OK else {
-            throw PlankSessionError.transport(String(cString: error))
+            throw PlankSessionError.transport(Self.message(error))
         }
         let responseData = Data(response.prefix(responseSize))
         guard let responseObject = try JSONSerialization.jsonObject(with: responseData) as? [String: Any],
@@ -701,12 +701,16 @@ struct PlankSessionEngine: Sendable {
         }
     }
 
+    private static func message(_ buffer: [CChar]) -> String {
+        buffer.withUnsafeBytes { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }
+    }
+
     /// The first terminal transport failure and the endpoint's close reason.
     private static func firstFailure(_ transport: OpaquePointer) -> String {
         var failure = PlankVisionTransportFailure()
         var reason = [CChar](repeating: 0, count: 256)
         _ = plank_vision_transport_first_failure(transport, &failure, &reason, reason.count)
-        let text = String(cString: reason)
+        let text = Self.message(reason)
         var summary = failureKindName(failure.kind)
         if failure.kind != UInt32(PLANK_VISION_FAILURE_NONE) {
             summary += " lane=\(laneName(failure.lane)) native=\(failure.native_result)" +

@@ -222,6 +222,7 @@ struct AddHostView: View {
         }
         Section {
             displayPreview
+                .listRowBackground(Color.clear)
                 .accessibilityHidden(true)
             LabeledContent("Desktop", value: "\(desktopDimensions.width) × \(desktopDimensions.height)")
                 .monospacedDigit()
@@ -246,7 +247,7 @@ struct AddHostView: View {
         GeometryReader { geometry in
             let sizes = [displaySize] + (selectedSecondDisplay.map { [$0] } ?? [])
             let gap: CGFloat = sizes.count == 1 ? 0 : 5
-            let scale = min((geometry.size.width - gap) / CGFloat(desktopDimensions.width),
+            let scale = min(max(0, geometry.size.width - gap) / CGFloat(desktopDimensions.width),
                             geometry.size.height / CGFloat(desktopDimensions.height))
             HStack(alignment: .top, spacing: gap) {
                 ForEach(sizes.indices, id: \.self) { index in
@@ -337,7 +338,9 @@ struct AddHostView: View {
         edited.spatialDisplaySize = displaySize
         edited.secondDisplaySize = selectedSecondDisplay
         edited.streamFrameRate = parsedFrameRate
-        edited.video = selection
+        // Discovery is a hint. Editing a label on an older automatic bookmark
+        // must not change the video choice or tear down an active stream.
+        edited.video = editingHost == nil ? selection : video
         edited.videoBitrateKbps = target
         edited.profileTargets = targets
         if let editingHost {
