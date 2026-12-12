@@ -17,13 +17,15 @@ changelog entry in its temporary source tree and verifies the installed
 version. PLTR stays at v1. Wire compatibility is independent of the product
 release. All 13 external revisions below are unchanged.
 
-**PLANK Vision 1.7.2 (79.1)** passed [internal TestFlight delivery](https://github.com/instinctual/plank/actions/runs/49019849750)
-from `1d7d1e98acbf3da021716c03c1dba728bb11fabc` on `main`. Apple confirmed
-`VALID`, internal group membership and `IN_BETA_TESTING`. The delivery
-receipt matches the device archive SHA-256
-`c8e7c91b37844f592408a244c4e466867d806e28b7d6efdbec3f9ac331639ffb`.
-This build is internal only. The operator confirmed the previously failing
-Linux bookmark connects on the headset with 79.1.
+**PLANK Vision 1.7.2 (91.1)** passed [internal TestFlight delivery](https://github.com/instinctual/plank/actions/runs/49034090589)
+from `838a238e518c15cdf965f5635f50cbb753b88668` on `main`. The receipt
+confirmed `INTERNAL_ONLY`, `VALID`, internal group membership and
+`IN_BETA_TESTING`. The archive SHA-256 matches
+`55474dbfab2bcb90d8aac56197c669ff58b26928791a17fb3ad1cda92164e609`.
+[Build 90.1](https://github.com/instinctual/plank/actions/runs/49032785256)
+passed all three native clients on the same revision. The Mac pilot ZIP
+in `artifacts/packages/releases/1.7.2/macos/` has SHA-256
+`9b9eb4974e6474d0adbf7fdfbfa37658cca197f9d9ac9e4cac787a4a2e68a95f`.
 
 **External TestFlight** · Apple received [Vision 64.1](https://github.com/instinctual/plank/actions/runs/48958901217)
 for beta review on 2026-12-12. App Store Connect reports
@@ -89,8 +91,14 @@ logged-in session.
 General**, iPad **Client Options** or native Mac **Settings**. Only manual
 offline bookmarks qualify. Earlier addresses without origin tracking count
 as manual. Check that discovery, online Hosts and identity warnings never
-offer wake. Test the action with a configured workstation relay. Confirm
-the reply, then wait for the independent status check to show **Online**.
+offer wake. Try a wake request with an accepting relay and a rejecting
+relay. Verify the banner after the menu closes and the separate **Online**
+status when the Host responds.
+
+**Remove Bookmark** requires confirmation. Check a duplicate endpoint, the
+active desktop's removal lock, cancellation and the Vision editor. The
+saved window width should disappear only for the removed bookmark. The
+Host key is independent of the bookmark list.
 
 The visible browser polls public [Host status](protocol/host-version.md)
 once per endpoint per cycle, with a single retry for a previously reachable
@@ -106,9 +114,12 @@ tests exercise valid and refused TLS, key identity, redirects, response
 limits and a loopback wake service.
 
 [All three native clients](apps/apple-client/README.md) open the desktop on
-successful **Sign In** or Return. Switching bookmarks cancels a pending
-login. Disconnect clears the login. Restoring a window only restores its
-bookmark and dimensions.
+successful **Sign In** or Return. With both fields initially empty, a
+simultaneous fill can submit once. Apple reports field changes, so separate
+updates require manual confirmation. Check Passwords on hardware with
+and without an unlock. Confirm that partial fills, a background transition
+and bookmark changes never trigger a submission. Disconnect clears the
+login. Restoring a window only restores its bookmark and dimensions.
 
 The approved bookmark and Settings designs use a shared native visionOS
 form with fixed tabs. Bookmarks group Connection, Displays and Video.
@@ -144,7 +155,9 @@ one movable Performance window using the toolbar counters. Disconnecting
 dismisses it. **Video** shows frame counts, decoder and network route.
 
 Only the desktop scene asks visionOS to hide the system close button and
-window bar once video arrives. **Move or Resize Window** restores both.
+window bar when the scene is registered. They stay hidden by request
+through session startup and recovery. A disconnected desktop or
+**Move or Resize Window** requests both controls.
 **Done** ends a move. A corner drag ends adjustment when released and saves
 the width per bookmark. If visionOS rejects resizing, the move bar and
 **Done** remain available. The toolbar pin has no effect on the system bar.
@@ -157,7 +170,7 @@ After successful redemption, a focus change defers the launch within the
 remaining setup deadline, at most 30 seconds. Disconnect, denial, changed
 identity or expiry ends recovery. Recovery never submits a password.
 The initial Linux worker handoff can retry sign-in once during startup.
-The internal 79.1 headset build still limits recovery to headset sleep.
+The internal 91.1 build supports both active network loss and headset sleep.
 
 - The [toolbar checks](https://github.com/instinctual/plank/actions/runs/48945544302)
   passed the timing, packet loss, idle, pin and focus tests.
@@ -278,29 +291,42 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Native Apple clients and Setup
 
-[Native 1.7.2 build 89.1](https://github.com/instinctual/plank/actions/runs/49031286616)
-and [Relay Setup 68.1](https://github.com/instinctual/plank/actions/runs/49031731991)
-passed on `apple-shared-host-trust` at
-`8aee605199a734f8ac20f28b58f6a82d439e1879`. All 13 external revisions
-above are unchanged. These unsigned candidates have no TestFlight delivery.
-The downloaded apps, executable hashes and archive hashes matched their
-receipts. The Mac pilot ZIP is in
-`artifacts/packages/candidates/1.7.2-apple-shared-host-trust/macos/`.
+The desktop window now requests hidden controls when visionOS registers
+the scene. [Vision 1.7.2 build 95.1](https://github.com/instinctual/plank/actions/runs/49038623062)
+passed the device archive and shared checks at
+`78050ae8095cf8a1f3f416dbc2359cea77d891b3` on `apple-bookmark-actions`.
+The [unsigned archive](https://github.com/instinctual/plank/actions/runs/49038623062/artifacts/16643769385)
+has SHA-256 `ad1565f9278379c38368031b94beade42e998d9c9685120386a44b58d680cadf`.
+This revision changes only Vision. All 13 external revisions below the build
+catalog are unchanged. The latest internal TestFlight build is still 91.1.
+
+[Native 1.7.2 build 94.1](https://github.com/instinctual/plank/actions/runs/49038107180)
+passed on `apple-bookmark-actions` at
+`1fca2f1704d588d0e747fce4eec15f0ca0d60e24`.
+Vision, iPad and native Mac passed without Swift warnings. All three unsigned archives matched
+their receipts and executable checksums. The Mac pilot ZIP is in
+`artifacts/packages/candidates/1.7.2-apple-bookmark-actions/macos/`.
 
 | Artifact | SHA-256 |
 | --- | --- |
-| [Vision device archive](https://github.com/instinctual/plank/actions/runs/49031286616/artifacts/16640673802) | `c064241d69abe10c8285236beaf8b9b45bb29a7a249a558469aee96fa9772d49` |
-| [iPad device archive](https://github.com/instinctual/plank/actions/runs/49031286616/artifacts/16640684937) | `9d2e012d2711eaf28c12bd293e8358621e9816e75562d01183c2483a51d3d6d5` |
-| [Mac pilot ZIP](https://github.com/instinctual/plank/actions/runs/49031286616/artifacts/16641625853) | `3dbb6c61b115dea3d85ec73deb57612749ed42dff7f4e3a8b604bbff14ae05b9` |
-| [Relay Setup device archive](https://github.com/instinctual/plank/actions/runs/49031731991/artifacts/16641745128) | `52b4a13aad8421e96eaf0f97a8a27fa7d62c8e1a160cc4751643decdb90ff997` |
+| [Vision device archive](https://github.com/instinctual/plank/actions/runs/49038107180/artifacts/16644036867) | `3c1273aacee22543030025b3f530900d3cad9ea744408f244d12144d0b87c025` |
+| [iPad device archive](https://github.com/instinctual/plank/actions/runs/49038107180/artifacts/16643751995) | `c8a6077cd990ae5c3a7ca64ed9815d7b98e201ae0f8e99b988e9e695a46f2db6` |
+| [Mac pilot ZIP](https://github.com/instinctual/plank/actions/runs/49038107180/artifacts/16644660829) | `5b0d272ad396c355ab73a51b4ba32fa80d1dd4604eb5c32630443c74f37ced99` |
 
-The three clients built without Swift warnings. Tests exercised Mac Host
-negotiation through launch, certificate rotation, both recovery ticket
-formats, a focus change during recovery, bitrate persistence, Bluetooth
-write limits and cancellation. The [Qt Mac build](https://github.com/instinctual/plank/actions/runs/49030489448)
-passed with the same Wacom source as the pilot. [Linux relay checks](https://github.com/instinctual/plank/actions/runs/49028975729)
-also passed. Repeat on hardware, including the shorter dual-display preview
-and an offline wake request through a real workstation relay.
+The shared tests cover bookmark removal and duplicates, relay responses
+and timeout, sign-in with both fields filled together, and finding Cargo
+and its compiler when Xcode has a different search path. The separate
+[development build](docs/development/build/apple-native-builds.md#incremental-vision-development)
+can run alongside TestFlight. The first headset check still showed the bar
+when the desktop window opened. Check 95.1 or the equivalent development build before
+touching **Move or Resize Window**. Test an initial connection, a second
+connection in the same window and a disconnect.
+
+[Relay Setup 69.1](https://github.com/instinctual/plank/actions/runs/49032785248)
+passed on the same revision as internal Vision 91.1. It was an unsigned
+check. The internal Setup delivery remains 66.1. The [Qt Mac check](https://github.com/instinctual/plank/actions/runs/49032785251)
+and both [Linux relay installation checks](https://github.com/instinctual/plank/actions/runs/49032785182)
+also passed on that revision.
 
 The [shared Host identity checks](https://github.com/instinctual/plank/actions/runs/49022361849)
 passed for the three native apps at `f3ab001bf8b78e69f36b6dd399077b9a7417d91e`.

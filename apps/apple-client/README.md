@@ -23,7 +23,12 @@ The browser checks saved workstations while it is open. **Wake PC** starts
 off and requires a PLANK Relay with wake support. Turn it on in Vision’s
 **Settings → General**, the native Mac pilot’s **Settings** or the iPad
 pilot’s **Client Options**. Select a manually saved offline bookmark and
-choose **Wake PC**. Wait for the status to change to **Online**.
+choose **Wake PC**. The banner confirms whether the relay accepted the
+request and shows any error. Wait for **Online** before connecting.
+
+To delete a saved entry, choose **Remove Bookmark** and confirm the name
+and address. Disconnect first if you are using that bookmark. Other
+bookmarks and the workstation's trusted key stay on the device.
 
 All three apps remember a workstation's key on the first connection you
 start. Each app keeps its own keys on that device. Bookmarks with the same
@@ -38,7 +43,11 @@ hardware decoding, Metal for display and Opus for audio. Network settings
 apply to all bookmarks in that app. Leave automatic MTU on unless you have
 a specific network requirement.
 
-**Sign In** starts the desktop. During a network outage, leave the session
+When Password AutoFill fills both empty fields in one update, the desktop
+opens after successful sign-in. If the fields fill separately or you enter
+them yourself, choose **Sign In** or press Return in the password field.
+
+During a network outage, leave the session
 window open. On a Host that supports session recovery, the app can reconnect
 for up to five minutes. **Disconnect** ends the wait.
 

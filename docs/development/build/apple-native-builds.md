@@ -139,6 +139,26 @@ with an ad-hoc signature and can have a different final hash.
 None of these archives is a TestFlight installation. Simulator
 compilation does not claim a simulator runtime or headset was exercised.
 
+## Incremental Vision development
+
+For direct testing on an authorized development Mac, use a separate Debug
+project with a distinct development bundle ID, display name and Keychain
+group. Leave the production Relay Setup URL scheme to the TestFlight app.
+The two copies can keep independent bookmarks and sign-in state. Use
+TestFlight for the end-to-end registration check.
+
+Use the pinned device libraries and Rust toolchain from the
+[build recipe](../../../apps/apple-client/scripts/apple-native/README.md).
+Configure the project from the developer shell so CMake finds the intended
+Cargo installation. Xcode then uses that executable and its matching compiler
+even when launched from Finder. Keep the local Xcode build directory across
+edits. Set the project’s Rust and Cargo home paths to those used for setup.
+
+Choose the physical headset and the **PlankVision** scheme in Xcode.
+Use **Run** to test an edit. Keep development provisioning and device
+identifiers outside Git. Candidate and TestFlight builds still start from
+clean checkouts on the hosted runners.
+
 ## TestFlight
 
 Selecting `testflight=true` always selects the Vision delivery checks in the
