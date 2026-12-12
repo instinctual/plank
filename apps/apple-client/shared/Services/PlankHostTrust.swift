@@ -72,6 +72,13 @@ struct PlankHostTrust {
         return try savedKey(at: keyFile(for: endpoint)).map { $0 == key } ?? true
     }
 
+    // Authentication and automatic renewals may only use an existing pin.
+    func requireKnown(endpoint: String, key: Data) throws {
+        guard key.count == 32, try savedKey(at: keyFile(for: endpoint)) == key else {
+            throw Failure.stale
+        }
+    }
+
     @MainActor
     func check(endpoint: String, key: Data, approval: Change? = nil) throws {
         guard key.count == 32 else { throw Failure.storage }

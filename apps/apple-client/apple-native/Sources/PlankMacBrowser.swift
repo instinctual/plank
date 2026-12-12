@@ -32,12 +32,14 @@ struct PlankMacBrowser: View {
                     Image(systemName: "desktopcomputer").font(.system(size: 52)).foregroundStyle(.cyan)
                     Text(host.name).font(.title)
                     Text("\(host.spatialDisplaySize.title)\(host.secondDisplaySize.map { " + " + $0.title } ?? "") · \(host.streamFrameRate) fps").foregroundStyle(.secondary)
-                    if client.activeHostID == host.id {
+                    if client.matchesDestination(host) {
                         switch client.phase {
                         case .needsCredentials, .authenticating:
-                            TextField("Username", text: $username)
-                            SecureField("Password", text: $password).onSubmit { authenticate() }
-                            Button("Sign In") { authenticate() }.disabled(client.phase.isBusy)
+                            TextField("Username", text: $username).disabled(client.phase.isBusy)
+                            SecureField("Password", text: $password).onSubmit { authenticate(host) }
+                                .disabled(client.phase.isBusy)
+                            Button("Sign In") { authenticate(host) }
+                                .disabled(client.phase.isBusy || username.isEmpty || password.isEmpty)
                         case .authenticated:
                             Button("Open Desktop") { start(host) }.buttonStyle(.borderedProminent).disabled(relay.sharing)
                         case .streaming, .startingSession:
@@ -47,7 +49,7 @@ struct PlankMacBrowser: View {
                             }
                         case let .failed(message):
                             Text(message).foregroundStyle(.orange).textSelection(.enabled)
-                            Button("Reconnect") { Task { await client.reset()?.value; await client.connect(to: host) } }
+                            connect(host, title: "Reconnect")
                         case .probing: ProgressView("Connecting…")
                         case .idle: connect(host)
                         }
@@ -61,15 +63,28 @@ struct PlankMacBrowser: View {
                 }
             }
         }
+        .plankHostIdentity(client, selection: selected) { username = ""; password = "" }
         .sheet(isPresented: $add) { PlankMacBookmarkEditor(host: HostBookmark(name: "", address: ""), isNew: true) }
         .sheet(item: $editing) { host in PlankMacBookmarkEditor(host: host, isNew: false) }
         .onChange(of: store.hosts) { _, hosts in if selection == nil { selection = hosts.first?.id } }
     }
-    private func connect(_ host: HostBookmark) -> some View {
-        Button("Connect") { Task { await client.reset()?.value; password = ""; await client.connect(to: host) } }
-            .buttonStyle(.borderedProminent).disabled(client.isClosingSession || relay.sharing)
+    private func connect(_ host: HostBookmark, title: String = "Connect") -> some View {
+        Button(title) {
+            password = ""
+            Task {
+                await client.reset()?.value
+                guard host.sameDestination(as: selected), !relay.sharing else { return }
+                await client.connect(to: host)
+            }
+        }
+        .buttonStyle(.borderedProminent).disabled(client.isClosingSession || relay.sharing)
     }
-    private func authenticate() { Task { await client.authenticate(username: username, password: password); password = "" } }
+    private func authenticate(_ host: HostBookmark) {
+        guard !client.phase.isBusy, !username.isEmpty, !password.isEmpty else { return }
+        let account = username, secret = password
+        password = ""
+        Task { await client.authenticate(username: account, password: secret, for: host) }
+    }
     private func start(_ host: HostBookmark) {
         guard !relay.sharing else { return }
         client.setTabletActive(true)

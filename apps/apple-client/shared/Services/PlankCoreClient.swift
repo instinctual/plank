@@ -425,12 +425,8 @@ final class PlankCoreClient: ObservableObject {
             }
             guard client === httpClient else { return }
             try Task.checkCancellation()
-            guard identity.supportsAuthentication else {
-                throw PlankHTTPError.invalidResponse("This Host does not advertise PLANK authentication.")
-            }
+            try client.prepareSignIn(approving: change)
 #if os(visionOS)
-            guard let key = client.serverKey else { throw PlankHTTPError.invalidCertificate }
-            try PlankHostTrust.standard.check(endpoint: host.endpoint, key: key, approval: change)
             if let problem = host.videoProblem(mac: client.macHost) {
                 throw PlankHTTPError.invalidResponse(problem)
             }
@@ -476,6 +472,16 @@ final class PlankCoreClient: ObservableObject {
 
     func matchesDestination(_ host: HostBookmark) -> Bool {
         host.sameDestination(as: connectedHost)
+    }
+
+    // Changing a selection may cancel a pending sign-in, never a live desktop.
+    func cancelPendingSignIn(for host: HostBookmark) {
+        guard matchesDestination(host) else { return }
+        switch phase {
+        case .probing, .needsCredentials, .authenticating: reset()
+        case .failed where identityChange != nil: reset()
+        default: break
+        }
     }
 
     func startSession(displaySize: SpatialDisplaySize, frameRate: Int, videoBitrateKbps: Int,
@@ -1359,10 +1365,10 @@ final class PlankCoreClient: ObservableObject {
 
     // Deliver just this credential submission's success. Phase also becomes
     // authenticated during a wake or retry, which must never open a window.
-    func authenticate(username: String, password: String, for host: HostBookmark? = nil,
+    func authenticate(username: String, password: String, for host: HostBookmark,
                       onSignIn: @MainActor () -> Void = {}) async {
-        guard case .needsCredentials = phase,
-              host.map({ matchesDestination($0) }) ?? true else { return }
+        guard case .needsCredentials = phase, matchesDestination(host),
+              !username.isEmpty, !password.isEmpty else { return }
         guard let httpClient,
               let identity = lastIdentity else {
             phase = .failed("The workstation connection is no longer ready.")

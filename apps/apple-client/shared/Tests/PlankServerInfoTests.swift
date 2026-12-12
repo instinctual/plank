@@ -1,0 +1,103 @@
+import Foundation
+
+/// Exercise the native clients' real Foundation and Security delegates.
+@main @MainActor
+struct PlankServerInfoTests {
+    static func main() async throws {
+        let arguments = CommandLine.arguments
+        let ports = try JSONDecoder().decode([String: UInt16].self, from: Data(arguments[1].utf8))
+        let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = PlankHostTrust(directory: root)
+        func bookmark(_ scenario: String) -> HostBookmark {
+            HostBookmark(name: "Fixture", address: "127.0.0.1", port: ports[scenario]!)
+        }
+        func makeClient(_ scenario: String) throws -> PlankHTTPClient {
+            try PlankHTTPClient(host: bookmark(scenario), trustStore: store)
+        }
+        func fingerprint(_ client: PlankHTTPClient) -> String? {
+            client.serverKey?.map { String(format: "%02x", $0) }.joined()
+        }
+
+        let host = bookmark("valid")
+        let client = try makeClient("valid")
+        defer { client.cancel() }
+        async let poll = PlankHTTPClient.bookmarkStatus(host)
+        let identity = try await client.fetchServerInfo()
+        let status = await poll
+        precondition(status.state == .online && identity.supportsAuthentication)
+        precondition(fingerprint(client) == arguments[2] && client.sessionToken == nil)
+        precondition(!FileManager.default.fileExists(atPath: root.path))
+        // A successful public probe alone never permits credential submission.
+        try await expectStaleAuthentication(client)
+        try client.prepareSignIn()
+        let reopened = PlankHostTrust(directory: root)
+        try reopened.requireKnown(endpoint: host.endpoint, key: client.serverKey!)
+        // A replacement between showing the form and pressing Return must
+        // stop before the first POST, even if the connection was trusted.
+        let other = Data(repeating: 1, count: 32)
+        do {
+            try reopened.check(endpoint: host.endpoint, key: other)
+            fatalError("changed key accepted")
+        } catch let change as PlankHostTrust.Change {
+            try reopened.check(endpoint: host.endpoint, key: other, approval: change)
+        }
+        try await expectStaleAuthentication(client)
+
+        let rejected = await PlankHTTPClient.bookmarkStatus(bookmark("weak"))
+        precondition(rejected == .certificateError)
+        for scenario in ["weak", "missing", "wrong"] {
+            let invalid = try makeClient(scenario)
+            defer { invalid.cancel() }
+            do {
+                _ = try await invalid.fetchServerInfo()
+                fatalError("Unexpectedly accepted TLS fixture " + scenario)
+            } catch PlankHTTPError.invalidCertificate {
+                precondition(invalid.serverKey == nil)
+            }
+        }
+        let redirect = try makeClient("redirect")
+        defer { redirect.cancel() }
+        do {
+            _ = try await redirect.fetchServerInfo()
+            fatalError("A redirected discovery request was accepted")
+        } catch PlankHTTPError.rejected(302, _) {}
+
+        let oversized = try makeClient("large")
+        defer { oversized.cancel() }
+        do {
+            _ = try await oversized.fetchServerInfo()
+            fatalError("An oversized server-info reply was accepted")
+        } catch PlankHTTPError.invalidResponse(let reason) {
+            precondition(reason.contains("too much server information"))
+        }
+
+        let mac = try makeClient("handoff")
+        defer { mac.cancel() }
+        _ = try await mac.fetchServerInfo()
+        try mac.prepareSignIn()
+        precondition(fingerprint(mac) == arguments[3])
+        _ = try await mac.authenticate(username: UUID().uuidString, password: UUID().uuidString)
+        precondition(fingerprint(mac) == arguments[3] && mac.serverCertificateSHA256 == arguments[4])
+        try reopened.requireKnown(endpoint: bookmark("handoff").endpoint, key: mac.serverKey!)
+
+        let swapped = try makeClient("swapped")
+        defer { swapped.cancel() }
+        _ = try await swapped.fetchServerInfo()
+        try swapped.prepareSignIn()
+        do {
+            _ = try await swapped.authenticate(username: UUID().uuidString, password: UUID().uuidString)
+            fatalError("A different machine received the challenge response")
+        } catch is URLError {
+            precondition(swapped.sessionToken == nil && fingerprint(swapped) == arguments[2])
+        }
+        print("Native HTTPS polling, enrollment, persistent pins, worker rotation, key refusal and response limits passed.")
+    }
+
+    private static func expectStaleAuthentication(_ client: PlankHTTPClient) async throws {
+        do {
+            _ = try await client.authenticate(username: UUID().uuidString, password: UUID().uuidString)
+            fatalError("An unverified connection reached authentication")
+        } catch PlankHostTrust.Failure.stale {}
+    }
+}

@@ -121,16 +121,7 @@ struct HostBrowserView: View {
                 )
             }
         }
-        .alert(item: $client.identityChange) { change in
-            Alert(title: Text("Workstation identity changed"),
-                  message: Text(change.message),
-                  primaryButton: .cancel(),
-                  secondaryButton: .destructive(Text("Trust New Key")) {
-                      guard let host = selectedHost, host.id == client.activeHostID,
-                            host.endpoint == change.endpoint else { return }
-                      Task { await client.connect(to: host, approving: change) }
-                  })
-        }
+        .plankHostIdentity(client, selection: selectedHost)
         .sheet(isPresented: $showingAddHost) {
             AddHostView(store: store, client: client)
                 .plankSettingsSheet()
@@ -158,14 +149,6 @@ struct HostBrowserView: View {
             guard !Task.isCancelled else { return }
             guard !visibleHosts.isEmpty else { monitor.clear(); return }
             await monitor.watch(visibleHosts, probe: PlankHTTPClient.bookmarkStatus)
-        }
-        .onChange(of: selection) { previous, current in
-            guard previous != current, previous == client.activeHostID else { return }
-            switch client.phase {
-            case .probing, .needsCredentials, .authenticating:
-                client.reset()
-            default: break
-            }
         }
         .onChange(of: client.hasActiveDesktopSession) { _, _ in updateDiscovery() }
         .onChange(of: wakeEnabled) { _, enabled in

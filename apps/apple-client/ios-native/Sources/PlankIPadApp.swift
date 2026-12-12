@@ -83,6 +83,11 @@ struct PlankIPadRoot: View {
         .ignoresSafeArea(.keyboard,edges:hasWorkingSurface && !editingCustomControls ? .bottom : [])
         .preferredColorScheme(sharePencil ? .dark : nil)
         .statusBarHidden(hideBars && !editingCustomControls)
+        .plankHostIdentity(client, selection: host) {
+            credentialFocus = nil
+            username = ""
+            password = ""
+        }
         .sheet(isPresented:$add) { PlankIPadBookmarkEditor(store:store,client:client,host:.init(name:"",address:"",spatialDisplaySize:PlankIPadDisplayOptions.defaultSize),isNew:true) }
         .sheet(item:$editing) { host in PlankIPadBookmarkEditor(store:store,client:client,host:host,isNew:false) }
         .sheet(isPresented:$controls) {
@@ -317,7 +322,7 @@ struct PlankIPadRoot: View {
         customControls.reportChrome(geometry,surface:.pencilSharing)
     }
     @ViewBuilder private func connection(_ host: HostBookmark) -> some View {
-        if client.activeHostID == host.id {
+        if client.matchesDestination(host) {
             switch client.phase {
             case .needsCredentials, .authenticating:
                 TextField("Username", text: $username)
@@ -329,8 +334,8 @@ struct PlankIPadRoot: View {
                 SecureField("Password", text: $password).textContentType(.password)
                     .textFieldStyle(.roundedBorder).submitLabel(.go)
                     .focused($credentialFocus, equals: .password).id(CredentialField.password)
-                    .disabled(busy).onSubmit { authenticate() }
-                Button("Sign In") { authenticate() }.buttonStyle(.borderedProminent).disabled(busy || username.isEmpty || password.isEmpty)
+                    .disabled(busy).onSubmit { authenticate(host) }
+                Button("Sign In") { authenticate(host) }.buttonStyle(.borderedProminent).disabled(busy || username.isEmpty || password.isEmpty)
             case .authenticated:
                 Button("Open Desktop") { start(host) }.buttonStyle(.borderedProminent).disabled(busy)
             case let .failed(message):
@@ -351,13 +356,18 @@ struct PlankIPadRoot: View {
         password = ""
         router.clearInputFailure()
         router.enabled = false
-        Task { await client.reset()?.value; await client.connect(to: host) }
+        Task {
+            await client.reset()?.value
+            guard host.sameDestination(as: self.host), !sharePencil else { return }
+            await client.connect(to: host)
+        }
     }
-    private func authenticate() {
+    private func authenticate(_ host: HostBookmark) {
         guard !busy, !username.isEmpty, !password.isEmpty else { return }
         credentialFocus = nil
-        let secret = password; password = ""
-        Task { await client.authenticate(username: username, password: secret) }
+        let account = username, secret = password
+        password = ""
+        Task { await client.authenticate(username: account, password: secret, for: host) }
     }
     private func start(_ host: HostBookmark) {
         guard !sharePencil else { return }

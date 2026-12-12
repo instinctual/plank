@@ -59,15 +59,17 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_VISI
     "$shared/Models/HostBookmark.swift" "$shared/Models/PlankTopologyDecoder.swift" \
     "$shared/Models/PlankAudioFormat.swift" "$shared/Services/PlankHTTPError.swift" \
     "$shared/Services/PlankHostTrust.swift" "$shared/Services/PlankHTTPClient.swift" \
-    "$vision/Sources/PlankBookmarkStatus.swift" "$vision/Tests/PlankServerInfoTests.swift" \
-    -o "$output/vision-server-info"
-python3 "$vision/Tests/run-server-info-checks.py" "$output/vision-server-info"
-for name in HostTrust LiveBitrate; do
-    xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-        "$shared/Models/HostBookmark.swift" "$shared/Services/Plank${name}.swift" \
-        "$vision/Tests/Plank${name}Tests.swift" -o "$output/$name"
-    "$output/$name"
-done
+    "$vision/Sources/PlankBookmarkStatus.swift" "$shared/Tests/PlankServerInfoTests.swift" \
+    -o "$output/server-info"
+python3 "$shared/Tests/run-server-info-checks.py" "$output/server-info"
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    "$shared/Models/HostBookmark.swift" "$shared/Services/PlankHostTrust.swift" \
+    "$shared/Tests/PlankHostTrustTests.swift" -o "$output/host-trust"
+"$output/host-trust"
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    "$shared/Models/HostBookmark.swift" "$shared/Services/PlankLiveBitrate.swift" \
+    "$vision/Tests/PlankLiveBitrateTests.swift" -o "$output/live-bitrate"
+"$output/live-bitrate"
 # Exercise approval, stored identities and reconnects against the shared
 # fixtures without opening a real Keychain or starting a drawing session.
 for name in DrawingHandoff DrawingMigration DrawingTrustState RelayPicker RelayTransport; do

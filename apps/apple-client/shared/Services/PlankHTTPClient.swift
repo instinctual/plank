@@ -46,60 +46,73 @@ private final class PlankTrustDelegate: NSObject, URLSessionTaskDelegate, @unche
               challenge.protectionSpace.host.caseInsensitiveCompare(server) == .orderedSame,
               challenge.protectionSpace.port == port,
               let trust = challenge.protectionSpace.serverTrust,
-              Self.isQualifiedPlankTrust(trust),
-              let certificate = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
-              let leaf = certificate.first,
-              let key = SecCertificateCopyKey(leaf),
-              let representation = SecKeyCopyExternalRepresentation(key, nil) else {
+              let peer = Self.identity(for: trust) else {
             lock.withLock { refusedTrust = true }
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
 
-        let fingerprint = PlankHostTrust.fingerprint(rsaPublicKey: representation as Data)
-        lock.lock()
-        let accepted: Bool
-        if let pinnedKey {
-            accepted = pinnedKey == fingerprint
-        } else {
-            pinnedKey = fingerprint
-            accepted = true
+        let accepted = lock.withLock {
+            if let pinnedKey, pinnedKey != peer.machineKey {
+                refusedTrust = true
+                return false
+            }
+            pinnedKey = peer.machineKey
+            leafHash = peer.leafHash
+            return true
         }
-        if accepted {
-            leafHash = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
-                .map { String(format: "%02x", $0) }.joined()
-        } else {
-            refusedTrust = true
-        }
-        lock.unlock()
-
         guard accepted else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
-
         completionHandler(.useCredential, URLCredential(trust: trust))
     }
 
-    private static func isQualifiedPlankTrust(_ trust: SecTrust) -> Bool {
-        guard let certificates = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
-              let certificate = certificates.first,
+    // Linux and the Mac login screen present the machine certificate alone.
+    // A Mac desktop presents a server certificate signed directly by that
+    // machine. Pin the machine across logins and the actual leaf for QUIC.
+    private static func identity(for trust: SecTrust) -> (machineKey: Data, leafHash: String)? {
+        guard SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess,
+              let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+              (1...2).contains(chain.count), let leaf = chain.first, let machine = chain.last,
+              let issuer = SecCertificateCopyNormalizedIssuerSequence(machine),
+              let subject = SecCertificateCopyNormalizedSubjectSequence(machine),
+              CFEqual(issuer, subject),
+              let machineKey = validKey(machine),
+              let bytes = SecKeyCopyExternalRepresentation(machineKey, nil) else { return nil }
+
+        let policy: SecPolicy
+        if chain.count == 2 {
+            // The Host's fixed worker profile names the PLANK service, even
+            // when a bookmark reaches it through a different DNS name.
+            guard let leafIssuer = SecCertificateCopyNormalizedIssuerSequence(leaf),
+                  CFEqual(leafIssuer, subject), validKey(leaf) != nil else { return nil }
+            policy = SecPolicyCreateSSL(true, "plank-host" as CFString)
+        } else {
+            policy = SecPolicyCreateBasicX509()
+        }
+        guard SecTrustSetPolicies(trust, policy) == errSecSuccess,
+              SecTrustSetAnchorCertificates(trust, [machine] as CFArray) == errSecSuccess,
+              SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
+              SecTrustEvaluateWithError(trust, nil),
+              let verified = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+              verified.count == chain.count,
+              zip(verified, chain).allSatisfy({ CFEqual($0.0, $0.1) }) else { return nil }
+        let hash = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
+            .map { String(format: "%02x", $0) }.joined()
+        return (PlankHostTrust.fingerprint(rsaPublicKey: bytes as Data), hash)
+    }
+
+    private static func validKey(_ certificate: SecCertificate) -> SecKey? {
+        let now = CFAbsoluteTimeGetCurrent()
+        guard let start = SecCertificateCopyNotValidBeforeDate(certificate),
+              let end = SecCertificateCopyNotValidAfterDate(certificate),
+              CFDateGetAbsoluteTime(start) <= now, now < CFDateGetAbsoluteTime(end),
               let key = SecCertificateCopyKey(certificate),
               let attributes = SecKeyCopyAttributes(key) as? [CFString: Any],
               attributes[kSecAttrKeyType] as? String == kSecAttrKeyTypeRSA as String,
-              let keySize = attributes[kSecAttrKeySizeInBits] as? Int,
-              keySize >= 3072 else {
-            return false
-        }
-
-        guard SecTrustSetPolicies(trust, SecPolicyCreateBasicX509()) == errSecSuccess,
-              SecTrustSetAnchorCertificates(trust, [certificate] as CFArray) == errSecSuccess,
-              SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
-              SecTrustSetNetworkFetchAllowed(trust, false) == errSecSuccess else { return false }
-
-        var error: CFError?
-        return SecTrustEvaluateWithError(trust, &error) &&
-            SecTrustGetCertificateCount(trust) == 1
+              let bits = attributes[kSecAttrKeySizeInBits] as? Int, bits >= 3072 else { return nil }
+        return key
     }
 }
 
@@ -185,7 +198,10 @@ final class PlankHTTPClient: @unchecked Sendable {
     private let baseURL: URL
     private let session: URLSession
     private let trust: PlankTrustDelegate
+    private let endpoint: String
+    private let trustStore: PlankHostTrust
     var serverKey: Data? { trust.identity }
+    var serverCertificateSHA256: String? { trust.certificateSHA256 }
 
     func cancel() { session.invalidateAndCancel() }
 
@@ -225,7 +241,9 @@ final class PlankHTTPClient: @unchecked Sendable {
     }
 #endif
 
-    init(host: HostBookmark, polling: Bool = false) throws {
+    init(host: HostBookmark, polling: Bool = false, trustStore: PlankHostTrust = .standard) throws {
+        self.endpoint = host.endpoint
+        self.trustStore = trustStore
         var components = URLComponents()
         components.scheme = "https"
         components.host = host.address.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
@@ -320,6 +338,17 @@ final class PlankHTTPClient: @unchecked Sendable {
 #endif
         identity = hostIdentity
         return hostIdentity
+    }
+
+    // Only the selected bookmark's explicit, still-current connection may
+    // enroll or replace a machine key. Discovery never calls this method.
+    @MainActor
+    func prepareSignIn(approving change: PlankHostTrust.Change? = nil) throws {
+        guard identity?.supportsAuthentication == true else {
+            throw PlankHTTPError.invalidResponse("This Host does not advertise PLANK authentication.")
+        }
+        guard let key = serverKey else { throw PlankHTTPError.invalidCertificate }
+        try trustStore.check(endpoint: endpoint, key: key, approval: change)
     }
 
     func authenticate(username: String, password: String) async throws -> PlankAuthentication {
@@ -486,7 +515,7 @@ final class PlankHTTPClient: @unchecked Sendable {
         let proof = supportsWake ? PlankWakeProof() : nil
         let reply = try await macRequest("launch", body: desktop.launchRequest(challenge: proof?.challenge))
         let token = try desktop.token(from: reply, port: host.port)
-        guard let pin = trust.certificateSHA256 else { throw PlankHTTPError.invalidCertificate }
+        guard let pin = serverCertificateSHA256 else { throw PlankHTTPError.invalidCertificate }
         return (desktop.topology, PlankLaunchCredentials(transportPort: host.port,
             certificateSHA256: pin, transportToken: token, udpPayloadMTU: mtu, video: video,
             wake: proof?.grant(ticket: reply["wake_ticket"] as? String)))
@@ -563,6 +592,13 @@ final class PlankHTTPClient: @unchecked Sendable {
     }
 
     private func postAuthentication(path: String, body: [String: Any]) async throws -> [String: Any] {
+        // Recheck on every leg, including a password challenge or an automatic
+        // renewal after a worker transition. Never enroll from this path.
+        try Task.checkCancellation()
+        guard let key = serverKey, identity?.supportsAuthentication == true else {
+            throw PlankHTTPError.invalidCertificate
+        }
+        try trustStore.requireKnown(endpoint: endpoint, key: key)
         let url = baseURL.appending(path: "plank/auth/\(path)")
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

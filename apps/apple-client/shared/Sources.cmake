@@ -28,6 +28,7 @@ set(PLANK_APPLE_CORE_SOURCES
     "${PLANK_APPLE_SHARED}/Services/PlankTimingCapture.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankVideoDecoderRecovery.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankVideoSurfaces.swift"
+    "${PLANK_APPLE_SHARED}/Views/PlankHostIdentityPrompt.swift"
 )
 
 set(PLANK_APPLE_DRAWING_SOURCES

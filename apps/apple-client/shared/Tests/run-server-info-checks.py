@@ -1,0 +1,148 @@
+"""Serve isolated PLANK-style test certificates to the native HTTP client."""
+from contextlib import ExitStack
+import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+from pathlib import Path
+import ssl
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Thread
+
+
+def openssl(*args):
+    return subprocess.check_output(["openssl", *args], stderr=subprocess.PIPE)
+
+
+def tls(cert, key):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    context.load_cert_chain(cert, key)
+    return context
+
+
+def identity(directory, name, bits=3072):
+    cert = directory / f"{name}.pem"
+    key = directory / f"{name}.key"
+    options = []
+    if name == "machine":
+        profile = directory / "machine.cnf"
+        profile.write_text("[req]\ndistinguished_name=dn\n[dn]\n[ca]\n"
+                           "basicConstraints=critical,CA:TRUE,pathlen:0\n"
+                           "keyUsage=critical,digitalSignature,keyCertSign\nsubjectAltName=DNS:plank-host\n")
+        options = ["-config", profile, "-extensions", "ca"]
+    common_name = "PLANK Host Machine" if name == "machine" else "workstation.example"
+    openssl("req", "-new", "-x509", "-nodes", "-newkey", f"rsa:{bits}", "-sha256", "-days", "1",
+            "-subj", f"/CN={common_name}", "-keyout", key, "-out", cert, *options)
+    public = subprocess.check_output(["openssl", "pkey", "-in", key, "-pubout", "-outform", "DER"])
+    return tls(cert, key), hashlib.sha256(public).hexdigest()
+
+
+def worker(directory, serial, dns="plank-host"):
+    """Use the same direct authority → desktop profile as the Mac Host."""
+    key, csr = directory / "worker.key", directory / "worker.csr"
+    cert, profile = directory / "worker.pem", directory / "worker.cnf"
+    profile.write_text("basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n"
+                       f"extendedKeyUsage=serverAuth\nsubjectAltName=DNS:{dns}\n")
+    openssl("req", "-new", "-nodes", "-newkey", "rsa:3072", "-subj", "/CN=PLANK Host",
+            "-keyout", key, "-out", csr)
+    openssl("x509", "-req", "-in", csr, "-CA", directory / "machine.pem",
+            "-CAkey", directory / "machine.key", "-set_serial", str(serial), "-days", "1",
+            "-sha256", "-extfile", profile, "-out", cert)
+    digest = hashlib.sha256(openssl("x509", "-in", cert, "-outform", "DER")).hexdigest()
+    leaf_only = tls(cert, key)
+    cert.write_bytes(cert.read_bytes() + (directory / "machine.pem").read_bytes())
+    return tls(cert, key), digest, leaf_only
+
+
+class Fixture(ThreadingHTTPServer):
+    def get_request(self):
+        connection, peer = super().get_request()
+        return self.context.wrap_socket(connection, server_side=True), peer
+
+
+class Handler(BaseHTTPRequestHandler):
+    def handle(self):
+        try:
+            super().handle()
+        except (ConnectionResetError, BrokenPipeError):
+            # Rejected certificates and oversized replies can close a socket early.
+            pass
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.server.received.append((self.path, "Authorization" in self.headers))
+        if self.server.next_context is not None:
+            self.server.context = self.server.next_context
+        if self.path != "/serverinfo":
+            self.send_error(404)
+            return
+        if self.server.mode == "redirect":
+            self.send_response(302)
+            self.send_header("Location", "/unexpected")
+            self.end_headers()
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/xml")
+        self.end_headers()
+        # No Content-Length. Enforce the limit during transfer, before XML parsing.
+        padding = b" " * 65536 if self.server.mode == "large" else b""
+        self.wfile.write(b'<root status_code="200"><PlankAuth>1</PlankAuth>' + padding + b'</root>')
+
+    def do_POST(self):
+        self.server.received.append((self.path, "Authorization" in self.headers))
+        self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path == "/plank/auth/start":
+            reply = {"state": "challenge", "conversation_id": "fixture", "messages": [{"style": 1}]}
+            self.server.context = self.server.after_username
+        else:
+            reply = {"state": "authenticated", "session_token": "fixture"}
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(reply).encode())
+
+
+def main(executable):
+    with TemporaryDirectory() as folder, ExitStack() as stack:
+        directory = Path(folder)
+        valid, pin = identity(directory, "linux")
+        weak, _ = identity(directory, "weak", bits=2048)
+        machine, machine_pin = identity(directory, "machine")
+        first, _, missing = worker(directory, 1)
+        second, leaf, _ = worker(directory, 2)
+        wrong, _, _ = worker(directory, 3, dns="unrelated.example")
+        info, start, answer = "/serverinfo", "/plank/auth/start", "/plank/auth/respond"
+        # Each transition uses a single bookmark and port, including the
+        # change between two credentials. Record only paths, never bodies.
+        scenarios = [
+            ("valid", valid, None, None, [info, info]),
+            ("weak", weak, None, None, []),
+            ("redirect", valid, None, None, [info]),
+            ("large", valid, None, None, [info]),
+            ("handoff", machine, first, second, [info, start, answer]),
+            ("missing", missing, None, None, []),
+            ("wrong", wrong, None, None, []),
+            ("swapped", valid, valid, machine, [info, start]),
+        ]
+        servers = []
+        for mode, initial, next_context, after_username, paths in scenarios:
+            server = stack.enter_context(Fixture(("127.0.0.1", 0), Handler))
+            server.mode, server.received = mode, []
+            server.context, server.next_context, server.after_username = initial, next_context, after_username
+            server.expected = [(path, False) for path in paths]
+            Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+            stack.callback(server.shutdown)
+            servers.append(server)
+        ports = {s.mode: s.server_port for s in servers}
+        subprocess.run([executable, json.dumps(ports), pin, machine_pin, leaf], check=True, timeout=45)
+        for server in servers:
+            if server.received != server.expected:
+                raise RuntimeError(f"Unexpected HTTP request for {server.mode}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
