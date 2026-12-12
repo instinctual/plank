@@ -122,7 +122,33 @@ Do not use Gen11 for release acceptance or resume that investigation without
 operator direction. This is a hardware qualification policy, not a runtime
 generation blacklist. See `docs/hardware/intel-nuc-client-qualification.md`.
 
+## Product versions and Vision delivery
+
+Use [packaging/VERSION](packaging/VERSION) for both desktop Hosts and Clients,
+PLANK Vision, the native Mac and iPad pilots, Relay Setup and both Linux relay
+packages. Advance the shared `x.y.z` value once for a coordinated release.
+The relay builder renders its Debian changelog in the build snapshot.
+Keep Apple build numbers, package revisions and protocol versions independent.
+Multiple TestFlight builds may share a product version.
+
+Use the [native build guide](docs/development/build/apple-native-builds.md)
+and GitHub-hosted runners. Vision delivery requires the headset archive and
+shared tests. Keep Mac and iPad pilot builds out of that dependency chain.
+Use `scope=vision` with `testflight=false` to exercise it without uploading.
+The Vision simulator is available on demand through `scope=simulator` or
+`scope=full`. Verify headset behavior on the device.
+
+Dispatch an authorized internal delivery from the exact pushed `main` commit.
+Confirm Apple processing, internal group membership and beta availability
+before reporting success. Relay Setup has its own delivery workflow.
+Collect the native Mac pilot ZIP alongside the other packages with
+`scripts/package/collect-package.py` and product `native-macos`. Preserve
+its build number and distinguish it from the signed desktop Client PKG.
+
 ## Build, Test, and Development Commands
+
+Run `scripts/ci/block-external-plank-fetches.sh` only on disposable workers.
+It changes the current user's global Git URL rules.
 
 macOS Host builds use **SDK 27 or newer** and a **26.7 deployment target** for
 one package covering 26.7 and newer. Hosted compilation and component regression

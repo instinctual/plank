@@ -59,7 +59,8 @@ the last 256 samples. It closes a management connection once per operation.
 
 [Earlier verification](https://github.com/instinctual/plank/blob/a06f4d61b9d1ada222475b1c7697903be74d211e/HANDOFF.md)
 covers the original 0.9.1 candidate, internal 0.9.0 builds and the installed
-1.7.1 test Host. Keep those archives under their original names.
+1.7.1 test Host. The old 0.9.1 candidate folder was retired. Use the
+[1.7.2 catalog](#shared-build-catalog) for current downloads.
 [Installed desktop keyboard acceptance remains open](https://github.com/instinctual/plank/actions/runs/48925119396).
 
 ### PLANK Vision behavior
@@ -225,13 +226,16 @@ unless a pilot also compiles a changed file. Shared inputs and ambiguous
 changes retain the broader build.
 
 The [unsigned Vision check](https://github.com/instinctual/plank/actions/runs/48957420069)
-at `67ea1777190efb12745a4a9d230163d5392618df` built a device archive and ran
-the shared tests, including video over loopback. The upload job was skipped.
+at `67ea1777190efb12745a4a9d230163d5392618df` verified the 61.1 device archive
+and shared tests, including video over loopback. The upload job was skipped.
+Use **59.1** for headset testing.
 The two jobs cleared in 8m 29s including runner waits. The earlier five
 targets took 15m 47s before signing. These are individual observations.
 [Automatic selection](https://github.com/instinctual/plank/actions/runs/48958036243)
 at `08fd23a71ee04b524954508d317599ee1aed73a2` selected the wider set for a
-workflow change. Both commits leave the tested application sources unchanged.
+workflow change. Replaying a Vision dialog edit selected only the headset
+and shared checks. All 205 local CI tests passed. Both commits leave the
+tested application sources unchanged.
 The next internal delivery will be the first signed run of the shorter workflow.
 
 The two relay services share nine pairing and TCP files. The native clients and Setup
