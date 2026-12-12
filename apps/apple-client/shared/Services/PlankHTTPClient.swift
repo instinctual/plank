@@ -6,7 +6,9 @@ private final class PlankTrustDelegate: NSObject, URLSessionTaskDelegate, @unche
     private let lock = NSLock()
     private var pinnedKey: Data?
     private var leafHash: String?
+    private var refusedTrust = false
     var certificateSHA256: String? { lock.withLock { leafHash } }
+    var rejectedCertificate: Bool { lock.withLock { refusedTrust } }
     private let server: String
     private let port: Int
 
@@ -27,6 +29,14 @@ private final class PlankTrustDelegate: NSObject, URLSessionTaskDelegate, @unche
         completionHandler(nil)
     }
 
+    // Async byte delivery can route a challenge to the task delegate. Use
+    // exactly the session's certificate checks and pin on both paths.
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    didReceive challenge: URLAuthenticationChallenge,
+                    completionHandler: @escaping @Sendable (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
+        urlSession(session, didReceive: challenge, completionHandler: completionHandler)
+    }
+
     func urlSession(
         _ session: URLSession,
         didReceive challenge: URLAuthenticationChallenge,
@@ -41,6 +51,7 @@ private final class PlankTrustDelegate: NSObject, URLSessionTaskDelegate, @unche
               let leaf = certificate.first,
               let key = SecCertificateCopyKey(leaf),
               let representation = SecKeyCopyExternalRepresentation(key, nil) else {
+            lock.withLock { refusedTrust = true }
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
@@ -57,6 +68,8 @@ private final class PlankTrustDelegate: NSObject, URLSessionTaskDelegate, @unche
         if accepted {
             leafHash = SHA256.hash(data: SecCertificateCopyData(leaf) as Data)
                 .map { String(format: "%02x", $0) }.joined()
+        } else {
+            refusedTrust = true
         }
         lock.unlock()
 
@@ -179,7 +192,7 @@ final class PlankHTTPClient: @unchecked Sendable {
     private(set) var identity: PlankHostIdentity?
     private(set) var sessionToken: String?
     private var supportsWake = false
-#if os(visionOS)
+#if os(visionOS) || PLANK_VISION_SESSION_TESTS
     private(set) var macHost = false
 
     // The editor uses public information only as a hint. Trust and format
@@ -202,6 +215,10 @@ final class PlankHTTPClient: @unchecked Sendable {
                   try PlankHostTrust.standard.matchesIfKnown(endpoint: host.endpoint, key: key)
             else { return .identityChanged }
             return PlankBookmarkStatus(fields: fields)
+        } catch PlankHTTPError.invalidCertificate {
+            return .certificateError
+        } catch is PlankHostTrust.Failure {
+            return .identityChanged
         } catch {
             return .offline
         }
@@ -241,7 +258,19 @@ final class PlankHTTPClient: @unchecked Sendable {
     }
 
     private func serverInfoFields() async throws -> [String: String] {
-        let (bytes, response) = try await session.bytes(from: baseURL.appending(path: "serverinfo"))
+        let request = URLRequest(url: baseURL.appending(path: "serverinfo"))
+        let bytes: URLSession.AsyncBytes
+        let response: URLResponse
+        do {
+            (bytes, response) = try await session.bytes(for: request, delegate: trust)
+        } catch {
+            try Task.checkCancellation()
+            if trust.rejectedCertificate || Self.certificateFailure(error) {
+                throw PlankHTTPError.invalidCertificate
+            }
+            throw error
+        }
+        guard trust.identity != nil else { throw PlankHTTPError.invalidCertificate }
         try validateHTTP(response)
         // A saved endpoint may no longer be a PLANK Host. Bound the public
         // discovery reply before giving it to the metadata parser.
@@ -264,6 +293,17 @@ final class PlankHTTPClient: @unchecked Sendable {
         }
 
         return parserDelegate.values
+    }
+
+    private static func certificateFailure(_ error: any Error) -> Bool {
+        guard let failure = error as? URLError else { return false }
+        switch failure.code {
+        case .serverCertificateHasBadDate, .serverCertificateUntrusted,
+             .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
+            return true
+        default:
+            return false
+        }
     }
 
     func fetchServerInfo() async throws -> PlankHostIdentity {

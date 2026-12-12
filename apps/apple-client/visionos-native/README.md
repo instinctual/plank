@@ -35,6 +35,9 @@ desktop user or stream is present. The name appears only when the Host
 [publishes it](../../../protocol/host-version.md). You can still choose
 **Connect**. If the saved key no longer matches, **Verify Identity** appears
 until you verify the workstation through the normal connection dialog.
+**Certificate Error** means the secure connection failed verification before
+sign-in. Check the address and ask your administrator to verify the Host.
+Neither identity warning offers Wake PC.
 
 Use **Connection** for the name, address and port. **Displays** previews the
 desktop at the selected proportions. **Video** sets the capture source,

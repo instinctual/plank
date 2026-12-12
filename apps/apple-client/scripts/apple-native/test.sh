@@ -55,6 +55,13 @@ MACOSX_DEPLOYMENT_TARGET=26.7 xcrun --sdk macosx swiftc -swift-version 6 -Onone 
     "$vision/Tests/PlankBookmarkStatusTests.swift" "$vision/Tests/PlankRelayWakeTests.swift" \
     -o "$output/vision-bookmarks"
 python3 "$vision/Tests/run-wake-checks.py" "$output/vision-bookmarks"
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_VISION_SESSION_TESTS \
+    "$shared/Models/HostBookmark.swift" "$shared/Models/PlankTopologyDecoder.swift" \
+    "$shared/Models/PlankAudioFormat.swift" "$shared/Services/PlankHTTPError.swift" \
+    "$shared/Services/PlankHostTrust.swift" "$shared/Services/PlankHTTPClient.swift" \
+    "$vision/Sources/PlankBookmarkStatus.swift" "$vision/Tests/PlankServerInfoTests.swift" \
+    -o "$output/vision-server-info"
+python3 "$vision/Tests/run-server-info-checks.py" "$output/vision-server-info"
 for name in HostTrust LiveBitrate; do
     xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
         "$shared/Models/HostBookmark.swift" "$shared/Services/Plank${name}.swift" \

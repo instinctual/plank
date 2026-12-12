@@ -10,6 +10,7 @@ struct PlankBookmarkStatus: Equatable, Sendable {
         case online = "Online"
         case inSession = "In Session"
         case identityChanged = "Verify Identity"
+        case certificateError = "Certificate Error"
     }
 
     let state: State
@@ -19,6 +20,7 @@ struct PlankBookmarkStatus: Equatable, Sendable {
     static let checking = Self(.checking)
     static let offline = Self(.offline)
     static let identityChanged = Self(.identityChanged)
+    static let certificateError = Self(.certificateError)
 
     private init(_ state: State, user: String? = nil, version: String? = nil) {
         self.state = state

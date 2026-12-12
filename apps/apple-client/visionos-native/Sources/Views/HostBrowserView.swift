@@ -209,7 +209,7 @@ struct PlankBookmarkStatusLabel: View {
         switch status.state {
         case .checking, .offline: .secondary
         case .online: .green
-        case .inSession, .identityChanged: .orange
+        case .inSession, .identityChanged, .certificateError: .orange
         }
     }
 

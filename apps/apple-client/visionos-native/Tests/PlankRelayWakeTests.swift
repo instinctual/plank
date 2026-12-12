@@ -19,7 +19,7 @@ enum PlankRelayWakeTests {
 
         precondition(PlankRelayWake.target(host, status: .offline, enabled: true) == host.address)
         precondition(PlankRelayWake.target(host, status: .offline, enabled: false) == nil)
-        for status: PlankBookmarkStatus in [.checking, .identityChanged, .init(fields: ["PlankAuth": "1"]),
+        for status: PlankBookmarkStatus in [.checking, .identityChanged, .certificateError, .init(fields: ["PlankAuth": "1"]),
                                             .init(fields: ["PlankAuth": "1", "PlankOccupied": "1"])] {
             precondition(PlankRelayWake.target(host, status: status, enabled: true) == nil)
         }
