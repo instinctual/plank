@@ -1,3 +1,9 @@
+plank-avp-relay (@VERSION@) experimental; urgency=medium
+
+  * Build the Linux tablet relay with the shared PLANK release version.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  @DATE@
+
 plank-avp-relay (0.9.1) experimental; urgency=medium
 
   * Keep a matching tablet attached across interruptions.

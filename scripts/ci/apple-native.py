@@ -97,7 +97,7 @@ def recipe(stage, target):
     run([sys.executable, RECIPE, stage, "--platform", target,
          "--work", os.environ["PLANK_NATIVE_WORK"],
          "--cache", os.environ["PLANK_NATIVE_DOWNLOADS"], "--jobs", "3",
-         "--configuration", "Release", "--version", os.environ["PLANK_NATIVE_VERSION"],
+         "--configuration", "Release",
          "--build-number", build_number(os.environ["PLANK_NATIVE_BUILD"]),
          "--bundle-id", bundle_identifier(target),
          "--branch", os.environ["PLANK_BUILD_BRANCH"]])
@@ -172,7 +172,7 @@ def build(target):
     require(receipt["source_commit"] == os.environ["EXPECTED_SOURCE_SHA"],
             "Native build used an unexpected PLANK commit")
     require(receipt["version"] == os.environ["PLANK_NATIVE_VERSION"] == native_version(),
-            "Native app version differs from the shared AVP version")
+            "Native app version differs from the shared PLANK version")
     receipt.update(parent_commit=os.environ["EXPECTED_SOURCE_SHA"], inputs=inputs,
                    bundle_id=bundle_identifier(target))
     if target in ("device", "ios-device"):

@@ -374,12 +374,10 @@ administrator BlueZ overrides remain under administrator control.
 
 ## Build and validation
 
-The app and relay share the `Major.Minor.Ancillary` release in `VERSION` and
-advance together. The Debian package uses that release exactly, for example
-`0.5.0`, without a branch suffix or trailing build counter. `debian/changelog`
-must match `VERSION`; the builder rejects a mismatch. Apple keeps its required
-upload identifier separately. The version `0.5.0` sorts after the previous
-`0.5.0~visionos-tablet-setup` package, so this naming correction is an upgrade.
+All PLANK products use [packaging/VERSION](../../../packaging/VERSION).
+The builder generates the top Debian changelog entry in the build directory
+from that version and the Git commit date. The relay package and installed
+service report the same numeric version. Apple build numbers remain separate.
 
 Install `build-essential cmake ninja-build pkg-config libudev-dev python3
 python3-dbus python3-gi debhelper dh-python curl ca-certificates git wpasupplicant
@@ -392,8 +390,7 @@ tests, and creates `.deb`, `.buildinfo`, `.changes` and SHA-256 artifacts in
 for example `artifacts/deb/0.5.0/debian-13/arm64/`.
 Installers, debug-symbol packages, `SHA256SUMS` and build metadata stay in that
 versioned directory; the builder does not create top-level convenience copies.
-The package version comes from `debian/changelog`, checked against `VERSION`;
-the exact Git commit is
+The exact Git commit is
 retained in `source-commit.txt` and `provenance.json` with compiler/OS metadata.
 Build natively on the target architecture; the script
 rejects cross-builds because the packaged library and its tests must execute.

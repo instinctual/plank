@@ -470,12 +470,10 @@ accepting an RGB8 intermediate. An explicit
 `QT_WAYLAND_FRAME_CALLBACK_TIMEOUT` environment value is diagnostic-only and
 overrides the Qt Client's default zero.
 
-The Host/Client base version is packaging/VERSION. Increment it for new package
-bytes. Starting with **1.2.00**, retain a two-digit, zero-padded patch component
-(1.2.01, 1.2.02, and so on) in the product version and package filenames.
-Earlier 1.1.x packages used three digits; their artifacts remain unchanged.
-This is the operator-facing product numbering convention, not strict SemVer;
-do not parse the padded component as octal or strip its leading zeroes.
+Every PLANK application reads [packaging/VERSION](../../../packaging/VERSION).
+Use three numeric components, for example `1.7.2`. Increment this file once
+for a coordinated release. The native Apple apps retain their own upload
+build numbers. Preserve historical zero padding when reading old artifacts.
 Internal dependency/crate versions and protocol negotiation are separate.
 Set PLANK_BUILD_BRANCH explicitly on detached snapshots: main produces
 an unqualified version; a feature branch adds its lowercase kebab-case name to

@@ -139,9 +139,9 @@ printf '%s\n' "/etc/plank/$client_config" '/etc/sysctl.d/10-plank-receive-buffer
 install -D -m 0644 \
   "$desktop_source" \
   "$stage_dir/usr/share/applications/$client_desktop_id.desktop"
-install -D -m 0644 \
-  "$appstream_source" \
-  "$stage_dir/usr/share/metainfo/$client_desktop_id.appdata.xml"
+release_date=$(git -C "$repo_dir" show -s --format=%as HEAD)
+sed -e "s/@VERSION@/$package_version/" -e "s/@DATE@/$release_date/" "$appstream_source" |
+  install -D -m 0644 /dev/stdin "$stage_dir/usr/share/metainfo/$client_desktop_id.appdata.xml"
 install -D -m 0644 \
   "$repo_dir/packaging/client/linux/udev/70-plank-client-wacom.rules" \
   "$stage_dir/usr/lib/udev/rules.d/70-$client_package-wacom.rules"
@@ -333,6 +333,10 @@ grep -Fxq "Name=$client_display_name" <<<"$desktop_entry" || {
 }
 appstream_metadata=$(dpkg-deb --fsys-tarfile "$deb_file" | \
   tar -xOf - "./usr/share/metainfo/$client_desktop_id.appdata.xml")
+grep -Fq "<release version=\"$package_version\"" <<<"$appstream_metadata" || {
+  echo "client AppStream metadata has the wrong package version" >&2
+  exit 1
+}
 grep -Fq "<name>$client_display_name</name>" <<<"$appstream_metadata" || {
   echo "client AppStream metadata does not identify PLANK Client" >&2
   exit 1

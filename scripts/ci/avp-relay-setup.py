@@ -24,9 +24,9 @@ def build_metadata():
     attempt = int(os.environ["GITHUB_RUN_ATTEMPT"])
     if not 42 <= number <= 9999 or not 1 <= attempt <= 99:
         raise ValueError("Advance the Apple build numbering scheme before reuse")
-    version = (RELAY / "VERSION").read_text().strip()
+    version = (ROOT / "packaging/VERSION").read_text().strip()
     if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-        raise ValueError("Invalid AVP Relay version")
+        raise ValueError("Invalid PLANK version")
     return version, f"{number}.{attempt}"
 
 
@@ -42,7 +42,10 @@ def build(target):
         raise RuntimeError("Setup checkout differs from requested source")
     version, number = build_metadata()
     work = Path(os.environ["RUNNER_TEMP"]) / "avp-setup"
-    env = dict(os.environ, PLANK_AVP_RELAY_BUILD_NUMBER=number, PLANK_AVP_RELAY_BUILD_ROOT=str(work),
+    ref = os.environ.get("GITHUB_HEAD_REF") or os.environ["GITHUB_REF_NAME"]
+    branch = re.sub(r"[^a-z0-9]+", "-", ref.lower()).strip("-")
+    env = dict(os.environ, PLANK_BUILD_BRANCH=branch, PLANK_AVP_RELAY_BUILD_NUMBER=number,
+               PLANK_AVP_RELAY_BUILD_ROOT=str(work),
                PLANK_AVP_RELAY_CONFIGURATION="Debug" if target == "macos" else "Release")
     run("bash", RELAY / "scripts/build-avp-relay.sh", target, env=env)
     if target != "device":
@@ -52,7 +55,7 @@ def build(target):
         "-configuration", "Release", "-destination", "generic/platform=visionOS", "-archivePath", archive,
         "archive", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY=", "DEVELOPMENT_TEAM=")
     app = archive / "Products/Applications" / (APP + ".app")
-    run(sys.executable, RELAY / "scripts/check-avp-relay-bundle.py", app, "--platform", "device")
+    run(sys.executable, RELAY / "scripts/check-avp-relay-bundle.py", app, "--platform", "device", "--build-number", number)
     signature = subprocess.run(["codesign", "-dv", "--verbose=4", str(app)], capture_output=True, text=True)
     if signature.returncode == 0 and ("Signature=adhoc" not in signature.stderr or "Authority=" in signature.stderr):
         raise RuntimeError("Public build contains a distribution or developer signature")

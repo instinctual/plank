@@ -334,6 +334,8 @@ def main():
     tar = incoming / (project + ".xcarchive.tar.gz")
     receipt = json.loads((incoming / "provenance.json").read_text())
     version, build = os.environ["PLANK_NATIVE_VERSION"], os.environ["PLANK_NATIVE_BUILD"]
+    require(version == (Path(__file__).resolve().parents[2] / "packaging/VERSION").read_text().strip(),
+            "TestFlight version differs from the checked-out PLANK version")
     verify_receipt(receipt, tar, source, bundle, version, build)
     directory.mkdir(mode=0o700)
     signal.signal(signal.SIGTERM, interrupted)

@@ -22,37 +22,35 @@ class CollectionTests(unittest.TestCase):
         self.root = Path(self.tmp.name)
         (self.root / 'packaging').mkdir()
         (self.root / 'packaging/VERSION').write_text('1.2.3\n')
-        (self.root / 'apps/avp-relay').mkdir(parents=True)
-        (self.root / 'apps/avp-relay/VERSION').write_text('0.6.9\n')
         def git(*args):
             return subprocess.check_output(['git', '-C', str(self.root), *args], stderr=subprocess.DEVNULL)
         git('init', '-b', 'main')
-        git('add', 'packaging/VERSION', 'apps/avp-relay/VERSION')
+        git('add', 'packaging/VERSION')
         git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-m', 'fixture')
 
-    def test_relay_uses_its_version_and_original_debian_filename(self):
+    def test_relay_uses_shared_version_and_original_debian_filename(self):
         for arch, os_name in (('amd64', 'ubuntu-26.04'), ('arm64', 'debian-13')):
             args = self.arguments(branch='relay-test')
             args.product, args.platform = 'avp-relay', 'linux'
             args.architecture, args.target_os = arch, os_name
-            args.package = self.root / f'plank-avp-relay_0.6.9_{arch}.deb'
+            args.package = self.root / f'plank-avp-relay_1.2.3_{arch}.deb'
             args.package.write_bytes(b'relay fixture')
             MODULE.collect(args)
-            output = self.root / 'artifacts/packages/candidates/0.6.9-relay-test/linux' / args.package.name
+            output = self.root / 'artifacts/packages/candidates/1.2.3-relay-test/linux' / args.package.name
             self.assertEqual(output.read_bytes(), args.package.read_bytes())
             args.target_os = 'unknown'
             with self.assertRaisesRegex(ValueError, 'unsupported AVP relay'):
                 MODULE.collect(args)
 
-    def test_native_mac_pilot_keeps_branch_build_and_avp_version(self):
+    def test_native_mac_pilot_keeps_branch_build_and_shared_version(self):
         for branch in ('main', 'relay-test'):
             args = self.arguments(branch=branch)
             args.product, args.target_os = 'native-macos', 'macos-26.7'
-            args.package = self.root / f'plank-native-macos-0.6.9-{branch}-58.1-unsigned.zip'
+            args.package = self.root / f'plank-native-macos-1.2.3-{branch}-58.1-unsigned.zip'
             args.package.write_bytes(b'pilot fixture')
             args.expected_sha256 = MODULE.digest(args.package)
             MODULE.collect(args)
-            folder = 'releases/0.6.9' if branch == 'main' else 'candidates/0.6.9-relay-test'
+            folder = 'releases/1.2.3' if branch == 'main' else 'candidates/1.2.3-relay-test'
             output = self.root / 'artifacts/packages' / folder
             self.assertEqual((output / 'macos' / args.package.name).read_bytes(), b'pilot fixture')
             record = json.loads((output / 'manifest.json').read_text())['packages'][0]
@@ -62,6 +60,17 @@ class CollectionTests(unittest.TestCase):
                                  ('architecture', 'amd64'), ('branch', 'other'), ('target_os', 'macos-27')):
                 with self.subTest(field=field), self.assertRaises(ValueError):
                     MODULE.collect(SimpleNamespace(**{**vars(args), field: wrong}))
+
+    def test_shared_release_rejects_diverging_native_and_relay_versions(self):
+        for product, name, platform, architecture, target in (
+                ('avp-relay', 'plank-avp-relay_0.9.1_amd64.deb', 'linux', 'amd64', 'ubuntu-26.04'),
+                ('native-macos', 'plank-native-macos-0.9.1-main-1.1-unsigned.zip', 'macos', 'arm64', 'macos-26.7')):
+            args = self.arguments()
+            args.product, args.platform, args.architecture, args.target_os = product, platform, architecture, target
+            args.package = self.root / name
+            args.package.write_bytes(b'fixture')
+            with self.subTest(product=product), self.assertRaisesRegex(ValueError, 'filename disagrees'):
+                MODULE.collect(args)
 
     def arguments(self, branch='main', content=b'fixture'):
         suffix = '' if branch == 'main' else '-' + branch

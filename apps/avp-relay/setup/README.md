@@ -78,14 +78,9 @@ authenticated connection per poll; paginated lists refresh separately.
 The same durable receipt/reconnection rules apply to Wi-Fi changes. See
 [Wi-Fi configuration and acceptance](../docs/wifi-management.md).
 
-The visible version uses `Major.Minor.Ancillary` followed by the branch
-description, for example `0.5.5-main`. The numeric version is
-defined once in the repository's `VERSION` file and shared with the relay
-package. Increment Ancillary for delivered fixes and
-small refinements, Minor for features, and Major for substantial or incompatible
-changes. Apple’s separate, increasing upload build number stays in bundle
-metadata and build records; it is not appended to the app’s visible version.
-App and Linux package versions advance together, including app-only fixes.
+The app displays the [PLANK version](../../../packaging/VERSION) and
+the Apple build number. Feature builds also show their source branch.
+The same PLANK version appears in the Linux relay and Client packages.
 
 Release 0.5.1 checks the selected relay's authorization and tablet status
 before enabling **Test Tablet**, then rechecks status before opening

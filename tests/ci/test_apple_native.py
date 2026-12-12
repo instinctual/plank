@@ -54,23 +54,36 @@ class NativePolicyTests(unittest.TestCase):
         self.assertEqual(selected(shared + 'registration/DrawingRegistrationReceipt.swift'),
                          {'apple-native', 'avp-relay-setup'})
         self.assertEqual(selected(shared + 'pairing/cpace.c'), set(workflows))
-        self.assertEqual(selected('apps/avp-relay/VERSION'), set(workflows))
+        self.assertEqual(selected('packaging/VERSION'), set(workflows))
+        self.assertEqual(selected('packaging/PlankVersion.cmake'), set(workflows))
+        self.assertEqual(selected('apps/apple-client/visionos-native/Sources/PlankVisionApp.swift'), {'apple-native'})
         self.assertEqual(selected(shared + 'pairing/tcp_io.hpp'), {'avp-relay'})
         self.assertEqual(selected('scripts/ci/apple-native.py'), {'apple-native'})
         self.assertEqual(selected('scripts/ci/avp-relay-setup.py'), {'avp-relay-setup'})
         hosted = (ROOT / '.github/workflows/build.yml').read_text()
         self.assertIn('python3 -m unittest discover -s tests/ci', hosted)
 
-    def test_shared_avp_version(self):
+    def test_single_plank_version_across_products(self):
         relay = load("relay_setup", ROOT / "scripts/ci/avp-relay-setup.py")
         with patch.dict(os.environ, {"GITHUB_RUN_NUMBER": "15", "GITHUB_RUN_ATTEMPT": "1"}):
             version, _ = relay.build_metadata()
-        self.assertEqual(native.native_version(), version)
-        changelog = (ROOT / "apps/avp-relay/debian/changelog").read_text()
-        self.assertTrue(changelog.startswith(f"plank-avp-relay ({version}) "))
-        for bad in ("0.9", "0.9.0.1", "v0.9.0", "0.9.0-beta", "0.9.0\nother=1"):
-            with self.assertRaises(ValueError):
-                native.native_version(bad)
+        shared = (ROOT / "packaging/VERSION").read_text().strip()
+        self.assertRegex(shared, r"^[0-9]+\.[0-9]+\.[0-9]+$")
+        self.assertEqual(native.native_version(), shared)
+        self.assertEqual(version, shared)
+        self.assertFalse((ROOT / "apps/avp-relay/VERSION").exists())
+        changelog = (ROOT / "apps/avp-relay/debian/changelog.in").read_text()
+        self.assertTrue(changelog.startswith("plank-avp-relay (@VERSION@) "))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "packaging").mkdir()
+            with patch.dict(native.native_version.__globals__, ROOT=root), patch.object(relay, "ROOT", root):
+                for text in ("0.9", "0.9.0.1", "v0.9.0", "0.9.0-beta", "0.9.0\nother=1"):
+                    (root / "packaging/VERSION").write_text(text)
+                    with self.assertRaises(ValueError):
+                        native.native_version()
+                    with patch.dict(os.environ, GITHUB_RUN_NUMBER="15", GITHUB_RUN_ATTEMPT="1"), self.assertRaises(ValueError):
+                        relay.build_metadata()
         for workflow in ("apple-native", "avp-relay-setup"):
             source = (ROOT / f".github/workflows/{workflow}.yml").read_text()
             self.assertIn("PLANK_NATIVE_VERSION: ${{ needs.build.outputs.version }}", source)
@@ -183,7 +196,7 @@ class NativePolicyTests(unittest.TestCase):
                 native.recipe("build", target)
                 args = run.call_args.args[0]
                 self.assertEqual(args[args.index("--platform") + 1], target)
-                self.assertEqual(args[args.index("--version") + 1], native.native_version())
+                self.assertNotIn("--version", args)
                 self.assertEqual(args[args.index("--bundle-id") + 1],
                                  native.bundle_identifier(target))
                 self.assertEqual(args[args.index("--configuration") + 1], "Release")

@@ -49,7 +49,8 @@ class TargetIntegrationTests(unittest.TestCase):
     def test_ipad_build_keeps_separate_metadata_and_release_configuration(self):
         source = Path(build.__file__).read_text()
         self.assertIn('f"-DPLANK_IPAD_BUILD_NUMBER={args.build_number}"', source)
-        self.assertIn('f"-DPLANK_IPAD_VERSION={args.version}"', source)
+        self.assertNotIn("_VERSION={args.version}", source)
+        self.assertIn('args.version = native_version()', source)
         self.assertIn('f"-DPLANK_IPAD_BUNDLE_ID={args.bundle_id}"', source)
         self.assertIn('f"-DPLANK_BUILD_BRANCH={args.branch}"', source)
         self.assertIn('f"{args.configuration}-{sdk}"', source)

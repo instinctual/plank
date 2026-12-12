@@ -11,7 +11,7 @@
     <key>CFBundleShortVersionString</key><string>${PROJECT_VERSION}</string>
     <key>CFBundleVersion</key><string>${PLANK_AVP_RELAY_BUILD_NUMBER}</string>
     <key>CFBundleDevelopmentRegion</key><string>en</string>
-    <key>PLANKRelayVersion</key><string>${PLANK_AVP_RELAY_VERSION}</string>
+    <key>PLANKBuildBranch</key><string>${PLANK_BUILD_BRANCH}</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Find your tablet relay, approve this headset, and display live tablet readings.</string>

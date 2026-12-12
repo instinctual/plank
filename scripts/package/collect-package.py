@@ -44,9 +44,7 @@ def collect(args):
     commit = git(root, 'rev-parse', '--verify', args.source_commit + '^{commit}')
     if args.product not in PRODUCTS:
         raise ValueError('unsupported product')
-    version_path = ('apps/avp-relay/VERSION' if args.product in ('avp-relay', 'native-macos')
-                    else 'packaging/VERSION')
-    version = git(root, 'show', commit + ':' + version_path)
+    version = git(root, 'show', commit + ':packaging/VERSION')
     if not re.fullmatch(r'\d+\.\d+\.\d+', version):
         raise ValueError('source commit does not have a valid package version')
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', args.branch):
@@ -80,7 +78,6 @@ def collect(args):
         targets = {'amd64': 'ubuntu-26.04', 'arm64': 'debian-13'}
         if args.platform != 'linux' or extension != '.deb' or targets.get(args.architecture) != args.target_os:
             raise ValueError('unsupported AVP relay package target')
-        # The relay's Debian version is independent from desktop package versions.
         # Keep its installer name and record candidate ancestry in the catalog.
         pattern = re.escape(f'plank-avp-relay_{version}_{args.architecture}.deb')
     elif extension == '.rpm':

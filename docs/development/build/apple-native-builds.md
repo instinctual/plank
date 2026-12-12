@@ -111,11 +111,12 @@ gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)
 gh workflow run avp-relay-setup.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f testflight=true
 ```
 
-The native Apple apps and both Linux relay packages share one `x.y.z` version
-in [apps/avp-relay/VERSION](../../../apps/avp-relay/VERSION). Advance it with
-each AVP delivery and add the matching [Debian changelog](../../../apps/avp-relay/debian/changelog)
-entry. CI verifies the application versions and build numbers in the bundles.
-Desktop installers use their own version in `packaging/VERSION`.
+All PLANK apps and installers use [packaging/VERSION](../../../packaging/VERSION).
+Change that file once for a new release. It selects all product workflows.
+A change specific to Vision still runs just the native Apple workflow.
+CI checks the built apps against the shared version before delivery. The
+Linux relay builder renders its [Debian changelog](../../../apps/avp-relay/debian/changelog.in)
+in the source snapshot and checks the finished package against the same version.
 
 Select the workflow for the app being delivered. Vision uses the workflow
 run and attempt for its build number. Setup continues after standalone

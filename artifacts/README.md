@@ -10,14 +10,15 @@ packages/
   candidates/<version>-<branch>-macos27.0/macos/<comparison-host-package-filename>
 ```
 
-AVP relay packages use the version in `apps/avp-relay/VERSION`. Ubuntu amd64
-and Debian arm64 retain their original Debian filenames. The catalog records
-candidate branches in the directory name and manifest.
+Every product reads [packaging/VERSION](../packaging/VERSION). The two
+Linux relay installers retain their original Debian filenames. The catalog
+records candidate branches in the directory name and manifest.
 
-The unsigned native Mac pilot uses the AVP version and the original Actions
-ZIP name, including the Apple build number. Collect that ZIP as product
-`native-macos`, platform `macos`, architecture `arm64`, target `macos-26.7`.
-The desktop Mac Client keeps its own version and PKG.
+The unsigned native Mac pilot keeps the original Actions ZIP name, including
+the Apple build number. Collect it as product `native-macos`, platform
+`macos`, architecture `arm64`, target `macos-26.7`. The desktop Mac Client
+ships as a separate PKG. Use the original commit's collector for packages
+built before version unification.
 
 Each version directory has `manifest.json` and `SHA256SUMS`. Each package also
 has a neighboring `.sha256` sidecar. Run `sha256sum -c SHA256SUMS` from the

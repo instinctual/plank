@@ -63,7 +63,7 @@ override_dh_auto_install:
 	install -D -m 0644 packaging/ble/bluetooth-relay.conf debian/plank-avp-relay/usr/lib/systemd/system/bluetooth.service.d/10-plank-avp-relay.conf
 	install -d debian/plank-avp-relay/usr/share/plank-avp-relay/firmware
 	install -m 0644 packaging/ble/firmware/* debian/plank-avp-relay/usr/share/plank-avp-relay/firmware/
-	install -m 0644 VERSION debian/plank-avp-relay/usr/share/plank-avp-relay/version
+	install -m 0644 ../../packaging/VERSION debian/plank-avp-relay/usr/share/plank-avp-relay/version
 	install -D -m 0644 packaging/ble/relay.conf debian/plank-avp-relay/etc/plank-avp-relay/relay.conf
 	install -D -m 0644 packaging/ble/usb-network.conf debian/plank-avp-relay/etc/plank-avp-relay/usb-network.conf
 	install -D -m 0644 packaging/ble/wifi.conf debian/plank-avp-relay/etc/plank-avp-relay/wifi.conf

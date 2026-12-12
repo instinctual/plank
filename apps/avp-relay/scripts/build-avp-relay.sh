@@ -64,6 +64,7 @@ app_build="$build_root/$platform"
     -DCMAKE_SYSTEM_NAME="$system" -DCMAKE_OSX_SYSROOT="$sdk" \
     -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=27.0 \
     -DPLANK_DEVELOPMENT_TEAM= \
+    -DPLANK_BUILD_BRANCH="${PLANK_BUILD_BRANCH:-local}" \
     -DPLANK_AVP_RELAY_BUILD_NUMBER="${PLANK_AVP_RELAY_BUILD_NUMBER:-1}" \
     -DPLANK_ENABLE_TRANSPORT_TESTING="${PLANK_ENABLE_TRANSPORT_TESTING:-ON}" \
     -DPLANK_SODIUM_PREFIX="$prefix"
@@ -75,6 +76,6 @@ if [[ $platform == macos ]]; then
 fi
 [[ $platform == macos ]] || configuration="$configuration-$sdk"
 python3 "$relay_root/scripts/check-avp-relay-bundle.py" \
-    "$app_build/$configuration/PLANK AVP Relay.app" --platform "$platform"
+    "$app_build/$configuration/PLANK AVP Relay.app" --platform "$platform" --build-number "${PLANK_AVP_RELAY_BUILD_NUMBER:-1}"
 printf '\nBuilt: %s/%s/PLANK AVP Relay.app\n' "$app_build" "$configuration"
 printf 'Unsigned prototype. See setup/README.md for device provisioning.\n'

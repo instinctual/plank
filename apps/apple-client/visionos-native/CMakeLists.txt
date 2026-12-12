@@ -6,17 +6,11 @@ include(../shared/Dependencies.cmake)
 
 set(CMAKE_Swift_LANGUAGE_VERSION 6)
 set(PLANK_VISION_BUILD_NUMBER "1" CACHE STRING "Monotonically increasing TestFlight build number")
-if(NOT DEFINED PLANK_VISION_VERSION)
-    set(PLANK_VISION_VERSION "${PLANK_NATIVE_DEFAULT_VERSION}")
-endif()
 set(PLANK_VISION_TEAM_ID "" CACHE STRING "Signing team; empty for public unsigned builds")
 set(PLANK_VISION_BUNDLE_ID "la.instinctual.PLANK.Client.Vision" CACHE STRING "Team-owned application identifier")
 set(PLANK_BUILD_BRANCH "local" CACHE STRING "Source branch shown in the pilot")
 if(NOT PLANK_VISION_BUILD_NUMBER MATCHES "^[1-9][0-9]*([.][0-9]+)?([.][0-9]+)?$")
     message(FATAL_ERROR "PLANK_VISION_BUILD_NUMBER must be a numeric Apple build version")
-endif()
-if(NOT PLANK_VISION_VERSION MATCHES "^[0-9]+[.][0-9]+[.][0-9]+$")
-    message(FATAL_ERROR "PLANK_VISION_VERSION must have three numeric components")
 endif()
 
 include(../shared/Sources.cmake)
@@ -137,7 +131,7 @@ set_target_properties(PlankVision PROPERTIES
     XCODE_ATTRIBUTE_PRODUCT_NAME "PLANK"
     XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE "NO"
     XCODE_ATTRIBUTE_INFOPLIST_KEY_UIApplicationSceneManifest_Generation "YES"
-    XCODE_ATTRIBUTE_MARKETING_VERSION "${PLANK_VISION_VERSION}"
+    XCODE_ATTRIBUTE_MARKETING_VERSION "${PLANK_RELEASE_VERSION}"
     XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION "${PLANK_VISION_BUILD_NUMBER}"
     XCODE_ATTRIBUTE_SKIP_INSTALL "NO"
     XCODE_ATTRIBUTE_INSTALL_PATH "/Applications"

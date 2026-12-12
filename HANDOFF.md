@@ -1,9 +1,7 @@
 # PLANK handoff
 
-The desktop Host and Client are at **1.7.1** on `main`. PLANK Vision, the iPad
-and native Mac pilots, Relay Setup and the Linux relay packages share **0.9.1**
-from [the AVP version file](apps/avp-relay/VERSION) on the candidate branch.
-The [Debian changelog](apps/avp-relay/debian/changelog) matches.
+All PLANK applications share **1.7.2** from [packaging/VERSION](packaging/VERSION).
+The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate internal TestFlight build numbers.
 
 The protected `macos-signing` and `vision-testflight` environments allow only

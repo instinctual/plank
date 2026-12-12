@@ -6,7 +6,8 @@ on:
     branches-ignore: ['dependabot/**']
     paths: &relay-inputs
       - 'apps/avp-relay/CMakeLists.txt'
-      - 'apps/avp-relay/VERSION'
+      - 'packaging/VERSION'
+      - 'packaging/PlankVersion.cmake'
       - 'apps/avp-relay/LICENSE'
       - 'apps/avp-relay/README.md'
       - 'apps/avp-relay/src/**'
@@ -91,8 +92,7 @@ jobs:
       - name: Validate installed package
         run: |
           set -o pipefail
-          package_version=$(dpkg-parsechangelog -SVersion)
-          test "$package_version" = "$(cat VERSION)"
+          package_version=$(<"$GITHUB_WORKSPACE/packaging/VERSION")
           package=(artifacts/deb/"$package_version"/${{ matrix.platform }}/${{ matrix.arch }}/plank-avp-relay_*.deb)
           test "${#package[@]}" = 1
           test "$(dpkg-deb -f "${package[0]}" Version)" = "$package_version"
@@ -180,6 +180,7 @@ jobs:
           package=(artifacts/deb/*/${{ matrix.platform }}/${{ matrix.arch }}/plank-avp-relay_*.deb)
           test "${#package[@]}" = 1
           package_version=$(dpkg-deb -f "${package[0]}" Version)
+          test "$package_version" = "$(<"$GITHUB_WORKSPACE/packaging/VERSION")"
           test "$(dirname "${package[0]}")" = "artifacts/deb/$package_version/${{ matrix.platform }}/${{ matrix.arch }}"
           (cd "$(dirname "${package[0]}")" && sha256sum -c SHA256SUMS)
           apt-get install -y "./${package[0]}"

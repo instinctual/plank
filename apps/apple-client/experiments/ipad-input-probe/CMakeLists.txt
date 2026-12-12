@@ -1,5 +1,6 @@
 cmake_minimum_required(VERSION 3.30)
 project(PLANKInputProbe LANGUAGES Swift)
+include("${CMAKE_CURRENT_LIST_DIR}/../../../../packaging/PlankVersion.cmake")
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
   message(FATAL_ERROR "This standalone probe requires an iOS device or simulator SDK")
 endif()

@@ -4,7 +4,8 @@ on:
   push:
     branches-ignore: ['dependabot/**']
     paths: &inputs
-      - 'apps/avp-relay/VERSION'
+      - 'packaging/VERSION'
+      - 'packaging/PlankVersion.cmake'
       - 'apps/avp-relay/LICENSE'
       - 'apps/avp-relay/apple/**'
       - 'apps/avp-relay/setup/**'

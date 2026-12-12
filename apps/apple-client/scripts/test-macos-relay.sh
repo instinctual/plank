@@ -8,7 +8,7 @@ raw="$root/../avp-relay/drawing/src"
 managed="$root/../avp-relay/src"
 pairing="$root/../avp-relay/shared/pairing"
 sodium="$PLANK_RELAY_SODIUM_PREFIX"
-version=$(<"$root/../avp-relay/VERSION")
+version=$(<"$root/../../packaging/VERSION")
 [[ $version =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]
 objects=()
 for src in "$raw"/{protocol,session,noise,link,client_link,client_pair,client_enrollment,identity}.c "$pairing"/{confirm,cpace}.c; do

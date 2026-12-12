@@ -21,7 +21,11 @@ struct AVPRelayView: View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("PLANK AVP Relay").font(.title2.bold())
-                Text(Bundle.main.object(forInfoDictionaryKey: "PLANKRelayVersion") as? String ?? "development")
+                let info = Bundle.main.infoDictionary ?? [:]
+                let version = info["CFBundleShortVersionString"] as? String ?? "unknown"
+                let build = info["CFBundleVersion"] as? String ?? "unknown"
+                let branch = info["PLANKBuildBranch"] as? String ?? "local"
+                Text("\(version) (\(build))" + (branch == "main" ? "" : " · \(branch)"))
                     .font(.caption).foregroundStyle(.secondary)
             }
             TabView(selection: $selectedTab) {

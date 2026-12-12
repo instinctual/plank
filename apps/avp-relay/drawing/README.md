@@ -8,7 +8,7 @@ desktop. The relay never needs the workstation credentials.
 Use the [combined Linux installer](../docs/complete-relay-installation.md).
 The management service provides discovery, enrollment and tablet tests.
 The drawing service owns the physical tablet while you draw. Both services
-and the native apps use the [shared AVP software version](../VERSION).
+and the native apps use the [PLANK version](../../../packaging/VERSION).
 The PLTR wire protocol stays at version 1.
 
 ## Drawing and recovery

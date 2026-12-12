@@ -9,6 +9,7 @@ from pathlib import Path
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("bundle", type=Path)
 parser.add_argument("--platform", choices=("device", "simulator", "macos"), required=True)
+parser.add_argument("--build-number")
 args = parser.parse_args()
 contents = args.bundle / "Contents" if args.platform == "macos" else args.bundle
 resources = contents / "Resources" if args.platform == "macos" else contents
@@ -20,9 +21,11 @@ assert info["CFBundleDisplayName"] == "PLANK AVP Relay"
 assert info.get("NSBluetoothAlwaysUsageDescription")
 assert info.get("NSLocalNetworkUsageDescription")
 assert info["NSBonjourServices"] == ["_plank-avp-relay._tcp"]
-assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", info["CFBundleShortVersionString"])
+assert info["CFBundleShortVersionString"] == (Path(__file__).resolve().parents[3] / "packaging/VERSION").read_text().strip()
 assert re.fullmatch(r"[1-9][0-9]*(?:\.[0-9]{1,2})?", info["CFBundleVersion"])
-assert info["PLANKRelayVersion"] == f'{info["CFBundleShortVersionString"]}-main'
+if args.build_number:
+    assert info["CFBundleVersion"] == args.build_number
+assert info["PLANKBuildBranch"]
 with (resources / "PrivacyInfo.xcprivacy").open("rb") as source:
     privacy = plistlib.load(source)
 assert privacy["NSPrivacyTracking"] is False

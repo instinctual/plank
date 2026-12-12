@@ -270,18 +270,15 @@ def application(inputs, args):
                f"-DPLANK_RELAY_SODIUM_PREFIX={prefix}", f"-DPLANK_OPUS_DIR={prefix}"]
     if args.platform == "macos":
         command += [f"-DPLANK_APPLE_BUILD_NUMBER={args.build_number}",
-                    f"-DPLANK_APPLE_VERSION={args.version}",
                     f"-DPLANK_BUILD_BRANCH={args.branch}"]
     elif args.platform.startswith("ios-"):
         command += ["-DCMAKE_SYSTEM_NAME=iOS",
                     f"-DPLANK_IPAD_BUILD_NUMBER={args.build_number}",
-                    f"-DPLANK_IPAD_VERSION={args.version}",
                     f"-DPLANK_IPAD_BUNDLE_ID={args.bundle_id}",
                     f"-DPLANK_BUILD_BRANCH={args.branch}"]
     else:
         command += ["-DCMAKE_SYSTEM_NAME=visionOS",
                     f"-DPLANK_VISION_BUILD_NUMBER={args.build_number}",
-                    f"-DPLANK_VISION_VERSION={args.version}",
                     f"-DPLANK_VISION_BUNDLE_ID={args.bundle_id}",
                     f"-DPLANK_BUILD_BRANCH={args.branch}"]
     run(command, env=env)
@@ -321,7 +318,6 @@ def main():
     parser.add_argument("--jobs", type=int, default=8)
     parser.add_argument("--configuration", choices=("Debug", "Release"), default="Debug")
     parser.add_argument("--build-number", default="1")
-    parser.add_argument("--version", help="Defaults to the shared AVP version")
     parser.add_argument("--bundle-id")
     parser.add_argument("--branch", default="local")
     args = parser.parse_args()
@@ -329,7 +325,7 @@ def main():
     require(args.jobs > 0, "jobs must be positive")
     require(re.fullmatch(r"[1-9][0-9]{0,3}(\.[0-9]{1,2}){0,2}", args.build_number),
             "Build number must fit Apple's numeric version fields")
-    args.version = native_version(args.version)
+    args.version = native_version()
     require(re.fullmatch(r"[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+", args.bundle_id), "Invalid bundle identifier")
     require(re.fullmatch(r"[a-z0-9][a-z0-9-]*", args.branch), "Use a lowercase kebab-case branch")
     args.work = args.work.expanduser().resolve()

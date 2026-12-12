@@ -6,7 +6,7 @@
   <key>CFBundleName</key><string>PLANK Input Test</string>
   <key>CFBundleDisplayName</key><string>PLANK Input Test</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
+  <key>CFBundleShortVersionString</key><string>${PLANK_RELEASE_VERSION}</string>
   <key>CFBundleVersion</key><string>1</string>
   <key>UIApplicationSupportsIndirectInputEvents</key><true/>
   <key>UILaunchScreen</key><dict/>

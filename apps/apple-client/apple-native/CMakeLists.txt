@@ -5,9 +5,6 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "26.7" CACHE STRING "Minimum macOS version")
 project(PlankMac LANGUAGES Swift C CXX)
 include(../shared/Dependencies.cmake)
 set(PLANK_APPLE_BUILD_NUMBER "31" CACHE STRING "Native Apple pilot build")
-if(NOT DEFINED PLANK_APPLE_VERSION)
-    set(PLANK_APPLE_VERSION "${PLANK_NATIVE_DEFAULT_VERSION}")
-endif()
 set(PLANK_BUILD_BRANCH "local" CACHE STRING "Source branch shown in the pilot")
 set(PLANK_OPUS_DIR "" CACHE PATH "Pinned libopus 1.6.1 prefix")
 set(PLANK_RELAY_SODIUM_PREFIX "" CACHE PATH "Target-built libsodium prefix")
@@ -73,7 +70,7 @@ add_library(PlankMacSetupCrypto STATIC Bridge/PlankMacSetup.c
 foreach(part ble_lab protocol session link noise identity pairing pair_wire)
     target_sources(PlankMacSetupCrypto PRIVATE ${PLANK_MANAGED_RELAY_SOURCE_DIR}/src/${part}.c)
 endforeach()
-target_compile_definitions(PlankMacSetupCrypto PRIVATE _DARWIN_C_SOURCE=1 PLTR_SOFTWARE_VERSION="mac-relay-${PLANK_APPLE_VERSION}")
+target_compile_definitions(PlankMacSetupCrypto PRIVATE _DARWIN_C_SOURCE=1 PLTR_SOFTWARE_VERSION="${PLANK_RELEASE_VERSION}")
 target_compile_options(PlankMacSetupCrypto PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/Bridge/PlankMacSetupNamespace.h)
 target_include_directories(PlankMacSetupCrypto PRIVATE ${PLANK_MANAGED_RELAY_SOURCE_DIR}/src
     ${PLANK_RELAY_PAIRING_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/Bridge ${PLANK_RELAY_SODIUM_PREFIX}/include)
@@ -101,7 +98,7 @@ set_target_properties(PlankMac PROPERTIES
     XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER la.instinctual.PLANK.NativeMac
     XCODE_ATTRIBUTE_PRODUCT_NAME "PLANK Native Pilot"
     XCODE_ATTRIBUTE_GENERATE_INFOPLIST_FILE NO
-    XCODE_ATTRIBUTE_MARKETING_VERSION "${PLANK_APPLE_VERSION}"
+    XCODE_ATTRIBUTE_MARKETING_VERSION "${PLANK_RELEASE_VERSION}"
     XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION ${PLANK_APPLE_BUILD_NUMBER}
     XCODE_ATTRIBUTE_PLANK_BUILD_BRANCH ${PLANK_BUILD_BRANCH}
     XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED NO

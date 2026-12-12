@@ -40,8 +40,8 @@ assert (root / 'usr/lib/systemd/system/plank-avp-relay-usb.service').is_file()
 assert read_wifi_settings(root / 'etc/plank-avp-relay/wifi.conf') == ''
 assert (private / 'plank-avp-relay-wifi').is_file()
 assert (root / 'usr/lib/systemd/system/plank-avp-relay-wifi.service').is_file()
-assert re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+',
-    (root / 'usr/share/plank-avp-relay/version').read_text().strip())
+release = (Path(__file__).resolve().parents[3] / 'packaging/VERSION').read_text().strip()
+assert (root / 'usr/share/plank-avp-relay/version').read_text().strip() == release
 raw = root / 'usr/libexec/plank-tablet-relay'
 assert raw.is_file() and raw.stat().st_mode & 0o111, 'Packaged raw executable missing'
 assert raw.read_bytes()[:4] == b'\x7fELF', 'Raw executable is not a Linux binary'

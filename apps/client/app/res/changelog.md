@@ -1,3 +1,10 @@
+## 1.7.2 — Shared PLANK version
+
+### Client
+
+- PLANK Vision, the native Apple pilots and the tablet relay now use the same release number as the desktop Hosts and Clients.
+- In PLANK Vision, tap FPS to open performance statistics in a movable window.
+
 ## 1.7.1 — Vision Pro session recovery
 
 ### Host
