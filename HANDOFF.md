@@ -154,13 +154,13 @@ Closing the browser leaves the stream open. **FPS → Open in Window** opens
 one movable Performance window using the toolbar counters. Disconnecting
 dismisses it. **Video** shows frame counts, decoder and network route.
 
-Only the desktop scene asks visionOS to hide the system close button and
-window bar when the scene is registered. They stay hidden by request
-through session startup and recovery. A disconnected desktop or
-**Move or Resize Window** requests both controls.
-**Done** ends a move. A corner drag ends adjustment when released and saves
-the width per bookmark. If visionOS rejects resizing, the move bar and
-**Done** remain available. The toolbar pin has no effect on the system bar.
+Only the desktop scene requests hidden system controls at startup. On the
+headset, the bottom bar still appeared on connection and could be used to
+position the window. **Move or Resize Window → Done** hid it without a
+resize. Releasing a dragged corner also hid it. Vision saves the new width
+per bookmark. A disconnected desktop requests visible controls. If visionOS
+rejects resizing, the move bar and **Done** remain available. The toolbar
+pin has no effect on the system bar.
 
 All three clients share [session recovery](protocol/vision-sleep-resume.md).
 A surviving stream requests a fresh picture after sleep. **Waiting for
@@ -317,10 +317,9 @@ The shared tests cover bookmark removal and duplicates, relay responses
 and timeout, sign-in with both fields filled together, and finding Cargo
 and its compiler when Xcode has a different search path. The separate
 [development build](docs/development/build/apple-native-builds.md#incremental-vision-development)
-can run alongside TestFlight. The first headset check still showed the bar
-when the desktop window opened. Check 95.1 or the equivalent development build before
-touching **Move or Resize Window**. Test an initial connection, a second
-connection in the same window and a disconnect.
+can run alongside TestFlight. Vision Dev 1.7.2 (2) confirmed the initial
+window bar behavior above. Check the controls on a second connection in
+the same window and after a disconnect.
 
 [Relay Setup 69.1](https://github.com/instinctual/plank/actions/runs/49032785248)
 passed on the same revision as internal Vision 91.1. It was an unsigned

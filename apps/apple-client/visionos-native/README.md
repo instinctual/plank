@@ -167,10 +167,10 @@ the QUIC round trip. A dash means no measurement is available.
 
 ## Session window
 
-PLANK asks visionOS to hide the desktop's close button and window bar as
-soon as the session starts. The request stays in effect during reconnection
-and while the top toolbar is pinned.
-Choose **Session controls → Move or Resize Window** to show them again.
+If the bottom bar is visible when you connect, you can drag it to position
+the desktop. To hide the bar and close button without changing the window
+size, choose **Session controls → Move or Resize Window**, then **Done**.
+Choose **Move or Resize Window** again to bring the controls back.
 
 - To move the window, pinch and drag the bottom bar, then choose **Done**.
 - To resize, pinch and drag a corner. Releasing it saves the width for this
@@ -178,8 +178,8 @@ Choose **Session controls → Move or Resize Window** to show them again.
   ratio across one or two displays. The Host resolution stays the same.
 - To close the window and end the session, use the system close button.
 
-**Done** also returns to the desktop without changing the size. If visionOS
-declines resizing, the bar stays available until you choose **Done**.
+If visionOS declines resizing, the bar stays available until you choose
+**Done**. Pinning the toolbar has no effect on the bottom bar.
 **Show Bookmarks** opens the browser without ending the stream.
 
 If the network drops during a session, leave the desktop window open.
