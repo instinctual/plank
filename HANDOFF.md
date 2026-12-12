@@ -1,9 +1,10 @@
 # PLANK handoff
 
-The desktop Host and Client are at **1.7.0** on `main`. PLANK Vision, the iPad and
-native Mac pilots, Relay Setup and both Linux AVP relay services build from the
-same repository. Vision and Setup have separate internal TestFlight builds.
-The Linux AVP relay package has its own version.
+The desktop Host and Client are at **1.7.1** on `main`. PLANK Vision, the iPad
+and native Mac pilots, Relay Setup and the Linux relay packages share **0.9.0**
+from [the AVP version file](apps/avp-relay/VERSION). Advance this file and
+[the Debian changelog](apps/avp-relay/debian/changelog) together for new AVP
+deliveries. Vision and Setup have separate internal TestFlight build numbers.
 
 The protected `macos-signing` and `vision-testflight` environments allow only
 `main`. Maintainers can request signed Mac installers through the Hosted builds
@@ -20,27 +21,51 @@ Both [desktop Client jobs](https://github.com/instinctual/plank/actions/runs/489
 passed all 18 authentication tests offscreen. An installed session check remains
 open. The Host, versions and 13 external pins are unchanged.
 
-The Vision candidate on `avp-development` is at
-`3ef9ee72436be142e39516a291331620ae08c21a`. **Sign In** or Return in the
-password field opens the desktop immediately after successful authentication.
-Changing the selected bookmark cancels a pending sign-in. Manual disconnect
-clears the login. [Vision](apps/apple-client/visionos-native/README.md)
-remembers window width per bookmark and verifies the saved Host key before
-sign-in. Opening a restored window alone cannot start a session.
+The PLANK Vision window and session changes were tested at
+`4f3035343a37525ca642c86bc8b5deb83f298b94` on `avp-development`.
+[Vision](apps/apple-client/visionos-native/README.md) opens the desktop on
+successful **Sign In** or Return. Switching bookmarks cancels a pending
+login. Disconnect clears the login. Restoring a window only restores its
+bookmark and dimensions.
 
-Vision can stream Linux full-range RGB identity or Mac full-range BT.709.
-Select one display at 60 fps for Mac. Vision, iPad and the native Mac pilot
-require [VideoToolbox HEVC 10-bit 4:4:4](docs/development/build/apple-native-builds.md#video-requirements).
-The native apps no longer build or ship FFmpeg. Only Vision opts into
-[sleep recovery](protocol/vision-sleep-resume.md). It requests a fresh frame
-on a live connection or uses an in-memory, single-use ticket for up to
-five minutes after interruption. No password is submitted on wake.
+The approved bookmark and Settings designs use a shared native visionOS
+form with fixed tabs. Bookmarks group Connection, Displays and Video.
+Settings groups General, Network, Tablet Relay, Apple Pencil and Diagnostics.
+General shows the version. Diagnostics shows the build number.
+**Video** holds the capture source, exact encoding profile and starting
+bitrate for each profile. Older bookmarks
+keep H.265 10-bit 4:4:4 with NvFBC on Linux or ScreenCaptureKit on Mac.
+The Mac Host supports one display at 60 fps. All three native apps require
+[VideoToolbox hardware decoding](docs/development/build/apple-native-builds.md#video-requirements).
+Only Vision checks its bookmark with the desktop Client's encoded test
+frames before sign-in. The iPad and native Mac pilots keep their existing
+profile. All three run without FFmpeg.
 
-- All five [native Apple jobs](https://github.com/instinctual/plank/actions/runs/48940653222)
-  passed, including Vision and iPad device archives, both simulators and the
-  native Mac pilot. The Mac job tested wake ordering, expiry, cancellation,
-  the Mac launch contract and loopback video. No TestFlight upload has been
-  made from this branch.
+The [session toolbar](apps/apple-client/visionos-native/README.md#session-toolbar)
+uses the desktop FEC calculation and device presentation callbacks. It starts
+collapsed, remembers the pin, and folds after six seconds when unpinned with
+no open panel. **Show Bookmarks** reopens the browser while connected.
+Closing the browser leaves the stream open.
+
+Only the streaming window asks visionOS to hide the system close button and
+window bar once video arrives. **Move or Resize Window** restores both.
+**Done** ends a move. A corner drag ends adjustment when released and saves
+the width per bookmark. If visionOS rejects resizing, the move bar and
+**Done** remain available. The toolbar pin has no effect on the system bar.
+
+Only Vision opts into [sleep recovery](protocol/vision-sleep-resume.md).
+A live stream requests a fresh picture. If it times out, a one-use ticket in
+memory allows up to five minutes for recovery without resubmitting a password.
+
+- The [toolbar checks](https://github.com/instinctual/plank/actions/runs/48945544302)
+  passed the presentation, bitrate, loss, idle, pin and focus tests.
+  The [profile checks](https://github.com/instinctual/plank/actions/runs/48942416129)
+  passed all six source and profile combinations, bookmark persistence,
+  both Mac video contracts, wake ordering, expiry and cancellation.
+- All five [window control checks and builds](https://github.com/instinctual/plank/actions/runs/48946334170)
+  passed, including the Vision and iPad archives, both simulators and the
+  Mac pilot. The native tests cover showing the system controls while moving,
+  a rejected resize, a stale completion and hiding after a completed resize.
 - [Rocky Host and desktop regressions](https://github.com/instinctual/plank/actions/runs/48938456260)
   passed at `16707613aef84e0a9868b00f40988d321950b5b8`. The verified Host RPM
   is in `artifacts/packages/candidates/1.7.0-avp-development/linux/`.
@@ -51,7 +76,7 @@ five minutes after interruption. No password is submitted on wake.
   one successful exchange, rejection of replay and explicit disconnect.
   No Host candidate has been installed for headset acceptance.
 
-The branch includes the [shared QUIC payload policy](https://github.com/instinctual/plank/actions/runs/48929591312)
+Vision uses the [shared QUIC payload policy](https://github.com/instinctual/plank/actions/runs/48929591312)
 from `f2306b919e3c0da16d181f0654425772e42739ab`. All 13 external pins below are unchanged.
 Both [Qt desktop Clients](https://github.com/instinctual/plank/actions/runs/48929591248)
 passed all 32 network checks, now included in each full build.
@@ -64,10 +89,17 @@ a sleep longer than the QUIC timeout, five-minute expiry and a deliberate
 disconnect. Test replacement by another Client. Use **Record video timing
 capture** to compare the last app event with the Host's disconnect time.
 
-Verify a live `xf44` picture, color, lost keyframe recovery, sound, input latency
-and pen alignment. Check independent window widths, Reset Window Size and
-Lock in Place. Include unequal displays on Linux. Check [automatic and manual
-MTU](apps/apple-client/visionos-native/README.md#network-settings) over direct
+Verify that each profile produces correct color or explicitly fails the
+hardware check. Compare the Pencil reference image, lost keyframe recovery,
+sound, pen alignment and input latency. Check unequal displays on Linux,
+window width per bookmark, drag completion and Lock in Place. On a headset,
+move the pointer along the bottom of Flame and click and drag through the
+former window bar area. Test both toolbar pin states, mouse and Wacom.
+Verify that the system controls stop taking focus, return during adjustment
+and remain available in the browser. Check moving followed by Done, closing
+from the restored bar and input after popover dismissal. Test live bitrate
+acknowledgements, Show Bookmarks and Settings with gaze and a keyboard.
+Test [automatic and manual MTU](apps/apple-client/visionos-native/README.md#network-settings) over direct
 Wi-Fi and a VPN. Complete the [paired Relay checks](#hardware-checks-still-open).
 
 The [desktop jobs](https://github.com/instinctual/plank/actions/runs/48904529295),

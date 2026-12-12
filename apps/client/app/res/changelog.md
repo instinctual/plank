@@ -1,3 +1,9 @@
+## 1.7.1 — Vision Pro session recovery
+
+### Host
+
+- Linux and Mac Hosts can let PLANK Vision reconnect without another sign-in when you put the headset back on within five minutes. Closing the session or switching to another Client ends that option.
+
 ## 1.6.16 — Mac display recovery
 
 ### Host
