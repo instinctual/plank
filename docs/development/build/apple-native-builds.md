@@ -8,7 +8,7 @@ clients compile the shipping [Rust transport](../../../protocol/plank-transport/
 and [drawing library](../../../apps/avp-relay/drawing/) from the same checkout.
 Setup and these clients compile the same [registration types and pairing helpers](../../../apps/avp-relay/shared/).
 The native [input manifest](../../../apps/apple-client/scripts/apple-native/inputs.json)
-records the FFmpeg, Opus and libsodium archives. Rust uses the root toolchain and
+pins the Opus and libsodium archives. Rust uses the root toolchain and
 the transport's Cargo.lock.
 
 To compile the current revision on the GitHub runners:
@@ -18,6 +18,16 @@ git switch main
 git pull --ff-only
 gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f testflight=false
 ```
+
+## Video requirements
+
+Vision, iPad and the native Mac pilot require hardware HEVC 10-bit 4:4:4
+decoding. Every job checks the app for VideoToolbox linkage and rejects
+FFmpeg libraries or decoder symbols. The device jobs repeat this check on
+the archived executables. Verify actual playback, full-range identity color
+and recovery on each device, including the largest supported dual display
+layout. A simulator can pass the build checks without hardware decode support.
+The shipping Qt desktop Clients have a separate media build.
 
 ## Ordinary builds
 
@@ -44,9 +54,9 @@ OS gesture delivery. Every failing check stops that job; no automatic retries
 or weakened assertions substitute for a pass.
 
 CI caches verified source archives, the pinned Rust toolchain and locked Cargo
-downloads. Unsigned checks also reuse installed FFmpeg, Opus and libsodium
+downloads. Unsigned checks also reuse installed Opus and libsodium
 dependencies by exact platform, deployment target, SDK, toolchain, recipe,
-manifest and prefix. The recipe checks the source and patches, fetches
+manifest and prefix. The recipe verifies the source files, fetches
 locked Cargo inputs and verifies the installed file inventory on a hit.
 Policy tests and the application build still run. Only a successful trusted
 build saves the libraries. TestFlight builds skip the prepared library cache.

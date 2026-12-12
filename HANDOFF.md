@@ -20,14 +20,23 @@ Both [desktop Client jobs](https://github.com/instinctual/plank/actions/runs/489
 passed all 18 authentication tests offscreen. An installed session check remains
 open. The Host, versions and 13 external pins are unchanged.
 
-PLANK Vision on `avp-development` is at `5ee853f65483f136ff595615668dc222c44e993c`.
-The [desktop window](apps/apple-client/visionos-native/README.md#session-window)
-keeps its place on disconnect and remembers the resized width per bookmark.
-The current desktop aspect determines the height. Restoring a window never
-starts a session. Failed streams ignore late frame, cursor and Relay callbacks.
-[All five native builds](https://github.com/instinctual/plank/actions/runs/48931806744)
-passed, including the sizing, reset, decoder recovery and loopback video tests.
-The Vision archive is unsigned. It has not been delivered to TestFlight.
+The native Apple candidate on `avp-development` is at
+`c7bfb08b9a2b82f9b4509249dac4f238e5f62e35`. Vision, iPad and the native Mac
+pilot now require [VideoToolbox hardware HEVC 10-bit 4:4:4](docs/development/build/apple-native-builds.md#video-requirements).
+They no longer build or ship FFmpeg. Two consecutive decoder restarts are
+allowed. A successful picture resets the budget. Damaged input requests a
+keyframe separately. The shipping Qt Clients, Hosts and relay are unchanged.
+All five [native builds](https://github.com/instinctual/plank/actions/runs/48935316822)
+passed the VideoToolbox and FFmpeg checks, including both device archives.
+The Mac job passed 155 decoder recovery checks, 243 raw HID checks,
+input overload tests and a loopback Host video test. Hardware playback
+still needs verification. No TestFlight upload has been made from this branch.
+
+Vision remembers the [window width](apps/apple-client/visionos-native/README.md#session-window)
+per bookmark. It keeps the window open for explicit retries, validates the
+saved Host key before sign-in, limits renewal during display startup and
+reports presentation and audio failures. Only the latest decoded frame
+waits for Metal. A restored window never signs in automatically.
 
 The branch includes the [shared QUIC payload policy](https://github.com/instinctual/plank/actions/runs/48929591312)
 from `f2306b919e3c0da16d181f0654425772e42739ab`. All 13 external pins below are unchanged.
@@ -35,14 +44,22 @@ Both [Qt desktop Clients](https://github.com/instinctual/plank/actions/runs/4892
 passed all 32 network checks, now included in each full build.
 The iPad and native Mac pilots retain their previous fixed payload.
 
-On the headset, resize two different bookmarks, disable resizing and reconnect.
+On each physical device, verify a live `xf44` stream and accurate color,
+including the largest intended composite. Check a lost keyframe, sound,
+input latency and pen alignment while resizing. The simulator can exercise
+the interface without a compatible decoder. On the headset, resize two
+different bookmarks, disable resizing and reconnect.
 Verify independent widths, a switch to two unequal displays, Reset Window Size,
 and visionOS Lock in Place. Check that closing the window ends the stream,
 losing the stream offers an explicit retry, and no old image or input survives.
 Verify [Settings → Network](apps/apple-client/visionos-native/README.md#network-settings)
 and statistics on direct Wi-Fi and a VPN. Check automatic and manual limits
 across a Host display change. Run the [paired headset checks](#hardware-checks-still-open)
-before changing Relay enrollment or drawing behavior.
+and verify pen release and reattachment with a paired Relay. Compare a
+brief headset removal with a longer sleep and an explicit window close.
+Use Settings → Debug Overlays → Record video timing capture and compare
+the app's last event with the Host's disconnect reason and timestamp.
+Automatic resume after sleep remains a proposal.
 
 The [desktop jobs](https://github.com/instinctual/plank/actions/runs/48904529295),
 [native Apple matrix](https://github.com/instinctual/plank/actions/runs/48904529194),

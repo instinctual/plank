@@ -143,7 +143,7 @@ Upstream leads the following work in coordination through issue 9:
 
 1. Persistent Host trust and changed-identity rejection before credentials.
 2. Exact selected precision through decoder fallback, or explicit rejection;
-   the current FFmpeg BGRA fallback does not establish ten-bit presentation.
+   the original FFmpeg BGRA fallback did not establish ten-bit presentation.
 3. Bounded smooth audio clock correction and Linux/macOS timestamp epochs.
 4. Host/profile, MTU, window scaling, login/logout/takeover and input parity.
 5. Public unsigned CI, followed separately by protected release signing.

@@ -17,9 +17,9 @@ see the [native Apple build and delivery guide](../../../../docs/development/bui
 | `macos` | Native Mac pilot | macOS 26.7 | `aarch64-apple-darwin` |
 
 Use Apple Silicon, Xcode with SDK 27 or newer for the selected target, Python
-3.12 or newer, CMake 3.30 or newer, Ninja, Git, curl, patch, make and rustup.
-The recipe builds an unsigned app. The Mac compile bundle uses FFmpeg from
-the private build prefix. Installed streaming and hardware acceptance are tracked
+3.12 or newer, CMake 3.30 or newer, Ninja, Git, curl, make and rustup.
+The recipe checks each app for VideoToolbox linkage and rejects FFmpeg
+libraries or decoder symbols. Installed streaming and hardware acceptance are tracked
 in the [project handoff](../../../../HANDOFF.md).
 
 ## Build from a clean checkout
@@ -45,11 +45,10 @@ python3 "$recipe" build   --platform device --work "$work" --configuration Relea
 ```
 
 Use a fresh work directory per build. The download directory can be reused.
-The [input manifest](inputs.json) pins FFmpeg 9.0.1, Opus 1.6.1, libsodium 1.0.22
-and the expected FFmpeg patch results. Rust follows the [root toolchain](../../../../rust-toolchain.toml).
+The [input manifest](inputs.json) pins Opus 1.6.1 and libsodium 1.0.22. Rust follows the [root toolchain](../../../../rust-toolchain.toml).
 Cargo resolves the shared transport from its [lockfile](../../../../protocol/plank-transport/Cargo.lock).
 
-`prepare` verifies the release archives and applies the platform patch. `verify`
+`prepare` verifies and extracts the release archives. `verify`
 checks the prepared source, checksums and checkout commit. `deps` builds the
 media libraries and fetches locked Cargo inputs. `build` checks those inputs
 and builds the app with Cargo offline. The work directory contains

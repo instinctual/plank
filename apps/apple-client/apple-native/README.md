@@ -165,16 +165,16 @@ No acceptance is inferred from a compiled build or from two local windows.
 
 ## Build
 
-Start from a clean PLANK checkout. The shared wire header is included. Supply these native build inputs:
-
-- `PLANK_FFMPEG_DIR`: Apple silicon macOS 26.7 FFmpeg prefix;
-- `PLANK_OPUS_DIR`: pinned libopus 1.6.1 macOS prefix;
-- `PLANK_RELAY_SODIUM_PREFIX`: libsodium 1.0.22 macOS 26.7 static prefix.
+Start from a clean PLANK checkout. The shared wire header is included.
+Use `PLANK_OPUS_DIR` for the pinned libopus 1.6.1 prefix and
+`PLANK_RELAY_SODIUM_PREFIX` for the static libsodium 1.0.22 prefix.
+Both must target Apple Silicon and macOS 26.7.
 
 Use `scripts/build-macos-native.sh <build-dir>` with those environment variables.
-The build isolates its Cargo outputs by deployment target. Bundle/sign with
-`scripts/stage-macos-native.py`, supplying the FFmpeg prefix, license source
-folders and a signing identity. Local staging does not notarize or publish.
+For staging, pass the app path, destination, Opus and libsodium license files,
+and a signing identity to `scripts/stage-macos-native.py`. The staged app
+uses system frameworks for video and requires VideoToolbox hardware support.
+Local staging does not notarize or publish.
 
 Run `scripts/test-macos-native.sh <output-dir>` for focused production policy,
 Wacom callback lifetime, preflight, decoder recovery and tablet-input checks.

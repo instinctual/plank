@@ -14,6 +14,11 @@ documented in the [Vision client guide](visionos-native/README.md).
 The native projects share [models, services, input and media bridges](shared/)
 and the [tablet drawing implementation](../avp-relay/drawing/).
 
+All three native apps require VideoToolbox hardware decoding of full-range
+HEVC 10-bit 4:4:4. The video stays in an `xf44` pixel buffer through Metal
+presentation. Audio uses Opus. Test playback on real hardware, since a
+simulator can run the interface without supporting this decoder.
+
 Develop and submit changes in `instinctual/plank`. The native GitHub workflow
 builds with SDK 27 or newer and runs the existing component tests. Use the
 [build and TestFlight guide](../../docs/development/build/apple-native-builds.md)

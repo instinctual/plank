@@ -11,6 +11,33 @@ the accepted checkpoint from the refreshed upstream dependency combination and
 lists the production reconciliation gates. The commands below are the original
 project-generation example, not a complete dependency bootstrap.
 
+## Connecting
+
+Choose a nearby workstation or save its address and port. PLANK remembers
+the public key for each address and port on your first connection. If you
+see **Workstation identity changed**, cancel and verify the new fingerprint
+with your administrator. Only choose **Trust New Key** after verification.
+Deleting a bookmark keeps this protection for other bookmarks on that Host.
+
+A display change can require PLANK to renew sign-in during startup. PLANK
+tries once. If the Host rejects the login or the saved session has expired,
+open **Workstations** to sign in again. PLANK never saves your password to disk.
+
+## Video and audio
+
+PLANK Vision uses hardware HEVC 10-bit 4:4:4 decoding and Metal. Select
+**Settings → Debug Overlays → Show video decoding statistics** to see
+the decoder and frame counts. The simulator may lack the required hardware.
+
+A damaged frame triggers a request for a clean picture. A quiet desktop
+that already has a good image needs no refresh. If the hardware decoder
+itself fails, PLANK can restart it twice. A successful frame restores both
+attempts. If neither restart works, PLANK displays the failure and keeps
+the window available for a retry.
+
+If audio stops while the picture continues, the desktop shows an audio warning.
+A temporary output error clears when the audio device recovers.
+
 ## Network settings
 
 **Settings → Network** applies to every workstation bookmark. Leave
@@ -85,6 +112,11 @@ DETACH destroys any retained Host tablet endpoints so the real attachment can
 create a fresh group. Identity, descriptors, reports and control replies remain
 unchanged. Focus suspension and Relay reconnects inside the same desktop
 transport retain their existing behavior.
+
+If the input sender is busy, PLANK briefly retries only the packet that was
+refused. When the Relay fills the input queue, PLANK suspends that tablet
+generation and reconnects the Relay. This leaves room for key and pen releases.
+If the transport remains blocked, the desktop session ends to release held input.
 
 This reset uses the existing protocol. Focused bridge checks cover ordering,
 a new transport, and failures at every reset stage. The current field checks

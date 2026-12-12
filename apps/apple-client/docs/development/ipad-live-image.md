@@ -239,9 +239,9 @@ surface when stopped. Each worker has one active frame and one replaceable
 latest frame. JPEG references are SDR sRGB, at most 1920 pixels on their longer
 edge, at most 2 MiB each, at most 10 offered frames per second, with a rolling
 2 MiB/s sender admission budget and separately paced encrypted records. These
-dimmed references are not qualified for color-critical decisions. Hardware
-`xf44` is reconstructed as the existing identity GBR10 path, preserving its
-channel order; software frames retain the renderer's premultiplied BGRA path.
+dimmed references are not qualified for color-critical decisions. The reference encoder reads the hardware
+`xf44` buffer directly and preserves the identity GBR10 channel order before
+reducing the reference to an SDR JPEG.
 
 The independent `_plank-pencil-image._tcp` lane uses NoiseIK with the exact
 current approved static peer and a digest of all 64 bytes of the completed pen
