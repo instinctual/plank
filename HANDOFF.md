@@ -76,7 +76,7 @@ covers the original 0.9.1 candidate, internal 0.9.0 builds and the installed
 [1.7.2 catalog](#shared-build-catalog) for current downloads.
 [Installed desktop keyboard acceptance remains open](https://github.com/instinctual/plank/actions/runs/48925119396).
 
-### Native Apple bookmarks
+### Native Apple clients
 
 Vision, iPad and native Mac use the [shared editor and browser](apps/apple-client/shared/Views/).
 When adding a bookmark, enter the address first. A hostname suggests its
@@ -105,7 +105,7 @@ explicitly. A rejected certificate shows **Certificate Error**. The hosted
 tests exercise valid and refused TLS, key identity, redirects, response
 limits and a loopback wake service.
 
-[Vision](apps/apple-client/visionos-native/README.md) opens the desktop on
+[All three native clients](apps/apple-client/README.md) open the desktop on
 successful **Sign In** or Return. Switching bookmarks cancels a pending
 login. Disconnect clears the login. Restoring a window only restores its
 bookmark and dimensions.
@@ -127,9 +127,10 @@ above 60 normalize to 60 on load. Mac Hosts still require 60 fps.
 bitrate for each profile. Older bookmarks keep H.265 10-bit 4:4:4 with NvFBC on Linux or ScreenCaptureKit on Mac.
 The Mac Host supports one display at 60 fps. All three native apps require
 [VideoToolbox hardware decoding](docs/development/build/apple-native-builds.md#video-requirements).
-Only Vision checks its bookmark with the desktop Client's encoded test
-frames before sign-in. The iPad and native Mac pilots keep their existing
-profile. All three run without FFmpeg.
+All three use the desktop Client's encoded test frames to check the exact
+profile in hardware before sign-in. Each client uses the same Metal
+renderer and distinguishes Linux RGB identity from Mac full-range BT.709.
+None of the three links FFmpeg.
 
 The [session toolbar](apps/apple-client/visionos-native/README.md#session-toolbar)
 uses the desktop FEC calculation. FPS counts distinct frames successfully
@@ -148,14 +149,15 @@ window bar once video arrives. **Move or Resize Window** restores both.
 the width per bookmark. If visionOS rejects resizing, the move bar and
 **Done** remain available. The toolbar pin has no effect on the system bar.
 
-Only Vision opts into [session recovery](protocol/vision-sleep-resume.md).
-A surviving stream requests a fresh picture after unlock. The branch also
-uses the one-use ticket when an established stream fails during active use.
-**Waiting for Workstation** allows up to five minutes for recovery in the
-same window. Disconnect, denial, a changed identity or expiry stops recovery.
-Vision never resubmits a password to recover a stream. The connected Host
-must advertise `PlankSleepResume=1` and return a ticket at launch.
-The 79.1 headset build still limits recovery to headset sleep.
+All three clients share [session recovery](protocol/vision-sleep-resume.md).
+A surviving stream requests a fresh picture after sleep. **Waiting for
+Workstation** allows up to five minutes for recovery in the same window.
+The Host must advertise `PlankSleepResume=1` and return a ticket at launch.
+After successful redemption, a focus change defers the launch within the
+remaining setup deadline, at most 30 seconds. Disconnect, denial, changed
+identity or expiry ends recovery. Recovery never submits a password.
+The initial Linux worker handoff can retry sign-in once during startup.
+The internal 79.1 headset build still limits recovery to headset sleep.
 
 - The [toolbar checks](https://github.com/instinctual/plank/actions/runs/48945544302)
   passed the timing, packet loss, idle, pin and focus tests.
@@ -176,12 +178,11 @@ The 79.1 headset build still limits recovery to headset sleep.
   one successful exchange, rejection of replay and explicit disconnect.
   The Mac Host still needs an installed session check.
 
-Vision uses the [shared QUIC payload policy](https://github.com/instinctual/plank/actions/runs/48929591312)
+All three clients use the [shared QUIC payload policy](https://github.com/instinctual/plank/actions/runs/48929591312)
 from `f2306b919e3c0da16d181f0654425772e42739ab`. All 13 external pins below are unchanged.
 Both [Qt desktop Clients](https://github.com/instinctual/plank/actions/runs/48929591248)
 passed all 32 network checks, now included in each full build.
-The iPad and native Mac pilots retain their previous fixed payload.
-Vision also applies the 1344-byte automatic ceiling to the selected Host's
+The native clients apply the 1344-byte automatic ceiling to the selected Host's
 measured Apple tunnel route. Verify **Tunnel** and the negotiated payload
 on Tether, then compare a direct Wi-Fi connection. Other active tunnels
 must not affect a direct connection.
@@ -277,21 +278,29 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Native Apple clients and Setup
 
-[Unsigned 1.7.2 (85.1)](https://github.com/instinctual/plank/actions/runs/49026332495)
-passed for Vision and iPad devices and the Mac pilot on `apple-shared-host-trust`
-at `6317044e2d21b808d4f9ee8d168f164f04c12004`. The 13 external revisions
-above are unchanged. All 35 bookmark checks passed, along with status polling,
-Wake PC over loopback and HTTPS recovery for both Host ticket formats.
-The devices still need installed checks, including the shorter two-display
-preview on Vision and a wake request through a real workstation relay.
+[Native 1.7.2 build 89.1](https://github.com/instinctual/plank/actions/runs/49031286616)
+and [Relay Setup 68.1](https://github.com/instinctual/plank/actions/runs/49031731991)
+passed on `apple-shared-host-trust` at
+`8aee605199a734f8ac20f28b58f6a82d439e1879`. All 13 external revisions
+above are unchanged. These unsigned candidates have no TestFlight delivery.
+The downloaded apps, executable hashes and archive hashes matched their
+receipts. The Mac pilot ZIP is in
+`artifacts/packages/candidates/1.7.2-apple-shared-host-trust/macos/`.
 
-All three application and executable checksums matched their receipts.
-The 85.1 Mac pilot ZIP in `artifacts/packages/candidates/1.7.2-apple-shared-host-trust/macos/`
-has SHA-256 `dca55d10ff933c94194ff6dfded7681569b367193b15613b0bc31394e16e30e4`.
-Vision and the Mac pilot had no Swift warnings. The iPad pilot retains 12
-warnings in UIKit gesture handling, keyboard dismissal and orientation.
-85.1 has no TestFlight delivery. The [unsigned Vision 80.1](https://github.com/instinctual/plank/actions/runs/49019849745)
-executable matches the device archive for delivery 79.1.
+| Artifact | SHA-256 |
+| --- | --- |
+| [Vision device archive](https://github.com/instinctual/plank/actions/runs/49031286616/artifacts/16640673802) | `c064241d69abe10c8285236beaf8b9b45bb29a7a249a558469aee96fa9772d49` |
+| [iPad device archive](https://github.com/instinctual/plank/actions/runs/49031286616/artifacts/16640684937) | `9d2e012d2711eaf28c12bd293e8358621e9816e75562d01183c2483a51d3d6d5` |
+| [Mac pilot ZIP](https://github.com/instinctual/plank/actions/runs/49031286616/artifacts/16641625853) | `3dbb6c61b115dea3d85ec73deb57612749ed42dff7f4e3a8b604bbff14ae05b9` |
+| [Relay Setup device archive](https://github.com/instinctual/plank/actions/runs/49031731991/artifacts/16641745128) | `52b4a13aad8421e96eaf0f97a8a27fa7d62c8e1a160cc4751643decdb90ff997` |
+
+The three clients built without Swift warnings. Tests exercised Mac Host
+negotiation through launch, certificate rotation, both recovery ticket
+formats, a focus change during recovery, bitrate persistence, Bluetooth
+write limits and cancellation. The [Qt Mac build](https://github.com/instinctual/plank/actions/runs/49030489448)
+passed with the same Wacom source as the pilot. [Linux relay checks](https://github.com/instinctual/plank/actions/runs/49028975729)
+also passed. Repeat on hardware, including the shorter dual-display preview
+and an offline wake request through a real workstation relay.
 
 The [shared Host identity checks](https://github.com/instinctual/plank/actions/runs/49022361849)
 passed for the three native apps at `f3ab001bf8b78e69f36b6dd399077b9a7417d91e`.
@@ -311,20 +320,23 @@ playback queue passed 245 checks with sanitizers.
 
 The [native workflow](docs/development/build/apple-native-builds.md#ordinary-builds)
 builds Vision and iPad for devices plus the Mac pilot when shared code changes.
-Vision-only edits and TestFlight use the headset archive and shared checks.
+Vision source or test edits and TestFlight use the headset archive and shared
+checks. Mac-only edits run the Mac job. iPad-only edits select the iPad
+archive and its checks. A missing baseline selects all three clients.
 Use `scope=vision` with `testflight=false` for an unsigned check,
 `scope=simulator` for the Vision simulator or `scope=full` to also include
 the iPad simulator. Relay Setup runs its own visionOS simulator build.
 
-The [unsigned rehearsal](https://github.com/instinctual/plank/actions/runs/48957420069)
-verified the headset archive and shared tests, including video over loopback.
-The first signed run of that workflow, **64.1**, cleared both jobs in 6m 10s.
-The earlier five targets took 15m 47s before signing. These timings include
-runner waits. The [separate native checks](https://github.com/instinctual/plank/actions/runs/48958902438)
-passed on the same commit, along with all 206 local CI tests.
+The native clients restored verified libraries. Setup restored its new
+libsodium cache on the device, simulator and Mac test targets. In the
+[85.1 baseline](https://github.com/instinctual/plank/actions/runs/49026332495),
+the build and archive steps compiled 79 Vision and 77 iPad Swift sources
+twice. The 89.1 device jobs compiled directly into each archive and linked
+once. The Mac pilot builds alongside its tests. Keep signing and transport
+outputs out of the dependency cache.
 
-The two relay services share nine pairing and TCP files. The native clients and Setup
-share the Swift registration request and receipt. Management and drawing keep
+The two relay services share nine pairing and TCP files. Native drawing clients
+and Setup share registration validation and Bluetooth stream handling. Management and drawing keep
 their own identities, approvals and wire protocols. Changes to TestFlight delivery
 alone run policy checks. [Shared source](apps/avp-relay/shared/) ·
 [Native build recipe](apps/apple-client/scripts/apple-native/README.md)
@@ -350,6 +362,11 @@ The Host includes PR #39 and the bounded display-restoration correction. The pri
 transport measurements remain in the [archived checkpoint](https://github.com/instinctual/plank/blob/925a514b673a5d862d9184ded21c2f12773374a4/HANDOFF.md).
 
 ## Hardware checks still open
+
+- Check hardware decode and color on all three native Apple devices with
+  both Host platforms. Compare automatic MTU on direct and tunnel routes.
+  Verify network loss, sleep during recovery and intentional disconnect.
+  On Mac, check both windows and USB Wacom capture with each Client.
 
 - Compare Bluetooth and direct network drawing with a concurrent status request.
   Test a USB interruption during a stroke and verify the tool, tip, pressure

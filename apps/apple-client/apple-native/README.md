@@ -1,13 +1,12 @@
 # Native Apple client pilot
 
-This is an isolated Apple silicon macOS 26.7+ pilot built from the native Vision
-Client engine. It uses SwiftUI and AppKit, the existing VideoToolbox recovery,
-the exact-colour Metal presentation, native transport, and stereo Opus audio.
-The target links no Qt or SDL. It has a separate application identity and
-bookmark domain; it does not import existing applications' private state.
+This Apple Silicon pilot uses the [shared native client](../README.md)
+on macOS 26.7 or newer. AppKit manages desktop windows, display selection
+and Mac input. The pilot shares raw USB Wacom capture with the Qt desktop
+Client. Each client has its own application identity, settings and bookmarks.
 
-The pilot is not a shipping replacement for the desktop Client. A signed build
-and passing checks do not qualify streaming or physical tablet behavior.
+Use the shipping desktop Client for production. The native pilot still
+needs installed streaming, sleep recovery and physical tablet checks.
 
 ## iPad Apple Pencil receiver (build 25 candidate)
 

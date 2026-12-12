@@ -1,9 +1,8 @@
 # Native iPad pilot
 
-Separate development application, `com.instinctual.plank.ipadpilot`, using the
-existing native session/media services at their current source paths. Shipping
-Mac and Vision app identities and targets are unchanged. iPadOS 26 and Apple
-Silicon device/simulator are the initial compile scope, not a final OS matrix.
+The iPad app uses the [shared native client](../README.md) with iPad
+controls, Apple Pencil and its own application identity. The pilot targets
+iPadOS 26 or newer. Installed hardware checks remain open.
 
 ## Automatic Sharing image reception — build47
 
@@ -180,8 +179,10 @@ persists; the connection screen always shows its navigation bar. Hiding or
 restoring controls cancels held local input without restarting the stream or
 changing the remote display mode. iPadOS retains its own window management and
 system gestures. Build 9 replaces the compose-and-send keyboard sheet with live
-on-screen typing (see below). Rotation/size changes cancel the current local contact. Background
-ends this pilot's stream and requires reconnect; it does not log out Linux.
+on-screen typing (see below). Rotation and window resizing cancel local contact. Backgrounding
+stops Pencil sharing. An established desktop uses the
+[shared recovery policy](../../../protocol/vision-sleep-resume.md)
+when you return.
 
 Build 2 simplifies resolution selection to **Balanced (1920×1200)** and
 **Sharper (2560×1600)**, both 16:10. Existing bookmarks retain their saved mode
@@ -366,10 +367,9 @@ checkout. The pilot still needs installed checks for Host trust, exact-format
 decoding, audio timing and held-input release at disconnect. Confirm that the
 Host receives releases before the sender shuts down.
 
-`PlankIPadVideo.swift` and `PlankKeyboardMapping.swift` mechanically extract the current
-Vision fit/cursor container and UIKit key map; Metal presentation itself compiles
-from its original shared source. These extractions are temporary pending the
-agreed upstream shared-directory move, not new wire or decoder implementations.
+The iPad owns its touch, Pencil and zoom behavior. Vision and iPad share
+the UIKit keyboard map. All native clients use the same cursor renderer
+and Metal presentation code.
 
 ## Unsigned build
 

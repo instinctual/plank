@@ -11,8 +11,9 @@ documented in the [Vision client guide](visionos-native/README.md).
 | Native Mac pilot | [apple-native](apple-native/) | Apple Silicon, macOS 26.7 or newer |
 | iPad pilot | [ios-native](ios-native/) | iPadOS 26 or newer |
 
-The native projects share [models, services, input and media bridges](shared/)
-and the [tablet drawing implementation](../avp-relay/drawing/).
+The three apps use the same [session and media code](shared/) and
+[tablet drawing implementation](../avp-relay/drawing/). Each keeps its
+own bookmarks, settings and trusted workstations.
 
 Enter the address or hostname first when adding a workstation. The first
 part of the hostname becomes the suggested bookmark name. You can edit it
@@ -30,10 +31,16 @@ address and port share a key. If you see **Workstation identity changed**,
 cancel and verify the new fingerprint with your administrator before choosing
 **Trust New Key**. See [Host identity](../../docs/security/host-identity-trust.md#native-apple-clients).
 
-All three native apps use VideoToolbox hardware decoding, Metal for display
-and Opus for audio. Vision checks the [selected video profile](visionos-native/README.md#workstation-bookmarks)
-before sign-in. The Mac and iPad pilots use H.265 10-bit 4:4:4.
-Playback still needs testing on real hardware.
+Choose a [capture source, encoding profile](visionos-native/README.md#capture-and-encoding)
+and starting bitrate in each bookmark. The app checks the selected format
+with a real test frame before sign-in. All three clients use VideoToolbox
+hardware decoding, Metal for display and Opus for audio. Network settings
+apply to all bookmarks in that app. Leave automatic MTU on unless you have
+a specific network requirement.
+
+**Sign In** starts the desktop. During a network outage, leave the session
+window open. On a Host that supports session recovery, the app can reconnect
+for up to five minutes. **Disconnect** ends the wait.
 
 Develop and submit changes in `instinctual/plank`. The native GitHub workflow
 builds with SDK 27 or newer and runs the existing component tests. Use the

@@ -6,7 +6,11 @@ pilot targets are tracked in this repository under `apps/apple-client/`. Develop
 [apps/apple-client/shared](../../../apps/apple-client/shared/). The three native
 clients compile the shipping [Rust transport](../../../protocol/plank-transport/)
 and [drawing library](../../../apps/avp-relay/drawing/) from the same checkout.
-Setup and the clients share the [registration request and receipt](../../../apps/avp-relay/shared/registration/).
+Setup and the native drawing clients share the [registration contract](../../../apps/avp-relay/shared/registration/)
+and [Bluetooth stream handling](../../../apps/avp-relay/shared/bluetooth/).
+[Sources.cmake](../../../apps/apple-client/shared/Sources.cmake) assigns each
+shared source to the targets that need it. Keep platform views, input
+events and window lifecycle handling in the corresponding app.
 The drawing client verifies the one-time enrollment proof. Setup and the
 native Mac relay still use the separate pairing helpers for management.
 The native [input manifest](../../../apps/apple-client/scripts/apple-native/inputs.json)
@@ -24,28 +28,32 @@ gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)
 
 ## Video requirements
 
-All three native apps require hardware decoding. Every job checks the
-executable for VideoToolbox linkage and rejects FFmpeg libraries or decoder
-symbols. The device jobs repeat this check on the archived executables.
-iPad and the native Mac pilot still request H.265 10-bit 4:4:4.
+Each client checks the [bookmark profile](../../../apps/apple-client/visionos-native/README.md#capture-and-encoding)
+with the desktop Client's encoded test frames before sign-in. Every build
+checks VideoToolbox linkage and rejects FFmpeg libraries or decoder symbols.
+Device builds check the executable inside the final archive.
 
-Vision uses the [bookmark profile](../../../apps/apple-client/visionos-native/README.md#workstation-bookmarks)
-and the desktop Client's encoded test frames. Check the six capture/profile
-combinations on a headset. Record whether each can decode in hardware or
-is explicitly rejected before sign-in. Verify full-range RGB identity on
-Linux, including unequal displays, and full-range BT.709 on Mac with one
-display at 60 fps. Compare a color chart in the desktop and iPad reference
-image. Test sign-in and [session recovery](../../../protocol/vision-sleep-resume.md)
-with both Hosts. Simulator compilation cannot qualify hardware decoding.
+Exercise the six capture and profile combinations on each device. Record which
+decode in hardware and which are explicitly rejected. Verify full-range RGB
+identity on Linux and full-range BT.709 on Mac. Include two unequal displays
+on Vision with a Linux Host and one display at 60 fps on Mac Hosts. Check
+the iPad reference image with a color chart. Test sign-in, network loss and
+[session recovery](../../../protocol/vision-sleep-resume.md) with both Hosts.
+Simulator compilation cannot qualify hardware decoding.
 The shipping Qt desktop Clients have a separate media build.
 
 ## Ordinary builds
 
-Pushes and pull requests confined to Vision sources and tests build the
-headset app and run the shared checks. Edits to the Metal video view, Pencil
-settings or shared code also build the Mac and iPad pilots. An unavailable
-comparison defaults to the wider check. Neither simulator runs automatically.
-Use `full` to include the iPad simulator.
+A push compares its changes with the last successful native build on the same
+branch that is an ancestor of the commit. A pull request compares against
+its base. This keeps untested changes from a cancelled run in scope. If the
+comparison is unavailable, all three clients build.
+
+Vision source or test changes alone select the device and shared checks.
+iPad-only changes build the tablet and run shared and iPad checks. Native
+Mac-only changes select the pilot with its tests. Shared edits select all
+three clients. Neither simulator runs automatically.
+
 Use `scope` on a manual unsigned run to select checks. Each app job verifies its
 own dependencies and bundle, records provenance and uploads seven-day artifacts.
 
@@ -71,14 +79,22 @@ Changes confined to the TestFlight verifier, signing action or its policy tests
 run the hosted policy suite. Each manual delivery still builds and verifies the
 selected app at the exact requested commit before signing.
 
-The Mac pilot job verifies a video payload over loopback with its linked
+The device jobs compile directly into an unsigned Xcode archive. The shared
+[archive helper](../../../scripts/build/apple_archive.py) verifies the binary
+and matching debug symbols and records checksums. Relay Setup uses the same
+archive path. Signing runs separately after the required checks.
+
+The Mac pilot runs its policy tests alongside application compilation.
+It verifies a video payload over loopback with its linked
 Rust library and the shared Apple bridge. Shared tests cover Relay Setup
 handoff, identity migration, approval, transport selection and cancellation.
 The [native HTTPS tests](../../../apps/apple-client/shared/Tests/PlankServerInfoTests.swift)
 use temporary certificates and a local key store. They exercise enrollment,
-worker certificate rotation under one Mac machine key and refusal when a
-different machine appears between username and password. The fixture checks
-which HTTP requests reached each endpoint without recording credentials.
+worker certificate rotation under one Mac machine key, Mac display and
+video negotiation, launch with the selected MTU, recovery on both Host
+platforms and refusal when a different machine appears during sign-in.
+The fixture checks which requests reach each endpoint without recording
+credentials.
 The shared audio test uses the pinned Mac Opus library and sanitizers to
 check decoding, loss concealment, queue limits, drift correction and flushes.
 The Mac job adds Wacom, cursor, tablet sharing, window and iPad interaction
@@ -89,8 +105,10 @@ Each check must pass without retries.
 CI caches verified source archives, the pinned Rust toolchain and locked Cargo
 downloads. Unsigned checks also reuse installed Opus and libsodium
 dependencies by exact platform, deployment target, SDK, toolchain, recipe,
-manifest and prefix. The recipe verifies the source files, fetches
-locked Cargo inputs and verifies the installed file inventory on a hit.
+manifest and prefix. Packaging-only edits leave the library key unchanged.
+Relay Setup checks its own installed libsodium inventory against a key for
+its SDK, compiler, target and build recipe. The native clients verify their
+source files, fetch locked Cargo inputs and check the installed inventory on a hit.
 Policy tests and the application build still run. Only a successful trusted
 build saves the libraries. TestFlight and unsigned Vision rehearsals skip the prepared library cache.
 No app or transport objects, signing material or Xcode archives are cached.
@@ -113,9 +131,10 @@ Release `.xcarchive` with dSYMs. The iPad device build produces its own unsigned
 `PlankIPad.xcarchive`, preserving the separate `com.instinctual.plank.ipadpilot`
 identity. iPad signing and TestFlight delivery are not configured by this import.
 The build receipt lists `artifact_sha256` for the downloadable archive and
-`executable_sha256` for the executable it contains. The native Client also
-keeps `compiled_executable_sha256` for the binary before Xcode archival or
-Mac packaging. Those steps can change the executable.
+`executable_sha256` for the executable it contains. The native client
+records `compiled_executable_sha256` before packaging.
+On devices it must match the archived executable. The Mac pilot is staged
+with an ad-hoc signature and can have a different final hash.
 
 None of these archives is a TestFlight installation. Simulator
 compilation does not claim a simulator runtime or headset was exercised.
