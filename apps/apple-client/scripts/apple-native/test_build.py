@@ -1,4 +1,5 @@
 """Failure-boundary tests; no network, signing or Apple SDK required."""
+import hashlib
 import importlib.util
 import io
 import json
@@ -13,6 +14,7 @@ from unittest.mock import patch
 spec = importlib.util.spec_from_file_location("native_build", Path(__file__).with_name("build.py"))
 build = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build)
+import plank_archives
 
 
 class TargetIntegrationTests(unittest.TestCase):
@@ -45,6 +47,24 @@ class TargetIntegrationTests(unittest.TestCase):
             lib.write_bytes(b"changed")
             with self.assertRaises(RuntimeError):
                 build.verify_libraries(args, versions)
+
+    def test_shared_pin_controls_download_cache_and_installed_libraries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            pin = work / "libsodium.json"
+            def keys(version, sha):
+                pin.write_text(json.dumps({"version": version, "sha256": sha}))
+                return (build.manifest_digest(archives_only=True),
+                        build.library_key("device", work, {"sdk_build": "test"}))
+
+            with patch.object(plank_archives, "SODIUM_PIN", pin):
+                original = keys("1.2.3", "a" * 64)
+                for new in (keys("1.2.4", "a" * 64), keys("1.2.3", "b" * 64)):
+                    self.assertNotEqual(original[0], new[0])
+                    self.assertNotEqual(original[1], new[1])
+                for invalid in (("../1.2.3", "a" * 64), ("1.2", "b" * 64), ("1.2.3", "z" * 64)):
+                    with self.assertRaises(ValueError):
+                        keys(*invalid)
 
     def test_ipad_build_keeps_separate_metadata_and_release_configuration(self):
         source = Path(build.__file__).read_text()
@@ -134,10 +154,29 @@ class SourceVerificationTests(unittest.TestCase):
 
     def test_cached_archive_mismatch_fails_without_download(self):
         entry = {"name": self.archive.name, "sha256": "0" * 64}
-        with patch.object(build, "run") as run:
-            with self.assertRaisesRegex(RuntimeError, "Checksum mismatch"):
-                build.verified_archive(self.work, entry)
+        with patch.object(plank_archives.subprocess, "run") as run:
+            for offline in (False, True):
+                with self.assertRaisesRegex(RuntimeError, "Checksum mismatch"):
+                    build.verified_archive(self.work, entry, offline=offline)
             run.assert_not_called()
+
+    def test_failed_download_never_becomes_a_cache_hit(self):
+        cache = self.work / "downloads"
+        entry = {"name": "fixture.tar.gz", "url": "https://example.org/fixture.tar.gz",
+                 "sha256": hashlib.sha256(b"verified").hexdigest()}
+        def fetch(command, *, check):
+            target = Path(command[command.index("--output") + 1])
+            target.write_bytes(b"corrupt")
+
+        with patch.object(plank_archives.subprocess, "run", side_effect=fetch) as run:
+            with self.assertRaisesRegex(RuntimeError, "Checksum mismatch"):
+                build.verified_archive(cache, entry)
+            self.assertEqual(list(cache.iterdir()), [])
+            with self.assertRaises(FileNotFoundError):
+                build.verified_archive(cache, entry, offline=True)
+            (cache / entry["name"]).write_bytes(b"verified")
+            self.assertEqual(build.verified_archive(cache, entry, offline=True), cache / entry["name"])
+            run.assert_called_once()
 
     def test_git_wrong_commit_and_dirty_source_rejected(self):
         with patch.object(build, "output", return_value="other"):

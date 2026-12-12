@@ -17,9 +17,9 @@ override_dh_strip:
 	dh_strip --no-automatic-dbgsym
 
 override_dh_auto_configure:
-	echo 'adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349  debian/vendor/libsodium-1.0.22.tar.gz' | sha256sum -c -
 	mkdir -p debian/sodium-source debian/sodium-build
-	tar -xzf debian/vendor/libsodium-1.0.22.tar.gz -C debian/sodium-source --strip-components=1
+	archive=$$(python3 shared/archives/plank_archives.py --offline debian/vendor) && \
+		tar -xzf "$$archive" -C debian/sodium-source --strip-components=1
 	cd debian/sodium-build && ../sodium-source/configure --prefix=$(CURDIR)/debian/sodium-install --disable-shared --enable-static --disable-asm --with-pic
 	$(MAKE) -C debian/sodium-build
 	$(MAKE) -C debian/sodium-build check
@@ -69,6 +69,7 @@ override_dh_auto_install:
 	install -D -m 0644 packaging/ble/wifi.conf debian/plank-avp-relay/etc/plank-avp-relay/wifi.conf
 	install -d debian/plank-avp-relay/usr/share/plank-avp-relay/defaults
 	install -m 0644 packaging/ble/relay.conf packaging/ble/usb-network.conf debian/plank-avp-relay/usr/share/plank-avp-relay/defaults/
+	install -m 0644 shared/archives/libsodium.json debian/plank-avp-relay/usr/share/plank-avp-relay/
 	install -D -m 0644 debian/sodium-source/LICENSE debian/plank-avp-relay/usr/share/doc/plank-avp-relay/libsodium-LICENSE
 
 override_dh_auto_clean:

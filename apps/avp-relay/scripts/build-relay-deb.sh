@@ -33,14 +33,6 @@ fi
 build_root=${PLANK_DEB_BUILD_ROOT:-"$relay_root/build/deb"}
 mkdir -p "$build_root/dependencies" "$relay_root/artifacts/deb"
 build_root=$(cd "$build_root" && pwd)
-archive="$build_root/dependencies/libsodium-1.0.22.tar.gz"
-if [[ ! -f "$archive" ]]; then
-    curl --fail --location --proto '=https' --tlsv1.2 \
-        https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22.tar.gz \
-        -o "$archive.partial"
-    mv "$archive.partial" "$archive"
-fi
-printf '%s  %s\n' adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349 "$archive" | sha256sum -c -
 stage=$(mktemp -d "$build_root/package.XXXXXX")
 # Keep the repository paths for the CMake reader and the installed version file.
 git -C "$repo_root" archive "$source_commit" -- "$source_path" packaging/VERSION packaging/PlankVersion.cmake |
@@ -51,6 +43,8 @@ release_date=$(git show -s --format=%aD "$source_commit")
 sed -e "s/@VERSION@/$package_version/" -e "s/@DATE@/$release_date/" \
     "$source_dir/debian/changelog.in" > "$source_dir/debian/changelog"
 test "$(dpkg-parsechangelog -l"$source_dir/debian/changelog" -SVersion)" = "$package_version"
+# Resolve the archive with the helper and pin from the exact package snapshot.
+archive=$(python3 "$source_dir/shared/archives/plank_archives.py" "$build_root/dependencies")
 mkdir -p "$source_dir/debian/vendor"
 cp "$archive" "$source_dir/debian/vendor/"
 drawing_archive=$(git -C "$repo_root" archive "$source_commit" -- "$source_path/drawing" | sha256sum)

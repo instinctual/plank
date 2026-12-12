@@ -14,7 +14,7 @@ import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "apps/apple-client/scripts/apple-native"))
-from source_inputs import CLIENT, bundle_identifier, native_version, settings
+from source_inputs import CLIENT, bundle_identifier, manifest_digest, native_version, settings
 
 RECIPE = CLIENT / "scripts/apple-native/build.py"
 TARGETS = {
@@ -130,7 +130,7 @@ def context(target):
             stream.write(f"{key}={value}\n")
     with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
         stream.write(f"version={env['PLANK_NATIVE_VERSION']}\n")
-        stream.write(f"inputs={sha(CLIENT / 'scripts/apple-native/inputs.json')}\n")
+        stream.write(f"inputs={manifest_digest(archives_only=True)}\n")
         stream.write(f"rust={inputs['toolchain']['rust']}\n")
         stream.write(f"cargo={sha(ROOT / 'protocol/plank-transport/Cargo.lock')}\n")
 

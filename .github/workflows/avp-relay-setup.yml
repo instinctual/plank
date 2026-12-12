@@ -10,6 +10,7 @@ on:
       - 'apps/avp-relay/apple/**'
       - 'apps/avp-relay/setup/**'
       - 'apps/avp-relay/src/**'
+      - 'apps/avp-relay/shared/archives/**'
       - 'apps/avp-relay/shared/registration/**'
       - 'apps/avp-relay/shared/pairing/confirm.*'
       - 'apps/avp-relay/shared/pairing/cpace.*'

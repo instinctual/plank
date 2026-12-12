@@ -19,7 +19,7 @@ Comment: The raw Relay source and its Client worker are pinned by
  the installed drawing-source.json. The worker's source commit and file attribution
  ship in drawing-worker-provenance.md; the raw license ships in drawing-LICENSE.
 
-Files: debian/vendor/libsodium-1.0.22.tar.gz
+Files: debian/vendor/libsodium-*.tar.gz
 Copyright: 2013-2026 Frank Denis and libsodium contributors
 License: ISC
  Permission to use, copy, modify, and/or distribute this software for any

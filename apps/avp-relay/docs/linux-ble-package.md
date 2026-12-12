@@ -383,7 +383,7 @@ Install `build-essential cmake ninja-build pkg-config libudev-dev python3
 python3-dbus python3-gi debhelper dh-python curl ca-certificates git wpasupplicant
 dbus iproute2` in an Ubuntu 26.04 amd64 or Debian 13 arm64 builder.
 From a clean committed checkout run `scripts/build-relay-deb.sh`.
-The script snapshots that commit, verifies the pinned libsodium 1.0.22 archive,
+The script snapshots that commit, verifies the [shared libsodium archive](../shared/archives/libsodium.json),
 builds it statically with PIC, runs its tests and the relay's assertions-enabled
 tests, and creates `.deb`, `.buildinfo`, `.changes` and SHA-256 artifacts in
 `artifacts/deb/<software-version>/<distribution>-<version>/<architecture>/`,

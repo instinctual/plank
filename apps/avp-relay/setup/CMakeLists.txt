@@ -16,11 +16,8 @@ if(NOT EXISTS "${PLANK_SODIUM_PREFIX}/include/sodium.h" OR
    NOT EXISTS "${PLANK_SODIUM_PREFIX}/lib/libsodium.a")
     message(FATAL_ERROR "Pinned libsodium is required; run scripts/build-avp-relay.sh")
 endif()
-file(STRINGS "${PLANK_SODIUM_PREFIX}/include/sodium/version.h" SODIUM_VERSION_LINE
-     REGEX "^#define SODIUM_VERSION_STRING ")
-if(NOT SODIUM_VERSION_LINE MATCHES "\"1.0.22\"")
-    message(FATAL_ERROR "Expected libsodium 1.0.22")
-endif()
+include("${RELAY_ROOT}/shared/archives/CheckSodium.cmake")
+plank_check_sodium("${PLANK_SODIUM_PREFIX}")
 
 # These production files also build the deterministic vector fixtures below.
 set(pairing_vector_sources "${RELAY_ROOT}/src/noise.c" "${RELAY_ROOT}/shared/pairing/cpace.c")
@@ -78,6 +75,7 @@ add_executable(PlankAVPRelay MACOSX_BUNDLE
 configure_file("${PLANK_SODIUM_PREFIX}/share/licenses/libsodium/LICENSE"
     "${CMAKE_CURRENT_BINARY_DIR}/libsodium-LICENSE.txt" COPYONLY)
 set(APP_LICENSES "${RELAY_ROOT}/LICENSE" "${RELAY_ROOT}/apple/NOTICE.md"
+    "${RELAY_ROOT}/shared/archives/libsodium.json"
     "${CMAKE_CURRENT_BINARY_DIR}/libsodium-LICENSE.txt")
 set_source_files_properties(${APP_LICENSES} PROPERTIES MACOSX_PACKAGE_LOCATION "Resources/licenses")
 set_source_files_properties(PrivacyInfo.xcprivacy PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")

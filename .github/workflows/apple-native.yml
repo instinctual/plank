@@ -21,6 +21,7 @@ on:
       - 'packaging/VERSION'
       - 'packaging/PlankVersion.cmake'
       - 'apps/avp-relay/src/**'
+      - 'apps/avp-relay/shared/archives/**'
       - 'apps/avp-relay/drawing/**'
       - 'apps/avp-relay/shared/registration/**'
       - 'apps/avp-relay/shared/pairing/confirm.*'
@@ -115,7 +116,7 @@ jobs:
         id: downloads
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: native-apple-archives-v1-${{ steps.context.outputs.inputs }}
+          key: native-apple-archives-v2-${{ steps.context.outputs.inputs }}
           path: ${{ env.PLANK_NATIVE_DOWNLOADS }}
       - name: Restore pinned Rust toolchain
         id: rust
@@ -130,7 +131,7 @@ jobs:
         if: ${{ github.event_name != 'pull_request' && steps.downloads.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          key: native-apple-archives-v1-${{ steps.context.outputs.inputs }}
+          key: native-apple-archives-v2-${{ steps.context.outputs.inputs }}
           path: ${{ env.PLANK_NATIVE_DOWNLOADS }}
       - name: Save pinned Rust toolchain
         if: ${{ github.event_name != 'pull_request' && steps.rust.outputs.cache-hit != 'true' }}

@@ -301,7 +301,7 @@ bash scripts/build-avp-relay.sh device
 bash scripts/build-avp-relay.sh macos
 ```
 
-The script downloads a SHA-256-pinned libsodium1.0.22 source archive, builds it
+The script verifies the [shared libsodium archive](../shared/archives/libsodium.json), builds it
 for the selected SDK and caches the verified library/headers by SDK/compiler
 fingerprint under `build/avp-relay/dependencies`. Jobs default to4; override
 with positive `PLANK_BUILD_JOBS`. CMake/CTest paths may be supplied through

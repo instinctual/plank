@@ -21,19 +21,11 @@ jobs=${PLANK_BUILD_JOBS:-4}
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo "Invalid PLANK_BUILD_JOBS" >&2; exit 2; }
 build_root=${PLANK_AVP_RELAY_BUILD_ROOT:-"$relay_root/build/avp-relay"}
 mkdir -p "$build_root/dependencies"
-sodium_version=1.0.22
-sodium_sha=adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349
-archive="$build_root/dependencies/libsodium-$sodium_version.tar.gz"
-if [[ ! -f "$archive" ]]; then
-    curl --fail --location --proto '=https' --tlsv1.2 \
-        "https://github.com/jedisct1/libsodium/releases/download/$sodium_version-RELEASE/libsodium-$sodium_version.tar.gz" \
-        -o "$archive.partial"
-    mv "$archive.partial" "$archive"
-fi
-printf '%s  %s\n' "$sodium_sha" "$archive" | shasum -a 256 -c -
+archive=$(python3 "$relay_root/shared/archives/plank_archives.py" "$build_root/dependencies")
 # Include the complete fixed recipe as well as source and compiler/SDK inputs.
 sodium_recipe='-O2 --disable-shared --enable-static --disable-asm license-v1'
-fingerprint=$( { printf '%s\n' "$sodium_sha" "$target" "$sdk_path" "$sdk_version" "$sodium_recipe";
+fingerprint=$( { cat "$relay_root/shared/archives/libsodium.json"
+                 printf '%s\n' "$target" "$sdk_path" "$sdk_version" "$sodium_recipe";
                  xcrun --sdk "$sdk" clang --version; } | shasum -a 256 | cut -c1-20)
 dependency="$build_root/dependencies/sodium-$platform-$fingerprint"
 prefix="$dependency/install"

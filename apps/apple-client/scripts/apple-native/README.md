@@ -46,7 +46,9 @@ python3 "$recipe" build   --platform device --work "$work" --configuration Relea
 ```
 
 Use a fresh work directory per build. The download directory can be reused.
-The [input manifest](inputs.json) pins Opus 1.6.1 and libsodium 1.0.22. Rust follows the [root toolchain](../../../../rust-toolchain.toml).
+The [input manifest](inputs.json) pins Opus and the target SDKs. All three
+clients and both Relay builds use the [shared libsodium pin](../../../avp-relay/shared/archives/libsodium.json).
+Rust follows the [root toolchain](../../../../rust-toolchain.toml).
 Cargo resolves the shared transport from its [lockfile](../../../../protocol/plank-transport/Cargo.lock).
 
 `prepare` verifies and extracts the release archives. `verify`

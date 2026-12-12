@@ -54,6 +54,8 @@ class NativePolicyTests(unittest.TestCase):
         self.assertEqual(selected(shared + 'registration/DrawingRegistrationReceipt.swift'),
                          {'apple-native', 'avp-relay-setup'})
         self.assertEqual(selected(shared + 'pairing/cpace.c'), set(workflows))
+        for name in ("libsodium.json", "plank_archives.py", "CheckSodium.cmake"):
+            self.assertEqual(selected(shared + "archives/" + name), set(workflows), name)
         self.assertEqual(selected('packaging/VERSION'), set(workflows))
         self.assertEqual(selected('packaging/PlankVersion.cmake'), set(workflows))
         self.assertEqual(selected('apps/apple-client/visionos-native/Sources/PlankVisionApp.swift'), {'apple-native'})
@@ -136,6 +138,23 @@ class NativePolicyTests(unittest.TestCase):
         self.assertTrue((ROOT / "apps/avp-relay" / "src/pair_wire.c").is_file())
         self.assertIn(inputs["toolchain"]["rust"], (ROOT / "rust-toolchain.toml").read_text())
         self.assertEqual(inputs["toolchain"]["macos_deployment"], "26.7")
+
+    def test_apple_and_relay_builds_have_one_sodium_pin(self):
+        relay = ROOT / "apps/avp-relay"
+        pin = json.loads((relay / "shared/archives/libsodium.json").read_text())
+        source = native.settings()["archives"]["sodium"]
+        self.assertEqual(pin, {key: source[key] for key in ("version", "sha256")})
+        self.assertEqual(source["name"], f"libsodium-{pin['version']}.tar.gz")
+        self.assertTrue(source["url"].endswith(f"/{pin['version']}-RELEASE/{source['name']}"))
+        self.assertNotIn("sodium", json.loads((native.CLIENT / "scripts/apple-native/inputs.json").read_text())["archives"])
+        for path in ("scripts/build-relay-deb.sh", "scripts/build-avp-relay.sh", "debian/rules"):
+            script = (relay / path).read_text()
+            self.assertIn("shared/archives/plank_archives.py", script)
+            self.assertNotIn(source["sha256"], script)
+            self.assertNotIn(source["version"], script)
+        self.assertIn("--offline debian/vendor", (relay / "debian/rules").read_text())
+        for project in (relay / "setup/CMakeLists.txt", native.CLIENT / "shared/Dependencies.cmake"):
+            self.assertIn("plank_check_sodium(", project.read_text())
 
     def test_shared_sources_and_registration_vectors(self):
         shared = native.CLIENT / "shared"

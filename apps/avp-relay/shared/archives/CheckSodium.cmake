@@ -1,0 +1,12 @@
+# Independently check the installed target headers before linking an Apple app.
+function(plank_check_sodium prefix)
+    set(pin "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/libsodium.json")
+    set(header "${prefix}/include/sodium/version.h")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${pin}" "${header}")
+    file(READ "${pin}" manifest)
+    string(JSON expected GET "${manifest}" version)
+    file(STRINGS "${header}" actual REGEX "^#define SODIUM_VERSION_STRING ")
+    if(NOT actual STREQUAL "#define SODIUM_VERSION_STRING \"${expected}\"")
+        message(FATAL_ERROR "Expected libsodium ${expected} in ${prefix}")
+    endif()
+endfunction()

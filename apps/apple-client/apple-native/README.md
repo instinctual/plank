@@ -167,7 +167,7 @@ No acceptance is inferred from a compiled build or from two local windows.
 
 Start from a clean PLANK checkout. The shared wire header is included.
 Use `PLANK_OPUS_DIR` for the pinned libopus 1.6.1 prefix and
-`PLANK_RELAY_SODIUM_PREFIX` for the static libsodium 1.0.22 prefix.
+`PLANK_RELAY_SODIUM_PREFIX` for the [pinned static libsodium](../../avp-relay/shared/archives/libsodium.json) prefix.
 Both must target Apple Silicon and macOS 26.7.
 
 Use `scripts/build-macos-native.sh <build-dir>` with those environment variables.

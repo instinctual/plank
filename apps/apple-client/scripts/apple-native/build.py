@@ -11,7 +11,8 @@ import re
 import subprocess
 import tarfile
 
-from source_inputs import CLIENT as REPOSITORY, MANIFEST, ROOT, TRANSPORT, bundle_identifier, native_version, settings
+from source_inputs import (CLIENT as REPOSITORY, ROOT, TRANSPORT, bundle_identifier,
+                           manifest_digest, native_version, settings, verified_archive)
 
 
 def digest(path):
@@ -30,19 +31,6 @@ def run(args, cwd=None, env=None):
 
 def output(args, cwd=None):
     return subprocess.check_output([str(a) for a in args], cwd=cwd, text=True).strip()
-
-
-def verified_archive(cache, entry):
-    archive = cache / entry["name"]
-    cache.mkdir(parents=True, exist_ok=True)
-    if not archive.exists():
-        partial = archive.with_suffix(archive.suffix + ".partial")
-        run(["curl", "--fail", "--location", "--retry", "3", "--connect-timeout",
-             "30", "--max-time", "900", "--output", partial, entry["url"]])
-        require(digest(partial) == entry["sha256"], f"Checksum mismatch: {entry['name']}")
-        partial.rename(archive)
-    require(digest(archive) == entry["sha256"], f"Checksum mismatch: {entry['name']}")
-    return archive
 
 
 def tree_inventory(source):
@@ -97,13 +85,13 @@ def prepare(inputs, args):
         source = source_parent / entry["directory"]
         verify_source(archive, source, entry)
     (args.work / "prepared.json").write_text(json.dumps({
-        "manifest_sha256": digest(MANIFEST), "platform": args.platform,
+        "manifest_sha256": manifest_digest(), "platform": args.platform,
         "source_commit": output(["git", "rev-parse", "HEAD"], ROOT), "cache": str(args.cache)}, indent=2) + "\n")
 
 
 def check_prepared(inputs, args):
     receipt = json.loads((args.work / "prepared.json").read_text())
-    require(receipt["manifest_sha256"] == digest(MANIFEST), "Build-input manifest changed")
+    require(receipt["manifest_sha256"] == manifest_digest(), "Build-input manifest changed")
     require(receipt["platform"] == args.platform, "Prepared platform mismatch")
     cache = Path(receipt["cache"])
     for entry in inputs["archives"].values():
@@ -149,7 +137,7 @@ def toolchain(inputs, target):
 def library_key(target, work, versions):
     # The manifest pins archives and deployment targets.
     # Installed pkg-config files also contain the absolute prefix.
-    identity = [target, str(work.resolve()), digest(MANIFEST), digest(Path(__file__)),
+    identity = [target, str(work.resolve()), manifest_digest(), digest(Path(__file__)),
                 digest(Path(__file__).with_name("source_inputs.py")), versions]
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
@@ -218,7 +206,7 @@ def dependencies(inputs, args):
     check_prepared(inputs, args)
     (args.work / "dependencies.json").write_text(json.dumps({
         "key": library_key(args.platform, args.work, versions),
-        "manifest_sha256": digest(MANIFEST), "platform": args.platform,
+        "manifest_sha256": manifest_digest(), "platform": args.platform,
         "recipe_sha256": digest(Path(__file__)),
         "toolchain": versions, "prefix_inventory": tree_inventory(prefix)}, indent=2) + "\n")
 
@@ -302,7 +290,7 @@ def application(inputs, args):
             "Public build unexpectedly has a signed resource envelope")
     (args.work / "application.json").write_text(json.dumps({
         "source_commit": commit, "client_tree": client_tree, "protocol_header_blob": protocol_header,
-        "manifest_sha256": digest(MANIFEST), "recipe_sha256": digest(Path(__file__)), "toolchain": versions,
+        "manifest_sha256": manifest_digest(), "recipe_sha256": digest(Path(__file__)), "toolchain": versions,
         "platform": args.platform, "configuration": args.configuration,
         "version": args.version, "build_number": args.build_number, "branch": args.branch,
         "signed": False, "executable_sha256": digest(executable)}, indent=2) + "\n")

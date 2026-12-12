@@ -13,7 +13,7 @@ The new standalone app has independent workflow state, operation-generation
 guards, no Host/session dependency, and a separate identity namespace. Preserve
 this attribution when moving the reusable layer into the production Client.
 
-Build dependency: libsodium1.0.22, ISC license, official release archive SHA-256
-`adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349`.
+This build includes libsodium under the ISC license. The accompanying
+`libsodium.json` records the version and SHA-256 of the release archive.
 The build script checks the immutable archive digest and fingerprints compiler,
 SDK and source before reusing a prepared static library.

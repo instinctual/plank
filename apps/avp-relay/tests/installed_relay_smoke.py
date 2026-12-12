@@ -55,6 +55,8 @@ assert (private / 'plank-drawing-permissions').is_file()
 permissions = (root / 'usr/lib/udev/rules.d/70-plank-tablet-relay.rules').read_text()
 assert '056a' in permissions and '0005:056A:*' in permissions
 assert 'GROUP="plank-relay"' in permissions
+sodium = Path(__file__).resolve().parents[1] / 'shared/archives/libsodium.json'
+assert (root / 'usr/share/plank-avp-relay/libsodium.json').read_bytes() == sodium.read_bytes()
 pin = json.loads((root / 'usr/share/plank-avp-relay/drawing-source.json').read_text())
 assert pin['path'] == 'apps/avp-relay/drawing'
 assert re.fullmatch(r'[0-9a-f]{40}', pin['commit'])

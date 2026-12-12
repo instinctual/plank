@@ -32,6 +32,8 @@ assert privacy["NSPrivacyTracking"] is False
 assert privacy["NSPrivacyAccessedAPITypes"][0]["NSPrivacyAccessedAPITypeReasons"] == ["CA92.1"]
 for name in ("LICENSE", "NOTICE.md", "libsodium-LICENSE.txt"):
     assert (resources / "licenses" / name).stat().st_size > 0
+pin = Path(__file__).resolve().parents[1] / "shared/archives/libsodium.json"
+assert (resources / "licenses/libsodium.json").read_bytes() == pin.read_bytes()
 if args.platform != "macos":
     assert (resources / "Assets.car").stat().st_size > 0
     assert "UIApplicationSceneManifest" in info

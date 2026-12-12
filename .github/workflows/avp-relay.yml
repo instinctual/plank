@@ -11,6 +11,7 @@ on:
       - 'apps/avp-relay/LICENSE'
       - 'apps/avp-relay/README.md'
       - 'apps/avp-relay/src/**'
+      - 'apps/avp-relay/shared/archives/**'
       - 'apps/avp-relay/shared/pairing/**'
       - 'apps/avp-relay/tools/**'
       - 'apps/avp-relay/vendor/**'

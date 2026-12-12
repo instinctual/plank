@@ -15,13 +15,6 @@
       "directory": "opus-1.6.1",
       "url": "https://downloads.xiph.org/releases/opus/opus-1.6.1.tar.gz",
       "sha256": "6ffcb593207be92584df15b32466ed64bbec99109f007c82205f0194572411a1"
-    },
-    "sodium": {
-      "version": "1.0.22",
-      "name": "libsodium-1.0.22.tar.gz",
-      "directory": "libsodium-1.0.22",
-      "url": "https://github.com/jedisct1/libsodium/releases/download/1.0.22-RELEASE/libsodium-1.0.22.tar.gz",
-      "sha256": "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349"
     }
   }
 }

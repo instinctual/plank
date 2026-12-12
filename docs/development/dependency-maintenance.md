@@ -33,9 +33,9 @@ spell out the final component of software versions. At the source tips, only the
 Host Docker guide’s home-directory example differed before integrating build metadata.
 
 Desktop product features, tests and dependencies belong in `instinctual/plank`.
-The native Apple clients build the transport, Kymux and both AVP relay protocols
-from the same PLANK revision. Their [manifest](../../apps/apple-client/scripts/apple-native/inputs.json)
-pins the FFmpeg, Opus and libsodium archives, the patched files and the platform targets.
+The native Apple clients build the transport, Kymux and the AVP drawing
+protocol from the same PLANK revision. Their [manifest](../../apps/apple-client/scripts/apple-native/inputs.json)
+pins Opus and the platform targets. They decode video with VideoToolbox.
 The [native build workflow](build/apple-native-builds.md) covers those inputs.
 Original release and contributor commits remain available in the archived Client repo.
 The macOS signing and internal TestFlight environments both use `main`.
@@ -82,6 +82,8 @@ together; do not treat this table as another build manifest.
 | Boost 1.92.0 | `scripts/ci/dependencies/boost.sh` URL/checksum, Host `cmake/dependencies/Boost_Sunshine.cmake`, PAM/input qualification CMake, Host package preflight and cache paths |
 | Desktop FFmpeg release | [`desktop-ffmpeg.lock`](../../scripts/build/desktop-ffmpeg.lock) holds the version, upstream archive SHA-256 and Rocky gitlink in that order. Both desktop Clients, packaging and their caches read the lock. Update it with the Rocky gitlink. `apps/client/app/deploy/linux/ffmpeg-patches/`, package preflight and cache verification; mandatory identity patches must apply or be proven applied |
 | Mac Client OpenSSL 3.5.9, Opus 1.6.1 | URLs and SHA256 values in `scripts/build/bootstrap-macos-client-deps.sh`; Ubuntu uses its qualified distribution packages |
+| Native Apple and AVP Relay libsodium | Change only [libsodium.json](../../apps/avp-relay/shared/archives/libsodium.json) after verifying the upstream release and SHA-256. Run the native Apple, Relay Setup and Linux relay workflows. The Debian build verifies the staged archive offline. |
+| AVP Relay Realtek firmware | Compare the four [firmware hashes](../../apps/avp-relay/packaging/ble/firmware/manifest.json) with linux-firmware and check its WHENCE aliases before testing Wi-Fi and Bluetooth on hardware. |
 | Host libva 2.24.1 and CMake-fetched dependencies | Build-deps `package-lock.cmake`; Host dependency CMake files and package lock; inspect fetched tags/URLs/checksums, including test-only inputs |
 | Qualified OS, compiler, CUDA and Apple SDK | `.github/workflows/build.yml`, `scripts/ci/install-linux-deps.sh`, bootstrap and runbooks; do not silently change the platform support contract |
 | OS libraries and build tools | Distribution installs in `scripts/ci/install-linux-deps.sh` and macOS workflow setup; keep package inventories from builds, and verify runtime dependency closure |

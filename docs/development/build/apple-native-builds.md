@@ -10,8 +10,9 @@ Setup and the clients share the [registration request and receipt](../../../apps
 The drawing client verifies the one-time enrollment proof. Setup and the
 native Mac relay still use the separate pairing helpers for management.
 The native [input manifest](../../../apps/apple-client/scripts/apple-native/inputs.json)
-pins the Opus and libsodium archives. Rust uses the root toolchain and
-the transport's Cargo.lock.
+pins Opus. The [libsodium pin](../../../apps/avp-relay/shared/archives/libsodium.json)
+also supplies Relay Setup and the Linux packages. Rust uses the root
+toolchain and the transport's Cargo.lock.
 
 To compile the current revision on the GitHub runners:
 

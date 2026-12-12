@@ -23,7 +23,10 @@ function(plank_link_native_transport consumer triple deployment_variable)
     target_link_libraries(${consumer} PRIVATE "${archive}")
 endfunction()
 
+include("${PLANK_MANAGED_RELAY_SOURCE_DIR}/shared/archives/CheckSodium.cmake")
+
 function(plank_link_drawing_client consumer)
+    plank_check_sodium("${PLANK_RELAY_SODIUM_PREFIX}")
     add_library(PlankAppleDrawing STATIC)
     foreach(part protocol session noise link client_link client_enrollment)
         target_sources(PlankAppleDrawing PRIVATE "${PLANK_RELAY_SOURCE_DIR}/src/${part}.c")
