@@ -1600,7 +1600,7 @@ echo "client_no_video_reconnect_status_gate=pass"
 bookmark_test_build="$build_dir/tests/bookmark"
 mkdir "$bookmark_test_build"
 bookmark_suites=(launchersizing bookmarks planknetwork outputtopology hostchoices changelog authenticationtakeover
-                 hosttruststore hosttlsguard internetconnectivity plankpresentation)
+                 hosttruststore hosttlsguard internetconnectivity plankpresentation macdisplayretry)
 if [[ $development == true ]]; then
   bookmark_suites=(launchersizing bookmarks outputtopology hosttlsguard plankpresentation)
 fi

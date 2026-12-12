@@ -138,6 +138,7 @@ HEADERS += \
     backend/nvcomputer.h \
     backend/planknetwork.h \
     backend/nvhttp.h \
+    backend/macdisplayretry.h \
     backend/hosttruststore.h \
     backend/hosttlsguard.h \
     backend/desktopstage.h \
