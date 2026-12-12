@@ -2,7 +2,7 @@
 
 All PLANK applications share **1.7.2** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
-Vision and Setup have separate internal TestFlight build numbers.
+Vision and Setup have separate TestFlight build numbers.
 
 The protected `macos-signing` and `vision-testflight` environments allow only
 `main`. Maintainers can request signed Mac installers through the Hosted builds
@@ -17,11 +17,20 @@ changelog entry in its temporary source tree and verifies the installed
 version. PLTR stays at v1. Wire compatibility is independent of the product
 release. All 13 external revisions below are unchanged.
 
-**PLANK Vision 1.7.2 (59.1)** is available through [internal TestFlight](https://github.com/instinctual/plank/actions/runs/48955552831).
-Apple confirmed `VALID`, `IN_BETA_TESTING` and membership in the internal
-group. The delivery receipt matches the verified device archive with SHA-256
-`0f6b31ff5d254b3c285cca00b8e83124507837ca86ff21bc616bfdff2f094243`.
-There was no public release. On the headset, check the fitted Settings and
+**PLANK Vision 1.7.2 (64.1)** passed [TestFlight delivery](https://github.com/instinctual/plank/actions/runs/48958901217)
+from `920ee873a75420fc780756dd87b15f50f9e0885e` on `main`. Apple confirmed
+`VALID`, internal group membership and `IN_BETA_TESTING`. The delivery
+receipt matches the device archive SHA-256
+`09aeba0197f5701138ec6fbf57671eebb80c6029f359ebe6a80ae8865141c482`.
+The executable matches [internal-only 59.1](https://github.com/instinctual/plank/actions/runs/48955552831).
+
+Use **64.1** for the external group. Apple reports `READY_FOR_BETA_SUBMISSION`
+and the tester instructions are saved. External assignment and submission
+await confirmation of the review contact, feedback address, reviewer access
+and export scope. Reuse the processed build. Keep review details in App Store
+Connect. Verify group membership and review state after submission.
+
+On the headset, check the fitted Settings and
 bookmark sheets, the bottom window bar during streaming, **Show Desktop**
 and **FPS → Open in Window**. See the [hardware checks](#hardware-checks-still-open).
 
@@ -225,18 +234,12 @@ native targets. Edits confined to Vision sources and tests skip both pilots
 unless a pilot also compiles a changed file. Shared inputs and ambiguous
 changes retain the broader build.
 
-The [unsigned Vision check](https://github.com/instinctual/plank/actions/runs/48957420069)
-at `67ea1777190efb12745a4a9d230163d5392618df` verified the 61.1 device archive
-and shared tests, including video over loopback. The upload job was skipped.
-Use **59.1** for headset testing.
-The two jobs cleared in 8m 29s including runner waits. The earlier five
-targets took 15m 47s before signing. These are individual observations.
-[Automatic selection](https://github.com/instinctual/plank/actions/runs/48958036243)
-at `08fd23a71ee04b524954508d317599ee1aed73a2` selected the wider set for a
-workflow change. Replaying a Vision dialog edit selected only the headset
-and shared checks. All 205 local CI tests passed. Both commits leave the
-tested application sources unchanged.
-The next internal delivery will be the first signed run of the shorter workflow.
+The [unsigned rehearsal](https://github.com/instinctual/plank/actions/runs/48957420069)
+verified the headset archive and shared tests, including video over loopback.
+The first signed run of that workflow, **64.1**, cleared both jobs in 6m 10s.
+The earlier five targets took 15m 47s before signing. These timings include
+runner waits. The [separate native checks](https://github.com/instinctual/plank/actions/runs/48958902438)
+passed on the same commit, along with all 206 local CI tests.
 
 The two relay services share nine pairing and TCP files. The native clients and Setup
 share the Swift registration request and receipt. Management and drawing keep
