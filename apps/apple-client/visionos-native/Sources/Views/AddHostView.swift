@@ -180,7 +180,8 @@ struct AddHostView: View {
     }
 
     private var displayPreview: some View {
-        GeometryReader { geometry in
+        let dual = selectedSecondDisplay != nil
+        return GeometryReader { geometry in
             let sizes = [displaySize] + (selectedSecondDisplay.map { [$0] } ?? [])
             let gap: CGFloat = sizes.count == 1 ? 0 : 5
             let scale = min(max(0, geometry.size.width - gap) / CGFloat(desktopDimensions.width),
@@ -197,8 +198,9 @@ struct AddHostView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(height: 166)
-        .padding(.vertical, 8)
+        // Make room for the second resolution picker and the Desktop total.
+        .frame(height: dual ? 120 : 166)
+        .padding(.vertical, dual ? 0 : 8)
     }
 
     @ViewBuilder private var videoSection: some View {
