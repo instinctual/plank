@@ -244,7 +244,7 @@ def main():
     fixture = output / "ProductionExtract.swift"
     fixture.write_text(extracted)
     inputs = ["ios-native/Sources/PlankIPadInputPolicy.swift", "ios-native/Sources/PlankIPadZoom.swift",
-        "ios-native/Sources/PlankIPadPencilPolicy.swift", "ios-native/Sources/PlankIPadKeys.swift",
+        "ios-native/Sources/PlankIPadPencilPolicy.swift", "shared/Input/PlankKeyboardMapping.swift",
         "ios-native/Sources/PlankIPadPencilPadSettings.swift",
         "shared/Input/PlankControlKeyOwnership.swift",
         "shared/Input/PlankPencilModifiers.swift",

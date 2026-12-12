@@ -87,7 +87,7 @@ MAC_CLIENT_FILES = {
     'audio/macmicrophonepermission.h',
     'audio/coreaudiodevice.h', 'audio/coreaudioplaybackstate.h', 'audio/macmicrophone.h',
     'audio/renderers/coreaudio.h', 'input/macrawwacom.cpp', 'input/macrawwacom.h',
-    'input/macrawwacomlogic.h', 'input/macrawwacomasync.h', 'qt/metalsessionshell.h',
+    'input/macwacomcapturelease.h', 'input/macrawwacomlogic.h', 'input/macrawwacomasync.h', 'qt/metalsessionshell.h',
     'qt/metalvideo.qrc', 'qt/metalvideonode.h',
 }
 STREAMING = 'apps/client/app/streaming/'
@@ -144,7 +144,7 @@ def affected(paths):
         if (path.startswith(('apps/apple-client/', 'apps/avp-relay/', '.github/actions/apple-internal-testflight/')) or
                 path in ('.github/workflows/apple-native.yml', '.github/workflows/avp-relay.yml',
                          '.github/workflows/avp-relay-setup.yml',
-                         'scripts/ci/avp-relay-setup.py',
+                         'scripts/build/apple_archive.py', 'scripts/ci/avp-relay-setup.py',
                          'scripts/ci/block-external-plank-fetches.sh', 'scripts/ci/apple-native.py',
                          'scripts/ci/apple-native-testflight.py', 'tests/ci/test_apple_native.py')):
             continue
@@ -155,7 +155,7 @@ def affected(paths):
         elif path.startswith(('apps/client/tests/clientidentity/', 'apps/client/tests/qtsystemproperties/',
                               'apps/client/tests/qtsession/', 'apps/client/tests/pipewireaudio/')):
             result.add('linux-client')
-        elif path.startswith(('apps/client/tests/macqtmetal/', 'apps/client/tests/macqtvideo/',
+        elif path.startswith(('apps/client/tests/macrawwacom/', 'apps/client/tests/macqtmetal/', 'apps/client/tests/macqtvideo/',
                               'apps/client/tests/macqtwindow/', 'apps/client/tests/macqtsession/',
                               'apps/client/tests/macnativeaudio/')):
             result.add('macos-client')

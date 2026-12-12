@@ -32,7 +32,7 @@ xcrun --sdk macosx clang++ -std=c++17 -Wall -Wextra -Werror \
     -I"$repo/../../protocol/plank-transport/include" -I"$repo/../client/app/streaming/video" \
     -c "$shared/Bridge/PlankVideoSamples.cpp" -o "$output/video-samples.o"
 # Exercise the shared bookmark limits in this Mac-hosted session suite.
-xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_NATIVE_VIDEO \
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_NATIVE_VIDEO -DPLANK_VISION_SESSION_TESTS \
     -import-objc-header "$shared/Bridge/PlankVideoSamples.h" "$output/video-samples.o" -lc++ \
     "$shared/Models/PlankStreamRequest.swift" "$shared/Services/PlankHardwareVideoDecoder.swift" \
     "$shared/Services/HostStore.swift" \

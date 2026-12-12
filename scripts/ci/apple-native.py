@@ -66,11 +66,7 @@ def automatic_scope(event, head):
         if paths and all(p.startswith(f"apps/apple-client/{folder}/") for p in paths):
             return scope
     vision = "apps/apple-client/visionos-native/"
-    # These views also compile into the iPad and Mac pilots respectively.
-    shared = {vision + "Sources/Views/" + name for name in
-              ("PlankMetalVideoView.swift", "PlankPencilRelaySettings.swift")}
-    if paths and paths.isdisjoint(shared) and all(p.startswith((vision + "Sources/", vision + "Tests/"))
-                                                 for p in paths):
+    if paths and all(p.startswith((vision + "Sources/", vision + "Tests/")) for p in paths):
         return "vision"
     return "standard"
 

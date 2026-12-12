@@ -30,7 +30,7 @@ ar rcs "$out/setup.a" "${objects[@]}"
 xcrun clang -O0 -D_DARWIN_C_SOURCE -Iapple-native/Bridge -I"$managed" -I"$pairing" -I"$sodium/include" apple-native/Tests/PlankMacSetupTests.c \
     "$out/setup.a" "$sodium/lib/libsodium.a" -o "$out/setup-test"
 "$out/setup-test"
-cpp=(-std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge -Iapp/streaming/input -I../../protocol/plank-transport/include -I../client/app/streaming/input -I"$raw" -I"$sodium/include")
+cpp=(-std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge -I../../protocol/plank-transport/include -I../client/app/streaming/input -I"$raw" -I"$sodium/include")
 xcrun clang++ "${cpp[@]}" apple-native/Bridge/PlankMacRelay.cpp apple-native/Tests/PlankMacRelayTests.cpp \
     "$out/raw.a" "$sodium/lib/libsodium.a" -o "$out/relay-core"
 "$out/relay-core"

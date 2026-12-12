@@ -1,7 +1,7 @@
 import Foundation
 
-// Same HID-to-Windows mapping as the Vision keyboard adapter.
-func plankIPadVirtualKey(
+// Shared USB HID to virtual-key mapping for hardware keyboards.
+func plankVirtualKey(
     for key: Int,
     functionKeyMode: KeyboardFunctionKeyMode
 ) -> UInt16? {
@@ -80,9 +80,8 @@ func plankIPadVirtualKey(
     }
 }
 
-// Same committed-character mapping as the Vision software keyboard. The
-// remote application owns its text; this adapter stores no editable buffer.
-enum PlankIPadSoftwareKeyboard {
+// The remote application owns its text. Never retain an editable copy.
+enum PlankSoftwareKeyboard {
     enum Command: Equatable {
         case key(UInt16, UInt8)
         case text(String)

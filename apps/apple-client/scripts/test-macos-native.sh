@@ -11,23 +11,23 @@ xcrun swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_NATIVE_MAC_WACOM 
     shared/Services/PlankWacomPreflight.swift apple-native/Tests/PlankMacPolicyTests.swift -o "$out/mac-policy"
 "$out/mac-policy"
 xcrun swiftc -swift-version 6 -Onone -parse-as-library \
-    apple-native/Sources/PlankMacCursorOverlay.swift apple-native/Sources/PlankMacWindowPresentation.swift apple-native/Sources/PlankMacInputPolicy.swift \
+    shared/Video/PlankCursor.swift apple-native/Sources/PlankMacCursorOverlay.swift apple-native/Sources/PlankMacWindowPresentation.swift apple-native/Sources/PlankMacInputPolicy.swift \
     apple-native/Sources/PlankMacDisplayGeometry.swift \
     shared/Models/HostBookmark.swift apple-native/Tests/PlankMacPresentationTests.swift -o "$out/mac-presentation"
 "$out/mac-presentation"
 xcrun swiftc -swift-version 6 -Onone -parse-as-library \
     apple-native/Sources/PlankMacWindowPresentation.swift apple-native/Sources/PlankMacInput.swift apple-native/Sources/PlankMacLocalControls.swift \
-    apple-native/Sources/PlankMacCursorOverlay.swift apple-native/Sources/PlankMacInputPolicy.swift \
+    shared/Video/PlankCursor.swift apple-native/Sources/PlankMacCursorOverlay.swift apple-native/Sources/PlankMacInputPolicy.swift \
     apple-native/Sources/PlankMacDisplayGeometry.swift apple-native/Sources/PlankMacSessionWindows.swift \
     shared/Models/HostBookmark.swift apple-native/Tests/PlankMacLocalControlsTests.swift -o "$out/mac-local-controls"
 "$out/mac-local-controls"
-xcrun clang++ -std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge -Iapp/streaming/input \
+xcrun clang++ -std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge \
     -I../../protocol/plank-transport/include -I../client/app/streaming/input apple-native/Bridge/PlankMacWacom.cpp \
     apple-native/Tests/PlankMacWacomLifetimeTests.cpp -o "$out/mac-wacom-lifetime"
 "$out/mac-wacom-lifetime"
-xcrun clang++ -std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge -Iapp/streaming/input \
+xcrun clang++ -std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge \
     -I../../protocol/plank-transport/include -I../client/app/streaming/input -c apple-native/Bridge/PlankMacWacom.cpp -o "$out/mac-wacom-wrapper.o"
-xcrun clang++ -std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge -Iapp/streaming/input \
+xcrun clang++ -std=c++17 -O0 -DPLANK_NATIVE_MAC_WACOM -Iapple-native/Bridge \
     -I../../protocol/plank-transport/include -I../client/app/streaming/input -c apple-native/Tests/PlankMacWacomWorkerDriver.cpp -o "$out/mac-wacom-worker.o"
 xcrun swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_NATIVE_MAC_WACOM \
     -import-objc-header apple-native/Tests/PlankMacWacomWorkerDriver.h -Iapple-native/Bridge \
@@ -51,7 +51,7 @@ xcrun swiftc -swift-version 6 -Onone -parse-as-library \
 
 xcrun swiftc -swift-version 6 -Onone -parse-as-library \
     apple-native/Sources/PlankMacDisplayGeometry.swift apple-native/Sources/PlankMacInputPolicy.swift \
-    apple-native/Sources/PlankMacCursorOverlay.swift apple-native/Sources/PlankMacWindowPresentation.swift \
+    shared/Video/PlankCursor.swift apple-native/Sources/PlankMacCursorOverlay.swift apple-native/Sources/PlankMacWindowPresentation.swift \
     shared/Models/HostBookmark.swift shared/Models/PlankTopologyDecoder.swift \
     shared/Services/PlankVideoSurfaces.swift apple-native/Tests/PlankMacMultipleScreensTests.swift -o "$out/mac-multiple-screens"
 "$out/mac-multiple-screens" apple-native/Tests/Fixtures/output-topology-v13.json

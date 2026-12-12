@@ -18,7 +18,6 @@ include(../shared/Sources.cmake)
 add_executable(PlankMac MACOSX_BUNDLE
     ${PLANK_APPLE_CORE_SOURCES} ${PLANK_APPLE_DRAWING_SOURCES}
     ${PLANK_APPLE_BRIDGE_SOURCES}
-    ${PLANK_APPLE_SHARED}/Services/PlankMouseCapture.swift
     Sources/PlankMacApp.swift
     Sources/PlankMacBrowser.swift
     Sources/PlankMacDesktop.swift
@@ -36,8 +35,7 @@ add_executable(PlankMac MACOSX_BUNDLE
     Bridge/PlankMacRelay.cpp
     Sources/PlankMacRelayHost.swift
     Sources/PlankMacRelayUSBInventory.swift
-    ../app/streaming/input/macrawwacom.cpp
-    Sources/PlankMacAudioOutput.swift
+    ../../client/app/streaming/input/macrawwacom.cpp
     ${PLANK_APPLE_SHARED}/Input/PlankPencilCrypto.c
     ${PLANK_APPLE_SHARED}/Input/PlankPencilImageCrypto.c
     ${PLANK_APPLE_SHARED}/Input/PlankPencilImageWire.swift
@@ -77,7 +75,6 @@ target_link_libraries(PlankMacSetupCrypto PUBLIC ${PLANK_RELAY_SODIUM_PREFIX}/li
 target_include_directories(PlankMac PRIVATE
     ${PLANK_APPLE_SHARED}/Input
     ${PLANK_APPLE_SHARED}/Bridge ${CMAKE_CURRENT_SOURCE_DIR}/Bridge
-    ${CMAKE_CURRENT_SOURCE_DIR}/../app/streaming/input
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../protocol/plank-transport/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../client/app/streaming/input
     ${PLANK_OPUS_DIR}/include/opus)

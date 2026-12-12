@@ -1,14 +1,10 @@
 import UIKit
 import CoreVideo
 
-// Extracted from the Vision fit/cursor container; keep behavior aligned until
-// the upstream shared presentation move. Metal uses the original source.
 final class PlankIPadVideoView: UIView {
     private var dimensions: PlankFrameDimensions?
     private var cursor: PlankRemoteCursor?
-    private var cursorShape: PlankRemoteCursorShape?
-    private let cursorLayer = CALayer()
-    private let cursorFallback = CALayer()
+    private let cursorOverlay = PlankCursorOverlay()
     private let viewportClip = UIView(frame:.zero)
     private let metalVideo = PlankMetalVideoView(frame: .zero)
     var onVideoFailure: ((String) -> Void)? {
@@ -27,15 +23,7 @@ final class PlankIPadVideoView: UIView {
         addSubview(viewportClip)
         viewportClip.addSubview(metalVideo)
         metalVideo.isHidden = true
-        cursorLayer.contentsGravity = .resize
-        cursorLayer.isHidden = true
-        viewportClip.layer.addSublayer(cursorLayer)
-        cursorFallback.bounds = CGRect(x: 0, y: 0, width: 12, height: 12)
-        cursorFallback.cornerRadius = 6
-        cursorFallback.borderWidth = 2
-        cursorFallback.borderColor = UIColor.cyan.cgColor
-        cursorFallback.isHidden = true
-        viewportClip.layer.addSublayer(cursorFallback)
+        cursorOverlay.attach(to: viewportClip.layer)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -69,8 +57,7 @@ final class PlankIPadVideoView: UIView {
             metalVideo.isHidden = true
             metalVideo.clear()
             dimensions = nil
-            cursorLayer.isHidden = true
-            cursorFallback.isHidden = true
+            cursorOverlay.hide()
             viewportClip.isHidden = true
             return
         }
@@ -90,30 +77,9 @@ final class PlankIPadVideoView: UIView {
     }
 
     func displayCursorShape(_ shape: PlankRemoteCursorShape?) {
-        cursorShape = shape
-        cursorLayer.contents = nil
-        if let shape,
-           let provider = CGDataProvider(data: shape.pixels as CFData),
-           let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) {
-            let bitmapInfo = CGBitmapInfo.byteOrder32Little.union(
-                CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)
-            )
-            cursorLayer.contents = CGImage(
-                width: shape.width,
-                height: shape.height,
-                bitsPerComponent: 8,
-                bitsPerPixel: 32,
-                bytesPerRow: shape.width * 4,
-                space: colorSpace,
-                bitmapInfo: bitmapInfo,
-                provider: provider,
-                decode: nil,
-                shouldInterpolate: false,
-                intent: .defaultIntent
-            )
-        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        cursorOverlay.setShape(shape)
         layoutCursor()
         CATransaction.commit()
     }
@@ -143,32 +109,11 @@ final class PlankIPadVideoView: UIView {
               dimensions.width == cursor.frameWidth,
               dimensions.height == cursor.frameHeight,
               let point = viewport.point(x:cursor.x,y:cursor.y) else {
-            cursorLayer.isHidden = true
-            cursorFallback.isHidden = true
+            cursorOverlay.hide()
             return
         }
         let scale = viewport.fullImageFrame.width / CGFloat(dimensions.width)
         let pointer = CGPoint(x:point.x-viewport.rect.minX,y:point.y-viewport.rect.minY)
-        guard let cursorShape else {
-            cursorLayer.isHidden = true
-            cursorFallback.position = pointer
-            cursorFallback.isHidden = false
-            return
-        }
-        cursorFallback.isHidden = true
-        guard cursorShape.visible, cursorLayer.contents != nil else {
-            cursorLayer.isHidden = true
-            return
-        }
-        // Limit the minimum size to half the Host cursor. Full-size Host
-        // artwork overwhelms small controls in a spatial desktop window.
-        let cursorScale = min(max(scale, 0.5), 1)
-        cursorLayer.frame = CGRect(
-            x: pointer.x - CGFloat(cursorShape.hotspotX) * cursorScale,
-            y: pointer.y - CGFloat(cursorShape.hotspotY) * cursorScale,
-            width: CGFloat(cursorShape.width) * cursorScale,
-            height: CGFloat(cursorShape.height) * cursorScale
-        )
-        cursorLayer.isHidden = false
+        cursorOverlay.place(at: pointer, scale: scale)
     }
 }

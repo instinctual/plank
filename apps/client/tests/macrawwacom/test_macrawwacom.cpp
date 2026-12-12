@@ -1,4 +1,5 @@
 #include <QtTest>
+#include <QtEndian>
 #include "macrawwacomasync.h"
 #include "macrawwacomlogic.h"
 #include <memory>

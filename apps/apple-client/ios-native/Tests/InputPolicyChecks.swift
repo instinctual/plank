@@ -75,16 +75,16 @@ import CoreGraphics
         wheel.reset()
         precondition(wheel.add(x: 0, y: 0.2, source: .continuous).vertical == 0,
                      "Focus or geometry reset discards pending smooth motion")
-        precondition(plankIPadVirtualKey(for: 0x2C, functionKeyMode: .pc) == 0x20)
+        precondition(plankVirtualKey(for: 0x2C, functionKeyMode: .pc) == 0x20)
         for hid in 0x3A...0x45 {
-            precondition(plankIPadVirtualKey(for: hid, functionKeyMode: .pc) == UInt16(0x70 + hid - 0x3A))
-            precondition(plankIPadVirtualKey(for: hid, functionKeyMode: .appleExtended) == UInt16(0x70 + hid - 0x3A))
+            precondition(plankVirtualKey(for: hid, functionKeyMode: .pc) == UInt16(0x70 + hid - 0x3A))
+            precondition(plankVirtualKey(for: hid, functionKeyMode: .appleExtended) == UInt16(0x70 + hid - 0x3A))
         }
-        precondition(plankIPadVirtualKey(for: 0x68, functionKeyMode: .pc) == 0x2C)
-        precondition(plankIPadVirtualKey(for: 0x69, functionKeyMode: .pc) == 0x91)
-        precondition(plankIPadVirtualKey(for: 0x6A, functionKeyMode: .pc) == 0x13)
-        precondition(plankIPadVirtualKey(for: 0x68, functionKeyMode: .appleExtended) == 0x7C)
-        precondition(plankIPadVirtualKey(for: 0x73, functionKeyMode: .appleExtended) == 0x87)
+        precondition(plankVirtualKey(for: 0x68, functionKeyMode: .pc) == 0x2C)
+        precondition(plankVirtualKey(for: 0x69, functionKeyMode: .pc) == 0x91)
+        precondition(plankVirtualKey(for: 0x6A, functionKeyMode: .pc) == 0x13)
+        precondition(plankVirtualKey(for: 0x68, functionKeyMode: .appleExtended) == 0x7C)
+        precondition(plankVirtualKey(for: 0x73, functionKeyMode: .appleExtended) == 0x87)
         var keyboard = PlankIPadKeyboardPolicy()
         precondition(keyboard.event(usage: 0x2C, pressed: true, modifiers: 0, mode: .pc)?.pressed == true)
         precondition(keyboard.event(usage: 0x2C, pressed: true, modifiers: 0, mode: .pc) == nil,
@@ -109,19 +109,19 @@ import CoreGraphics
         precondition(!squeeze.click(ended: true, timestamp: 5, enabled: true, touching: false, heldButtons: true, hasPosition: true))
         precondition(!squeeze.click(ended: true, timestamp: 6, enabled: true, touching: false, heldButtons: false, hasPosition: false))
         precondition(!squeeze.click(ended: true, timestamp: .nan, enabled: true, touching: false, heldButtons: false, hasPosition: true))
-        precondition(PlankIPadSoftwareKeyboard.commands(for: "Az9 !") == [
+        precondition(PlankSoftwareKeyboard.commands(for: "Az9 !") == [
             .key(0x41, 1), .key(0x5A, 0), .key(0x39, 0), .key(0x20, 0), .key(0x31, 1)
         ])
-        precondition(PlankIPadSoftwareKeyboard.commands(for: "\n\t\u{8}\u{7f}\u{1b}") == [
+        precondition(PlankSoftwareKeyboard.commands(for: "\n\t\u{8}\u{7f}\u{1b}") == [
             .key(0x0D, 0), .key(0x09, 0), .key(0x08, 0), .key(0x08, 0), .key(0x1B, 0)
         ])
-        precondition(PlankIPadSoftwareKeyboard.commands(for: "\r\n") == [.key(0x0D, 0)],
+        precondition(PlankSoftwareKeyboard.commands(for: "\r\n") == [.key(0x0D, 0)],
                      "A CRLF commit must not press Return twice")
-        precondition(PlankIPadSoftwareKeyboard.commands(for: "🙂é") == [.text("🙂"), .text("é")])
-        precondition(PlankIPadSoftwareKeyboard.commands(for: "a\n🙂b") == [
+        precondition(PlankSoftwareKeyboard.commands(for: "🙂é") == [.text("🙂"), .text("é")])
+        precondition(PlankSoftwareKeyboard.commands(for: "a\n🙂b") == [
             .key(0x41, 0), .key(0x0D, 0), .text("🙂"), .key(0x42, 0)
         ], "Mixed Unicode and key input must retain callback order")
-        precondition(PlankIPadSoftwareKeyboard.commands(for: "").isEmpty)
+        precondition(PlankSoftwareKeyboard.commands(for: "").isEmpty)
         print("iPad viewport, held-input, wheel, live keyboard mapping/ownership and squeeze checks passed")
     }
 }

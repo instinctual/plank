@@ -2,7 +2,12 @@
 set(PLANK_APPLE_SHARED "${CMAKE_CURRENT_LIST_DIR}")
 include("${CMAKE_CURRENT_LIST_DIR}/../../avp-relay/shared/registration/Sources.cmake")
 
+set(PLANK_APPLE_UIKIT_SOURCES
+    "${PLANK_APPLE_SHARED}/Input/PlankKeyboardMapping.swift"
+)
+
 set(PLANK_APPLE_CORE_SOURCES
+    "${PLANK_APPLE_SHARED}/Video/PlankCursor.swift"
     "${PLANK_APPLE_SHARED}/Networking/PlankNetwork.swift"
     "${PLANK_APPLE_SHARED}/Session/PlankMacHost.swift"
     "${PLANK_APPLE_SHARED}/Session/PlankSessionRecovery.swift"
@@ -18,6 +23,7 @@ set(PLANK_APPLE_CORE_SOURCES
     "${PLANK_APPLE_SHARED}/Services/HostDiscovery.swift"
     "${PLANK_APPLE_SHARED}/Services/HostStore.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankAudioReceiver.swift"
+    "${PLANK_APPLE_SHARED}/Services/PlankAudioOutput.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankBookmarkStatus.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankControlReceiver.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankCoreClient.swift"

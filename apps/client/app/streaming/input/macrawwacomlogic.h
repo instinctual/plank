@@ -1,10 +1,14 @@
 #pragma once
 #include <plank.h>
-#include <QtEndian>
 #include <cstdint>
 #include <cstring>
 
 namespace MacWacomWire {
+// Both supported Mac clients run on little-endian Apple Silicon.
+template<typename T> constexpr T littleEndian(T value) {
+    static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__);
+    return value;
+}
 struct Control {
     std::uint16_t type = 0, interfaceId = 0, generation = 0;
     std::uint32_t transaction = 0, size = 0;
@@ -14,11 +18,11 @@ inline bool parse(const unsigned char* data, std::size_t length, Control& out)
     if (!data || length < sizeof(PLANK_RAW_HID_WIRE_HEADER)) return false;
     PLANK_RAW_HID_WIRE_HEADER h;
     std::memcpy(&h, data, sizeof(h));
-    if (qFromLittleEndian(h.magic) != PLANK_RAW_HID_WIRE_MAGIC ||
-        qFromLittleEndian(h.version) != PLANK_RAW_HID_WIRE_VERSION) return false;
-    out = {qFromLittleEndian(h.type), qFromLittleEndian(h.interfaceId),
-           qFromLittleEndian(h.generation), qFromLittleEndian(h.transactionId),
-           qFromLittleEndian(h.payloadLength)};
+    if (littleEndian(h.magic) != PLANK_RAW_HID_WIRE_MAGIC ||
+        littleEndian(h.version) != PLANK_RAW_HID_WIRE_VERSION) return false;
+    out = {littleEndian(h.type), littleEndian(h.interfaceId),
+           littleEndian(h.generation), littleEndian(h.transactionId),
+           littleEndian(h.payloadLength)};
     if (!out.generation || out.interfaceId >= PLANK_RAW_HID_MAX_INTERFACES ||
         out.size > PLANK_RAW_HID_MAX_PAYLOAD_SIZE || length != sizeof(h) + out.size) return false;
     switch (out.type) {

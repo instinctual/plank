@@ -1,7 +1,11 @@
 import AVFAudio
 import Foundation
+#if os(macOS)
+import AppKit
+import CoreAudio
+#endif
 
-/// Native headset playback for Host audio. Every engine and session change
+/// Native Apple playback for Host audio. Every engine and session change
 /// runs on one serial queue, never on the main actor. Playback starts only for
 /// an active session in a foreground scene, and any interruption, route or
 /// configuration change, or media-services reset discards queued audio before
@@ -27,7 +31,18 @@ final class PlankAudioOutput: @unchecked Sendable {
     private var route = "-"
     private var lastError: String?
 
+#if os(macOS)
+    private var systemVolume = Float.nan
+#else
+    private var systemVolume: Float { AVAudioSession.sharedInstance().outputVolume }
+#endif
+
     private init() {
+#if os(macOS)
+        let center = NSWorkspace.shared.notificationCenter
+        _ = center.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: nil) { [weak self] _ in self?.setSceneActive(false) }
+        _ = center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: nil) { [weak self] _ in self?.setSceneActive(true) }
+#else
         let center = NotificationCenter.default
         let session = AVAudioSession.sharedInstance()
         _ = center.addObserver(forName: AVAudioSession.interruptionNotification,
@@ -47,6 +62,7 @@ final class PlankAudioOutput: @unchecked Sendable {
             guard let self else { return }
             self.queue.async { self.rebuild(reason: "media services reset") }
         }
+#endif
     }
 
     /// Starts playback of a new session's queue, replacing any previous one.
@@ -81,7 +97,11 @@ final class PlankAudioOutput: @unchecked Sendable {
                 restart(reason: "scene active")
             } else if let ring {
                 plank_audio_ring_request_flush(ring.pointer)
+#if os(macOS)
+                tearDownEngine(deactivate: false)
+#else
                 engine?.stop()
+#endif
             }
         }
     }
@@ -103,7 +123,7 @@ final class PlankAudioOutput: @unchecked Sendable {
                 ioBufferSeconds: ioBufferDuration,
                 error: lastError,
                 route: route,
-                systemVolume: AVAudioSession.sharedInstance().outputVolume,
+                systemVolume: systemVolume,
                 mixerVolume: engine?.mainMixerNode.outputVolume ?? 0
             )
         }
@@ -114,6 +134,7 @@ final class PlankAudioOutput: @unchecked Sendable {
     private func startIfPossible() {
         guard let ring, sceneActive, !interrupted else { return }
         do {
+#if !os(macOS)
             let session = AVAudioSession.sharedInstance()
             // Mix rather than interrupt other apps: a desktop stream is often
             // silent and should not stop the user's own audio.
@@ -126,6 +147,7 @@ final class PlankAudioOutput: @unchecked Sendable {
             try? session.setPreferredSampleRate(48_000)
             try? session.setPreferredIOBufferDuration(0.005)
             try session.setActive(true)
+#endif
             if engine == nil { buildEngine(ring) }
             guard let engine else { return }
             applyVolume()
@@ -133,6 +155,10 @@ final class PlankAudioOutput: @unchecked Sendable {
                 engine.prepare()
                 try engine.start()
             }
+#if os(macOS)
+            outputLatency = engine.outputNode.presentationLatency
+            readDevice()
+#else
             outputLatency = session.outputLatency
             ioBufferDuration = session.ioBufferDuration
             route = session.currentRoute.outputs
@@ -141,6 +167,7 @@ final class PlankAudioOutput: @unchecked Sendable {
             NSLog("PLANK audio output: route=%@ channels=%d sampleRate=%.0f systemVolume=%.2f mixer=%.2f",
                   route, Int(engine.outputNode.outputFormat(forBus: 0).channelCount),
                   session.sampleRate, session.outputVolume, engine.mainMixerNode.outputVolume)
+#endif
             lastError = nil
         } catch {
             lastError = error.localizedDescription
@@ -168,7 +195,13 @@ final class PlankAudioOutput: @unchecked Sendable {
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
         ) { [weak self] _ in
             guard let self else { return }
-            self.queue.async { self.restart(reason: "engine configuration change") }
+            self.queue.async {
+#if os(macOS)
+                self.rebuild(reason: "engine configuration change")
+#else
+                self.restart(reason: "engine configuration change")
+#endif
+            }
         }
         self.engine = engine
         self.source = source
@@ -183,17 +216,40 @@ final class PlankAudioOutput: @unchecked Sendable {
         if let engine, let source { engine.detach(source) }
         engine = nil
         source = nil
+#if !os(macOS)
         if deactivate {
             try? AVAudioSession.sharedInstance().setActive(
                 false, options: .notifyOthersOnDeactivation
             )
         }
+#endif
     }
 
     private func applyVolume() {
         engine?.mainMixerNode.outputVolume = muted ? 0 : volume
     }
 
+#if os(macOS)
+    private func readDevice() {
+        route = "unavailable"
+        ioBufferDuration = 0
+        systemVolume = .nan
+        guard let device = try? AudioHardwareSystem.shared.defaultOutputDevice else { return }
+        route = (try? device.name) ?? "Output"
+        let rate = engine?.outputNode.outputFormat(forBus: 0).sampleRate ?? 0
+        if rate > 0, let frames = try? device.bufferFrameSize {
+            ioBufferDuration = Double(frames) / rate
+        }
+
+        // Some devices have no volume control for the main output.
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyVolumeScalar,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(MemoryLayout<Float>.size)
+        _ = AudioObjectGetPropertyData(device.id, &address, 0, nil, &size, &systemVolume)
+    }
+#else
     private func handleInterruption(began: Bool) {
         guard let ring else { return }
         plank_audio_ring_request_flush(ring.pointer)
@@ -207,6 +263,7 @@ final class PlankAudioOutput: @unchecked Sendable {
         }
     }
 
+#endif
     private func restart(reason: String) {
         guard let ring else { return }
         plank_audio_ring_request_flush(ring.pointer)

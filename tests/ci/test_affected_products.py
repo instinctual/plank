@@ -104,10 +104,12 @@ class AffectedProducts(unittest.TestCase):
         self.assertIn("|| 'vulkan'", job)
 
     def test_native_apple_changes_use_the_dedicated_workflow(self):
-        native = ['apps/apple-client/visionos-native/CMakeLists.txt',
+        native = ['scripts/build/apple_archive.py', 'apps/apple-client/visionos-native/CMakeLists.txt',
                   '.github/workflows/apple-native.yml', 'scripts/ci/apple-native.py',
                   'apps/avp-relay/drawing/src/protocol.c', '.github/workflows/avp-relay.yml']
         self.assertEqual(module.affected(native), [])
+        for name in ["macrawwacom.cpp", "macrawwacomlogic.h", "macwacomcapturelease.h"]:
+            self.assertEqual(module.affected(["apps/client/app/streaming/input/" + name]), ["macos-client"])
         self.assertEqual(module.affected(native + ['apps/client/app/example.cpp']),
                          ['linux-client', 'macos-client'])
 

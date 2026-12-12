@@ -18,11 +18,10 @@ endforeach()
 include(../shared/Sources.cmake)
 add_executable(PlankIPad MACOSX_BUNDLE
     ${PLANK_APPLE_CORE_SOURCES} ${PLANK_APPLE_DRAWING_SOURCES}
-    ${PLANK_APPLE_BRIDGE_SOURCES}
-    ${PLANK_APPLE_SHARED}/Services/PlankAudioOutput.swift
+    ${PLANK_APPLE_BRIDGE_SOURCES} ${PLANK_APPLE_UIKIT_SOURCES}
     Sources/PlankIPadApp.swift Sources/PlankIPadInput.swift
     Sources/PlankIPadInputPolicy.swift Sources/PlankIPadVideo.swift
-    Sources/PlankIPadKeys.swift Sources/PlankIPadKeyboardViewport.swift ${VISION}/PrivacyInfo.xcprivacy)
+    Sources/PlankIPadKeyboardViewport.swift ${VISION}/PrivacyInfo.xcprivacy)
 set_source_files_properties(${PLANK_APPLE_SHARED}/Bridge/PlankPencilImageConversion.c PROPERTIES
     COMPILE_OPTIONS "-O2;-fno-fast-math;-ffp-contract=off")
 target_sources(PlankIPad PRIVATE Sources/PlankIPadDisplayOptions.swift Sources/PlankIPadPencilPolicy.swift

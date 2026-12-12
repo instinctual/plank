@@ -179,7 +179,7 @@ class NativePolicyTests(unittest.TestCase):
         source_files = {p.relative_to(shared).as_posix() for name in ("Models", "Services", "Views")
                         for p in (shared / name).glob("*.swift")}
         self.assertEqual(source_files - set(names),
-                         {"Services/PlankMouseCapture.swift", "Services/PlankAudioOutput.swift", "Views/PlankPencilRelaySettings.swift"})
+                         {"Services/PlankMouseCapture.swift", "Views/PlankPencilRelaySettings.swift"})
         for target in ("ios-native", "visionos-native", "apple-native"):
             source = (native.CLIENT / target / "CMakeLists.txt").read_text()
             self.assertIn("plank_link_native_transport(", source)
@@ -277,8 +277,8 @@ class NativePolicyTests(unittest.TestCase):
                     self.assertEqual(native.automatic_scope(event, head), "vision")
                     self.assertIn("--no-renames", git.call_args.args[0])
             for extra in ("packaging/VERSION", vision + "PrivacyInfo.xcprivacy",
-                          vision + "Sources/Views/PlankMetalVideoView.swift",
-                          vision + "Sources/Views/PlankPencilRelaySettings.swift",
+                          "apps/apple-client/shared/Video/PlankMetalVideoView.swift",
+                          "apps/apple-client/shared/Views/PlankPencilRelaySettings.swift",
                           "apps/apple-client/shared/Models/HostBookmark.swift", "unknown"):
                 with patch.object(native.subprocess, "check_output", return_value=f"{view}\0{extra}\0".encode()):
                     self.assertEqual(native.automatic_scope(event, head), "standard")

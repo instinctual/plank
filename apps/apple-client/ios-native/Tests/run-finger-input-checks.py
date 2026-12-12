@@ -134,7 +134,7 @@ def main():
     fixture.write_text(extracted)
     inputs = ["ios-native/Sources/PlankIPadInputPolicy.swift",
               "ios-native/Sources/PlankIPadZoom.swift",
-              "ios-native/Sources/PlankIPadPencilPolicy.swift", "ios-native/Sources/PlankIPadKeys.swift",
+              "ios-native/Sources/PlankIPadPencilPolicy.swift", "shared/Input/PlankKeyboardMapping.swift",
               "shared/Input/PlankControlKeyOwnership.swift", "ios-native/Tests/FingerInputChecks.swift"]
     binary = output / "FingerInputChecks"
     command = ["xcrun", "swiftc", "-swift-version", "6", "-strict-concurrency=complete", "-Onone",

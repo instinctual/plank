@@ -324,73 +324,11 @@ struct RemoteDesktopView: View {
     }
 
     private func handleKeyboardCharacters(_ characters: String) {
-        for character in characters {
-            switch character {
-            case "\r", "\n":
-                client.pressKey(code: 0x0D)
-            case "\t":
-                client.pressKey(code: 0x09)
-            case "\u{8}", "\u{7f}":
-                client.pressKey(code: 0x08)
-            case "\u{1b}":
-                client.pressKey(code: 0x1B)
-            default:
-                if let key = physicalKey(for: character) {
-                    client.pressKey(code: key.code, modifiers: key.shifted ? 0x01 : 0)
-                } else {
-                    client.sendText(String(character))
-                }
+        for command in PlankSoftwareKeyboard.commands(for: characters) {
+            switch command {
+            case let .key(code, modifiers): client.pressKey(code: code, modifiers: modifiers)
+            case let .text(value): client.sendText(value)
             }
-        }
-    }
-
-    private func physicalKey(for character: Character) -> (code: UInt16, shifted: Bool)? {
-        if let ascii = character.asciiValue {
-            if ascii >= Character("a").asciiValue!, ascii <= Character("z").asciiValue! {
-                return (UInt16(ascii - Character("a").asciiValue! + 0x41), false)
-            }
-            if ascii >= Character("A").asciiValue!, ascii <= Character("Z").asciiValue! {
-                return (UInt16(ascii - Character("A").asciiValue! + 0x41), true)
-            }
-            if ascii >= Character("0").asciiValue!, ascii <= Character("9").asciiValue! {
-                return (UInt16(ascii), false)
-            }
-        }
-        switch character {
-        case " ": return (0x20, false)
-        case "!": return (0x31, true)
-        case "@": return (0x32, true)
-        case "#": return (0x33, true)
-        case "$": return (0x34, true)
-        case "%": return (0x35, true)
-        case "^": return (0x36, true)
-        case "&": return (0x37, true)
-        case "*": return (0x38, true)
-        case "(": return (0x39, true)
-        case ")": return (0x30, true)
-        case ";": return (0xBA, false)
-        case ":": return (0xBA, true)
-        case "=": return (0xBB, false)
-        case "+": return (0xBB, true)
-        case ",": return (0xBC, false)
-        case "<": return (0xBC, true)
-        case "-": return (0xBD, false)
-        case "_": return (0xBD, true)
-        case ".": return (0xBE, false)
-        case ">": return (0xBE, true)
-        case "/": return (0xBF, false)
-        case "?": return (0xBF, true)
-        case "`": return (0xC0, false)
-        case "~": return (0xC0, true)
-        case "[": return (0xDB, false)
-        case "{": return (0xDB, true)
-        case "\\": return (0xDC, false)
-        case "|": return (0xDC, true)
-        case "]": return (0xDD, false)
-        case "}": return (0xDD, true)
-        case "'": return (0xDE, false)
-        case "\"": return (0xDE, true)
-        default: return nil
         }
     }
 
@@ -434,9 +372,7 @@ private struct VideoSurface: UIViewRepresentable {
 private final class VideoSurfaceView: UIView {
     private var dimensions: PlankFrameDimensions?
     private var cursor: PlankRemoteCursor?
-    private var cursorShape: PlankRemoteCursorShape?
-    private let cursorLayer = CALayer()
-    private let cursorFallback = CALayer()
+    private let cursorOverlay = PlankCursorOverlay()
     private let metalVideo = PlankMetalVideoView(frame: .zero)
     var onVideoFailure: ((String) -> Void)? {
         didSet { metalVideo.onFailure = onVideoFailure }
@@ -450,15 +386,7 @@ private final class VideoSurfaceView: UIView {
         layer.contentsGravity = .resizeAspect
         addSubview(metalVideo)
         metalVideo.isHidden = true
-        cursorLayer.contentsGravity = .resize
-        cursorLayer.isHidden = true
-        layer.addSublayer(cursorLayer)
-        cursorFallback.bounds = CGRect(x: 0, y: 0, width: 12, height: 12)
-        cursorFallback.cornerRadius = 6
-        cursorFallback.borderWidth = 2
-        cursorFallback.borderColor = UIColor.cyan.cgColor
-        cursorFallback.isHidden = true
-        layer.addSublayer(cursorFallback)
+        cursorOverlay.attach(to: layer)
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -468,8 +396,7 @@ private final class VideoSurfaceView: UIView {
             metalVideo.isHidden = true
             metalVideo.clear()
             dimensions = nil
-            cursorLayer.isHidden = true
-            cursorFallback.isHidden = true
+            cursorOverlay.hide()
             return
         }
         dimensions = PlankFrameDimensions(width: frame.width, height: frame.height)
@@ -488,30 +415,9 @@ private final class VideoSurfaceView: UIView {
     }
 
     func displayCursorShape(_ shape: PlankRemoteCursorShape?) {
-        cursorShape = shape
-        cursorLayer.contents = nil
-        if let shape,
-           let provider = CGDataProvider(data: shape.pixels as CFData),
-           let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) {
-            let bitmapInfo = CGBitmapInfo.byteOrder32Little.union(
-                CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)
-            )
-            cursorLayer.contents = CGImage(
-                width: shape.width,
-                height: shape.height,
-                bitsPerComponent: 8,
-                bitsPerPixel: 32,
-                bytesPerRow: shape.width * 4,
-                space: colorSpace,
-                bitmapInfo: bitmapInfo,
-                provider: provider,
-                decode: nil,
-                shouldInterpolate: false,
-                intent: .defaultIntent
-            )
-        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
+        cursorOverlay.setShape(shape)
         layoutCursor()
         CATransaction.commit()
     }
@@ -535,8 +441,7 @@ private final class VideoSurfaceView: UIView {
               dimensions.width == cursor.frameWidth,
               dimensions.height == cursor.frameHeight,
               bounds.width > 0, bounds.height > 0 else {
-            cursorLayer.isHidden = true
-            cursorFallback.isHidden = true
+            cursorOverlay.hide()
             return
         }
         let canvas = PlankDesktopCanvas(dimensions: dimensions).rect(in: bounds.size)
@@ -545,27 +450,7 @@ private final class VideoSurfaceView: UIView {
             x: canvas.minX + CGFloat(cursor.x) * scale,
             y: canvas.minY + CGFloat(cursor.y) * scale
         )
-        guard let cursorShape else {
-            cursorLayer.isHidden = true
-            cursorFallback.position = pointer
-            cursorFallback.isHidden = false
-            return
-        }
-        cursorFallback.isHidden = true
-        guard cursorShape.visible, cursorLayer.contents != nil else {
-            cursorLayer.isHidden = true
-            return
-        }
-        // Limit the minimum size to half the Host cursor. Full-size Host
-        // artwork overwhelms small controls in a spatial desktop window.
-        let cursorScale = min(max(scale, 0.5), 1)
-        cursorLayer.frame = CGRect(
-            x: pointer.x - CGFloat(cursorShape.hotspotX) * cursorScale,
-            y: pointer.y - CGFloat(cursorShape.hotspotY) * cursorScale,
-            width: CGFloat(cursorShape.width) * cursorScale,
-            height: CGFloat(cursorShape.height) * cursorScale
-        )
-        cursorLayer.isHidden = false
+        cursorOverlay.place(at: pointer, scale: scale)
     }
 }
 

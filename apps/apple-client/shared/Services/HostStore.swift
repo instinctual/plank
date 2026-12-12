@@ -66,7 +66,7 @@ final class HostStore: ObservableObject {
         var seen = Set<UUID>()
         for item in items ?? [] {
             guard let bytes = try? JSONSerialization.data(withJSONObject: item, options: .fragmentsAllowed),
-                  var host = try? decoder.decode(HostBookmark.self, from: bytes),
+                  let host = try? decoder.decode(HostBookmark.self, from: bytes),
                   !host.address.isEmpty, host.port != 0, seen.insert(host.id).inserted else { continue }
             hosts.append(host)
         }

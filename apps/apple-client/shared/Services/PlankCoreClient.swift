@@ -789,7 +789,6 @@ final class PlankCoreClient: ObservableObject {
                     }
 #else
                     guard self.videoDiagnosticsEnabled else { return }
-                    let shown = self.latestFrame?.frameNumber ?? 0
                     self.videoDiagnosticText = progress.summary
 #endif
                 }

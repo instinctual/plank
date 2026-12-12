@@ -1,9 +1,17 @@
+#if defined(PLANK_NATIVE_MAC_WACOM)
+#include "macwacomcapturelease.h"
+#define wacomInfo(format, ...) std::fprintf(stderr, "PLANK Wacom: " format "\n", ##__VA_ARGS__)
+#define wacomWarning wacomInfo
+#else
 #include <QDebug>
+#include <plank_client_stream.h>
+#define wacomInfo qInfo
+#define wacomWarning qWarning
+#endif
 #include "macrawwacom.h"
 #include "macrawwacomasync.h"
 #include "macrawwacomlogic.h"
 #include "linuxrawwacom.h" // shared device-family policy; no Linux dependencies
-#include <plank_client_stream.h>
 #include <IOKit/hid/IOHIDManager.h>
 #include <IOKit/hid/IOHIDKeys.h>
 #include <IOKit/hidsystem/IOHIDLib.h>
@@ -127,9 +135,14 @@ class MacRawWacomInput::Impl : public std::enable_shared_from_this<Impl>
         std::function<void()> callback;
     };
 public:
-    explicit Impl(std::function<void()> activity)
-        : activity(std::make_shared<ActivityGuard>(std::move(activity)))
-    {}
+    explicit Impl(std::function<void()> activity, SendFrame sender, GenerationProvider generations, bool requestPermission)
+        : activity(std::make_shared<ActivityGuard>(std::move(activity))), sender(std::move(sender)),
+          generations(std::move(generations))
+    {
+        // Interactive native creation stays on the UI thread. Relay peers
+        // pass false; their permission is granted by the explicit sharing UI.
+        if (requestPermission) MacRawWacomInput::requestPermissionIfNeeded();
+    }
     void start()
     {
         worker = std::thread([self = shared_from_this()] { self->run(); });
@@ -155,7 +168,7 @@ public:
             else worker.detach(); // self-owned state remains until the worker exits
         }
         if (!released || !exited)
-            qWarning("Mac Wacom shutdown exceeded release deadline");
+            wacomWarning("Mac Wacom shutdown exceeded release deadline");
     }
     void setActive(bool value)
     {
@@ -196,6 +209,11 @@ private:
         }
     };
     std::shared_ptr<ActivityGuard> activity;
+    SendFrame sender;
+    GenerationProvider generations;
+#if defined(PLANK_NATIVE_MAC_WACOM)
+    MacWacomCaptureLease captureLease;
+#endif
     std::shared_ptr<MacWacomAsyncResults> reportResults = std::make_shared<MacWacomAsyncResults>();
     MacWacomLifecycle lifecycle;
     std::atomic<bool> stopping{false}, shutdownRequested{false}, overflow{false};
@@ -211,7 +229,7 @@ private:
     bool barrier(std::uint64_t ticket)
     {
         if (lifecycle.wait(ticket, std::chrono::seconds(2))) return true;
-        qWarning("Mac Wacom release barrier timed out");
+        wacomWarning("Mac Wacom release barrier timed out");
         return false;
     }
     bool send(std::uint16_t type, std::uint16_t index, std::uint32_t transaction,
@@ -220,15 +238,15 @@ private:
         if (shutdownRequested || size > PLANK_RAW_HID_MAX_PAYLOAD_SIZE ||
             (size && !payload)) return false;
         PLANK_RAW_HID_WIRE_HEADER h{};
-        h.magic = qToLittleEndian(std::uint32_t(PLANK_RAW_HID_WIRE_MAGIC));
-        h.version = qToLittleEndian(std::uint16_t(PLANK_RAW_HID_WIRE_VERSION));
-        h.type = qToLittleEndian(type); h.interfaceId = qToLittleEndian(index);
-        h.generation = qToLittleEndian(generation); h.transactionId = qToLittleEndian(transaction);
-        h.payloadLength = qToLittleEndian(std::uint32_t(size));
+        h.magic = MacWacomWire::littleEndian(std::uint32_t(PLANK_RAW_HID_WIRE_MAGIC));
+        h.version = MacWacomWire::littleEndian(std::uint16_t(PLANK_RAW_HID_WIRE_VERSION));
+        h.type = MacWacomWire::littleEndian(type); h.interfaceId = MacWacomWire::littleEndian(index);
+        h.generation = MacWacomWire::littleEndian(generation); h.transactionId = MacWacomWire::littleEndian(transaction);
+        h.payloadLength = MacWacomWire::littleEndian(std::uint32_t(size));
         std::vector<unsigned char> frame(sizeof(h) + size);
         std::memcpy(frame.data(), &h, sizeof(h));
         if (size) std::memcpy(frame.data() + sizeof(h), payload, size);
-        return LiSendRawHidEvent(frame.data(), static_cast<unsigned>(frame.size())) == 0;
+        return sender && sender(frame.data(), frame.size());
     }
     static void input(void* context, IOReturn result, void*, IOHIDReportType,
                       std::uint32_t reportId, unsigned char* bytes, CFIndex size)
@@ -285,13 +303,23 @@ private:
             IOHIDDeviceClose(i->device, kIOHIDOptionsTypeSeizeDevice);
             CFRelease(i->device);
         }
-        if (!interfaces.empty()) qInfo("Mac Wacom ownership released");
+        if (!interfaces.empty()) wacomInfo("Mac Wacom ownership released");
         interfaces.clear();
+#if defined(PLANK_NATIVE_MAC_WACOM)
+        captureLease.release();
+#endif
         ioFailed = false;
     }
     bool discover()
     {
         if (IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) != kIOHIDAccessTypeGranted) return false;
+#if defined(PLANK_NATIVE_MAC_WACOM)
+        // The native pilot can also share its tablet as a relay. Keep its
+        // interprocess lease until every physical interface has closed.
+        if (!captureLease.acquire()) return false;
+        auto releaseLease = [](MacWacomCaptureLease *lease) { lease->release(); };
+        std::unique_ptr<MacWacomCaptureLease, decltype(releaseLease)> leaseOnFailure(&captureLease, releaseLease);
+#endif
         IOHIDManagerRef manager = IOHIDManagerCreate(kCFAllocatorDefault, 0);
         if (!manager) return false;
         const int vendor = 0x056a;
@@ -325,7 +353,9 @@ private:
                 [parent](const Entry& e) { return e.parent != parent; }), candidates.end());
             success = candidates.size() <= PLANK_RAW_HID_MAX_INTERFACES;
             const auto product = number(candidates.front().device, CFSTR(kIOHIDProductIDKey));
-            success &= plankWacomTransportForUsbDevice(vendor, product) == PlankWacomTransport::ExactRawHid;
+            success = success && product >= 0 && product <= UINT16_MAX &&
+                      plankWacomTransportForUsbDevice(vendor, static_cast<std::uint32_t>(product)) ==
+                          PlankWacomTransport::ExactRawHid;
             for (const auto& candidate : candidates) {
                 if (!success) break;
                 CFTypeRef descriptor = IOHIDDeviceGetProperty(candidate.device, CFSTR(kIOHIDReportDescriptorKey));
@@ -356,7 +386,7 @@ private:
                 }
                 const IOReturn result = IOHIDDeviceOpen(i->device, kIOHIDOptionsTypeSeizeDevice);
                 if (result != kIOReturnSuccess) {
-                    qWarning("Mac Wacom exclusive open failed: 0x%x", unsigned(result));
+                    wacomWarning("Mac Wacom exclusive open failed: 0x%x", unsigned(result));
                     success = false; break;
                 }
                 CFRetain(i->device);
@@ -369,30 +399,41 @@ private:
         if (devices) CFRelease(devices);
         CFRelease(manager);
         if (!success) release(false);
+#if defined(PLANK_NATIVE_MAC_WACOM)
+        if (success) leaseOnFailure.release();
+#endif
         return success;
     }
     bool attach()
     {
         PLANK_RAW_HID_DEVICE_MESSAGE device{};
         IOHIDDeviceRef first = interfaces.front()->device;
-        device.interfaceCount = qToLittleEndian(std::uint16_t(interfaces.size()));
-        device.bus = qToLittleEndian(std::uint16_t(3)); // Linux BUS_USB
-        device.vendor = qToLittleEndian(std::uint32_t(number(first, CFSTR(kIOHIDVendorIDKey))));
-        device.product = qToLittleEndian(std::uint32_t(number(first, CFSTR(kIOHIDProductIDKey))));
-        device.version = qToLittleEndian(std::uint32_t(number(first, CFSTR(kIOHIDVersionNumberKey))));
-        device.country = qToLittleEndian(std::uint32_t(number(first, CFSTR(kIOHIDCountryCodeKey))));
+        device.interfaceCount = MacWacomWire::littleEndian(std::uint16_t(interfaces.size()));
+        device.bus = MacWacomWire::littleEndian(std::uint16_t(3)); // Linux BUS_USB
+        device.vendor = MacWacomWire::littleEndian(std::uint32_t(number(first, CFSTR(kIOHIDVendorIDKey))));
+        device.product = MacWacomWire::littleEndian(std::uint32_t(number(first, CFSTR(kIOHIDProductIDKey))));
+        device.version = MacWacomWire::littleEndian(std::uint32_t(number(first, CFSTR(kIOHIDVersionNumberKey))));
+        device.country = MacWacomWire::littleEndian(std::uint32_t(number(first, CFSTR(kIOHIDCountryCodeKey))));
         stringProperty(first, CFSTR(kIOHIDProductKey), device.name, sizeof(device.name));
         stringProperty(first, CFSTR(kIOHIDSerialNumberKey), device.unique, sizeof(device.unique));
         std::snprintf(device.physical, sizeof(device.physical), "plank/mac-usb/%08lx",
                       number(first, CFSTR(kIOHIDLocationIDKey)));
-        do { generation = static_cast<std::uint16_t>(++nextGeneration); } while (!generation);
+        if (generations) {
+            generation = generations();
+            if (!generation) {
+                wacomWarning("Mac Wacom durable generation unavailable; refusing attachment");
+                return false;
+            }
+        } else {
+            do { generation = static_cast<std::uint16_t>(++nextGeneration); } while (!generation);
+        }
         sequence = 0;
         pending = true;
         deadline = Clock::now() + std::chrono::seconds(3);
         if (!send(PLANK_RAW_HID_DEVICE, 0, 0, reinterpret_cast<unsigned char*>(&device), sizeof(device))) return false;
         for (const auto& i : interfaces)
             if (!send(PLANK_RAW_HID_DESCRIPTOR, i->index, 0, i->descriptor.data(), i->descriptor.size())) return false;
-        qInfo("Mac Wacom attach sent: %u interfaces, generation %u",
+        wacomInfo("Mac Wacom attach sent: %u interfaces, generation %u",
                     unsigned(interfaces.size()), unsigned(generation));
         return true;
     }
@@ -406,13 +447,13 @@ private:
             if (!pending) return;
             std::int32_t status;
             std::memcpy(&status, payload, sizeof(status));
-            status = qFromLittleEndian(status);
+            status = MacWacomWire::littleEndian(status);
             if (status != 0) {
-                qWarning("Mac Wacom host attach rejected: %d", int(status));
+                wacomWarning("Mac Wacom host attach rejected: %d", int(status));
                 release(false); retry = Clock::now() + std::chrono::seconds(1); return;
             }
             pending = false; attached = true;
-            qInfo("Mac Wacom attached; exclusive raw HID forwarding active");
+            wacomInfo("Mac Wacom attached; exclusive raw HID forwarding active");
             return;
         }
         if (c.interfaceId >= interfaces.size()) return;
@@ -472,7 +513,7 @@ private:
             completion.generation != generation) return;
         const auto result = static_cast<IOReturn>(completion.result);
         std::vector<unsigned char> reply(sizeof(std::int32_t));
-        const auto error = qToLittleEndian(std::int32_t(errorNumber(result)));
+        const auto error = MacWacomWire::littleEndian(std::int32_t(errorNumber(result)));
         std::memcpy(reply.data(), &error, sizeof(error));
         if (result == kIOReturnSuccess && completion.type == PLANK_RAW_HID_GET_REPORT)
             reply.insert(reply.end(), completion.report.begin(), completion.report.end());
@@ -480,7 +521,7 @@ private:
             send(completion.type == PLANK_RAW_HID_GET_REPORT ? PLANK_RAW_HID_GET_REPORT_REPLY : PLANK_RAW_HID_SET_REPORT_REPLY,
                  completion.interfaceId, completion.transaction, reply.data(), reply.size());
         if (result != kIOReturnSuccess)
-            qWarning("Mac Wacom report I/O failed: interface %u type %u result 0x%x",
+            wacomWarning("Mac Wacom report I/O failed: interface %u type %u result 0x%x",
                         unsigned(completion.interfaceId), unsigned(completion.type), unsigned(result));
         if (errorNumber(result) == ENODEV) ioFailed = true;
     }
@@ -508,7 +549,7 @@ private:
                 for (const auto& completion : reportResults->take()) completeReport(completion);
                 if (ioFailed) release(true);
                 if (pending && Clock::now() >= deadline) {
-                    qWarning("Mac Wacom attachment timed out");
+                    wacomWarning("Mac Wacom attachment timed out");
                     release(false); retry = Clock::now() + std::chrono::seconds(1);
                 }
                 if (interfaces.empty() && Clock::now() >= retry) {
@@ -527,8 +568,16 @@ private:
     }
 };
 
+#if !defined(PLANK_NATIVE_MAC_WACOM)
 MacRawWacomInput::MacRawWacomInput(std::function<void()> activity)
-    : m_Impl(std::make_shared<Impl>(std::move(activity))) { m_Impl->start(); }
+    : MacRawWacomInput(std::move(activity), [](const unsigned char* bytes, std::size_t size) {
+        return LiSendRawHidEvent(bytes, static_cast<unsigned>(size)) == 0;
+    }, {}, false) {}
+#endif
+
+MacRawWacomInput::MacRawWacomInput(std::function<void()> activity, SendFrame sender,
+                                 GenerationProvider generations, bool requestPermission)
+    : m_Impl(std::make_shared<Impl>(std::move(activity), std::move(sender), std::move(generations), requestPermission)) { m_Impl->start(); }
 MacRawWacomInput::~MacRawWacomInput() { m_Impl->shutdown(); }
 void MacRawWacomInput::setActive(bool active) { m_Impl->setActive(active); }
 void MacRawWacomInput::beginReconnect() { m_Impl->beginReconnect(); }

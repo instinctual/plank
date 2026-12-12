@@ -24,7 +24,7 @@ def main():
               "shared/Services/PlankInputQueue.swift",
               "shared/Input/PlankControlKeyOwnership.swift",
               "ios-native/Sources/PlankIPadInputPolicy.swift",
-              "ios-native/Sources/PlankIPadKeys.swift",
+              "shared/Input/PlankKeyboardMapping.swift",
               "ios-native/Sources/PlankIPadDisplayOptions.swift",
               "ios-native/Sources/PlankIPadPencilPolicy.swift"]
     cases = {

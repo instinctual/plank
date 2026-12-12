@@ -62,16 +62,9 @@ final class PlankMacCursorOverlay: NSView {
     func cursor(_ position: PlankRemoteCursor?) { self.position = position; placeCursor() }
     func cursorShape(_ shape: PlankRemoteCursorShape?) {
         self.shape = shape
-        shapeImage = nil; cachedNativeCursor = nil; cachedCursorScale = nil
-        // Artwork changes infrequently; never recreate it for every movement.
-        if let shape, shape.width > 0, shape.height > 0,
-           shape.pixels.count == shape.width * shape.height * 4,
-           let provider = CGDataProvider(data: shape.pixels as CFData) {
-            shapeImage = CGImage(width: shape.width, height: shape.height, bitsPerComponent: 8, bitsPerPixel: 32,
-                bytesPerRow: shape.width * 4, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: .byteOrder32Little.union(CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)),
-                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-        }
+        cachedNativeCursor = nil
+        cachedCursorScale = nil
+        shapeImage = shape?.image(in: CGColorSpaceCreateDeviceRGB())
         placeCursor()
     }
     override func layout() { super.layout(); placeCursor() }

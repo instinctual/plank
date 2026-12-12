@@ -74,7 +74,7 @@ import Combine
     }
     func softwareText(_ text: String) {
         guard enabled, softwareKeyboardPresented else { return }
-        for command in PlankIPadSoftwareKeyboard.commands(for: text) {
+        for command in PlankSoftwareKeyboard.commands(for: text) {
             guard enabled else { break }
             switch command {
             case let .key(code, modifiers): _ = tapControl(binding:.init(code:code,modifiers:modifiers))
@@ -686,7 +686,7 @@ struct PlankIPadCanvas: UIViewRepresentable {
         // retained for keyboards unavailable through GCKeyboard and text only.
         for press in presses {
             guard let key = press.key else { continue }
-            if plankIPadVirtualKey(for: Int(key.keyCode.rawValue), functionKeyMode: functionKeyMode) != nil {
+            if plankVirtualKey(for: Int(key.keyCode.rawValue), functionKeyMode: functionKeyMode) != nil {
                 if keyboardInput == nil {
                     hardwareKey(Int(key.keyCode.rawValue), pressed: true, modifiers: plankIPadModifiers(for: key.modifierFlags))
                 }

@@ -168,7 +168,7 @@ struct PlankIPadKeyboardPolicy {
                         mode: KeyboardFunctionKeyMode) -> Event? {
         if pressed {
             guard held[usage] == nil,
-                  let code = plankIPadVirtualKey(for: usage, functionKeyMode: mode) else { return nil }
+                  let code = plankVirtualKey(for: usage, functionKeyMode: mode) else { return nil }
             let alreadyHeld = held.values.contains(code)
             held[usage] = code
             return alreadyHeld ? nil : Event(code: code, pressed: true, modifiers: modifiers)

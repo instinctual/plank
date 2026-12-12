@@ -601,7 +601,7 @@ private extension PlankControlKeyOwnership {
         var mapped = Set<UInt16>()
         for usage in 0...255 {
             for mode in [KeyboardFunctionKeyMode.pc,.appleExtended] {
-                if let code = plankIPadVirtualKey(for:usage,functionKeyMode:mode) { mapped.insert(code) }
+                if let code = plankVirtualKey(for:usage,functionKeyMode:mode) { mapped.insert(code) }
             }
         }
         precondition(mapped == Set(PlankControlKeyCatalog.entries.map(\.code)))
