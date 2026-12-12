@@ -32,6 +32,21 @@ rejects a link too small to carry the 1200-byte minimum with overhead.
 **Show video decoding statistics** displays the active size, address family
 and interface MTU. These settings apply to the workstation stream only.
 
+## Session window
+
+Open **Session controls → Allow resizing**, then drag a corner. PLANK remembers
+the width for each bookmark even after you turn resizing off. Height follows
+the current desktop layout, including both monitors when you use two displays.
+**Reset Window Size** returns that bookmark to 1280 points wide. Resizing
+the window leaves the workstation resolution and tablet coordinates alone.
+
+Disconnecting or losing the stream leaves the window in place. Choose
+**Reconnect** to start another session when a sign-in is still available,
+or **Show Workstations** to sign in or switch bookmarks. Closing the window
+ends the stream. A restored window never signs in or starts streaming by itself.
+Use visionOS **Lock in Place** to keep the window in a particular room.
+The system controls placement when you close a window and open it again.
+
 ## Virtual displays
 
 In Add/Edit Workstation, choose **One Virtual Display** or **Two Virtual

@@ -39,7 +39,8 @@ private final class PlankDisplayTimingHint: NSObject, ObservableObject {
 struct RemoteDesktopView: View {
     let host: HostBookmark
     @ObservedObject var client: PlankCoreClient
-    @Environment(\.dismissWindow) private var dismissWindow
+    @Binding var allowWindowResizing: Bool
+    let resetWindowSize: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("plank.vision.keyboardFunctionKeyMode") private var keyboardFunctionKeyMode = KeyboardFunctionKeyMode.pc.rawValue
     @AppStorage("plank.vision.showStatistics") private var showStatistics = false
@@ -54,7 +55,6 @@ struct RemoteDesktopView: View {
     @StateObject private var controlWindows = PlankSessionControlWindows()
     @StateObject private var mouseCapture = PlankMouseCaptureRequest()
     @AppStorage(PlankMouseSensitivity.storageKey) private var mouseSensitivity = PlankMouseSensitivity.defaultValue
-    @AppStorage("plank.vision.allowWindowResizing") private var allowWindowResizing = false
     @AppStorage("plank.vision.timingCapture") private var timingCapture = false
     var body: some View {
         ZStack {
@@ -83,21 +83,10 @@ struct RemoteDesktopView: View {
 
             keyboardSurface
 
-            WindowGeometryConfigurator(
-                pixelWidth: desktopDimensions.width,
-                pixelHeight: desktopDimensions.height,
-                allowsUserResize: allowWindowResizing
-            )
-            .frame(width: 0, height: 0)
-            .allowsHitTesting(false)
-
 #if PLANK_TABLET_RELAY
             tabletWaitOverlay
 #endif
         }
-        .frame(minWidth: 640, maxWidth: 2560,
-               minHeight: 640 / desktopAspectRatio,
-               maxHeight: 2560 / desktopAspectRatio)
         .ignoresSafeArea()
         .ornament(attachmentAnchor: .scene(.top), contentAlignment:
                     Alignment3D(horizontal: .center, vertical: .sessionControlsAttachment, depth: .back)) {
@@ -131,34 +120,11 @@ struct RemoteDesktopView: View {
             if waiting { mouseReleaseGeneration &+= 1 }
         }
 #endif
-        .onChange(of: client.phase) { _, phase in
-            if !isSessionActive(phase) {
-                dismissWindow(id: "plank-desktop")
-            }
-        }
         .onDisappear {
             mouseCapture.endDesktop()
             client.setVideoDiagnosticsEnabled(false)
             displayTiming.stop()
-            // Closing the spatial window must end its stream too. Otherwise
-            // the Host keeps a live reservation behind a vanished window.
-            if client.activeHostID == host.id && isSessionActive(client.phase) {
-                client.disconnectSession()
-            }
         }
-    }
-
-    private var desktopDimensions: PlankFrameDimensions {
-        // Use the requested composite before startup, then the authenticated
-        // Host canvas. Display 1's aspect ratio must not squeeze Display 2.
-        if let topology = client.sessionTopology {
-            return .init(width: topology.desktopWidth, height: topology.desktopHeight)
-        }
-        return host.desktopDimensions
-    }
-
-    private var desktopAspectRatio: CGFloat {
-        CGFloat(max(1, desktopDimensions.width)) / CGFloat(max(1, desktopDimensions.height))
     }
 
     private var sessionCanvas: some View {
@@ -257,7 +223,6 @@ struct RemoteDesktopView: View {
                             }
                             Button("Disconnect", role: .cancel) {
                                 client.disconnectSession()
-                                dismissWindow(id: "plank-desktop")
                             }
                         }
                         .buttonStyle(.bordered)
@@ -322,6 +287,7 @@ struct RemoteDesktopView: View {
                         client: client, volume: $audioVolume, muted: $audioMuted,
                         allowWindowResizing: $allowWindowResizing,
                         mouseSensitivity: $mouseSensitivity,
+                        resetWindowSize: resetWindowSize,
                         onDone: { showingSessionControls = false }
                     )
                     .glassBackgroundEffect()
@@ -355,15 +321,6 @@ struct RemoteDesktopView: View {
             enabled: showStatistics,
             prefer96: debugPrefer96Hz && (host.streamFrameRate == 24 || host.streamFrameRate == 48)
         )
-    }
-
-    private func isSessionActive(_ phase: ConnectionPhase) -> Bool {
-        switch phase {
-        case .startingSession, .frameReceived, .streaming:
-            return true
-        default:
-            return false
-        }
     }
 
     private func requestKeyboardFocus() {
@@ -1458,75 +1415,6 @@ private final class WheelCaptureScrollView: UIScrollView {
         isRecentering = true
         contentOffset = centerOffset
         isRecentering = false
-    }
-}
-
-private struct WindowGeometryConfigurator: UIViewRepresentable {
-    let pixelWidth: Int
-    let pixelHeight: Int
-    let allowsUserResize: Bool
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> UIView {
-        let view = UIView(frame: .zero)
-        applyGeometry(to: view, coordinator: context.coordinator)
-        return view
-    }
-
-    func updateUIView(_ view: UIView, context: Context) {
-        applyGeometry(to: view, coordinator: context.coordinator)
-    }
-
-    private func applyGeometry(to view: UIView, coordinator: Coordinator) {
-        guard pixelWidth > 0, pixelHeight > 0 else { return }
-        let aspectRatio = CGFloat(pixelWidth) / CGFloat(pixelHeight)
-        guard coordinator.appliedAspectRatio != aspectRatio ||
-                coordinator.appliedAllowsUserResize != allowsUserResize else { return }
-
-        DispatchQueue.main.async {
-            guard let scene = view.window?.windowScene else {
-                DispatchQueue.main.async {
-                    applyGeometry(to: view, coordinator: coordinator)
-                }
-                return
-            }
-            let aspectChanged = coordinator.appliedAspectRatio != aspectRatio
-            let preferences = UIWindowScene.GeometryPreferences.Vision()
-            if aspectChanged {
-                let idealWidth: CGFloat = 1280
-                let minimumWidth: CGFloat = 640
-                let maximumWidth: CGFloat = 2560
-                preferences.size = CGSize(width: idealWidth, height: idealWidth / aspectRatio)
-                preferences.minimumSize = CGSize(width: minimumWidth, height: minimumWidth / aspectRatio)
-                preferences.maximumSize = CGSize(width: maximumWidth, height: maximumWidth / aspectRatio)
-            }
-            // A resize preference is optional: unqualified .none would mean
-            // nil (unspecified), not the enum that disables user resizing.
-            let restrictions: UIWindowScene.ResizingRestrictions = allowsUserResize ? .uniform : .none
-            preferences.resizingRestrictions = restrictions
-            precondition(preferences.resizingRestrictions == restrictions)
-            // Toggling changes only the policy; retain the user's current size.
-            scene.requestGeometryUpdate(preferences) { error in
-                print("PLANK window geometry update failed: \(error.localizedDescription)")
-            }
-            coordinator.appliedAspectRatio = aspectRatio
-            coordinator.appliedAllowsUserResize = allowsUserResize
-            NSLog("PLANK window resizing: requested=%@ preferenceVerified=1", allowsUserResize ? "allowed" : "disabled")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak scene] in
-                guard let scene else { return }
-                NSLog("PLANK window resizing: effective=%ld interactive=%d min=%@ max=%@",
-                      scene.effectiveGeometry.resizingRestrictions.rawValue,
-                      scene.effectiveGeometry.isInteractivelyResizing ? 1 : 0,
-                      NSCoder.string(for: scene.effectiveGeometry.minimumSize),
-                      NSCoder.string(for: scene.effectiveGeometry.maximumSize))
-            }
-        }
-    }
-
-    final class Coordinator {
-        var appliedAspectRatio: CGFloat?
-        var appliedAllowsUserResize: Bool?
     }
 }
 

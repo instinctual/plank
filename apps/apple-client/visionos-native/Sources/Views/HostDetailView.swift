@@ -6,7 +6,6 @@ struct HostDetailView: View {
     @ObservedObject var client: PlankCoreClient
     let onEdit: (HostBookmark) -> Void
     @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
     @State private var username = ""
     @State private var password = ""
 
@@ -67,10 +66,7 @@ struct HostDetailView: View {
                case .authenticated = client.phase {
                 Button {
                     openWindow(id: "plank-desktop")
-                    client.startSession(displaySize: host.spatialDisplaySize,
-                                        frameRate: host.streamFrameRate,
-                                        videoBitrateKbps: host.videoBitrateKbps,
-                                        secondDisplaySize: host.secondDisplaySize)
+                    client.resumeDesktop(for: host)
                 } label: {
                     Label("Start Session", systemImage: "play.rectangle.fill")
                         .frame(minWidth: 160)
@@ -89,7 +85,6 @@ struct HostDetailView: View {
 
                     Button(role: .destructive) {
                         client.disconnectSession()
-                        dismissWindow(id: "plank-desktop")
                     } label: {
                         Label("Disconnect", systemImage: "xmark.circle.fill")
                     }
@@ -135,10 +130,7 @@ struct HostDetailView: View {
                             if client.activeHostID == host.id && client.canRetrySession {
                                 Button {
                                     openWindow(id: "plank-desktop")
-                                    client.retrySession(displaySize: host.spatialDisplaySize,
-                                                        frameRate: host.streamFrameRate,
-                                                        videoBitrateKbps: host.videoBitrateKbps,
-                                                        secondDisplaySize: host.secondDisplaySize)
+                                    client.resumeDesktop(for: host)
                                 } label: {
                                     Label("Retry Session", systemImage: "arrow.clockwise")
                                         .frame(minWidth: 120)
@@ -161,13 +153,7 @@ struct HostDetailView: View {
     }
 
     private var isSessionActive: Bool {
-        guard client.activeHostID == host.id else { return false }
-        switch client.phase {
-        case .startingSession, .frameReceived, .streaming:
-            return true
-        default:
-            return false
-        }
+        client.activeHostID == host.id && client.hasActiveDesktopSession
     }
 
     private var activeSessionElsewhere: Bool {
@@ -175,13 +161,7 @@ struct HostDetailView: View {
     }
 
     private var isAnySessionActive: Bool {
-        if client.isClosingSession { return true }
-        switch client.phase {
-        case .startingSession, .frameReceived, .streaming:
-            return true
-        default:
-            return false
-        }
+        client.isClosingSession || client.hasActiveDesktopSession
     }
 
     @ViewBuilder

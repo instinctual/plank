@@ -38,12 +38,7 @@ struct PlankVisionApp: App {
     }
 
 #if PLANK_TABLET_RELAY
-    private var desktopSessionActive: Bool {
-        switch client.phase {
-        case .startingSession, .frameReceived, .streaming: true
-        default: false
-        }
-    }
+    private var desktopSessionActive: Bool { client.hasActiveDesktopSession }
 #endif
 
     var body: some Scene {
@@ -75,52 +70,16 @@ struct PlankVisionApp: App {
         // Both Host outputs share one spatial window and one stream. Open
         // Session should reveal that window, not create another stream owner.
         Window("PLANK Desktop", id: "plank-desktop") {
-            // Group is layout-transparent, so the desktop window's presentation
-            // is unchanged; it only carries the link handler.
-            Group {
-                if let hostID = client.activeHostID,
-                   let host = store.hosts.first(where: { $0.id == hostID }) {
-                    RemoteDesktopView(host: host, client: client)
-                } else {
-                    RestoredDesktopWindow()
-                }
-            }
+            PlankDesktopWindow(store: store, client: client)
 #if PLANK_TABLET_RELAY
             // A link delivered while the desktop window is front is declined
             // with an offer for after disconnect; a stroke is never interrupted.
             .onOpenURL { relayHandoff.receive($0, desktopSessionActive: desktopSessionActive) }
 #endif
         }
-        .defaultSize(width: 1280, height: 720)
+        .defaultSize(width: PlankWindowSize.defaultWidth, height: 720)
         .windowStyle(.plain)
-        .restorationBehavior(.disabled)
+        // Let visionOS restore the scene and offer Lock in Place.
         .defaultLaunchBehavior(.suppressed)
-    }
-}
-
-private struct RestoredDesktopWindow: View {
-    @Environment(\.openWindow) private var openWindow
-    @Environment(\.dismissWindow) private var dismissWindow
-
-    var body: some View {
-        ContentUnavailableView {
-            Label("Session Closed", systemImage: "display.trianglebadge.exclamationmark")
-        } description: {
-            Text("Return to PLANK to start a new workstation session.")
-        } actions: {
-            Button("Return to PLANK") { returnToBrowser() }
-                .buttonStyle(.borderedProminent)
-        }
-        .onAppear { returnToBrowser() }
-    }
-
-    private func returnToBrowser() {
-        openWindow(id: "plank-browser")
-        Task { @MainActor in
-            // visionOS cannot dismiss the app's last window, so give the
-            // browser scene time to open before closing this restored scene.
-            try? await Task.sleep(for: .milliseconds(500))
-            dismissWindow(id: "plank-desktop")
-        }
     }
 }

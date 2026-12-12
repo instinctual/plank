@@ -20,6 +20,10 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$vision/Sources/PlankVisionNetwork.swift" "$vision/Tests/PlankVisionNetworkTests.swift" \
     -o "$output/vision-network"
 "$output/vision-network"
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    "$vision/Sources/PlankWindowSize.swift" "$vision/Tests/PlankWindowSizeTests.swift" \
+    -o "$output/window-size"
+"$output/window-size"
 xcrun --sdk macosx swiftc -Onone -parse-as-library \
     "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
     "$vision/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration"

@@ -9,6 +9,7 @@ struct PlankSessionControls: View {
     @Binding var muted: Bool
     @Binding var allowWindowResizing: Bool
     @Binding var mouseSensitivity: Double
+    let resetWindowSize: () -> Void
     let onDone: () -> Void
     @Environment(\.openWindow) private var openWindow
     @State private var bitrateMbps: Double?
@@ -108,7 +109,13 @@ struct PlankSessionControls: View {
 
             Divider()
             VStack(alignment: .leading, spacing: 8) {
-                Text("Window").font(.headline)
+                HStack {
+                    Text("Window").font(.headline)
+                    Spacer()
+                    Button("Reset Window Size", action: resetWindowSize)
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("plank.reset-window-size")
+                }
                 Button {
                     onDone()
                     openWindow(id: "plank-browser")
@@ -117,7 +124,7 @@ struct PlankSessionControls: View {
                 }
                 .accessibilityIdentifier("plank.open-workstations")
                 Toggle("Allow resizing", isOn: $allowWindowResizing)
-                Text("Turn off after resizing to keep mouse control at the corners.")
+                Text("The size is saved for this bookmark. Turn off resizing to keep mouse control at the corners.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

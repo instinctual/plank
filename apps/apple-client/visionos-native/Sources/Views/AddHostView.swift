@@ -4,7 +4,6 @@ struct AddHostView: View {
     private enum Field: Hashable { case name, address, port, frameRate }
 
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.dismissWindow) private var dismissWindow
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
     let editingHost: HostBookmark?
@@ -63,13 +62,7 @@ struct AddHostView: View {
     }
 
     private var isSessionActive: Bool {
-        if client.isClosingSession { return true }
-        switch client.phase {
-        case .startingSession, .frameReceived, .streaming:
-            return true
-        default:
-            return false
-        }
+        client.isClosingSession || client.hasActiveDesktopSession
     }
 
     var body: some View {
@@ -196,6 +189,7 @@ struct AddHostView: View {
             ) {
                 Button("Remove Workstation", role: .destructive) {
                     guard let editingHost, !isSessionActive else { return }
+                    PlankWindowSize.reset(editingHost.id)
                     store.remove(editingHost)
                     dismiss()
                 }
@@ -235,11 +229,7 @@ struct AddHostView: View {
         guard !saving else { return }
         saving = true
         Task { @MainActor in
-            let closesCurrentSession = client.requiresSessionCloseForBookmark(edited)
             await client.closeSessionForBookmarkChange(edited)
-            if closesCurrentSession && client.activeHostID == nil {
-                dismissWindow(id: "plank-desktop")
-            }
             store.update(edited)
             pendingEdit = nil
             saving = false

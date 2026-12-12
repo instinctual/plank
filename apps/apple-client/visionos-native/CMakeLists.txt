@@ -23,12 +23,14 @@ add_executable(PlankVision MACOSX_BUNDLE
     ${PLANK_APPLE_CORE_SOURCES}
     Sources/PlankVisionApp.swift
     Sources/PlankVisionNetwork.swift
+    Sources/PlankWindowSize.swift
     ../shared/Input/PlankControlKeyOwnership.swift
     ${PLANK_APPLE_SHARED}/Services/PlankAudioOutput.swift
     ${PLANK_APPLE_SHARED}/Services/PlankMouseCapture.swift
     Sources/Views/AddHostView.swift
     Sources/Views/HostBrowserView.swift
     Sources/Views/HostDetailView.swift
+    Sources/Views/PlankDesktopWindow.swift
     Sources/Views/PlankSessionControls.swift
     Sources/Views/PlankMetalVideoView.swift
     Sources/Views/RemoteDesktopView.swift

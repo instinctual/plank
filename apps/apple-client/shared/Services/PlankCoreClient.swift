@@ -834,7 +834,14 @@ final class PlankCoreClient: ObservableObject {
 #endif
             }
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, streamGeneration == generation else { return }
+            // Invalidate queued frame, cursor and Relay callbacks before showing
+            // retry controls. A late frame must never revive a failed session.
+            streamGeneration = UUID()
+            inputQueue.stop()
+#if PLANK_PENCIL_RELAY_RECEIVER
+            pencilRelay.endDesktop()
+#endif
 #if PLANK_TABLET_RELAY
             sessionTabletBridge.close(reason: .upstreamSessionFailure)
             tabletRelayStatus = "Tablet link idle; start a desktop session to connect."
@@ -847,6 +854,7 @@ final class PlankCoreClient: ObservableObject {
             sessionTopology = nil
             sessionLocalDisplayLayout = nil
             latestFrame = nil; frameDimensions = nil
+            remoteCursor = nil; remoteCursorShape = nil
             videoSurfaces.frame(nil); videoSurfaces.cursor(nil); videoSurfaces.shape(nil)
             phase = .failed(Self.message(for: error))
         }
