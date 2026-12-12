@@ -112,7 +112,7 @@ final class PlankPencilRelayPeer: @unchecked Sendable {
     @discardableResult func offer(_ message: PlankPencilMessage) -> Bool {
         // The caller commits key ownership only after this admission. Reject
         // malformed or oversized batches before the asynchronous encoder runs.
-        guard (try? message.encoded()) != nil else { return false }
+        guard message.isValid else { return false }
         let result = outgoing.offer(message)
         if result.wake { queue.async { [self] in pump() } }
         return result.accepted

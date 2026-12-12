@@ -41,9 +41,7 @@ import Combine
     }
     private func offerControlKeys(_ events: [PlankControlKeyEvent]) -> Bool {
         guard !events.isEmpty else { return true }
-        guard let peer, peer.offer(.keys(events.map {
-            PlankPencilKeyEvent(code:$0.code,pressed:$0.pressed,modifiers:$0.modifiers)
-        })) else { peer?.close(); active = false; return false }
+        guard let peer, peer.offer(.keys(events)) else { peer?.close(); active = false; return false }
         return true
     }
     func beginControl(owner: UUID,binding: PlankControlBinding) -> Bool {

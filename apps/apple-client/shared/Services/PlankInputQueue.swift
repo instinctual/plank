@@ -149,7 +149,7 @@ final class PlankInputQueue: @unchecked Sendable {
     // batch adds no partial key state to the sender queue.
     func offerControlKeys(_ batch: [PlankControlKeyEvent]) -> Bool {
         guard batch.count <= 256,
-              batch.allSatisfy({ PlankControlKeyCatalog.supports($0.code) && $0.modifiers <= 15 }) else { return false }
+              batch.allSatisfy(\.isValid) else { return false }
         lock.lock()
         guard !stopped else { lock.unlock(); return false }
         // Adding/removing a duplicate owner may need no Host edge. Existing
@@ -158,7 +158,9 @@ final class PlankInputQueue: @unchecked Sendable {
         guard events.count <= 256 - batch.count else { lock.unlock(); return false }
         let shouldWake = events.isEmpty
         if shouldWake { oldestEnqueueTime = DispatchTime.now().uptimeNanoseconds }
-        events.append(contentsOf:batch.map { .key(code:$0.code,pressed:$0.pressed,modifiers:$0.modifiers) })
+        for edge in batch {
+            events.append(.key(code: edge.code, pressed: edge.pressed, modifiers: edge.modifiers))
+        }
         highWaterDepth = max(highWaterDepth,events.count)
         lock.unlock()
         if shouldWake { wakeupContinuation.yield(()) }

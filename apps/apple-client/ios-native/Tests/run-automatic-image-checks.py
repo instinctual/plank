@@ -46,9 +46,8 @@ enum PlankPencilRelayKeys {
 }
 struct PlankPencilSessionBinding:Sendable,Equatable { let peerKey:Data,transcriptHash:Data }
 struct PlankNormalizedPen:Sendable { let phase:Int }
-struct PlankPencilKeyEvent:Sendable,Equatable { let code:UInt16,pressed:Bool,modifiers:UInt8 }
 enum PlankPencilMessage:Sendable {
-    case configuration(Int,Int,Bool), pen(PlankNormalizedPen), keys([PlankPencilKeyEvent]), rightClick(x:Float,y:Float)
+    case configuration(Int,Int,Bool), pen(PlankNormalizedPen), keys([PlankControlKeyEvent]), rightClick(x:Float,y:Float)
 }
 enum PlankPencilEvent:Sendable { case ready,verification(String),messagesAvailable,ended(String) }
 @MainActor final class PlankPencilIncoming {

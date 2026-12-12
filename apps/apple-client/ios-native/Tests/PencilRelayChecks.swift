@@ -11,6 +11,21 @@ import Foundation
             rejects { _ = try PlankPencilMessage.decode(wrong) }
             rejects { _ = try PlankPencilMessage.decode(message.encoded() + Data([0])) }
         }
+        // Compare against independent PLPN v3 bytes, so changing the encoder
+        // and decoder together cannot conceal a wire-format change.
+        let hoverBytes = try PlankPencilMessage.pen(hover).encoded()
+        precondition(hoverBytes == Data([0x50,0x4c,0x50,0x4e,3,2,0,
+            0,0,0,0x3f, 0,0,0x80,0x3f, 0,0,0x80,0x3e, 45,0x67,1]))
+        for (offset, value) in [(10, 0x7f), (19, 91), (19, 255), (20, 0x68)] {
+            var bad = hoverBytes
+            bad[offset] = UInt8(value)
+            rejects { _ = try PlankPencilMessage.decode(bad) }
+        }
+        var unknown = hover
+        unknown.tilt = 255
+        unknown.rotation = 65535
+        let decodedUnknown = try PlankPencilMessage.decode(PlankPencilMessage.pen(unknown).encoded())
+        precondition(decodedUnknown == .pen(unknown))
         for invalid in [Float.nan,Float.infinity,-0.01,1.01] {
             var p = down; p.x = invalid; rejects { _ = try PlankPencilMessage.pen(p).encoded() }
         }
@@ -25,15 +40,22 @@ import Foundation
         rejects { _ = try PlankPencilMessage.decode(Data([0x50,0x4c,0x50,0x4e,3,7,0x10,0,2])) }
         // Generic key chords are one ordered frame; never fall back to only
         // their supported modifiers when a trigger or count is invalid.
-        let chord: [PlankPencilKeyEvent] = [.init(code:0x11,pressed:true,modifiers:2),.init(code:0x5A,pressed:true,modifiers:2),
+        let chord: [PlankControlKeyEvent] = [.init(code:0x11,pressed:true,modifiers:2),.init(code:0x5A,pressed:true,modifiers:2),
             .init(code:0x5A,pressed:false,modifiers:2),.init(code:0x11,pressed:false,modifiers:0)]
-        let decodedChord = try PlankPencilMessage.decode(PlankPencilMessage.keys(chord).encoded()); assert(decodedChord == .keys(chord))
+        let chordBytes = try PlankPencilMessage.keys(chord).encoded()
+        precondition(chordBytes == Data([0x50,0x4c,0x50,0x4e,3,8,4,
+            0x11,0,1,2, 0x5a,0,1,2, 0x5a,0,0,2, 0x11,0,0,0]))
+        let decodedChord = try PlankPencilMessage.decode(chordBytes)
+        precondition(decodedChord == .keys(chord))
         rejects { _ = try PlankPencilMessage.keys([]).encoded() }
         rejects { _ = try PlankPencilMessage.keys([.init(code:0xFFFF,pressed:true)]).encoded() }
         rejects { _ = try PlankPencilMessage.keys([.init(code:0x41,pressed:true,modifiers:16)]).encoded() }
         rejects { _ = try PlankPencilMessage.keys(Array(repeating:chord[0],count:49)).encoded() }
-        var malformed = try PlankPencilMessage.keys(chord).encoded(); malformed[9] = 2
-        rejects { _ = try PlankPencilMessage.decode(malformed) }
+        for (offset, value) in [(8, 255), (9, 2), (10, 16)] {
+            var malformed = chordBytes
+            malformed[offset] = UInt8(value)
+            rejects { _ = try PlankPencilMessage.decode(malformed) }
+        }
         var generic = PlankPencilKeyState()
         try generic.accept(chord); assert(generic.held.isEmpty)
         try generic.accept([.init(code:0x41,pressed:true)])
@@ -46,7 +68,7 @@ import Foundation
         let cancelled = generic.retire()
         assert(cancelled.first == .init(code:0x5A,pressed:false,modifiers:3))
         assert(cancelled.last?.modifiers == 0 && generic.held.isEmpty)
-        let maximumBatch = PlankControlKeyCatalog.entries.prefix(48).map { PlankPencilKeyEvent(code:$0.code,pressed:true) }
+        let maximumBatch = PlankControlKeyCatalog.entries.prefix(48).map { PlankControlKeyEvent(code:$0.code,pressed:true) }
         let maximumMessage = PlankPencilMessage.keys(maximumBatch)
         let maximumDecoded = try PlankPencilMessage.decode(maximumMessage.encoded())
         let maximumSize = try maximumMessage.encoded().count
@@ -92,16 +114,15 @@ import Foundation
         rejects { try state.accept(move) } // Retired contact requires a fresh down.
         try state.accept(down); try state.accept(up)
         let atomicSender = PlankInputQueue()
-        let queueChord = chord.map { PlankControlKeyEvent(code:$0.code,pressed:$0.pressed,modifiers:$0.modifiers) }
         for _ in 0..<255 { atomicSender.append(.key(code:0x41,pressed:true,modifiers:0)) }
-        assert(!atomicSender.offerControlKeys(queueChord))
+        assert(!atomicSender.offerControlKeys(chord))
         assert(atomicSender.drain().count == 255, "Rejected chord cannot enqueue a prefix")
-        assert(atomicSender.offerControlKeys(queueChord))
+        assert(atomicSender.offerControlKeys(chord))
         let admitted = atomicSender.drain().compactMap { event -> PlankControlKeyEvent? in
             guard case let .key(code,pressed,modifiers) = event else { return nil }
             return .init(code:code,pressed:pressed,modifiers:modifiers)
         }
-        assert(admitted == queueChord)
+        assert(admitted == chord)
         let completeKeyboard = PlankControlKeyCatalog.entries.map { PlankControlKeyEvent(code:$0.code,pressed:false) }
         assert(completeKeyboard.count > PlankPencilProtocol.maximumKeyEdges)
         assert(atomicSender.offerControlKeys(completeKeyboard), "Direct cleanup may retire more keys than a sharing frame")
@@ -110,7 +131,7 @@ import Foundation
         assert(atomicSender.offerControlKeys([]), "An ownership-only transaction requires no queue capacity")
         assert(!atomicSender.offerControlKeys([.init(code:0x41,pressed:false)]))
         assert(atomicSender.drain().count == 257)
-        atomicSender.stop(); assert(!atomicSender.offerControlKeys(queueChord) && !atomicSender.offerControlKeys([]))
+        atomicSender.stop(); assert(!atomicSender.offerControlKeys(chord) && !atomicSender.offerControlKeys([]))
 #if PLANK_PENCIL_RELAY_RECEIVER
         let sender = PlankInputQueue()
         assert(sender.offerPencilRelayPen(down))

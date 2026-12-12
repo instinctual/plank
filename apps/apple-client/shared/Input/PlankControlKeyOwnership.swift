@@ -60,6 +60,7 @@ struct PlankControlKeyEvent: Equatable, Sendable {
     let code: UInt16
     let pressed: Bool
     let modifiers: UInt8
+    var isValid: Bool { PlankControlKeyCatalog.supports(code) && modifiers <= 15 }
     init(code: UInt16, pressed: Bool, modifiers: UInt8 = 0) {
         self.code = code; self.pressed = pressed; self.modifiers = modifiers
     }
@@ -195,26 +196,6 @@ struct PlankControlKeyOwnership {
     }
     func canApply(_ change: Change) -> Bool {
         change.ledgerID == ledgerID && change.revision == revision && revision != .max
-    }
-    @discardableResult mutating func begin(owner: Owner, binding: PlankControlBinding, admit: ([Event]) -> Bool) -> Bool {
-        guard let change = previewBegin(owner:owner,binding:binding), admit(change.events) else { return false }
-        return apply(change)
-    }
-    @discardableResult mutating func end(owner: Owner, admit: ([Event]) -> Bool) -> Bool {
-        guard let change = previewEnd(owner:owner), admit(change.events) else { return false }
-        return apply(change)
-    }
-    @discardableResult mutating func tap(binding: PlankControlBinding, admit: ([Event]) -> Bool) -> Bool {
-        guard let change = previewTap(binding:binding), admit(change.events) else { return false }
-        return apply(change)
-    }
-    @discardableResult mutating func retireControls(admit: ([Event]) -> Bool) -> Bool {
-        guard let change = previewRetireControls(), admit(change.events) else { return false }
-        return apply(change)
-    }
-    @discardableResult mutating func retireAll(admit: ([Event]) -> Bool) -> Bool {
-        guard let change = previewRetireAll(), admit(change.events) else { return false }
-        return apply(change)
     }
 }
 

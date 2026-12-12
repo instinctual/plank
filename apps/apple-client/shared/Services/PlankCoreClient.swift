@@ -106,14 +106,13 @@ final class PlankCoreClient: ObservableObject {
 #if PLANK_PENCIL_RELAY_RECEIVER
     lazy var pencilRelay = PlankPencilRelayReceiver(client: self)
     private var pencilKeyOwnership = PlankPencilKeyOwnership()
-    func sendPencilRelayKeys(_ batch: [PlankPencilKeyEvent]) -> Bool {
+    func sendPencilRelayKeys(_ batch: [PlankControlKeyEvent]) -> Bool {
         guard pencilRelayCanDraw, pencilRelay.ownsPen,
-              (try? PlankPencilMessage.keys(batch).encoded()) != nil else { return false }
+              PlankPencilMessage.keys(batch).isValid else { return false }
         // Publish the ledger only after every ordered edge has queue capacity.
         var next = pencilKeyOwnership
-        let events = batch.compactMap { edge -> PlankControlKeyEvent? in
-            guard let value = next.update(code:edge.code,pressed:edge.pressed,modifiers:edge.modifiers,source:.pad) else { return nil }
-            return .init(code:value.code,pressed:value.pressed,modifiers:value.modifiers)
+        let events = batch.compactMap { edge in
+            next.update(code: edge.code, pressed: edge.pressed, modifiers: edge.modifiers, source: .pad)
         }
         guard inputQueue.offerControlKeys(events) else { return false }
         pencilKeyOwnership = next; return true

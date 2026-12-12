@@ -336,11 +336,11 @@ struct PlankDiscoveredPencilPad: Identifiable, Sendable {
               ms(flow.lastDrainNanos), ms(flow.maxDrainNanos), flow.maxDrainMessages,
               incoming.depth, ms(incoming.oldestAgeNanos), ms(incoming.headValueAgeNanos))
     }
-    private func deliverKeys(_ batch: [PlankPencilKeyEvent], to client: PlankCoreClient) throws {
+    private func deliverKeys(_ batch: [PlankControlKeyEvent], to client: PlankCoreClient) throws {
         // The authenticated peer already checked balanced edges. Ups from a
         // down received while unfocused have no delivered owner to release.
         var next = deliveredKeys
-        var accepted: [PlankPencilKeyEvent] = []
+        var accepted: [PlankControlKeyEvent] = []
         for edge in batch {
             if !edge.pressed, !next.held.contains(edge.code) { continue }
             try next.accept([edge]); accepted.append(edge)

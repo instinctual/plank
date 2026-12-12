@@ -14,8 +14,8 @@ final class PencilSocketCheck: @unchecked Sendable {
         let down = PlankNormalizedPen(phase:.down,x:0.2,y:0.3,pressureOrDistance:0.7,tilt:0,rotation:0)
         var move = down; move.phase = .move; move.x = 0.9
         var up = move; up.phase = .up; up.pressureOrDistance = 0
-        let maximumDown = PlankControlKeyCatalog.entries.prefix(48).map { PlankPencilKeyEvent(code:$0.code,pressed:true) }
-        let maximumUp = maximumDown.reversed().map { PlankPencilKeyEvent(code:$0.code,pressed:false) }
+        let maximumDown = PlankControlKeyCatalog.entries.prefix(48).map { PlankControlKeyEvent(code:$0.code,pressed:true) }
+        let maximumUp = maximumDown.reversed().map { PlankControlKeyEvent(code:$0.code,pressed:false) }
         return [.keys([.init(code:0x10,pressed:true,modifiers:1),.init(code:0x20,pressed:true,modifiers:1)]),
             .pen(down),.pen(move),.pen(up),
             .keys([.init(code:0x20,pressed:false,modifiers:1),.init(code:0x10,pressed:false)]),

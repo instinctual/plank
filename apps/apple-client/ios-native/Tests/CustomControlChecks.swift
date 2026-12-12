@@ -1,6 +1,13 @@
 import Foundation
 import CoreGraphics
 
+private extension PlankControlKeyOwnership {
+    mutating func admit(_ change: Change?, when accept: ([Event]) -> Bool) -> Bool {
+        guard let change, accept(change.events) else { return false }
+        return apply(change)
+    }
+}
+
 @main enum CustomControlChecks {
     static func main() throws {
         try modelChecks()
@@ -674,55 +681,55 @@ import CoreGraphics
             Event(code:0x11,pressed:true,modifiers:3),Event(code:0x5A,pressed:true,modifiers:3)])
         precondition(ledger.apply(down))
         precondition(!ledger.apply(down), "A preview is applied once")
-        precondition(ledger.begin(owner:.control(second),binding:combo,admit:{ $0.isEmpty }))
-        precondition(ledger.end(owner:.control(first),admit:{ $0.isEmpty }))
+        precondition(ledger.admit(ledger.previewBegin(owner:.control(second),binding:combo), when: { $0.isEmpty }))
+        precondition(ledger.admit(ledger.previewEnd(owner:.control(first)), when: { $0.isEmpty }))
         let up = ledger.previewEnd(owner:.control(second))!
         precondition(up.events == [Event(code:0x5A,pressed:false,modifiers:3),
             Event(code:0x11,pressed:false,modifiers:1),Event(code:0x10,pressed:false,modifiers:0)])
         precondition(ledger.apply(up) && ledger.heldCodes.isEmpty)
-        precondition(!ledger.begin(owner:.control(first),binding:combo,admit:{ _ in false }))
+        precondition(!ledger.admit(ledger.previewBegin(owner:.control(first),binding:combo), when: { _ in false }))
         precondition(ledger.heldCodes.isEmpty && ledger.controlOwners.isEmpty, "Rejected admission is wholly inert")
-        precondition(ledger.begin(owner:.control(first),binding:combo,admit:{ _ in true }))
+        precondition(ledger.admit(ledger.previewBegin(owner:.control(first),binding:combo), when: { _ in true }))
         let tap = ledger.previewTap(binding:.init(code:0x41,modifiers:2))!
         precondition(tap.events == [Event(code:0x41,pressed:true,modifiers:3),Event(code:0x41,pressed:false,modifiers:3)])
         precondition(ledger.apply(tap) && ledger.heldCodes == [0x10,0x11,0x5A])
-        precondition(ledger.tap(binding:combo,admit:{ $0.isEmpty }), "Do not manufacture a key release for a held trigger")
-        precondition(ledger.end(owner:.control(first),admit:{ _ in true }))
+        precondition(ledger.admit(ledger.previewTap(binding:combo), when: { $0.isEmpty }), "Do not manufacture a key release for a held trigger")
+        precondition(ledger.admit(ledger.previewEnd(owner:.control(first)), when: { _ in true }))
         let hardware = ledger.previewHardware(code:0x20,pressed:true,modifiers:0)!
         precondition(ledger.apply(hardware))
-        precondition(ledger.begin(owner:.control(first),binding:.init(code:0x20),admit:{ $0.isEmpty }))
+        precondition(ledger.admit(ledger.previewBegin(owner:.control(first),binding:.init(code:0x20)), when: { $0.isEmpty }))
         let repeatKey = ledger.previewHardware(code:0x20,pressed:true,modifiers:0)!
         precondition(repeatKey.events == [Event(code:0x20,pressed:true)])
         precondition(ledger.apply(repeatKey))
         let hardwareUp = ledger.previewHardware(code:0x20,pressed:false,modifiers:0)!
         precondition(hardwareUp.events.isEmpty && ledger.apply(hardwareUp))
-        precondition(ledger.end(owner:.control(first),admit:{ $0 == [Event(code:0x20,pressed:false)] }))
+        precondition(ledger.admit(ledger.previewEnd(owner:.control(first)), when: { $0 == [Event(code:0x20,pressed:false)] }))
         // Hardware + two fingers share Shift. Lifting either owner is balanced.
         precondition(ledger.apply(ledger.previewHardware(code:0x10,pressed:true,modifiers:1)!))
-        precondition(ledger.begin(owner:.control(first),binding:.init(code:0x10),admit:{ $0.isEmpty }))
-        precondition(ledger.begin(owner:.control(second),binding:.init(code:0x10),admit:{ $0.isEmpty }))
-        precondition(ledger.retireControls(admit:{ $0.isEmpty }))
+        precondition(ledger.admit(ledger.previewBegin(owner:.control(first),binding:.init(code:0x10)), when: { $0.isEmpty }))
+        precondition(ledger.admit(ledger.previewBegin(owner:.control(second),binding:.init(code:0x10)), when: { $0.isEmpty }))
+        precondition(ledger.admit(ledger.previewRetireControls(), when: { $0.isEmpty }))
         precondition(ledger.controlOwners.isEmpty && ledger.heldCodes == [0x10])
         let hardwareShiftUp = ledger.previewHardware(code:0x10,pressed:false,modifiers:1)!
         precondition(hardwareShiftUp.events == [Event(code:0x10,pressed:false)], "Stale original flags cannot retain released Shift")
         precondition(ledger.apply(hardwareShiftUp))
         precondition(ledger.previewHardware(code:0x10,pressed:false,modifiers:0) == nil)
-        precondition(ledger.begin(owner:.control(first),binding:.init(code:0x5A,modifiers:8),admit:{ _ in true }))
+        precondition(ledger.admit(ledger.previewBegin(owner:.control(first),binding:.init(code:0x5A,modifiers:8)), when: { _ in true }))
         let release = ledger.previewRetireAll()!
         precondition(release.events.map(\.code) == [0x5A,0x5B] && release.events.allSatisfy { !$0.pressed })
         precondition(ledger.apply(release) && ledger.heldCodes.isEmpty)
         let stale = ledger.previewBegin(owner:.control(first),binding:.init(code:0x41))!
-        precondition(ledger.tap(binding:.init(code:0x42),admit:{ _ in true }))
+        precondition(ledger.admit(ledger.previewTap(binding:.init(code:0x42)), when: { _ in true }))
         precondition(!ledger.apply(stale), "A delayed preview cannot overwrite a newer hold")
         var other = PlankControlKeyOwnership()
         let foreign = PlankControlKeyOwnership().previewBegin(owner:.control(UUID()),binding:.init(code:0x41))!
         precondition(!other.apply(foreign))
         precondition(ledger.previewBegin(owner:.control(UUID()),binding:.init(code:0xFFFF)) == nil)
         for _ in 0..<PlankControlKeyOwnership.maximumOwners {
-            precondition(ledger.begin(owner:.control(UUID()),binding:.init(code:0x41),admit:{ _ in true }))
+            precondition(ledger.admit(ledger.previewBegin(owner:.control(UUID()),binding:.init(code:0x41)), when: { _ in true }))
         }
-        precondition(!ledger.begin(owner:.control(UUID()),binding:.init(code:0x42),admit:{ _ in true }))
-        precondition(ledger.retireAll(admit:{ $0 == [Event(code:0x41,pressed:false)] }))
+        precondition(!ledger.admit(ledger.previewBegin(owner:.control(UUID()),binding:.init(code:0x42)), when: { _ in true }))
+        precondition(ledger.admit(ledger.previewRetireAll(), when: { $0 == [Event(code:0x41,pressed:false)] }))
     }
     private static func receiverChecks() {
         var receiver = PlankPencilKeyOwnership()

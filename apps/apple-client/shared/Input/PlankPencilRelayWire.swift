@@ -8,56 +8,58 @@ enum PlankPencilProtocol {
     static let wireVersion: UInt8 = 3
     static let maximumKeyEdges = 48
 }
-struct PlankPencilKeyEvent: Sendable, Equatable {
-    let code: UInt16
-    let pressed: Bool
-    let modifiers: UInt8
-    init(code: UInt16, pressed: Bool, modifiers: UInt8 = 0) {
-        self.code = code; self.pressed = pressed; self.modifiers = modifiers
-    }
-}
 // Independent, versioned normalized source. No HID descriptor or Wacom identity.
 enum PlankPencilMessage: Sendable, Equatable {
     case configuration(width: UInt32, height: UInt32, active: Bool)
     case pen(PlankNormalizedPen)
     case rightClick(x: Float, y: Float)
     case modifier(PlankPencilModifier, pressed: Bool)
-    case keys([PlankPencilKeyEvent])
+    case keys([PlankControlKeyEvent])
     case ping, pong, end
 
     var replaceablePhase: PlankNormalizedPen.Phase? {
         guard case let .pen(p) = self, p.phase == .hover || p.phase == .move else { return nil }
         return p.phase
     }
+    // Validate at admission and decoding without creating a throwaway packet.
+    // The encoder checks the same rules before writing the real packet.
+    var isValid: Bool {
+        func unit(_ value: Float) -> Bool { value.isFinite && (0...1).contains(value) }
+        switch self {
+        case let .configuration(w, h, _):
+            return (2...65536).contains(w) && (2...65536).contains(h)
+        case let .pen(p):
+            return unit(p.x) && unit(p.y) && unit(p.pressureOrDistance) &&
+                ((p.tilt <= 90 && p.rotation < 360) || (p.tilt == 255 && p.rotation == 65535)) &&
+                (p.phase == .down || p.phase == .move || p.phase == .hover || p.pressureOrDistance == 0)
+        case let .rightClick(x, y): return unit(x) && unit(y)
+        case let .keys(events):
+            return !events.isEmpty && events.count <= PlankPencilProtocol.maximumKeyEdges &&
+                events.allSatisfy(\.isValid)
+        case .modifier, .ping, .pong, .end: return true
+        }
+    }
+
     func encoded() throws -> Data {
+        guard isValid else { throw PlankPencilWireError.invalid }
         var out = Data([0x50, 0x4c, 0x50, 0x4e, PlankPencilProtocol.wireVersion])
         func u32(_ value: UInt32) { for n in 0..<4 { out.append(UInt8(truncatingIfNeeded: value >> (8*n))) } }
-        func scalar(_ value: Float) throws {
-            guard value.isFinite, (0...1).contains(value) else { throw PlankPencilWireError.invalid }
-            u32(value.bitPattern)
-        }
         switch self {
         case let .configuration(w,h,active):
-            guard (2...65536).contains(w), (2...65536).contains(h) else { throw PlankPencilWireError.invalid }
             out.append(1); u32(w); u32(h); out.append(active ? 1 : 0)
         case let .pen(p):
-            guard p.tilt <= 90 || p.tilt == 255, p.rotation < 360 || p.rotation == 65535,
-                  (p.tilt == 255) == (p.rotation == 65535),
-                  [.down,.move,.hover].contains(p.phase) || p.pressureOrDistance == 0 else { throw PlankPencilWireError.invalid }
             out.append(2); out.append(p.phase.rawValue)
-            try scalar(p.x); try scalar(p.y); try scalar(p.pressureOrDistance)
+            u32(p.x.bitPattern); u32(p.y.bitPattern); u32(p.pressureOrDistance.bitPattern)
             out.append(p.tilt); out.append(UInt8(truncatingIfNeeded:p.rotation)); out.append(UInt8(p.rotation >> 8))
-        case let .rightClick(x,y): out.append(3); try scalar(x); try scalar(y)
+        case let .rightClick(x,y): out.append(3); u32(x.bitPattern); u32(y.bitPattern)
         case .ping: out.append(4)
         case .pong: out.append(5)
         case .end: out.append(6)
         case let .modifier(key,pressed):
             out.append(7); out.append(UInt8(truncatingIfNeeded:key.rawValue)); out.append(UInt8(key.rawValue >> 8)); out.append(pressed ? 1 : 0)
         case let .keys(events):
-            guard !events.isEmpty, events.count <= PlankPencilProtocol.maximumKeyEdges else { throw PlankPencilWireError.invalid }
             out.append(8); out.append(UInt8(events.count))
             for event in events {
-                guard PlankControlKeyCatalog.supports(event.code), event.modifiers <= 15 else { throw PlankPencilWireError.invalid }
                 out.append(UInt8(truncatingIfNeeded:event.code)); out.append(UInt8(event.code >> 8))
                 out.append(event.pressed ? 1 : 0); out.append(event.modifiers)
             }
@@ -87,7 +89,8 @@ enum PlankPencilMessage: Sendable, Equatable {
         case (8, _):
             guard b.count >= 7, b[6] > 0, Int(b[6]) <= PlankPencilProtocol.maximumKeyEdges,
                   b.count == 7 + Int(b[6])*4 else { throw PlankPencilWireError.invalid }
-            var events: [PlankPencilKeyEvent] = []
+            var events: [PlankControlKeyEvent] = []
+            events.reserveCapacity(Int(b[6]))
             for i in stride(from:7,to:b.count,by:4) {
                 guard b[i+2] <= 1 else { throw PlankPencilWireError.invalid }
                 events.append(.init(code:UInt16(b[i]) | UInt16(b[i+1]) << 8,pressed:b[i+2] == 1,modifiers:b[i+3]))
@@ -95,7 +98,7 @@ enum PlankPencilMessage: Sendable, Equatable {
             result = .keys(events)
         default: throw PlankPencilWireError.invalid
         }
-        _ = try result.encoded() // Same finite/range rules in both directions.
+        guard result.isValid else { throw PlankPencilWireError.invalid }
         return result
     }
 }
@@ -105,8 +108,8 @@ enum PlankPencilWireError: Error { case invalid, overflow, storage, crypto }
 // prevents legacy modifier and expanded key frames from double-owning one key.
 struct PlankPencilKeyState {
     private(set) var held = Set<UInt16>()
-    mutating func accept(_ events: [PlankPencilKeyEvent]) throws {
-        _ = try PlankPencilMessage.keys(events).encoded()
+    mutating func accept(_ events: [PlankControlKeyEvent]) throws {
+        guard PlankPencilMessage.keys(events).isValid else { throw PlankPencilWireError.invalid }
         var next = held
         for event in events {
             if event.pressed {
@@ -117,7 +120,7 @@ struct PlankPencilKeyState {
         }
         held = next
     }
-    mutating func retire() -> [PlankPencilKeyEvent] {
+    mutating func retire() -> [PlankControlKeyEvent] {
         let ordered = held.sorted {
             let left = PlankControlKeyCatalog.modifierMask($0), right = PlankControlKeyCatalog.modifierMask($1)
             return left == right ? $0 < $1 : (left == 0 || (right != 0 && left > right))
@@ -125,7 +128,7 @@ struct PlankPencilKeyState {
         return ordered.map { code in
             held.remove(code)
             let mask = held.reduce(UInt8(0)) { $0 | PlankControlKeyCatalog.modifierMask($1) }
-            return PlankPencilKeyEvent(code:code,pressed:false,modifiers:mask)
+            return PlankControlKeyEvent(code:code,pressed:false,modifiers:mask)
         }
     }
 }
@@ -134,7 +137,7 @@ struct PlankPencilStrokeState {
     private(set) var touching = false
     private var last: PlankNormalizedPen?
     mutating func accept(_ packet: PlankNormalizedPen) throws {
-        _ = try PlankPencilMessage.pen(packet).encoded()
+        guard PlankPencilMessage.pen(packet).isValid else { throw PlankPencilWireError.invalid }
         switch packet.phase {
         case .down: guard !touching else { throw PlankPencilWireError.invalid }; touching = true
         case .move: guard touching else { throw PlankPencilWireError.invalid }

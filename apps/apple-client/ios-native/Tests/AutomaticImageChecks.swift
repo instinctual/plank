@@ -26,7 +26,7 @@ import Foundation
         var order:[String]=[]
         pad.onRetire={ order.append(image.imageSessionActive ? "retire-image" : "retire-pad") }
         pad.onLayout={
-            let releases=pen.sent.flatMap { message->[PlankPencilKeyEvent] in if case let .keys(keys)=message { return keys }; return [] }
+            let releases=pen.sent.flatMap { message->[PlankControlKeyEvent] in if case let .keys(keys)=message { return keys }; return [] }
             precondition(releases.last?.pressed == false,"Key release must precede new geometry")
             order.append(image.imageSessionActive ? "layout-image" : "layout-pad")
         }
