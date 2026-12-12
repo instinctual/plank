@@ -2,7 +2,7 @@ import Foundation
 
 /// Window lifecycle and network failure callbacks may arrive in either order
 /// after suspension. This state never survives a closed window or app launch.
-struct PlankSleepRecovery {
+struct PlankSessionRecovery {
     typealias Instant = ContinuousClock.Instant
     static let lifetime: Duration = .seconds(300)
     private var inactiveSince: Instant?
@@ -11,7 +11,9 @@ struct PlankSleepRecovery {
     private var returned: Instant?
     private var backgrounded = false
     private var grant: PlankWakeGrant?
-    private(set) var waiting = false
+    private enum Interruption { case network, sleep }
+    private var interruption: Interruption?
+    var waiting: Bool { interruption != nil }
     var issued: Bool { grant != nil || waiting }
 
     mutating func begin(_ value: PlankWakeGrant?) {
@@ -21,7 +23,7 @@ struct PlankSleepRecovery {
             backgrounded = false
         }
         returned = nil
-        waiting = false
+        interruption = nil
     }
 
     mutating func away(background: Bool, now: Instant) {
@@ -58,18 +60,31 @@ struct PlankSleepRecovery {
     /// A suspended app can learn about a lost connection either before the
     /// expiry timer fires or after waking up with the deadline already past.
     func signInMessage(now: Instant) -> String {
+        if interruption == .network, let deadline, now >= deadline {
+            return "PLANK couldn’t reconnect within five minutes. Sign in again to continue."
+        }
         if issued, let deadline, now >= deadline, waiting || duringWake(now) {
             return "Your session timed out while you were away. Sign in again to reconnect."
         }
         if waiting {
             return "PLANK couldn’t resume your desktop. Sign in again to reconnect."
         }
-        return "The connection to your workstation was lost. Sign in again to reconnect."
+        return "This session can’t reconnect automatically. Sign in again to continue."
     }
 
     mutating func lost(now: Instant) -> Bool {
-        guard grant != nil, let deadline, now < deadline, !waiting, duringWake(now) else { return false }
-        waiting = true
+        guard grant != nil, !waiting else { return false }
+        if duringWake(now) {
+            // Sleep already used part (or all) of the recovery time. The
+            // receiver may report that loss just after the window awakens.
+            guard let deadline, now < deadline else { return false }
+            interruption = .sleep
+        } else {
+            // An active stream can lose its route without any scene change.
+            // An unrelated earlier focus change must not shorten this wait.
+            deadline = now.advanced(by: Self.lifetime)
+            interruption = .network
+        }
         return true
     }
 

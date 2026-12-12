@@ -26,7 +26,7 @@ add_executable(PlankVision MACOSX_BUNDLE
     Sources/PlankVideoSamples.cpp
     Sources/PlankVisionMeter.cpp
     Sources/PlankSessionToolbar.swift
-    Sources/PlankSleepRecovery.swift
+    Sources/PlankSessionRecovery.swift
     Sources/PlankWindowSize.swift
     ../shared/Input/PlankControlKeyOwnership.swift
     ${PLANK_APPLE_SHARED}/Services/PlankAudioOutput.swift

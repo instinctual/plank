@@ -228,10 +228,10 @@ final class PlankCoreClient: ObservableObject {
     private(set) var activeVideo: PlankVideoSelection?
     private(set) var activePayload: UInt32?
     private(set) var activeRoute: String?
-    private var sleepRecovery = PlankSleepRecovery()
-    private var wakeTask: Task<Void, Never>?
-    private var wakeExpiry: Task<Void, Never>?
-    @Published private(set) var resumingAfterSleep = false
+    @Published private var recovery = PlankSessionRecovery()
+    private var reconnectTask: Task<Void, Never>?
+    private var reconnectExpiry: Task<Void, Never>?
+    var waitingForWorkstation: Bool { recovery.waiting }
 #else
     private let videoDiagnostics = PlankVideoDiagnosticsGate()
     @Published private(set) var videoDiagnosticsEnabled = false
@@ -454,7 +454,7 @@ final class PlankCoreClient: ObservableObject {
 
     private func clearSignIn() {
 #if os(visionOS)
-        cancelWake()
+        cancelRecovery()
 #endif
         httpClient?.cancel()
         httpClient = nil
@@ -512,7 +512,7 @@ final class PlankCoreClient: ObservableObject {
         self.connectedHost = connectedHost
         resetStatistics()
 #if os(visionOS)
-        cancelWake()
+        cancelRecovery()
 #endif
         let previousStreamTask = streamTask ?? stoppingStreamTask
         previousStreamTask?.cancel()
@@ -688,7 +688,7 @@ final class PlankCoreClient: ObservableObject {
                 self.activeVideo = launch.video
                 self.activePayload = launch.udpPayloadMTU
                 self.activeRoute = network.routeDescription
-                self.sleepRecovery.begin(launch.wake)
+                self.recovery.begin(launch.wake)
 #endif
                 self.sessionLocalDisplayLayout = localDisplayLayout
                 self.sessionTopology = topology
@@ -893,19 +893,18 @@ final class PlankCoreClient: ObservableObject {
 #if os(visionOS)
             let now = ContinuousClock.now
             if case .streaming(let identity, let active, _) = phase,
-               case PlankSessionError.lostTransport = error, sleepRecovery.lost(now: now) {
+               case PlankSessionError.lostTransport = error, recovery.lost(now: now) {
                 phase = .startingSession(identity, active)
-                NSLog("PLANK wake: transport expired during sleep")
-                resumingAfterSleep = true
-                waitForWake()
+                NSLog("PLANK recovery: transport interrupted, waiting for workstation")
+                waitForWorkstation()
                 return
             }
-            if sleepRecovery.issued || httpClient.macHost { lastAuthentication = nil }
+            if recovery.issued || httpClient.macHost { lastAuthentication = nil }
             if case PlankSessionError.lostTransport = error, lastAuthentication == nil {
-                endWake(PlankHTTPError.signInRequired)
+                endRecovery(PlankHTTPError.signInRequired)
                 return
             }
-            cancelWake()
+            cancelRecovery()
 #endif
             phase = .failed(Self.message(for: error))
         }
@@ -1048,77 +1047,76 @@ final class PlankCoreClient: ObservableObject {
     func desktopActivity(active: Bool, background: Bool) {
         guard hasActiveDesktopSession else { return }
         if !active {
-            sleepRecovery.away(background: background, now: .now)
+            recovery.away(background: background, now: .now)
             return
         }
-        if sleepRecovery.foreground(now: .now) {
-            NSLog("PLANK wake: requesting a fresh picture")
+        if recovery.foreground(now: .now) {
+            NSLog("PLANK recovery: requesting a fresh picture")
             inputQueue.requestPicture()
         }
-        if resumingAfterSleep { resumeWhenReady() }
+        if waitingForWorkstation { resumeWhenReady() }
     }
 
-    private func waitForWake() {
-        guard let deadline = sleepRecovery.deadline else { return }
+    private func waitForWorkstation() {
+        guard let deadline = recovery.deadline else { return }
         let generation = streamGeneration
-        wakeExpiry = Task { [weak self] in
+        reconnectExpiry = Task { [weak self] in
             do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
-            guard let self, generation == streamGeneration, resumingAfterSleep else { return }
-            endWake(PlankHTTPError.signInRequired)
+            guard let self, generation == streamGeneration, waitingForWorkstation else { return }
+            endRecovery(PlankHTTPError.signInRequired)
         }
         resumeWhenReady()
     }
 
     private func resumeWhenReady() {
-        guard sleepRecovery.active, wakeTask == nil, let deadline = sleepRecovery.deadline,
+        guard recovery.active, reconnectTask == nil, let deadline = recovery.deadline,
               let host = connectedHost, let client = httpClient, let identity = lastIdentity else { return }
-        guard let grant = sleepRecovery.take(now: .now) else {
-            endWake(PlankHTTPError.signInRequired)
+        guard let grant = recovery.take(now: .now) else {
+            endRecovery(PlankHTTPError.signInRequired)
             return
         }
         let generation = streamGeneration
-        wakeTask = Task { [weak self] in
+        reconnectTask = Task { [weak self] in
             do {
-                let authentication = try await PlankSleepRecovery.exchange(until: deadline) { [weak self] in
+                let authentication = try await PlankSessionRecovery.exchange(until: deadline) { [weak self] in
                     guard let self, streamGeneration == generation else { throw CancellationError() }
-                    guard sleepRecovery.active else { return nil }
+                    guard recovery.active else { return nil }
                     return try await client.redeem(grant)
                 }
                 guard let self, !Task.isCancelled, client === httpClient, streamGeneration == generation,
                       matchesDestination(host) else { return }
-                guard sleepRecovery.active else { endWake(PlankHTTPError.signInRequired); return }
-                NSLog("PLANK wake: verified the previous session, reopening the desktop")
-                wakeTask = nil
+                guard recovery.active else { endRecovery(PlankHTTPError.signInRequired); return }
+                NSLog("PLANK recovery: verified the previous session, reopening the desktop")
+                reconnectTask = nil
                 lastAuthentication = authentication
                 phase = .authenticated(identity, authentication)
                 startSession(displaySize: host.spatialDisplaySize, frameRate: host.streamFrameRate,
                              videoBitrateKbps: host.videoBitrateKbps, secondDisplaySize: host.secondDisplaySize)
             } catch {
                 guard let self, !Task.isCancelled, streamGeneration == generation, client === httpClient else { return }
-                endWake(error)
+                endRecovery(error)
             }
         }
     }
 
-    private func endWake(_ error: Error) {
+    private func endRecovery(_ error: Error) {
         let message: String
         if case PlankHTTPError.signInRequired = error {
-            message = sleepRecovery.signInMessage(now: .now)
+            message = recovery.signInMessage(now: .now)
         } else {
             message = Self.message(for: error)
         }
-        cancelWake()
+        cancelRecovery()
         lastAuthentication = nil
         phase = .failed(message)
     }
 
-    private func cancelWake() {
-        wakeExpiry?.cancel()
-        wakeExpiry = nil
-        wakeTask?.cancel()
-        wakeTask = nil
-        resumingAfterSleep = false
-        sleepRecovery = PlankSleepRecovery()
+    private func cancelRecovery() {
+        reconnectExpiry?.cancel()
+        reconnectExpiry = nil
+        reconnectTask?.cancel()
+        reconnectTask = nil
+        recovery = PlankSessionRecovery()
     }
 #endif
 

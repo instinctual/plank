@@ -170,12 +170,16 @@ Choose **Session controls → Move or Resize Window** to show them again.
 declines resizing, the bar stays available until you choose **Done**.
 **Show Bookmarks** opens the browser without ending the stream.
 
-If you take off the headset, leave the session window open. When you unlock
-it, Vision asks for a fresh picture if the connection survived. If it timed
-out, a [compatible Host](../../../protocol/vision-sleep-resume.md) can resume
-the same session for up to five minutes. The app must still be running and
-the Host must still recognize the same Client and account. If the session
-times out while you are away, open the bookmark and sign in again.
+If the network drops during a session, leave the desktop window open.
+With a [compatible Host](../../../protocol/vision-sleep-resume.md), Vision
+shows **Waiting for Workstation** and tries to reconnect automatically for
+up to five minutes. **Disconnect** stops the attempts. If you take off the
+headset, time away counts toward this limit. A connection that survives
+sleep only needs a fresh picture when you return.
+
+The app must still be running and the Host must recognize the same Client
+and account. If the Host cannot resume the session or the wait expires,
+open the bookmark and sign in again.
 
 **Disconnect** ends the session and leaves the window in place. Choose
 **Show Bookmarks** to sign in again or switch bookmarks. After an

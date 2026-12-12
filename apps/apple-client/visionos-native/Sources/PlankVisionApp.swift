@@ -81,7 +81,7 @@ struct PlankVisionApp: App {
         // Request chrome visibility on the desktop scene itself, including
         // when its input controller or toolbar ornament has focus.
         .persistentSystemOverlays(adjustment.systemOverlays(
-            streaming: client.hasActiveDesktopSession && client.frameDimensions != nil && !client.resumingAfterSleep
+            streaming: client.hasActiveDesktopSession && client.frameDimensions != nil && !client.waitingForWorkstation
         ))
         // Let visionOS restore the scene and offer Lock in Place.
         .defaultLaunchBehavior(.suppressed)

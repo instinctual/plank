@@ -38,7 +38,7 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_VISI
     "$shared/Services/HostStore.swift" \
     "$shared/Models/HostBookmark.swift" "$shared/Services/PlankHostTrust.swift" \
     "$shared/Services/PlankHTTPError.swift" "$vision/Sources/PlankMacDesktop.swift" \
-    "$vision/Sources/PlankSleepRecovery.swift" "$vision/Tests/PlankVisionSessionTests.swift" \
+    "$vision/Sources/PlankSessionRecovery.swift" "$vision/Tests/PlankVisionSessionTests.swift" \
     -o "$output/vision-session"
 "$output/vision-session"
 xcrun --sdk macosx clang++ -std=c++17 -Wall -Wextra -Werror \
@@ -59,7 +59,8 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_VISI
     "$shared/Models/HostBookmark.swift" "$shared/Models/PlankTopologyDecoder.swift" \
     "$shared/Models/PlankAudioFormat.swift" "$shared/Services/PlankHTTPError.swift" \
     "$shared/Services/PlankHostTrust.swift" "$shared/Services/PlankHTTPClient.swift" \
-    "$vision/Sources/PlankBookmarkStatus.swift" "$shared/Tests/PlankServerInfoTests.swift" \
+    "$vision/Sources/PlankBookmarkStatus.swift" "$vision/Sources/PlankSessionRecovery.swift" \
+    "$shared/Tests/PlankServerInfoTests.swift" \
     -o "$output/server-info"
 python3 "$shared/Tests/run-server-info-checks.py" "$output/server-info"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \

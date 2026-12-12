@@ -88,9 +88,32 @@ struct PlankServerInfoTests {
         do {
             _ = try await swapped.authenticate(username: UUID().uuidString, password: UUID().uuidString)
             fatalError("A different machine received the challenge response")
-        } catch is URLError {
+        } catch PlankHTTPError.invalidCertificate {
             precondition(swapped.sessionToken == nil && fingerprint(swapped) == arguments[2])
         }
+        // The desktop is still active when the transport dies. Both Hosts may
+        // report a temporary failure, then busy, before granting a fresh token.
+        for scenario in ["linux-resume", "mac-resume", "changed-resume"] {
+            let session = try makeClient(scenario)
+            defer { session.cancel() }
+            _ = try await session.fetchServerInfo()
+            try session.prepareSignIn()
+            let ticket = scenario == "mac-resume" ? Data(repeating: 3, count: 32).base64EncodedString()
+                                                  : String(repeating: "a", count: 64)
+            var state = PlankSessionRecovery()
+            state.begin(PlankWakeProof().grant(ticket: ticket))
+            precondition(state.lost(now: .now))
+            let grant = state.take(now: .now)!
+            do {
+                let response = try await PlankSessionRecovery.exchange(until: .now.advanced(by: .seconds(10))) {
+                    try await session.redeem(grant)
+                }
+                precondition(scenario != "changed-resume" && response.sessionToken == session.sessionToken)
+            } catch PlankHTTPError.invalidCertificate {
+                precondition(scenario == "changed-resume" && session.sessionToken == nil)
+            }
+        }
+        print("Active session recovery over HTTPS passed for both Host ticket formats and a changed key.")
         print("Native HTTPS polling, enrollment, persistent pins, worker rotation, key refusal and response limits passed.")
     }
 

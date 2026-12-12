@@ -20,12 +20,40 @@ import Foundation
         precondition(proof.grant(ticket: macToken) != nil)
         precondition(proof.grant(ticket: macToken + "\n") == nil)
 
-        var sleep = PlankSleepRecovery()
+        for value in [grant, proof.grant(ticket: macToken)!] {
+            var live = PlankSessionRecovery()
+            live.begin(value)
+            precondition(live.active && !live.waiting && live.deadline == nil)
+            // Loss while using the desktop, without ever taking off the headset.
+            precondition(live.lost(now: now))
+            precondition(live.waiting && live.deadline == now.advanced(by: .seconds(300)))
+            precondition(!live.lost(now: now.advanced(by: .seconds(1))))
+            precondition(live.take(now: now) == value && live.take(now: now) == nil)
+            live.away(background: true, now: now.advanced(by: .seconds(10)))
+            precondition(!live.foreground(now: now.advanced(by: .seconds(12))))
+            precondition(live.deadline == now.advanced(by: .seconds(300)))
+            let message = live.signInMessage(now: now.advanced(by: .seconds(300)))
+            precondition(message.contains("five minutes") && !message.contains("away"))
+
+            // A successful relaunch gets a new ticket. An unrelated old focus
+            // change must not shorten the next network recovery period.
+            live.begin(value)
+            precondition(!live.waiting && live.deadline == nil)
+            live.away(background: true, now: now)
+            precondition(live.foreground(now: now.advanced(by: .seconds(2))))
+            precondition(live.lost(now: now.advanced(by: .seconds(410))))
+            precondition(live.deadline == now.advanced(by: .seconds(710)))
+            precondition(live.take(now: now.advanced(by: .seconds(710))) == nil)
+        }
+
+        var sleep = PlankSessionRecovery()
+        precondition(!sleep.lost(now: now))
         sleep.begin(grant)
-        precondition(!sleep.lost(now: now)) // No automatic retry for an ordinary transport error.
         sleep.away(background: false, now: now)
         precondition(!sleep.foreground(now: now.advanced(by: .milliseconds(50))))
-        precondition(!sleep.lost(now: now.advanced(by: .seconds(2))))
+        precondition(sleep.lost(now: now.advanced(by: .seconds(2))))
+        precondition(sleep.deadline == now.advanced(by: .seconds(302)))
+        sleep.begin(grant)
         sleep.away(background: true, now: now)
         sleep.away(background: true, now: now.advanced(by: .seconds(10)))
         precondition(sleep.deadline == now.advanced(by: .seconds(300)))
@@ -49,38 +77,46 @@ import Foundation
         precondition(sleep.signInMessage(now: now.advanced(by: .seconds(351))) == timeout)
         precondition(sleep.signInMessage(now: now.advanced(by: .seconds(370))) != timeout)
         // Alternatively the transport can expire first and the timer ends recovery.
-        sleep = PlankSleepRecovery()
+        sleep = PlankSessionRecovery()
         sleep.begin(grant)
         sleep.away(background: true, now: now)
         precondition(sleep.lost(now: now.advanced(by: .seconds(10))))
         precondition(sleep.signInMessage(now: now.advanced(by: .seconds(20))) != timeout)
         precondition(sleep.signInMessage(now: now.advanced(by: .seconds(300))) == timeout)
-        sleep = PlankSleepRecovery()
+        sleep = PlankSessionRecovery()
         sleep.begin(grant)
         sleep.away(background: false, now: now)
         sleep.away(background: true, now: now.advanced(by: .seconds(350)))
         precondition(sleep.lost(now: now.advanced(by: .seconds(361))))
         sleep.away(background: true, now: now.advanced(by: .seconds(410)))
         precondition(sleep.deadline == now.advanced(by: .seconds(650)))
-        sleep = PlankSleepRecovery()
+        sleep = PlankSessionRecovery()
         sleep.begin(nil)
         sleep.away(background: true, now: now)
         precondition(!sleep.lost(now: now.advanced(by: .seconds(10))))
         precondition(sleep.signInMessage(now: now.advanced(by: .seconds(350))) != timeout)
-        sleep = PlankSleepRecovery()
+        sleep = PlankSessionRecovery()
         precondition(sleep.take(now: now) == nil)
         var attempts = 0
         let credential = PlankAuthentication(sessionToken: ticket, desktopStage: "desktop")
-        let recovered = try await PlankSleepRecovery.exchange(until: .now.advanced(by: .seconds(5))) {
+        let recovered = try await PlankSessionRecovery.exchange(until: .now.advanced(by: .seconds(5))) {
             attempts += 1
             if attempts == 1 { throw URLError(.notConnectedToInternet) }
             return attempts == 2 ? nil : credential
         }
         precondition(recovered == credential && attempts == 3)
+        attempts = 0
+        do {
+            _ = try await PlankSessionRecovery.exchange(until: .now) {
+                attempts += 1
+                return credential
+            }
+            fatalError("An expired connection was accepted")
+        } catch PlankHTTPError.signInRequired { precondition(attempts == 0) }
         for code in [401, 403, 409, 426] {
             attempts = 0
             do {
-                _ = try await PlankSleepRecovery.exchange(until: .now.advanced(by: .seconds(5))) {
+                _ = try await PlankSessionRecovery.exchange(until: .now.advanced(by: .seconds(5))) {
                     attempts += 1
                     throw PlankHTTPError.rejected(code, "")
                 }
@@ -88,10 +124,11 @@ import Foundation
             } catch { precondition(attempts == 1) }
         }
         let active = Task { @MainActor in
-            try await PlankSleepRecovery.exchange(until: .now.advanced(by: .seconds(5))) { nil }
+            try await PlankSessionRecovery.exchange(until: .now.advanced(by: .seconds(5))) { nil }
         }
         active.cancel()
         do { _ = try await active.value; fatalError("Cancellation ignored") } catch is CancellationError {}
+        print("Vision active network loss, single-use recovery, deadlines and cancellation passed.")
         try bookmarkFrameRates()
         try bookmarkProfiles()
         for encoding in [PlankVideoProfile.apple444, .apple420] {

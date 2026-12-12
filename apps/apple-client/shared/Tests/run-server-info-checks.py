@@ -94,8 +94,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         self.server.received.append((self.path, "Authorization" in self.headers))
-        self.rfile.read(int(self.headers["Content-Length"]))
-        if self.path == "/plank/auth/start":
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path == "/plank/auth/wake":
+            fields = json.loads(body)
+            if (set(fields) != {"version", "ticket", "verifier"} or fields["version"] != 1 or
+                    len(fields["ticket"]) != (44 if self.server.mode == "mac-resume" else 64) or
+                    len(fields["verifier"]) != 64):
+                self.send_error(400)
+                return
+            attempt = len(self.server.received) - 1
+            if attempt == 1:
+                self.send_error(503)
+                return
+            token = "A" * 43 + "=" if self.server.mode == "mac-resume" else "b" * 64
+            reply = ({"state": "busy"} if attempt == 2 else
+                     {"state": "authenticated", "session_token": token})
+        elif self.path == "/plank/auth/start":
             reply = {"state": "challenge", "conversation_id": "fixture", "messages": [{"style": 1}]}
             self.server.context = self.server.after_username
         else:
@@ -116,6 +130,7 @@ def main(executable):
         second, leaf, _ = worker(directory, 2)
         wrong, _, _ = worker(directory, 3, dns="unrelated.example")
         info, start, answer = "/serverinfo", "/plank/auth/start", "/plank/auth/respond"
+        resume = [info] + ["/plank/auth/wake"] * 3
         # Each transition uses a single bookmark and port, including the
         # change between two credentials. Record only paths, never bodies.
         scenarios = [
@@ -127,6 +142,9 @@ def main(executable):
             ("missing", missing, None, None, []),
             ("wrong", wrong, None, None, []),
             ("swapped", valid, valid, machine, [info, start]),
+            ("linux-resume", valid, None, None, resume),
+            ("mac-resume", first, second, None, resume),
+            ("changed-resume", valid, machine, None, [info]),
         ]
         servers = []
         for mode, initial, next_context, after_username, paths in scenarios:

@@ -282,11 +282,7 @@ final class PlankHTTPClient: @unchecked Sendable {
         do {
             (bytes, response) = try await session.bytes(for: request, delegate: trust)
         } catch {
-            try Task.checkCancellation()
-            if trust.rejectedCertificate || Self.certificateFailure(error) {
-                throw PlankHTTPError.invalidCertificate
-            }
-            throw error
+            throw requestFailure(error)
         }
         guard trust.identity != nil else { throw PlankHTTPError.invalidCertificate }
         try validateHTTP(response)
@@ -311,6 +307,16 @@ final class PlankHTTPClient: @unchecked Sendable {
         }
 
         return parserDelegate.values
+    }
+
+    // A trust rejection is terminal even when Foundation reports it as a
+    // dropped connection. Only a network failure may enter the retry loop.
+    private func requestFailure(_ error: any Error) -> any Error {
+        if Task.isCancelled { return CancellationError() }
+        if trust.rejectedCertificate || Self.certificateFailure(error) {
+            return PlankHTTPError.invalidCertificate
+        }
+        return error
     }
 
     private static func certificateFailure(_ error: any Error) -> Bool {
@@ -540,7 +546,9 @@ final class PlankHTTPClient: @unchecked Sendable {
         }
         return reply
     }
+#endif
 
+#if os(visionOS) || PLANK_VISION_SESSION_TESTS
     func redeem(_ grant: PlankWakeGrant) async throws -> PlankAuthentication? {
         let reply = try await postAuthentication(path: "wake",
             body: ["version": 1, "ticket": grant.ticket, "verifier": grant.verifier])
@@ -605,7 +613,13 @@ final class PlankHTTPClient: @unchecked Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
 
-        let (data, response) = try await session.data(for: request)
+        let data: Data
+        let response: URLResponse
+        do {
+            (data, response) = try await session.data(for: request, delegate: trust)
+        } catch {
+            throw requestFailure(error)
+        }
         try validateHTTP(response)
         guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw PlankHTTPError.invalidResponse("The Host returned malformed authentication data.")

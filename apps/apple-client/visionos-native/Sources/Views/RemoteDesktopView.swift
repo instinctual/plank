@@ -40,9 +40,11 @@ struct RemoteDesktopView: View {
 
             keyboardSurface
 
-            if client.resumingAfterSleep {
+            if client.waitingForWorkstation {
                 VStack(spacing: 12) {
-                    ProgressView("Resuming desktop…")
+                    ProgressView("Waiting for Workstation")
+                    Text("PLANK will reconnect automatically.")
+                        .foregroundStyle(.secondary)
                     Button("Disconnect") { client.disconnectSession() }
                 }
                 .padding(24)
@@ -76,7 +78,7 @@ struct RemoteDesktopView: View {
         .onChange(of: audioVolume) { _, _ in applyAudioVolume() }
         .onChange(of: audioMuted) { _, _ in applyAudioVolume() }
         .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }
-        .onChange(of: client.resumingAfterSleep) { _, resuming in
+        .onChange(of: client.waitingForWorkstation) { _, resuming in
             if resuming {
                 adjustment = .inactive
                 toolbar.restore(pinned: toolbarPinned)
@@ -136,7 +138,7 @@ struct RemoteDesktopView: View {
                                 if effects.reacquireDesktop { requestKeyboardFocus() }
                             }
                         )
-                    } else {
+                    } else if !client.waitingForWorkstation {
                         VStack(spacing: 18) {
                             ProgressView()
                             Text("Starting secure stream from \(host.name)…")

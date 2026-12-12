@@ -35,7 +35,7 @@ combinations on a headset. Record whether each can decode in hardware or
 is explicitly rejected before sign-in. Verify full-range RGB identity on
 Linux, including unequal displays, and full-range BT.709 on Mac with one
 display at 60 fps. Compare a color chart in the desktop and iPad reference
-image. Test sign-in and [sleep recovery](../../../protocol/vision-sleep-resume.md)
+image. Test sign-in and [session recovery](../../../protocol/vision-sleep-resume.md)
 with both Hosts. Simulator compilation cannot qualify hardware decoding.
 The shipping Qt desktop Clients have a separate media build.
 

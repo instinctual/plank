@@ -207,7 +207,11 @@ struct HostDetailView: View {
         case .authenticated:
             ProgressView("Opening desktop…")
         case let .startingSession(identity, _):
-            ProgressView("Starting secure stream from \(identity.name)…")
+            if client.waitingForWorkstation {
+                ProgressView("Waiting for Workstation")
+            } else {
+                ProgressView("Starting secure stream from \(identity.name)…")
+            }
         case let .streaming(identity, _, _):
             Label("Live video from \(identity.name)", systemImage: "dot.radiowaves.left.and.right")
                 .foregroundStyle(.green)
