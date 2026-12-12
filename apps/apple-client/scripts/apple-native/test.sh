@@ -100,9 +100,10 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$shared/Session/PlankStreamRequest.swift" "$shared/Tests/PlankStreamBitrateTests.swift" \
     -o "$output/stream-bitrate"
 "$output/stream-bitrate"
-xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+MACOSX_DEPLOYMENT_TARGET=26.7 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$shared/Bookmarks/HostBookmark.swift" \
     "$shared/Bookmarks/PlankBookmarkDraft.swift" \
+    "$shared/Views/PlankCredentialAutoFill.swift" \
     "$shared/Tests/PlankBookmarkSessionPolicyTests.swift" -o "$output/bookmark-session"
 "$output/bookmark-session"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \

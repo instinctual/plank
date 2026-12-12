@@ -6,9 +6,11 @@ enum PlankRelayWakeTests {
         let suite = "plank.vision.wake-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
-        let store = HostStore(defaults: defaults)
+        var removed: [UUID] = []
+        let store = HostStore(defaults: defaults) { removed.append($0) }
         let monitor = PlankBookmarkMonitor()
-        let wake = PlankRelayWake()
+        let port = UInt16(CommandLine.arguments[1])!
+        let wake = PlankRelayWake(port: port)
         let host = HostBookmark(name: "Saved", address: "studio.example", port: 30200)
         store.add(host)
         await monitor.refresh([host]) { _ in .offline }
@@ -46,22 +48,58 @@ enum PlankRelayWakeTests {
         store.update(changed)
         wake.request(host, store: store, monitor: monitor, defaults: defaults)
         precondition(wake.pendingID == nil)
-        store.remove(changed)
+        precondition(!store.remove(host, protecting: nil), "a stale confirmation cannot remove a changed bookmark")
+        precondition(!store.remove(changed, protecting: changed.id), "protect the live session")
+        let duplicate = HostBookmark(name: "Other", address: changed.address, port: changed.port)
+        store.add(duplicate)
+        precondition(store.remove(changed, protecting: duplicate.id))
+        precondition(!store.remove(changed, protecting: nil))
+        precondition(removed == [changed.id])
+        let restored = HostStore(defaults: defaults).hosts
+        precondition(!restored.contains { $0.id == host.id } && restored.contains { $0.id == duplicate.id })
         wake.request(host, store: store, monitor: monitor, defaults: defaults)
         precondition(wake.pendingID == nil)
 
         // The fixture only listens on an ephemeral loopback port.
-        let port = UInt16(CommandLine.arguments[1])!
+        var local = HostBookmark(name: "Test", address: "127.0.0.1")
+        store.add(local)
+        await monitor.refresh([local]) { _ in .offline }
+        let request = wake.request(local, store: store, monitor: monitor, defaults: defaults)
+        precondition(wake.pendingID == local.id && wake.feedback?.state == .sending)
+        precondition(wake.request(local, store: store, monitor: monitor, defaults: defaults) == nil)
+        await request?.value
+        precondition(wake.pendingID == nil && wake.feedback?.state == .accepted)
+        precondition(monitor[local] == .offline, "a relay acknowledgement is not a workstation response")
+        precondition(wake.feedback?.message(status: monitor[local]).contains("Wake request accepted") == true)
+        await monitor.refresh([local]) { _ in .init(fields: ["PlankAuth": "1"]) }
+        precondition(wake.feedback?.message(status: monitor[local]) == "Test is online.")
+        local.name = "Renamed"
+        store.update(local)
+        wake.bookmarksChanged(store.hosts)
+        precondition(wake.feedback?.message(status: monitor[local]) == "Renamed is online.")
+        await monitor.refresh([local]) { _ in .offline }
         let missing = PlankRelayWake.Failure(message: "wake MAC is not configured for this forwarding row")
-        for expected: PlankRelayWake.Failure? in [nil, missing, .invalid, .invalid, .invalid, .timeout] {
+        await wake.request(local, store: store, monitor: monitor, defaults: defaults)?.value
+        precondition(wake.feedback?.state == .failed(missing.message))
+        precondition(wake.feedback?.message(status: monitor[local]).contains(missing.message) == true)
+        wake.cancel()
+        precondition(wake.pendingID == nil && wake.feedback == nil)
+
+        // Simulate deleting a target before the request task has run.
+        let pending = wake.request(local, store: store, monitor: monitor, defaults: defaults)
+        precondition(store.remove(local, protecting: nil))
+        wake.bookmarksChanged(store.hosts)
+        await pending?.value
+        precondition(wake.feedback == nil)
+        for expected: PlankRelayWake.Failure in [.invalid, .invalid, .invalid, .timeout] {
             do {
                 let timeout: Duration = expected == .timeout ? .milliseconds(500) : .seconds(3)
                 try await PlankRelayWake.send(to: "127.0.0.1", port: port, timeout: timeout)
-                precondition(expected == nil)
+                preconditionFailure("Unexpected successful wake response")
             } catch let failure as PlankRelayWake.Failure {
                 precondition(expected == failure)
             }
         }
-        print("Native Wake PC opt-in, saved offline targets, empty request, replies and timeout passed.")
+        print("Native bookmark removal, Wake PC feedback, empty request, relay errors and timeout passed.")
     }
 }

@@ -9,15 +9,38 @@ final class PlankRelayWake: ObservableObject {
     // Keep the original key for existing Vision installations. Each native
     // app has its own preferences domain and starts with this switch off.
     static let enabledKey = "plank.vision.relayWakeEnabled"
-    struct Notice: Identifiable {
-        let id: UUID
-        let title: String
-        let message: String
+    struct Feedback: Equatable {
+        enum State: Equatable { case sending, accepted, failed(String) }
+        let host: HostBookmark
+        let state: State
+
+        // A relay acknowledgement confirms delivery of the request. Only the
+        // independent workstation probe can say the desktop is reachable.
+        func message(status: PlankBookmarkStatus) -> String {
+            switch state {
+            case .sending:
+                return "Sending a wake request for \(host.name)…"
+            case .accepted:
+                switch status.state {
+                case .online: return "\(host.name) is online."
+                case .inSession: return "\(host.name) is online and in a session."
+                case .identityChanged, .certificateError:
+                    return "Wake request accepted for \(host.name). Check the workstation identity before connecting."
+                case .checking, .offline:
+                    return "Wake request accepted for \(host.name). Waiting for it to come online."
+                }
+            case .failed(let reason):
+                return "Couldn’t wake \(host.name). \(reason)"
+            }
+        }
     }
 
-    @Published private(set) var pendingID: UUID?
-    @Published var notice: Notice?
+    @Published private(set) var feedback: Feedback?
+    var pendingID: UUID? { feedback?.state == .sending ? feedback?.host.id : nil }
     private var task: Task<Void, Never>?
+    private let port: UInt16
+
+    init(port: UInt16 = 28988) { self.port = port }
 
     static func target(_ host: HostBookmark, status: PlankBookmarkStatus, enabled: Bool) -> String? {
         guard enabled, !host.isDiscovered, status.state == .offline else { return nil }
@@ -33,36 +56,50 @@ final class PlankRelayWake: ObservableObject {
         return address
     }
 
+    @discardableResult
     func request(_ selected: HostBookmark, store: HostStore, monitor: PlankBookmarkMonitor,
-                 defaults: UserDefaults = .standard) {
+                 defaults: UserDefaults = .standard) -> Task<Void, Never>? {
         // A row menu can outlive a status change, bookmark edit or preference change.
         guard pendingID == nil,
               let host = store.hosts.first(where: { selected.sameDestination(as: $0) }),
               let address = Self.target(host, status: monitor[host], enabled: defaults.bool(forKey: Self.enabledKey))
-        else { return }
-        pendingID = host.id
-        task = Task { [weak self] in
-            let result: Notice
+        else { return nil }
+        feedback = Feedback(host: host, state: .sending)
+        task = Task { [weak self, port] in
+            guard !Task.isCancelled else { return }
+            let result: Feedback.State
             do {
-                try await Self.send(to: address)
-                result = Notice(id: host.id, title: "Wake requested",
-                                message: "The relay accepted the request for \(host.name). Connect when it comes online.")
+                try await Self.send(to: address, port: port)
+                result = .accepted
             } catch {
-                result = Notice(id: host.id, title: "Couldn’t wake \(host.name)",
-                                message: (error as? Failure)?.message ?? "Couldn’t reach the PLANK Relay wake service.")
+                result = .failed((error as? Failure)?.message ?? "Couldn’t reach the PLANK Relay wake service.")
             }
             guard !Task.isCancelled, let self else { return }
-            pendingID = nil
             task = nil
-            notice = result
+            guard let current = store.hosts.first(where: { host.sameDestination(as: $0) }) else {
+                feedback = nil
+                return
+            }
+            feedback = Feedback(host: current, state: result)
+        }
+        return task
+    }
+
+    func bookmarksChanged(_ hosts: [HostBookmark]) {
+        guard let feedback else { return }
+        guard let current = hosts.first(where: { feedback.host.sameDestination(as: $0) }) else {
+            cancel()
+            return
+        }
+        if current.name != feedback.host.name {
+            self.feedback = Feedback(host: current, state: feedback.state)
         }
     }
 
     func cancel() {
         task?.cancel()
         task = nil
-        pendingID = nil
-        notice = nil
+        feedback = nil
     }
 
     struct Failure: Error, Equatable {
@@ -71,7 +108,7 @@ final class PlankRelayWake: ObservableObject {
         static let timeout = Self(message: "The PLANK Relay wake service didn’t respond in time.")
     }
 
-    nonisolated static func send(to address: String, port: UInt16 = 28988,
+    nonisolated static func send(to address: String, port: UInt16,
                                  timeout: Duration = .seconds(5)) async throws {
         guard let port = NWEndpoint.Port(rawValue: port) else { throw Failure.invalid }
         try await withThrowingTaskGroup(of: Void.self) { group in

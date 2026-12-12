@@ -50,32 +50,35 @@ struct PlankWindowSizeTests {
 
     private static func testWindowControls() {
         var adjustment = PlankWindowAdjustment.inactive
-        precondition(adjustment.systemOverlays(streaming: false) == .automatic)
-        precondition(adjustment.systemOverlays(streaming: true) == .hidden)
+        precondition(adjustment.systemOverlays(sessionActive: false) == .automatic)
+        precondition(adjustment.systemOverlays(sessionActive: true) == .hidden,
+                     "Hide the system controls from session start, even without a picture")
 
         let first = UUID()
         adjustment = .moveOrResize(first)
-        precondition(adjustment.systemOverlays(streaming: true) == .visible)
+        precondition(adjustment.systemOverlays(sessionActive: true) == .visible)
         precondition(adjustment.resizeRequest == first)
         adjustment = .inactive // Done after moving, without a corner drag.
-        precondition(adjustment.systemOverlays(streaming: true) == .hidden)
+        precondition(adjustment.systemOverlays(sessionActive: true) == .hidden)
 
         let next = UUID()
         adjustment = .moveOrResize(next)
         adjustment.finishResize(first, failed: true)
         precondition(adjustment.resizeRequest == next, "Ignore late callbacks from previous adjustments")
         adjustment.finishResize(next, failed: false)
-        precondition(adjustment.systemOverlays(streaming: true) == .hidden)
+        precondition(adjustment.systemOverlays(sessionActive: true) == .hidden)
         precondition(adjustment.resizeRequest == nil)
 
         let denied = UUID()
         adjustment = .moveOrResize(denied)
         adjustment.finishResize(denied, failed: true)
         precondition(adjustment.resizeRequest == nil)
-        precondition(adjustment.systemOverlays(streaming: true) == .visible)
+        precondition(adjustment.systemOverlays(sessionActive: true) == .visible)
         adjustment.finishResize(denied, failed: false)
         precondition(adjustment == .moveOnly)
+        precondition(adjustment.systemOverlays(sessionActive: false) == .automatic,
+                     "A closed session must override even a pending adjustment")
         adjustment = .inactive
-        precondition(adjustment.systemOverlays(streaming: false) == .automatic)
+        precondition(adjustment.systemOverlays(sessionActive: false) == .automatic)
     }
 }

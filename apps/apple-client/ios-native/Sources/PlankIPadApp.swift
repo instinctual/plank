@@ -56,7 +56,7 @@ struct PlankIPadRoot: View {
         ZStack {
             Group {
                 if hasWorkingSurface { workingSurface }
-                else { idleScreen.plankBookmarkBrowser(store: store, client: client) }
+                else { idleScreen.plankBookmarkBrowser(store: store, client: client, selection: $selectedID) }
             }
             .allowsHitTesting(!editingCustomControls)
             .accessibilityHidden(editingCustomControls)
@@ -159,10 +159,7 @@ struct PlankIPadRoot: View {
                                     PlankBookmarkStatusLabel(host: host, showVersion: true)
                                     Text("\(host.spatialDisplaySize.title) · \(host.streamFrameRate) fps").foregroundStyle(.secondary)
                                     connection(host)
-                                    HStack {
-                                        PlankWakeButton(host: host)
-                                        Button("Edit Workstation") { editing = host }.disabled(busy)
-                                    }
+                                    PlankBookmarkActions(host: host, editDisabled: busy) { editing = host }
                                 }
                             }
                         }.frame(maxWidth: 480).padding(24).frame(maxWidth: .infinity)
@@ -360,7 +357,8 @@ struct PlankIPadRoot: View {
                     .focused($credentialFocus, equals: .username).id(CredentialField.username)
                     .disabled(busy)
                     .onSubmit { if !busy { credentialFocus = .password } }
-                SecureField("Password", text: $password).textContentType(.password)
+                SecureField("Password", text: $password)
+                    .plankPasswordField(for: host, username: username, password: password) { authenticate(host) }
                     .textFieldStyle(.roundedBorder).submitLabel(.go)
                     .focused($credentialFocus, equals: .password).id(CredentialField.password)
                     .disabled(busy).onSubmit { authenticate(host) }
@@ -399,6 +397,7 @@ struct PlankIPadRoot: View {
         Task {
             await client.signInAndStart(username: account, password: secret, for: host, store: store,
                 stillSelected: { host.sameDestination(as: self.host) && !sharePencil && inputScenePhase == .active }) {
+                    username = ""
                     client.setTabletActive(true)
                 }
         }

@@ -14,9 +14,9 @@ enum PlankWindowAdjustment: Equatable {
         return nil
     }
 
-    func systemOverlays(streaming: Bool) -> Visibility {
-        if self != .inactive { return .visible }
-        return streaming ? .hidden : .automatic
+    func systemOverlays(sessionActive: Bool) -> Visibility {
+        guard sessionActive else { return .automatic }
+        return self == .inactive ? .hidden : .visible
     }
 
     mutating func finishResize(_ id: UUID, failed: Bool) {

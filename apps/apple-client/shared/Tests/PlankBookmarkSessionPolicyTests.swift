@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 
 // Run with the bookmark editor sources in scripts/apple-native/test.sh.
 @main
@@ -115,6 +116,35 @@ struct PlankBookmarkSessionPolicyTests {
         edited.spatialDisplaySize = .fullHD
         let editorSnapshot = edited
         check(requires(editorSnapshot), "already-saved new mode still differs from retained login")
+        // Only a single joint fill on a fresh form may start a connection.
+        var fill = PlankCredentialAutoFill()
+        func form(_ user: Bool, _ password: Bool, _ phase: ScenePhase = .active,
+                  _ host: HostBookmark? = nil) -> PlankCredentialAutoFill.Update {
+            .init(host ?? connected, hasUsername: user, hasPassword: password, phase: phase)
+        }
+        let empty = form(false, false)
+        let both = form(true, true)
+        check(fill.shouldSubmit(from: empty, to: both), "paired AutoFill")
+        check(!fill.shouldSubmit(from: both, to: both), "no second submit")
+        for partial in [form(true, false), form(false, true)] {
+            check(!fill.shouldSubmit(from: empty, to: partial), "typing or pasting one field")
+            check(!fill.shouldSubmit(from: partial, to: both), "manual credentials still need Sign In")
+        }
+        var otherHost = connected
+        otherHost.id = UUID()
+        check(!fill.shouldSubmit(from: empty, to: form(true, true, .active, otherHost)), "different bookmark")
+        otherHost = connected
+        otherHost.address = "changed.example.org"
+        check(!fill.shouldSubmit(from: empty, to: form(true, true, .active, otherHost)), "address changed")
+        let unlocking = form(true, true, .inactive)
+        check(!fill.shouldSubmit(from: empty, to: unlocking), "wait for the password manager to return")
+        check(fill.shouldSubmit(from: unlocking, to: both), "submit once on activation")
+        check(!fill.shouldSubmit(from: unlocking, to: both), "ordinary focus changes never resubmit")
+        check(!fill.shouldSubmit(from: empty, to: unlocking), "second unlock")
+        check(!fill.shouldSubmit(from: unlocking, to: form(true, true, .background)), "discard when backgrounded")
+        check(!fill.shouldSubmit(from: form(true, true, .background), to: both), "no submission on wake")
+        check(!fill.shouldSubmit(from: empty, to: unlocking), "new pending approval")
+        check(!fill.shouldSubmit(from: unlocking, to: form(true, true, .active, otherHost)), "retarget while away")
         print("PlankBookmarkSessionPolicyTests: \(count) checks passed")
     }
 }

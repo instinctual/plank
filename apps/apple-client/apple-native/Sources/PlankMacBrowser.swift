@@ -16,10 +16,7 @@ struct PlankMacBrowser: View {
             List(store.hosts, selection: $selection) { host in
                 PlankBookmarkRow(host: host).tag(host.id)
                     .contextMenu {
-                        PlankWakeButton(host: host, menu: true)
-                        Button("Edit Workstation") { editing = host }
-                        Button("Remove Bookmark", role: .destructive) { store.remove(host); if selection == host.id { selection = nil } }
-                            .disabled(client.activeHostID == host.id)
+                        PlankBookmarkActions(host: host, menu: true) { editing = host }
                     }
             }.navigationTitle("Workstations")
             .navigationSplitViewColumnWidth(min: 220, ideal: 250)
@@ -37,8 +34,12 @@ struct PlankMacBrowser: View {
                     if client.matchesDestination(host) {
                         switch client.phase {
                         case .needsCredentials, .authenticating:
-                            TextField("Username", text: $username).disabled(client.phase.isBusy)
-                            SecureField("Password", text: $password).onSubmit { authenticate(host) }
+                            TextField("Username", text: $username)
+                                .textContentType(.username)
+                                .disabled(client.phase.isBusy)
+                            SecureField("Password", text: $password)
+                                .plankPasswordField(for: host, username: username, password: password) { authenticate(host) }
+                                .onSubmit { authenticate(host) }
                                 .disabled(client.phase.isBusy)
                             Button("Sign In") { authenticate(host) }
                                 .disabled(client.phase.isBusy || username.isEmpty || password.isEmpty)
@@ -56,10 +57,7 @@ struct PlankMacBrowser: View {
                         case .idle: connect(host)
                         }
                     } else { connect(host) }
-                    HStack {
-                        PlankWakeButton(host: host)
-                        Button("Edit Workstation") { editing = host }
-                    }
+                    PlankBookmarkActions(host: host) { editing = host }
                 }.frame(maxWidth: 420).padding(30)
             } else {
                 VStack(spacing: 12) {
@@ -68,7 +66,7 @@ struct PlankMacBrowser: View {
                 }
             }
         }
-        .plankBookmarkBrowser(store: store, client: client)
+        .plankBookmarkBrowser(store: store, client: client, selection: $selection)
         .plankHostIdentity(client, selection: selected) { username = ""; password = "" }
         .sheet(isPresented: $add) { PlankMacBookmarkEditor(draft: .init()) }
         .sheet(item: $editing) { host in PlankMacBookmarkEditor(draft: .init(host)) }
@@ -94,6 +92,7 @@ struct PlankMacBrowser: View {
                     presentation: .separateWindows,
                     localDisplayLayout: host.secondDisplaySize == nil ? nil : PlankMacDisplayPriority.snapshot(),
                     stillSelected: { host.sameDestination(as: selected) && !relay.sharing }) {
+                username = ""
                 client.setTabletActive(true)
                 openWindow(id: "desktop")
             }

@@ -2,7 +2,7 @@ import SwiftUI
 
 @main
 struct PlankVisionApp: App {
-    @StateObject private var store = HostStore()
+    @StateObject private var store = HostStore(onRemove: { PlankWindowSize.forgetBookmark($0) })
     @StateObject private var client = PlankCoreClient()
     @StateObject private var controlWindows = PlankSessionControlWindows()
     @State private var adjustment = PlankWindowAdjustment.inactive
@@ -78,11 +78,9 @@ struct PlankVisionApp: App {
         }
         .defaultSize(width: PlankWindowSize.defaultWidth, height: 720)
         .windowStyle(.plain)
-        // Request chrome visibility on the desktop scene itself, including
-        // when its input controller or toolbar ornament has focus.
-        .persistentSystemOverlays(adjustment.systemOverlays(
-            streaming: client.hasActiveDesktopSession && client.frameDimensions != nil && !client.waitingForWorkstation
-        ))
+        // Apply the preference when opening the desktop, before the first
+        // frame. A transport interruption still belongs to this same session.
+        .persistentSystemOverlays(adjustment.systemOverlays(sessionActive: client.hasActiveDesktopSession))
         // Let visionOS restore the scene and offer Lock in Place.
         .defaultLaunchBehavior(.suppressed)
 

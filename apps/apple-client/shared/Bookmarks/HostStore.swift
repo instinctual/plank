@@ -9,8 +9,11 @@ final class HostStore: ObservableObject {
     private let defaults: UserDefaults
     private let storageKey = "plank.vision.hosts.v1"
 
-    init(defaults: UserDefaults = .standard) {
+    private let onRemove: (UUID) -> Void
+
+    init(defaults: UserDefaults = .standard, onRemove: @escaping (UUID) -> Void = { _ in }) {
         self.defaults = defaults
+        self.onRemove = onRemove
         load()
     }
 
@@ -48,9 +51,16 @@ final class HostStore: ObservableObject {
         sortAndSave()
     }
 
-    func remove(_ host: HostBookmark) {
-        hosts.removeAll { $0.id == host.id }
+    // A confirmation can outlive the original selection. Only delete the
+    // saved row it named, even when multiple bookmarks point at one Host.
+    @discardableResult
+    func remove(_ host: HostBookmark, protecting activeID: UUID?) -> Bool {
+        guard host.id != activeID,
+              let index = hosts.firstIndex(where: { host.sameDestination(as: $0) }) else { return false }
+        hosts.remove(at: index)
         save()
+        onRemove(host.id)
+        return true
     }
 
     func markConnected(_ host: HostBookmark) {

@@ -7,20 +7,13 @@ struct AddHostView: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
-    let editingHost: HostBookmark?
-    @State private var showingRemoveConfirmation = false
 
     @State private var draft: PlankBookmarkDraft
 
     init(store: HostStore, client: PlankCoreClient, host: HostBookmark? = nil) {
         self.store = store
         self.client = client
-        editingHost = host
         _draft = State(initialValue: PlankBookmarkDraft(host))
-    }
-
-    private var isSessionActive: Bool {
-        client.isClosingSession || client.hasActiveDesktopSession
     }
 
     var body: some View {
@@ -34,21 +27,8 @@ struct AddHostView: View {
                 }
             }
             .plankDetectHost($draft)
-            .confirmationDialog(
-                "Remove Workstation?",
-                isPresented: $showingRemoveConfirmation,
-                titleVisibility: .visible
-            ) {
-                Button("Remove Workstation", role: .destructive) {
-                    guard let editingHost, !isSessionActive else { return }
-                    client.invalidateBookmark(editingHost)
-                    PlankWindowSize.forgetBookmark(editingHost.id)
-                    store.remove(editingHost)
-                    dismiss()
-                }
-            } message: {
-                Text("This removes the saved workstation from PLANK.")
-            }
+            .plankBookmarkRemoval(store: store, client: client) { dismiss() }
+            .environmentObject(client)
         }
     }
 
@@ -59,11 +39,8 @@ struct AddHostView: View {
                 LabeledContent("Host", value: detectedMac ? "macOS" : "Linux")
             }
         }
-        if editingHost != nil {
-            Section {
-                Button("Remove Workstation", role: .destructive) { showingRemoveConfirmation = true }
-                    .disabled(isSessionActive)
-            }
+        if !draft.isNew, let saved = store.hosts.first(where: { $0.id == draft.host.id }) {
+            Section { PlankRemoveBookmarkButton(host: saved) }
         }
     }
 

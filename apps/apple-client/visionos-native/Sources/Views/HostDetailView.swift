@@ -48,15 +48,8 @@ struct HostDetailView: View {
 
             status
 
-            HStack(spacing: 16) {
-                PlankWakeButton(host: host)
-                Button {
-                    onEdit(host)
-                } label: {
-                    Label("Edit Workstation", systemImage: "pencil")
-                }
-            }
-            .buttonStyle(.bordered)
+            PlankBookmarkActions(host: host) { onEdit(host) }
+                .buttonStyle(.bordered)
             if isAnySessionActive {
                 Text("Bookmark changes take effect on the next connection.")
                     .font(.footnote)
@@ -93,7 +86,7 @@ struct HostDetailView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                     SecureField("Password", text: $password)
-                        .textContentType(.password)
+                        .plankPasswordField(for: host, username: username, password: password, submit: signIn)
                         .submitLabel(.go)
                         .onSubmit(signIn)
 
@@ -114,8 +107,8 @@ struct HostDetailView: View {
                         case .failed:
                             if client.activeHostID == host.id && client.canRetrySession {
                                 Button {
-                                    openWindow(id: "plank-desktop")
                                     client.resumeDesktop(for: host)
+                                    if client.hasActiveDesktopSession { openWindow(id: "plank-desktop") }
                                 } label: {
                                     Label("Retry Session", systemImage: "arrow.clockwise")
                                         .frame(minWidth: 120)
@@ -146,6 +139,7 @@ struct HostDetailView: View {
         Task {
             await client.signInAndStart(username: suppliedUsername, password: suppliedPassword, for: host,
                                         store: store, stillSelected: { client.matchesDestination(host) }) {
+                username = ""
                 openWindow(id: "plank-desktop")
             }
         }

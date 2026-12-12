@@ -68,6 +68,7 @@ set(PLANK_APPLE_CORE_SOURCES
     "${PLANK_APPLE_SHARED}/Views/PlankBookmarkBrowser.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankBookmarkEditor.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankBookmarkFields.swift"
+    "${PLANK_APPLE_SHARED}/Views/PlankCredentialAutoFill.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankHostIdentityPrompt.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankNetworkFields.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankVideoFields.swift"

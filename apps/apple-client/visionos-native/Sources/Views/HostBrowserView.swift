@@ -36,7 +36,9 @@ struct HostBrowserView: View {
                         ForEach(store.hosts) { host in
                             PlankBookmarkRow(host: host)
                                 .tag(host.id)
-                                .contextMenu { PlankWakeButton(host: host, menu: true) }
+                                .contextMenu {
+                                    PlankBookmarkActions(host: host, menu: true) { editingHost = host }
+                                }
                         }
                     }
                 }
@@ -97,7 +99,7 @@ struct HostBrowserView: View {
                 )
             }
         }
-        .plankBookmarkBrowser(store: store, client: client)
+        .plankBookmarkBrowser(store: store, client: client, selection: $selection)
         .plankHostIdentity(client, selection: selectedHost)
         .sheet(isPresented: $showingAddHost) {
             AddHostView(store: store, client: client)
