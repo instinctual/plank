@@ -68,9 +68,11 @@ def build(target):
         stream.add(archive, arcname=archive.name)
     with artifact.open("rb") as stream:
         digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    with (app / APP).open("rb") as stream:
+        executable_digest = hashlib.file_digest(stream, "sha256").hexdigest()
     receipt = dict(parent_commit=revision, source_commit=revision, version=version, build_number=number,
                    bundle_id=BUNDLE, platform="device", configuration="Release", signed=False,
-                   artifact=artifact.name, artifact_sha256=digest)
+                   artifact=artifact.name, artifact_sha256=digest, executable_sha256=executable_digest)
     (out / "provenance.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
 

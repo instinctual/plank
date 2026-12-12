@@ -218,6 +218,20 @@ class NativePolicyTests(unittest.TestCase):
                 native.dependencies("macos")
             self.assertEqual(run.call_count, 1)
 
+    def test_archive_receipt_identifies_staged_executable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            executable = Path(temp) / "PLANK"
+            artifact = Path(temp) / "PlankVision.xcarchive.tar.gz"
+            executable.write_bytes(b"stripped")
+            artifact.write_bytes(b"archive")
+            original = hashlib.sha256(b"unstripped").hexdigest()
+            receipt = {"executable_sha256": original}
+            native.record_artifact(receipt, artifact, executable)
+            self.assertEqual(receipt["compiled_executable_sha256"], original)
+            self.assertEqual(receipt["executable_sha256"], hashlib.sha256(b"stripped").hexdigest())
+            self.assertEqual(receipt["artifact_sha256"], hashlib.sha256(b"archive").hexdigest())
+            self.assertEqual(receipt["artifact"], artifact.name)
+
     def test_ipad_symbols_use_actual_app_name(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

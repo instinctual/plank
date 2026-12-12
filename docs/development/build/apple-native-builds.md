@@ -86,6 +86,11 @@ not a notarized install package. The Vision device artifact contains an unsigned
 Release `.xcarchive` with dSYMs. The iPad device build produces its own unsigned
 `PlankIPad.xcarchive`, preserving the separate `com.instinctual.plank.ipadpilot`
 identity. iPad signing and TestFlight delivery are not configured by this import.
+The build receipt lists `artifact_sha256` for the downloadable archive and
+`executable_sha256` for the executable it contains. The native Client also
+keeps `compiled_executable_sha256` for the binary before Xcode archival or
+Mac packaging. Those steps can change the executable.
+
 None of these archives is a TestFlight installation. Simulator
 compilation does not claim a simulator runtime or headset was exercised.
 
@@ -154,8 +159,9 @@ Developer ID/notarization credentials: TestFlight is a different distribution
 channel. Forks must configure their own team, app identity and environment.
 
 The job waits up to 25 minutes for Apple processing, then checks the configured
-**internal** group's build list. If Apple has already distributed the build
-automatically, it skips the assignment request. Success requires both the exact
+**internal** group's build list. For automatic groups it waits for Apple to
+assign the build. For manual groups it requests assignment only when the
+build is missing. Success requires both the exact
 build in that group's list and Apple's `IN_BETA_TESTING` state. The job allows
 five minutes for those records to appear after upload. It never submits an App Store release,
 creates public testing links or invites arbitrary testers. Add the operator to
@@ -170,7 +176,7 @@ A processing timeout is not permission to re-upload the same build. Check
 App Store Connect's exact version/build first.
 If processing is `VALID` but internal testing says `MISSING_EXPORT_COMPLIANCE`,
 complete the questionnaire (or apply the confirmed policy) for that existing
-build, assign it to the internal group, and verify `IN_BETA_TESTING`. A failed
+build, confirm group membership and verify `IN_BETA_TESTING`. A failed
 workflow at this deliberate check
 does not mean signing or uploading failed. Do not rerun compilation for it.
 For a genuinely new build attempt, dispatch the complete workflow: a failed-job-

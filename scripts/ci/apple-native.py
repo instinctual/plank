@@ -153,6 +153,15 @@ def collect_symbols(archive, generated, name="PLANK"):
     require(expected and expected == uuids(symbols), "Archive crash-symbol UUID mismatch")
 
 
+def record_artifact(receipt, artifact, executable):
+    # Xcode archives and ad-hoc staging can both rewrite the binary produced
+    # by the first compile. Identify the bytes in the downloadable bundle.
+    receipt["compiled_executable_sha256"] = receipt["executable_sha256"]
+    receipt["executable_sha256"] = sha(executable)
+    receipt["artifact"] = artifact.name
+    receipt["artifact_sha256"] = sha(artifact)
+
+
 def build(target):
     inputs = settings()
     work = Path(os.environ["PLANK_NATIVE_WORK"])
@@ -176,11 +185,12 @@ def build(target):
         run(["xcodebuild", "-project", work / "app-build" / f"{project}.xcodeproj", "-scheme", project,
              "-configuration", "Release", "-destination", "generic/platform=" + ("iOS" if ipad else "visionOS"), "-archivePath", archive,
              "archive", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY=", "DEVELOPMENT_TEAM="], env=env)
-        require((archive / "Products/Applications" / f"{name}.app" / name).is_file(), "Archive application is absent")
+        executable = archive / "Products/Applications" / f"{name}.app" / name
+        require(executable.is_file(), "Archive application is absent")
         from build import verify_app_version, verify_video_backend
         verify_app_version(archive / "Products/Applications" / f"{name}.app/Info.plist",
                            receipt["version"], receipt["build_number"])
-        verify_video_backend(archive / "Products/Applications" / f"{name}.app" / name)
+        verify_video_backend(executable)
         collect_symbols(archive, work / "app-build" / f"Release-{TARGETS[target][0]}" / f"{name}.app.dSYM", name)
         artifact = destination / f"{project}.xcarchive.tar.gz"
         with tarfile.open(artifact, "w:gz") as stream:
@@ -199,10 +209,10 @@ def build(target):
                  "--opus-license", work / "source" / inputs["archives"]["opus"]["directory"] / "COPYING",
                  "--sodium-license", work / "source" / inputs["archives"]["sodium"]["directory"] / "LICENSE", "--identity", "-"])
             app = staged
+        executable = app / "Contents/MacOS" / app.stem if target == "macos" else app / app.stem
         artifact = destination / f"plank-native-{target}-{os.environ['PLANK_NATIVE_VERSION']}-{os.environ['PLANK_BUILD_BRANCH']}-{os.environ['PLANK_NATIVE_BUILD']}-unsigned.zip"
         run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, artifact])
-    receipt["artifact"] = artifact.name
-    receipt["artifact_sha256"] = sha(artifact)
+    record_artifact(receipt, artifact, executable)
     (destination / "provenance.json").write_text(json.dumps(receipt, indent=2) + "\n")
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
         stream.write(f"### Native {target}\n\nUnsigned Release build and component tests passed. "
