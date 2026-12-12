@@ -345,11 +345,9 @@ struct PlankFrameProbe: Equatable, Sendable {
 // CVPixelBuffer is immutable after VideoToolbox returns it. The Metal renderer
 // retains it until its command buffer completes.
 struct PlankRenderedFrame: @unchecked Sendable {
-    let pixels: Data
-    let pixelBuffer: CVPixelBuffer?
+    let pixelBuffer: CVPixelBuffer
     let width: Int
     let height: Int
-    let bytesPerRow: Int
     let frameNumber: UInt64
 }
 

@@ -1,4 +1,5 @@
 import AppKit
+import CoreVideo
 import SwiftUI
 
 // Only transport and video are substituted. The real AppKit input view,
@@ -305,8 +306,10 @@ final class PlankMacMetalView: NSView {
         view.frame = root.bounds
         root.addSubview(view)
         window.contentView = root
-        view.display(PlankRenderedFrame(pixels: Data(count: 640 * 360 * 4), pixelBuffer: nil,
-            width: 640, height: 360, bytesPerRow: 640 * 4, frameNumber: 1))
+        var image: CVPixelBuffer?
+        precondition(CVPixelBufferCreate(nil, 640, 360, kCVPixelFormatType_444YpCbCr10BiPlanarFullRange,
+                                         nil, &image) == kCVReturnSuccess)
+        view.display(PlankRenderedFrame(pixelBuffer: image!, width: 640, height: 360, frameNumber: 1))
         view.layoutSubtreeIfNeeded()
         let center = view.convert(NSPoint(x: 320, y: 180), to: nil)
         check(view.ownsDesktopPoint(center), "uncovered video owns pointer")

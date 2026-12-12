@@ -112,23 +112,9 @@ endif()
 target_link_libraries(PlankVision PRIVATE "-framework AVFAudio" "-framework CoreBluetooth")
 target_link_libraries(PlankVision PRIVATE "-framework CoreGraphics" "-framework ImageIO" "-framework UniformTypeIdentifiers")
 
-set(PLANK_FFMPEG_DIR "" CACHE PATH "Path to the visionOS FFmpeg installation")
-if(PLANK_FFMPEG_DIR)
-    target_include_directories(PlankVision PRIVATE "${PLANK_FFMPEG_DIR}/include")
-    target_link_libraries(PlankVision PRIVATE
-        "${PLANK_FFMPEG_DIR}/lib/libavcodec.a"
-        "${PLANK_FFMPEG_DIR}/lib/libswscale.a"
-        "${PLANK_FFMPEG_DIR}/lib/libswresample.a"
-        "${PLANK_FFMPEG_DIR}/lib/libavutil.a"
-        "-framework AudioToolbox"
-        "-framework VideoToolbox"
-        "-framework CoreFoundation"
-        "-framework CoreMedia"
-        "-framework CoreVideo"
-        "-lz"
-        "-liconv"
-    )
-endif()
+target_link_libraries(PlankVision PRIVATE
+    "-framework AudioToolbox" "-framework VideoToolbox" "-framework CoreFoundation"
+    "-framework CoreMedia" "-framework CoreVideo")
 
 set_target_properties(PlankVision PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist"

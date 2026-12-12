@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $# != 1 ]]; then echo "usage: $0 <build-dir>" >&2; exit 2; fi
-for name in PLANK_FFMPEG_DIR PLANK_OPUS_DIR PLANK_RELAY_SODIUM_PREFIX; do
+for name in PLANK_OPUS_DIR PLANK_RELAY_SODIUM_PREFIX; do
     if [[ -z ${!name:-} ]]; then echo "missing $name" >&2; exit 2; fi
 done
 source_root=$(cd -- "$(dirname -- "$0")/.." && pwd)
 cmake -S "$source_root/apple-native" -B "$1" -G Xcode \
     -DCMAKE_OSX_DEPLOYMENT_TARGET=26.7 -DCMAKE_OSX_ARCHITECTURES=arm64 \
     -DCMAKE_OSX_SYSROOT=macosx -DPLANK_APPLE_BUILD_NUMBER="${PLANK_APPLE_BUILD_NUMBER:-25}" \
-    -DPLANK_FFMPEG_DIR="$PLANK_FFMPEG_DIR" \
     -DPLANK_OPUS_DIR="$PLANK_OPUS_DIR" \
     -DPLANK_RELAY_SODIUM_PREFIX="$PLANK_RELAY_SODIUM_PREFIX"
 cmake --build "$1" --config Debug

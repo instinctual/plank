@@ -42,24 +42,8 @@ nonisolated enum PlankPencilReferenceImageCodec {
         // Allocate only the reduced output. Hardware reconstruction never makes
         // an RGBA copy of the potentially much larger original pixel buffer.
         var output = Data(count: width * height * 4)
-        if let buffer = frame.pixelBuffer {
-            try reconstructGBR(buffer, sourceWidth: frame.width, sourceHeight: frame.height,
-                               output: &output, width: width, height: height)
-        } else {
-            let count = try storageSize(stride: frame.bytesPerRow, height: frame.height,
-                                        minimumStride: frame.width * 4)
-            guard frame.pixels.count >= count else { throw Failure.invalidSourceStorage }
-            let converted = frame.pixels.withUnsafeBytes { source in
-                output.withUnsafeMutableBytes { destination in
-                    plank_pencil_image_convert_bgra8(
-                        source.baseAddress?.assumingMemoryBound(to: UInt8.self), source.count, frame.bytesPerRow,
-                        UInt32(frame.width), UInt32(frame.height),
-                        destination.baseAddress?.assumingMemoryBound(to: UInt8.self), destination.count,
-                        UInt32(width), UInt32(height))
-                }
-            }
-            guard converted == 1 else { throw Failure.invalidSourceStorage }
-        }
+        try reconstructGBR(frame.pixelBuffer, sourceWidth: frame.width, sourceHeight: frame.height,
+                           output: &output, width: width, height: height)
         let image = try bgraImage(output, width: width, height: height)
         // A noisy frame can exceed the wire bound. Retry at a finite number of
         // lower qualities, retaining the full composite and its geometry.

@@ -55,9 +55,8 @@ def tree_inventory(source):
     return result
 
 
-def verify_source(archive, source, entry, modified=None):
+def verify_source(archive, source, entry):
     """Compare EVERY source file, including unexpected .orig/.rej files and links."""
-    modified = modified or {}
     expected = {}
     with tarfile.open(archive) as bundle:
         for member in bundle.getmembers():
@@ -66,17 +65,16 @@ def verify_source(archive, source, entry, modified=None):
             key = Path(*parts[1:]).as_posix()
             if member.isfile():
                 data = bundle.extractfile(member).read()
-                expected[key] = ("file", modified.get(key, hashlib.sha256(data).hexdigest()),
+                expected[key] = ("file", hashlib.sha256(data).hexdigest(),
                                  bool(member.mode & 0o111))
             elif member.issym():
                 expected[key] = ("link", member.linkname)
             else:
                 require(member.isdir(), "Unsupported archive entry")
-    require(set(modified) <= set(expected), "Patch names absent source files")
     actual = tree_inventory(source)
     changed = sorted(k for k in expected.keys() | actual.keys()
                      if expected.get(k) != actual.get(k))
-    require(not changed, "Source differs from pinned archive/patch: " + ", ".join(changed[:8]))
+    require(not changed, "Source differs from pinned archive: " + ", ".join(changed[:8]))
 
 
 def verify_git(path, commit):
@@ -85,18 +83,11 @@ def verify_git(path, commit):
             "Git input is dirty")
 
 
-def patch_for(inputs, target):
-    return inputs["ffmpeg_patches"]["macos" if target in ("macos", "ios-device", "ios-simulator") else "visionos"]
-
-
 def prepare(inputs, args):
     require(not args.work.exists(), "Use a fresh work directory")
-    # Verify the recipe patch before any download or mutation.
-    patch = patch_for(inputs, args.platform)
-    require(digest(REPOSITORY / patch["path"]) == patch["sha256"], "Patch checksum mismatch")
     verify_git(ROOT, output(["git", "rev-parse", "HEAD"], ROOT))
     args.work.mkdir(parents=True)
-    for name, entry in inputs["archives"].items():
+    for entry in inputs["archives"].values():
         archive = verified_archive(args.cache, entry)
         source_parent = args.work / "source"
         source_parent.mkdir(exist_ok=True)
@@ -104,17 +95,6 @@ def prepare(inputs, args):
             bundle.extractall(source_parent, filter="data")
         source = source_parent / entry["directory"]
         verify_source(archive, source, entry)
-        if name == "ffmpeg":
-            if args.platform in ("macos", "ios-device", "ios-simulator"):
-                # Preserve the maintained patch bytes/attribution. FFmpeg 9.0.1
-                # changed surrounding context; the full expected file hash below
-                # is the authority, not patch's context matching alone.
-                run(["patch", "--batch", "--forward", "-V", "none", "-p1", "-i",
-                     REPOSITORY / patch["path"]], source)
-            else:
-                run(["git", "apply", "--check", REPOSITORY / patch["path"]], source)
-                run(["git", "apply", REPOSITORY / patch["path"]], source)
-            verify_source(archive, source, entry, patch["modified_files"])
     (args.work / "prepared.json").write_text(json.dumps({
         "manifest_sha256": digest(MANIFEST), "platform": args.platform,
         "source_commit": output(["git", "rev-parse", "HEAD"], ROOT), "cache": str(args.cache)}, indent=2) + "\n")
@@ -124,14 +104,11 @@ def check_prepared(inputs, args):
     receipt = json.loads((args.work / "prepared.json").read_text())
     require(receipt["manifest_sha256"] == digest(MANIFEST), "Build-input manifest changed")
     require(receipt["platform"] == args.platform, "Prepared platform mismatch")
-    patch = patch_for(inputs, args.platform)
-    require(digest(REPOSITORY / patch["path"]) == patch["sha256"], "Patch checksum mismatch")
     cache = Path(receipt["cache"])
-    for name, entry in inputs["archives"].items():
+    for entry in inputs["archives"].values():
         archive = cache / entry["name"]
         require(digest(archive) == entry["sha256"], "Archive checksum mismatch")
-        verify_source(archive, args.work / "source" / entry["directory"], entry,
-                      patch["modified_files"] if name == "ffmpeg" else None)
+        verify_source(archive, args.work / "source" / entry["directory"], entry)
     verify_git(ROOT, receipt["source_commit"])
 
 
@@ -169,7 +146,7 @@ def toolchain(inputs, target):
 
 
 def library_key(target, work, versions):
-    # The manifest pins archives, deployments and the patch and post-image hashes.
+    # The manifest pins archives and deployment targets.
     # Installed pkg-config files also contain the absolute prefix.
     identity = [target, str(work.resolve()), digest(MANIFEST), digest(Path(__file__)),
                 digest(Path(__file__).with_name("source_inputs.py")), versions]
@@ -237,43 +214,22 @@ def dependencies(inputs, args):
     run(sodium_args, sodium_build, sodium_env)
     run(["make", f"-j{args.jobs}"], sodium_build, sodium_env)
     run(["make", "install"], sodium_build, sodium_env)
-    ffmpeg = args.work / "source" / inputs["archives"]["ffmpeg"]["directory"]
-    ffmpeg_build = build / "ffmpeg"
-    ffmpeg_build.mkdir()
-    ffmpeg_args = [ffmpeg / "configure", f"--prefix={prefix}", "--target-os=darwin", "--arch=arm64",
-                   "--cc=" + output(["xcrun", "--sdk", sdk, "--find", "clang"]),
-                   "--disable-doc", "--disable-debug", f"--extra-cflags={flags} {prefix_flags}",
-                   f"--extra-ldflags={flags}"]
-    # FFmpeg executes generators on the build Mac. Never let a target deployment
-    # environment or target SDK turn those executables into visionOS binaries.
-    host_cc = output(["xcrun", "--sdk", "macosx", "--find", "clang"])
-    host_flags = f"-target arm64-apple-macos{inputs['toolchain']['macos_deployment']} -isysroot " + output(
-        ["xcrun", "--sdk", "macosx", "--show-sdk-path"])
-    ffmpeg_args += [f"--host-cc={host_cc}", f"--host-ld={host_cc}",
-                   f"--host-cflags={host_flags}", f"--host-ldflags={host_flags}"]
-    if args.platform == "macos":
-        ffmpeg_args += ["--enable-shared", "--disable-static", "--disable-autodetect",
-                       "--enable-videotoolbox", "--enable-audiotoolbox", "--enable-neon"]
-    else:
-        ffmpeg_args += ["--enable-cross-compile", "--sysroot=" + output(["xcrun", "--sdk", sdk, "--show-sdk-path"]),
-                       "--disable-programs", "--disable-shared", "--enable-static"]
-        ffmpeg_args += [f"--disable-{name}" for name in ("avdevice", "avformat", "avfilter", "network",
-                       "encoders", "muxers", "demuxers", "protocols", "bsfs", "filters", "devices", "indevs", "outdevs")]
-        ffmpeg_args += ["--enable-decoder=h264,hevc,av1", "--enable-parser=h264,hevc,av1",
-                       "--enable-hwaccel=h264_videotoolbox,hevc_videotoolbox"]
-    run(ffmpeg_args, ffmpeg_build, env)
-    # FFmpeg stores configure arguments in config.h; remove builder paths there too.
-    config = ffmpeg_build / "config.h"
-    config.write_text(config.read_text().replace(str(args.work), "/build/apple-native")
-                      .replace(str(Path.home()), "/build/user"))
-    run(["make", f"-j{args.jobs}"], ffmpeg_build, env)
-    run(["make", "install"], ffmpeg_build, env)
     check_prepared(inputs, args)
     (args.work / "dependencies.json").write_text(json.dumps({
         "key": library_key(args.platform, args.work, versions),
         "manifest_sha256": digest(MANIFEST), "platform": args.platform,
         "recipe_sha256": digest(Path(__file__)),
         "toolchain": versions, "prefix_inventory": tree_inventory(prefix)}, indent=2) + "\n")
+
+
+def verify_video_backend(binary):
+    libraries = output(["otool", "-L", binary])
+    require("VideoToolbox.framework/" in libraries, "Missing VideoToolbox linkage")
+    symbols = output(["nm", "-a", binary])
+    require(not re.search(r"lib(?:avcodec|avutil|swscale|swresample)[.]", libraries) and
+            not re.search(r"\b_(?:avcodec_|av_frame_|av_packet_|sws_|swr_|plank_video_decoder_)", symbols),
+            "Native Apple app includes a software video decoder")
+    print("Verified VideoToolbox linkage and no FFmpeg references:", binary.name)
 
 
 def application(inputs, args):
@@ -303,8 +259,7 @@ def application(inputs, args):
     command = ["cmake", "-S", source, "-B", build, "-G", "Xcode",
                f"-DCMAKE_OSX_SYSROOT={sdk}", "-DCMAKE_OSX_ARCHITECTURES=arm64",
                f"-DCMAKE_OSX_DEPLOYMENT_TARGET={minimum}", "-DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO",
-               f"-DPLANK_RELAY_SODIUM_PREFIX={prefix}", f"-DPLANK_OPUS_DIR={prefix}",
-               f"-DPLANK_FFMPEG_DIR={prefix}"]
+               f"-DPLANK_RELAY_SODIUM_PREFIX={prefix}", f"-DPLANK_OPUS_DIR={prefix}"]
     if args.platform == "macos":
         command += [f"-DPLANK_APPLE_BUILD_NUMBER={args.build_number}",
                     f"-DPLANK_BUILD_BRANCH={args.branch}"]
@@ -329,6 +284,7 @@ def application(inputs, args):
     require(app.is_dir(), "Expected app bundle is absent")
     executable = app / "Contents/MacOS/PLANK Native Pilot" if args.platform == "macos" else app / ("PLANK iPad Pilot" if args.platform.startswith("ios-") else "PLANK")
     require(executable.is_file(), "Expected app executable is absent")
+    verify_video_backend(executable)
     signature = subprocess.run(["codesign", "-dv", "--verbose=4", str(app)], capture_output=True, text=True)
     # Apple Silicon linkers may emit ad-hoc Mach-O signatures without using a
     # signing identity. Those are permitted; developer/distribution signing is not.

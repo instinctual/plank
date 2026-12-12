@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Focused behavior of VideoToolbox bad-frame recovery: bad-data rejections keep
 // hardware decoding however often they repeat, genuine decoder failures keep
-// their two-rebuild budget before FFmpeg, dependent frames wait for a keyframe,
+// their two-rebuild budget before a clear error, dependent frames wait for a keyframe,
 // keyframe requests stay paced, and native VideoToolbox statuses are preserved.
 //
 // Build/run (precondition survives -O; build -Onone to match the other suites):
@@ -122,11 +122,10 @@ enum PlankVideoDecoderRecoveryTests {
         for rejection in 1...10 {
             let resumption = rejectAndResync(&recovery, at: UInt64(rejection) * 2 * second)
             check(resumption == Recovery.Resumption(
-                reason: .badData, hardware: true, waitedNanos: second / 10,
+                reason: .badData, waitedNanos: second / 10,
                 discardedFrames: 2, keyFrameRequests: 0),
                   "rejection \(rejection) resumes on VideoToolbox")
         }
-        check(recovery.usesHardware, "ten rejections never select FFmpeg")
         check(recovery.hardwareFailures == 0, "bad data spends no decoder-failure budget")
         check(recovery.badDataRejections == 10 && recovery.resumptions == 10, "every rejection recovered")
         check(!recovery.awaitingKeyFrame, "decoding resumed")
@@ -142,35 +141,26 @@ enum PlankVideoDecoderRecoveryTests {
             check(recovery.admit(isKeyFrame: true), "next keyframe admitted")
         }
         let resumption = recovery.frameDecoded(now: 5 * second)
-        check(resumption?.hardware == true && resumption?.reason == .badData, "VideoToolbox resumes")
+        check(resumption?.reason == .badData, "VideoToolbox resumes")
         check(resumption?.waitedNanos == 5 * second, "the wait spans the whole outage")
         check(resumption?.discardedFrames == 5, "discards accumulate across the outage")
-        check(recovery.usesHardware && recovery.hardwareFailures == 0, "no FFmpeg, no budget spent")
+        check(recovery.hardwareFailures == 0, "no failure budget spent")
     }
 
     static func genuineFailuresKeepTheirBudget() {
-        // The original rule: hardwareFailures <= 2 rebuilds VideoToolbox,
-        // otherwise FFmpeg decodes the rest of the session.
         var recovery = Recovery()
-        for failure in 1...5 {
-            let expected: Recovery.Action = failure <= 2 ? .rebuildHardware : .selectSoftware
-            check(recovery.hardwareFailed(now: UInt64(failure) * second) == expected,
-                  "genuine failure \(failure) keeps the original handling")
+        for index in 0..<4 {
+            let now = UInt64(index * 4) * second
+            check(recovery.hardwareFailed(now: now) == .rebuildHardware, "fresh restart budget")
+            check(recovery.hardwareFailed(now: now + second) == .rebuildHardware, "second rebuild")
+            check(recovery.admit(isKeyFrame: true), "admit first keyframe after a rebuild")
+            check(recovery.frameDecoded(now: now + 2 * second)?.reason == .decoderFailure,
+                  "a decoded picture ends the outage")
         }
-        check(!recovery.usesHardware && recovery.hardwareFailures == 5, "FFmpeg stays selected")
-
-        var resumed = Recovery()
-        _ = resumed.hardwareFailed(now: 0)
-        check(resumed.admit(isKeyFrame: true), "keyframe admitted after a failure")
-        check(resumed.frameDecoded(now: second)?.hardware == true, "rebuilt VideoToolbox resumes")
-        _ = resumed.hardwareFailed(now: 2 * second)
-        _ = resumed.hardwareFailed(now: 3 * second)
-        check(!resumed.usesHardware, "third genuine failure selects FFmpeg")
-        check(!resumed.admit(isKeyFrame: false), "FFmpeg also starts at a keyframe")
-        check(resumed.admit(isKeyFrame: true), "keyframe admitted for FFmpeg")
-        let resumption = resumed.frameDecoded(now: 4 * second)
-        check(resumption?.hardware == false && resumption?.reason == .decoderFailure,
-              "the resume log names FFmpeg and the decoder failure")
+        check(recovery.hardwareFailures == 8, "cumulative diagnostics retained")
+        check(recovery.hardwareFailed(now: 16 * second) == .rebuildHardware, "restart")
+        check(recovery.hardwareFailed(now: 17 * second) == .rebuildHardware, "restart again")
+        check(recovery.hardwareFailed(now: 18 * second) == .stopSession, "persistent failure ends session")
     }
 
     static func badDataDoesNotSpendTheBudget() {
@@ -186,10 +176,9 @@ enum PlankVideoDecoderRecoveryTests {
               "second genuine failure still rebuilds after five rejections")
         _ = recovery.admit(isKeyFrame: true)
         _ = recovery.frameDecoded(now: tick())
-        check(recovery.usesHardware, "two genuine failures and five rejections keep VideoToolbox")
         check(recovery.badDataRejections == 5 && recovery.hardwareFailures == 2, "counted separately")
-        check(recovery.hardwareFailed(now: tick()) == .selectSoftware,
-              "only the third genuine failure selects FFmpeg")
+        check(recovery.hardwareFailed(now: tick()) == .rebuildHardware,
+              "a recovered stream gets a fresh restart budget")
     }
 
     static func keyFrameGate() {
@@ -223,7 +212,7 @@ enum PlankVideoDecoderRecoveryTests {
             if burst.keyFrameRequestDue(now: now) { sent += 1 }
         }
         check(sent == 10, "at most one keyframe request per second (\(sent) in 10 s)")
-        check(burst.usesHardware && burst.hardwareFailures == 0, "600 rejections keep VideoToolbox")
+        check(burst.hardwareFailures == 0, "600 rejections keep VideoToolbox")
 
         // The immediate request after a genuine failure spaces the next one.
         var failed = Recovery()

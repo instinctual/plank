@@ -173,6 +173,8 @@ def build(target):
              "-configuration", "Release", "-destination", "generic/platform=" + ("iOS" if ipad else "visionOS"), "-archivePath", archive,
              "archive", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY=", "DEVELOPMENT_TEAM="], env=env)
         require((archive / "Products/Applications" / f"{name}.app" / name).is_file(), "Archive application is absent")
+        from build import verify_video_backend
+        verify_video_backend(archive / "Products/Applications" / f"{name}.app" / name)
         collect_symbols(archive, work / "app-build" / f"Release-{TARGETS[target][0]}" / f"{name}.app.dSYM", name)
         artifact = destination / f"{project}.xcarchive.tar.gz"
         with tarfile.open(artifact, "w:gz") as stream:
@@ -188,7 +190,6 @@ def build(target):
             run([sys.executable, CLIENT / "shared/Tests/run-transport-roundtrip.py", library])
             staged = work / "staged/PLANK Native Pilot.app"
             run([sys.executable, CLIENT / "scripts/stage-macos-native.py", "--app", app, "--output", staged,
-                 "--ffmpeg-prefix", work / "install", "--ffmpeg-source", work / "source" / inputs["archives"]["ffmpeg"]["directory"],
                  "--opus-license", work / "source" / inputs["archives"]["opus"]["directory"] / "COPYING",
                  "--sodium-license", work / "source" / inputs["archives"]["sodium"]["directory"] / "LICENSE", "--identity", "-"])
             app = staged

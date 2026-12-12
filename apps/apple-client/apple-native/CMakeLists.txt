@@ -6,11 +6,10 @@ project(PlankMac LANGUAGES Swift C CXX)
 include(../shared/Dependencies.cmake)
 set(PLANK_APPLE_BUILD_NUMBER "31" CACHE STRING "Native Apple pilot build")
 set(PLANK_BUILD_BRANCH "local" CACHE STRING "Source branch shown in the pilot")
-set(PLANK_FFMPEG_DIR "" CACHE PATH "Target-built FFmpeg prefix")
 set(PLANK_OPUS_DIR "" CACHE PATH "Pinned libopus 1.6.1 prefix")
 set(PLANK_RELAY_SODIUM_PREFIX "" CACHE PATH "Target-built libsodium prefix")
 set(VISION "${CMAKE_CURRENT_SOURCE_DIR}/../visionos-native")
-foreach(required PLANK_FFMPEG_DIR PLANK_OPUS_DIR PLANK_RELAY_SODIUM_PREFIX)
+foreach(required PLANK_OPUS_DIR PLANK_RELAY_SODIUM_PREFIX)
     if(NOT ${required})
         message(FATAL_ERROR "${required} is required; use the pinned native-client build inputs")
     endif()
@@ -82,19 +81,17 @@ target_include_directories(PlankMac PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/../app/streaming/input
     ${CMAKE_CURRENT_SOURCE_DIR}/../../../protocol/plank-transport/include
     ${CMAKE_CURRENT_SOURCE_DIR}/../../client/app/streaming/input
-    ${PLANK_FFMPEG_DIR}/include ${PLANK_OPUS_DIR}/include/opus)
+    ${PLANK_OPUS_DIR}/include/opus)
 target_compile_definitions(PlankMac PRIVATE PLANK_NATIVE_TRANSPORT=1 PLANK_TABLET_RELAY=1 PLANK_OPUS_AUDIO=1 PLANK_NATIVE_MAC_WACOM=1 PLANK_PENCIL_RELAY=1)
 target_compile_options(PlankMac PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:-DPLANK_TABLET_RELAY;-DPLANK_NATIVE_MAC_WACOM;-DPLANK_PENCIL_RELAY_RECEIVER>")
 target_link_libraries(PlankMac PRIVATE PlankMacSetupCrypto
     ${PLANK_OPUS_DIR}/lib/libopus.a
-    ${PLANK_FFMPEG_DIR}/lib/libavcodec.dylib ${PLANK_FFMPEG_DIR}/lib/libavutil.dylib
-    ${PLANK_FFMPEG_DIR}/lib/libswscale.dylib ${PLANK_FFMPEG_DIR}/lib/libswresample.dylib
     "-framework AppKit" "-framework Metal" "-framework QuartzCore"
     "-framework Security" "-framework SystemConfiguration" "-framework GameController"
     "-framework AVFAudio" "-framework CoreAudio" "-framework CoreBluetooth"
     "-framework AudioToolbox" "-framework VideoToolbox" "-framework CoreFoundation"
     "-framework IOKit" "-framework CoreMedia" "-framework CoreVideo"
-    "-framework CoreGraphics" "-framework ImageIO" "-framework UniformTypeIdentifiers" -lz -liconv)
+    "-framework CoreGraphics" "-framework ImageIO" "-framework UniformTypeIdentifiers")
 set_target_properties(PlankMac PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist
     XCODE_ATTRIBUTE_SWIFT_OBJC_BRIDGING_HEADER ${CMAKE_CURRENT_SOURCE_DIR}/Bridge/PlankMac-Bridging-Header.h

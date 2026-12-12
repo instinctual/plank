@@ -384,13 +384,8 @@ struct PlankSessionEngine: Sendable {
             controls.start()
             defer { controls.stop() } // Join before endpoint destruction on every exit.
 
-            var softwareDecoder: OpaquePointer?
-            defer { if let softwareDecoder { plank_video_decoder_destroy(softwareDecoder) } }
-            var hardwareDecoder: PlankHardwareVideoDecoder? = PlankHardwareVideoDecoder()
-
-            let decoderPadding = Int(plank_video_decoder_input_padding())
-            var payload = [UInt8](repeating: 0, count: 4 * 1024 * 1024 + decoderPadding)
-            var pixels = [UInt8]()
+            var decoder = PlankHardwareVideoDecoder()
+            var payload = [UInt8](repeating: 0, count: 4 * 1024 * 1024)
             var frame = PlankVisionVideoFrame()
             var receivedFrames: UInt64 = 0
             var decodedFrames: UInt64 = 0
@@ -456,7 +451,7 @@ struct PlankSessionEngine: Sendable {
                     var payloadSize = 0
                     let result = plank_vision_transport_receive_video(
                         transport, &frame, &payload,
-                        payload.count - decoderPadding, &payloadSize, 30
+                        payload.count, &payloadSize, 30
                     )
                     let reportTime = DispatchTime.now().uptimeNanoseconds
                     if reportTime >= lastInputFlowLog, reportTime - lastInputFlowLog >= 2_000_000_000 {
@@ -502,7 +497,7 @@ struct PlankSessionEngine: Sendable {
                                 frameGaps: frameGaps,
                                 averageDecodeMilliseconds: decodeCalls == 0 ? 0 :
                                     Double(decodeNanos) / Double(decodeCalls) / 1_000_000,
-                                decoder: hardwareDecoder == nil ? "FFmpeg software · 8-bit display" : "VideoToolbox xf44 · 10-bit"
+                                decoder: "VideoToolbox · HEVC 10-bit 4:4:4"
                             ))
                         }
                         decodeNanos = 0
@@ -511,9 +506,9 @@ struct PlankSessionEngine: Sendable {
                     }
 
                     if result == PLANK_VISION_TRANSPORT_BUFFER_TOO_SMALL,
-                       payloadSize > payload.count - decoderPadding,
+                       payloadSize > payload.count,
                        payloadSize <= 64 * 1024 * 1024 {
-                        payload = [UInt8](repeating: 0, count: payloadSize + decoderPadding)
+                        payload = [UInt8](repeating: 0, count: payloadSize)
                         continue
                     }
                     if result == PLANK_VISION_TRANSPORT_TIMEOUT {
@@ -553,119 +548,49 @@ struct PlankSessionEngine: Sendable {
                         continue
                     }
 
-                    if let hardware = hardwareDecoder {
-                        let decodeStart = DispatchTime.now().uptimeNanoseconds
-                        let outcome = payload.withUnsafeBufferPointer { bytes in
-                            hardware.decode(UnsafeBufferPointer(rebasing: bytes.prefix(payloadSize)))
-                        }
-                        let hardwareDecodeNanos = DispatchTime.now().uptimeNanoseconds - decodeStart
-                        decodeNanos &+= hardwareDecodeNanos
-                        decodeCalls &+= 1
-                        switch outcome {
-                        case let .frame(image):
-                            decodedFrames &+= 1
-                            timing.decoded(nanos: hardwareDecodeNanos)
-                            lastDecodedFrameTime = reportTime
-                            Self.logResumption(recovery.frameDecoded(now: reportTime))
-                            onFrame(PlankRenderedFrame(
-                                pixels: Data(), pixelBuffer: image,
-                                width: CVPixelBufferGetWidth(image),
-                                height: CVPixelBufferGetHeight(image),
-                                bytesPerRow: 0, frameNumber: frame.frame_number
-                            ))
-                            continue
-                        case .waiting:
-                            recovery.needsOutput()
-                            if recovery.quietRequestDue(now: reportTime, lastDecoded: lastDecodedFrameTime) {
-                                try Self.requestPicture(transport)
-                            }
-                            continue
-                        case let .badData(decodeStatus, frameStatus):
-                            // Damaged input, not a decoder fault: rebuild VideoToolbox
-                            // and resync on a keyframe without using the FFmpeg budget.
-                            _ = recovery.badData(now: reportTime)
-                            NSLog("PLANK VideoToolbox recovery: reason=%@ status=%d/%d rejection=%ld; rebuilt the hardware decoder, discarding frames until a keyframe",
-                                  PlankVideoDecoderRecovery.Reason.badData.rawValue,
-                                  decodeStatus, frameStatus, recovery.badDataRejections)
-                            hardwareDecoder = PlankHardwareVideoDecoder()
-                            if recovery.keyFrameRequestDue(now: reportTime) {
-                                try Self.requestPicture(transport)
-                            }
-                            continue
-                        case .unavailable:
-                            let action = recovery.hardwareFailed(now: reportTime)
-                            NSLog("PLANK VideoToolbox decoder failed: %@; failure %ld, %@",
-                                  hardware.lastError ?? "unknown error", recovery.hardwareFailures,
-                                  action == .selectSoftware ?
-                                      "FFmpeg selected for the rest of the session" :
-                                      "rebuilt the hardware decoder")
-                            hardwareDecoder = action == .rebuildHardware ?
-                                PlankHardwareVideoDecoder() : nil
-                            try Self.requestPicture(transport)
-                            recovery.recordKeyFrameRequest(now: reportTime)
-                            continue
-                        }
-                    }
-
-                    // Allocate FFmpeg and its full-size output only on fallback.
-                    if softwareDecoder == nil {
-                        softwareDecoder = plank_video_decoder_create(&error, error.count)
-                        guard softwareDecoder != nil else {
-                            throw PlankSessionError.transport(String(cString: error))
-                        }
-                        pixels = [UInt8](repeating: 0, count: topology.desktopWidth * topology.desktopHeight * 4)
-                    }
-                    // libavcodec can read padding bytes beyond this packet.
-                    payload.replaceSubrange(payloadSize..<(payloadSize + decoderPadding),
-                                            with: repeatElement(0, count: decoderPadding))
-                    var decodedWidth: UInt32 = 0
-                    var decodedHeight: UInt32 = 0
-                    var decodedStride: UInt32 = 0
                     let decodeStart = DispatchTime.now().uptimeNanoseconds
-                    let decodeResult = payload.withUnsafeBytes { encodedBytes in
-                        pixels.withUnsafeMutableBytes { pixelBytes in
-                            plank_video_decoder_decode(
-                                softwareDecoder,
-                                encodedBytes.bindMemory(to: UInt8.self).baseAddress,
-                                payloadSize,
-                                pixelBytes.bindMemory(to: UInt8.self).baseAddress,
-                                pixelBytes.count,
-                                &decodedWidth,
-                                &decodedHeight,
-                                &decodedStride,
-                                &error,
-                                error.count
-                            )
-                        }
+                    let outcome = payload.withUnsafeBufferPointer { bytes in
+                        decoder.decode(UnsafeBufferPointer(rebasing: bytes.prefix(payloadSize)))
                     }
-                    let softwareDecodeNanos = DispatchTime.now().uptimeNanoseconds - decodeStart
-                    decodeNanos &+= softwareDecodeNanos
+                    let elapsed = DispatchTime.now().uptimeNanoseconds - decodeStart
+                    decodeNanos &+= elapsed
                     decodeCalls &+= 1
-                    if decodeResult == PLANK_VIDEO_DECODER_NO_FRAME {
+                    switch outcome {
+                    case let .frame(image):
+                        decodedFrames &+= 1
+                        timing.decoded(nanos: elapsed)
+                        lastDecodedFrameTime = reportTime
+                        Self.logResumption(recovery.frameDecoded(now: reportTime))
+                        onFrame(PlankRenderedFrame(
+                            pixelBuffer: image, width: CVPixelBufferGetWidth(image),
+                            height: CVPixelBufferGetHeight(image), frameNumber: frame.frame_number
+                        ))
+                    case .waiting:
                         recovery.needsOutput()
                         if recovery.quietRequestDue(now: reportTime, lastDecoded: lastDecodedFrameTime) {
                             try Self.requestPicture(transport)
                         }
-                        continue
+                    case let .badData(decodeStatus, frameStatus):
+                        _ = recovery.badData(now: reportTime)
+                        NSLog("PLANK VideoToolbox damaged input %d/%d, requesting a fresh picture",
+                              decodeStatus, frameStatus)
+                        decoder = PlankHardwareVideoDecoder()
+                        if recovery.keyFrameRequestDue(now: reportTime) {
+                            try Self.requestPicture(transport)
+                        }
+                    case .unavailable:
+                        let reason = decoder.lastError ?? "decoder unavailable"
+                        guard recovery.hardwareFailed(now: reportTime) == .rebuildHardware else {
+                            throw PlankSessionError.transport(
+                                "HEVC 10-bit 4:4:4 needs hardware decoding. VideoToolbox could not recover at " +
+                                "\(topology.desktopWidth) × \(topology.desktopHeight). \(reason)"
+                            )
+                        }
+                        NSLog("PLANK VideoToolbox rebuilding hardware decoder after %@", reason)
+                        decoder = PlankHardwareVideoDecoder()
+                        try Self.requestPicture(transport)
+                        recovery.recordKeyFrameRequest(now: reportTime)
                     }
-                    guard decodeResult == PLANK_VIDEO_DECODER_FRAME else {
-                        throw PlankSessionError.transport(
-                            "The video decoder failed: " + String(cString: error)
-                        )
-                    }
-                    decodedFrames &+= 1
-                    timing.decoded(nanos: softwareDecodeNanos)
-                    lastDecodedFrameTime = reportTime
-                    Self.logResumption(recovery.frameDecoded(now: reportTime))
-                    let byteCount = Int(decodedStride) * Int(decodedHeight)
-                    onFrame(PlankRenderedFrame(
-                        pixels: Data(pixels.prefix(byteCount)),
-                        pixelBuffer: nil,
-                        width: Int(decodedWidth),
-                        height: Int(decodedHeight),
-                        bytesPerRow: Int(decodedStride),
-                        frameNumber: frame.frame_number
-                    ))
                 }
             } catch {
                 if !Task.isCancelled {
@@ -763,7 +688,7 @@ struct PlankSessionEngine: Sendable {
     }
 
     private static func decoderSummary(_ recovery: PlankVideoDecoderRecovery) -> String {
-        "active=\(recovery.usesHardware ? "VideoToolbox" : "FFmpeg")" +
+        "active=VideoToolbox" +
             " badData=\(recovery.badDataRejections) resumed=\(recovery.resumptions)" +
             " hardwareFailures=\(recovery.hardwareFailures)" +
             " awaitingKeyFrame=\(recovery.awaitingKeyFrame)"
@@ -771,8 +696,8 @@ struct PlankSessionEngine: Sendable {
 
     private static func logResumption(_ resumption: PlankVideoDecoderRecovery.Resumption?) {
         guard let resumption else { return }
-        NSLog("PLANK video resumed: decoder=%@ reason=%@ waited=%.0fms discarded=%ld keyframeRequests=%ld",
-              resumption.hardware ? "VideoToolbox" : "FFmpeg", resumption.reason.rawValue,
+        NSLog("PLANK video resumed: decoder=VideoToolbox reason=%@ waited=%.0fms discarded=%ld keyframeRequests=%ld",
+              resumption.reason.rawValue,
               Double(resumption.waitedNanos) / 1_000_000,
               resumption.discardedFrames, resumption.keyFrameRequests)
     }

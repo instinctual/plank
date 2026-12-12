@@ -34,7 +34,6 @@ final class PlankMacInputView: NSView {
     let client: PlankCoreClient
     let surfaceID = UUID()
     private let video = PlankMacMetalView(frame: .zero)
-    private let software = CALayer()
     private let cursorOverlay = PlankMacCursorOverlay(frame: .zero)
     var windowChanged: (NSWindow?) -> Void = { _ in }
     private var width = 0, height = 0
@@ -63,7 +62,6 @@ final class PlankMacInputView: NSView {
     init(client: PlankCoreClient) {
         self.client = client; super.init(frame: .zero); wantsLayer = true
         layer?.backgroundColor = NSColor.black.cgColor; addSubview(video)
-        layer?.addSublayer(software); software.contentsGravity = .resizeAspect
         addSubview(cursorOverlay, positioned: .above, relativeTo: video)
         let center = NotificationCenter.default
         for name in [NSApplication.didResignActiveNotification, NSApplication.didBecomeActiveNotification,
@@ -153,7 +151,7 @@ final class PlankMacInputView: NSView {
         // keyboard/mouse routing only, never the raw Wacom capture lifetime.
     }
     func restoreLocalCursor() { PlankMacLocalPointerView.showArrow() }
-    override func layout() { super.layout(); video.frame = canvas; software.frame = canvas; cursorOverlay.frame = bounds; refreshNativeCursor(); window?.invalidateCursorRects(for: self) }
+    override func layout() { super.layout(); video.frame = canvas; cursorOverlay.frame = bounds; refreshNativeCursor(); window?.invalidateCursorRects(for: self) }
     override func updateTrackingAreas() {
         if let tracking { removeTrackingArea(tracking) }
         let next = NSTrackingArea(rect: .zero, options: [.inVisibleRect,.activeInActiveApp,.mouseMoved,.cursorUpdate,.mouseEnteredAndExited], owner: self)
@@ -174,28 +172,20 @@ final class PlankMacInputView: NSView {
     }
     func display(_ frame: PlankRenderedFrame?) {
         latestFrame = frame
-        guard let frame else { geometry = nil; width = 0; height = 0; video.isHidden = true; software.contents = nil; cursorOverlay.setDimensions(width: 0, height: 0); refreshNativeCursor(); return }
+        guard let frame else { geometry = nil; width = 0; height = 0; video.isHidden = true; cursorOverlay.setDimensions(width: 0, height: 0); refreshNativeCursor(); return }
         if geometry == nil || width != frame.width || height != frame.height {
             geometry = PlankMacDisplayGeometry(frameWidth: frame.width, frameHeight: frame.height,
                 topology: topology, outputIndex: outputIndex)
         }
         width = frame.width; height = frame.height; needsLayout = true
         guard let geometry else {
-            video.isHidden = true; software.contents = nil
+            video.isHidden = true
             cursorOverlay.setDimensions(width: 0, height: 0); refreshNativeCursor(); return
         }
         cursorOverlay.setGeometry(geometry)
         video.sourceCrop = geometry.normalizedCrop
-        if let pixels = frame.pixelBuffer { video.isHidden = false; software.contents = nil; video.display(pixels) }
-        else if let provider = CGDataProvider(data: frame.pixels as CFData) {
-            video.isHidden = true
-            let image = CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32,
-                bytesPerRow: frame.bytesPerRow, space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: .byteOrder32Little.union(CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)),
-                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
-            software.contents = image?.cropping(to: CGRect(x: geometry.source.x, y: geometry.source.y,
-                width: geometry.source.width, height: geometry.source.height))
-        }
+        video.isHidden = false
+        video.display(frame.pixelBuffer)
     }
     func cursor(_ position: PlankRemoteCursor?) {
         latestCursor = position

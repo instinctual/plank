@@ -8,24 +8,6 @@ static unsigned checks;
 static void check(int condition) { ++checks; assert(condition); }
 static void word(uint8_t *p, uint16_t value) { p[0] = (uint8_t)value; p[1] = (uint8_t)(value >> 8); }
 
-static void padded_bgra_rounding(void) {
-    uint8_t source[42], destination[8];
-    memset(source, 231, sizeof source);
-    for (unsigned y = 0; y < 2; ++y) {
-        for (unsigned x = 0; x < 4; ++x) {
-            const unsigned value = x < 2 ? x + y * 2 : 20 + (x - 2) + y * 2;
-            uint8_t *p = source + y * 21 + x * 4;
-            p[0] = value; p[1] = value + 10; p[2] = value + 20;
-            p[3] = x * 64; // Preserve premultiplied channels; do not unpremultiply.
-        }
-    }
-    const uint8_t expected[] = {2,12,22,255, 22,32,42,255};
-    check(plank_pencil_image_convert_bgra8(source, sizeof source, 21, 4, 2, destination, sizeof destination, 2, 1));
-    check(memcmp(destination, expected, sizeof expected) == 0); // .5 ties away from zero.
-    for (unsigned y = 0; y < 2; ++y)
-        check(source[y * 21 + 16] == 231 && source[y * 21 + 20] == 231);
-}
-
 static void padded_little_endian_gbr(void) {
     uint8_t green_storage[11], br_storage[19], destination[16];
     memset(green_storage, 165, sizeof green_storage); memset(br_storage, 165, sizeof br_storage);
@@ -52,24 +34,6 @@ static void padded_little_endian_gbr(void) {
 static void invalid_storage(void) {
     uint8_t source[16] = {0}, green[8] = {0}, destination[16];
     memset(destination, 107, sizeof destination);
-#define BGRA(S,L,T,SW,SH,D,DL,DW,DH) check(!plank_pencil_image_convert_bgra8(S,L,T,SW,SH,D,DL,DW,DH))
-    BGRA(NULL,16,8,2,2,destination,16,2,2);
-    BGRA(source,16,8,2,2,NULL,16,2,2);
-    BGRA(source,15,8,2,2,destination,16,2,2);
-    BGRA(source,16,7,2,2,destination,16,2,2);
-    BGRA(source,16,8,2,2,destination,15,2,2);
-    BGRA(source,16,8,0,2,destination,16,2,2);
-    BGRA(source,16,8,2,0,destination,16,2,2);
-    BGRA(source,16,8,2,2,destination,16,0,2);
-    BGRA(source,16,8,2,2,destination,16,2,0);
-    BGRA(source,SIZE_MAX,SIZE_MAX,2,2,destination,16,2,2);
-    BGRA(source,SIZE_MAX,268435457,2,1,destination,16,2,1);
-    BGRA(source,SIZE_MAX,65540,16385,1,destination,16,2,1);
-    BGRA(source,SIZE_MAX,65536,16384,2049,destination,16,2,1);
-    BGRA(source,SIZE_MAX,7684,1921,1,destination,SIZE_MAX,1921,1);
-    BGRA(source,16,8,2,2,destination,16,3,2);
-    BGRA(source,16,8,2,2,destination,16,2,3);
-#undef BGRA
 #define GBR(G,GL,GS,BR,BL,BS,SW,SH,D,DL,DW,DH) check(!plank_pencil_image_convert_gbr10(G,GL,GS,BR,BL,BS,SW,SH,D,DL,DW,DH))
     GBR(NULL,8,4,source,16,8,2,2,destination,16,2,2);
     GBR(green,8,4,NULL,16,8,2,2,destination,16,2,2);
@@ -83,12 +47,19 @@ static void invalid_storage(void) {
     GBR(green,SIZE_MAX,134217730,source,SIZE_MAX,134217732,2,1,destination,16,2,1);
     GBR(green,8,4,source,16,8,2,2,destination,16,0,2);
     GBR(green,8,4,source,16,8,0,2,destination,16,2,2);
+    GBR(green,8,4,source,16,8,2,0,destination,16,2,2);
+    GBR(green,8,4,source,16,8,2,2,destination,16,2,0);
+    GBR(green,8,4,source,16,8,2,2,destination,16,3,2);
+    GBR(green,8,4,source,16,8,2,2,destination,16,2,3);
+    GBR(green,SIZE_MAX,32770,source,SIZE_MAX,65540,16385,1,destination,16,2,1);
+    GBR(green,SIZE_MAX,32768,source,SIZE_MAX,65536,16384,2049,destination,16,2,1);
+    GBR(green,SIZE_MAX,3842,source,SIZE_MAX,7684,1921,1,destination,SIZE_MAX,1921,1);
 #undef GBR
     for (unsigned i = 0; i < sizeof destination; ++i) check(destination[i] == 107);
 }
 
 int main(void) {
-    padded_bgra_rounding(); padded_little_endian_gbr(); invalid_storage();
+    padded_little_endian_gbr(); invalid_storage();
     printf("Pencil image native conversion: %u checks passed\n", checks);
     return 0;
 }

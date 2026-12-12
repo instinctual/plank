@@ -7,7 +7,6 @@
 #endif
 #include "PlankAddress.h"
 #include "PlankTransportBridge.h"
-#include "PlankVideoDecoder.h"
 #include "PlankAudioDecoder.h"
 #include "PlankAudioRing.h"
 #include "PlankRawHidFrame.h"

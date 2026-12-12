@@ -10,7 +10,7 @@ set(PLANK_IPAD_VERSION "0.1.0" CACHE STRING "iPad pilot marketing version")
 set(PLANK_IPAD_BUNDLE_ID "com.instinctual.plank.ipadpilot" CACHE STRING "iPad pilot application identifier")
 set(PLANK_BUILD_BRANCH "local" CACHE STRING "Source branch shown in the pilot")
 set(VISION "${CMAKE_CURRENT_SOURCE_DIR}/../visionos-native")
-foreach(required PLANK_FFMPEG_DIR PLANK_OPUS_DIR PLANK_RELAY_SODIUM_PREFIX)
+foreach(required PLANK_OPUS_DIR PLANK_RELAY_SODIUM_PREFIX)
     if(NOT ${required})
         message(FATAL_ERROR "${required} is required; use scripts/apple-native/build.py")
     endif()
@@ -51,19 +51,17 @@ endif()
 plank_link_native_transport(PlankIPad "${rust_target}" IPHONEOS_DEPLOYMENT_TARGET)
 plank_link_drawing_client(PlankIPad)
 target_include_directories(PlankIPad PRIVATE
-    ${PLANK_FFMPEG_DIR}/include ${PLANK_OPUS_DIR}/include/opus)
+    ${PLANK_OPUS_DIR}/include/opus)
 target_compile_definitions(PlankIPad PRIVATE PLANK_NATIVE_TRANSPORT=1 PLANK_TABLET_RELAY=1 PLANK_OPUS_AUDIO=1)
 target_compile_options(PlankIPad PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:-DPLANK_TABLET_RELAY>")
 target_link_libraries(PlankIPad PRIVATE
     ${PLANK_OPUS_DIR}/lib/libopus.a
-    ${PLANK_FFMPEG_DIR}/lib/libavcodec.a ${PLANK_FFMPEG_DIR}/lib/libavutil.a
-    ${PLANK_FFMPEG_DIR}/lib/libswscale.a ${PLANK_FFMPEG_DIR}/lib/libswresample.a
     "-framework UIKit" "-framework SwiftUI" "-framework Metal" "-framework QuartzCore"
     "-framework Security" "-framework SystemConfiguration" "-framework GameController"
     "-framework AVFAudio" "-framework CoreAudio" "-framework CoreBluetooth"
     "-framework AudioToolbox" "-framework VideoToolbox" "-framework CoreFoundation"
     "-framework CoreMedia" "-framework CoreVideo" "-framework CoreGraphics"
-    "-framework ImageIO" "-framework UniformTypeIdentifiers" -lz -liconv)
+    "-framework ImageIO" "-framework UniformTypeIdentifiers")
 set_target_properties(PlankIPad PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in
     XCODE_ATTRIBUTE_SWIFT_OBJC_BRIDGING_HEADER ${PLANK_APPLE_SHARED}/Bridge/PlankVision-Bridging-Header.h

@@ -1,5 +1,4 @@
 """Failure-boundary tests; no network, signing or Apple SDK required."""
-import hashlib
 import importlib.util
 import io
 import json
@@ -79,14 +78,23 @@ class SourceVerificationTests(unittest.TestCase):
             archive.extractall(self.work, filter="data")
         self.source = self.work / "fixture"
 
-    def test_exact_patch_accepted_and_unrelated_change_rejected(self):
-        data = b"patched\n"
-        (self.source / "a.c").write_bytes(data)
-        changed = {"a.c": hashlib.sha256(data).hexdigest()}
-        build.verify_source(self.archive, self.source, self.entry, changed)
-        (self.source / "b.c").write_text("unexpected change")
-        with self.assertRaisesRegex(RuntimeError, "b.c"):
-            build.verify_source(self.archive, self.source, self.entry, changed)
+    def test_exact_archive_accepted_and_any_change_rejected(self):
+        build.verify_source(self.archive, self.source, self.entry)
+        (self.source / "a.c").write_bytes(b"unexpected change")
+        with self.assertRaisesRegex(RuntimeError, "a.c"):
+            build.verify_source(self.archive, self.source, self.entry)
+
+    def test_native_video_linkage(self):
+        self.assertEqual(set(build.settings()["archives"]), {"opus", "sodium"})
+        system = "/System/Library/Frameworks/VideoToolbox.framework/VideoToolbox"
+        for dylibs, symbols in (("libavutil.61.dylib", ""), ("", "T _avcodec_open2"),
+                                ("", "T _plank_video_decoder_create")):
+            with patch.object(build, "output", side_effect=[system + dylibs, symbols]):
+                with self.assertRaisesRegex(RuntimeError, "software video decoder"):
+                    build.verify_video_backend(Path("fixture"))
+        with patch.object(build, "output", return_value=""):
+            with self.assertRaisesRegex(RuntimeError, "VideoToolbox"):
+                build.verify_video_backend(Path("fixture"))
 
     def test_backup_and_reject_residue_rejected(self):
         for suffix in ("orig", "rej"):

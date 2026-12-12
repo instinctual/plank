@@ -480,48 +480,19 @@ private final class VideoSurfaceView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func display(_ frame: PlankRenderedFrame?) {
-        if let frame, let pixelBuffer = frame.pixelBuffer {
-            dimensions = PlankFrameDimensions(width: frame.width, height: frame.height)
-            layoutVideo()
-            layer.contents = nil
-            metalVideo.isHidden = false
-            metalVideo.display(pixelBuffer)
-            layoutCursor()
-            return
-        }
-        metalVideo.isHidden = true
-        metalVideo.clear()
-        guard let frame,
-              let provider = CGDataProvider(data: frame.pixels as CFData),
-              let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
-            layer.contents = nil
+        guard let frame else {
+            metalVideo.isHidden = true
+            metalVideo.clear()
             dimensions = nil
             cursorLayer.isHidden = true
             cursorFallback.isHidden = true
             return
         }
-        let bitmapInfo = CGBitmapInfo.byteOrder32Little.union(
-            CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue)
-        )
-        guard let image = CGImage(
-            width: frame.width,
-            height: frame.height,
-            bitsPerComponent: 8,
-            bitsPerPixel: 32,
-            bytesPerRow: frame.bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo,
-            provider: provider,
-            decode: nil,
-            shouldInterpolate: false,
-            intent: .defaultIntent
-        ) else { return }
         dimensions = PlankFrameDimensions(width: frame.width, height: frame.height)
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        layer.contents = image
+        layoutVideo()
+        metalVideo.isHidden = false
+        metalVideo.display(frame.pixelBuffer)
         layoutCursor()
-        CATransaction.commit()
     }
 
     func displayCursor(_ cursor: PlankRemoteCursor?) {

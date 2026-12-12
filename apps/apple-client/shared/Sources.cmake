@@ -56,5 +56,4 @@ set(PLANK_APPLE_BRIDGE_SOURCES
     "${PLANK_APPLE_SHARED}/Bridge/PlankPencilImageConversion.c"
     "${PLANK_APPLE_SHARED}/Bridge/PlankRawHidFrame.c"
     "${PLANK_APPLE_SHARED}/Bridge/PlankTransportBridge.c"
-    "${PLANK_APPLE_SHARED}/Bridge/PlankVideoDecoder.c"
 )

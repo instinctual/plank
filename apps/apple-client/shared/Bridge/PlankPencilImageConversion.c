@@ -26,12 +26,6 @@ static int destination_valid(const uint8_t *destination, size_t length, uint32_t
     return destination != NULL && (size_t)width * height * 4 <= length;
 }
 
-static inline Pixel bgra_sample(const uint8_t *row, uint32_t x) {
-    const uint8_t *p = row + (size_t)x * 4;
-    // Keep premultiplied channels over black and replace only alpha with opaque.
-    return (Pixel){p[0], p[1], p[2]};
-}
-
 static inline double word_channel(const uint8_t *p) {
     // Byte loads permit independently padded/unaligned plane strides. No mask
     // or YUV transform: preserve the Swift/Metal identity GBR normalization.
@@ -63,30 +57,6 @@ static inline void write_pixel(uint8_t *out, Pixel a, Pixel b, Pixel c, Pixel d,
 static inline double source_coordinate(uint32_t destination, double scale, uint32_t extent) {
     const double value = ((double)destination + 0.5) * scale - 0.5;
     return value < 0 ? 0 : (value > (double)(extent - 1) ? (double)(extent - 1) : value);
-}
-
-int plank_pencil_image_convert_bgra8(
-    const uint8_t *source, size_t source_length, size_t source_stride,
-    uint32_t sw, uint32_t sh, uint8_t *destination, size_t destination_length, uint32_t dw, uint32_t dh) {
-    if (!dimensions_valid(sw, sh, dw, dh) || source == NULL ||
-        !storage_valid(source_stride, source_length, sw, sh, 4) ||
-        !destination_valid(destination, destination_length, dw, dh)) return 0;
-    const double scale_x = (double)sw / dw, scale_y = (double)sh / dh;
-    for (uint32_t y = 0; y < dh; ++y) {
-        const double sy = source_coordinate(y, scale_y, sh);
-        const uint32_t top = (uint32_t)sy, bottom = top + 1 < sh ? top + 1 : sh - 1;
-        const double vertical = sy - top;
-        const uint8_t *upper = source + (size_t)top * source_stride;
-        const uint8_t *lower = source + (size_t)bottom * source_stride;
-        uint8_t *out = destination + (size_t)y * dw * 4;
-        for (uint32_t x = 0; x < dw; ++x, out += 4) {
-            const double sx = source_coordinate(x, scale_x, sw);
-            const uint32_t left = (uint32_t)sx, right = left + 1 < sw ? left + 1 : sw - 1;
-            write_pixel(out, bgra_sample(upper, left), bgra_sample(upper, right),
-                        bgra_sample(lower, left), bgra_sample(lower, right), sx - left, vertical);
-        }
-    }
-    return 1;
 }
 
 int plank_pencil_image_convert_gbr10(
