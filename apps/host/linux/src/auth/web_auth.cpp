@@ -11,6 +11,8 @@
 #include <array>
 #include <cerrno>
 #include <openssl/rand.h>
+#include <openssl/crypto.h>
+#include <openssl/sha.h>
 #include <pwd.h>
 #include <unistd.h>
 #include <utility>
@@ -170,6 +172,19 @@ namespace plank::auth {
     if (found == tokens_.end() || found->second->remote_host != remote_host) {
       return {};
     }
+    // Serialize replacement with redemption. A delayed close or a setup
+    // request from an earlier desktop cannot resurrect a superseded grant.
+    if (wake_.entry) {
+      retired.entries.push_back(std::move(wake_.entry));
+      wake_ = {};
+    }
+    if (!wake_setup_.empty()) {
+      if (const auto previous = tokens_.find(wake_setup_); previous != tokens_.end() && previous != found) {
+        retired.entries.push_back(std::move(previous->second));
+        tokens_.erase(previous);
+      }
+      wake_setup_.clear();
+    }
     if (found->second->conversation) {
       auto session = std::move(found->second->conversation);
       found->second->claimed_session = session;
@@ -180,6 +195,78 @@ namespace plank::auth {
       tokens_.erase(found);
     }
     return session;
+  }
+
+  std::string web_auth_manager_t::issue_wake(std::string_view token, std::string_view peer, std::string_view challenge) {
+    if (challenge.size() != 64 || challenge.find_first_not_of("0123456789abcdef") != std::string_view::npos) {
+      return {};
+    }
+    std::lock_guard lock {mutex_};
+    auto found = tokens_.find(std::string {token});
+    if (wake_.entry || found == tokens_.end() || found->second->remote_host != peer ||
+        found->second->claimed_session.expired()) {
+      return {};
+    }
+    auto ticket = random_(32);
+    if (ticket.empty() || tokens_.contains(ticket) || conversations_.contains(ticket)) {
+      return {};
+    }
+    wake_ = {ticket, std::string {challenge}, found->second};
+    tokens_.erase(found);
+    return ticket;
+  }
+
+  void web_auth_manager_t::park_for_wake(std::string_view ticket) {
+    std::lock_guard lock {mutex_};
+    if (!wake_.entry || ticket != wake_.ticket || wake_.entry->conversation) {
+      return;
+    }
+    auto &entry = *wake_.entry;
+    entry.conversation = entry.claimed_session.lock();
+    entry.claimed_session.reset();
+    entry.expires = now_() + std::chrono::minutes {5};
+  }
+
+  std::optional<std::string> web_auth_manager_t::wake(std::string_view ticket, std::string_view verifier, std::string_view peer) {
+    if (ticket.size() != 64 || verifier.size() != 64 || verifier.find_first_not_of("0123456789abcdef") != std::string_view::npos) {
+      return std::nullopt;
+    }
+    std::array<unsigned char, SHA256_DIGEST_LENGTH> digest {};
+    if (!SHA256(reinterpret_cast<const unsigned char *>(verifier.data()), verifier.size(), digest.data())) {
+      return std::nullopt;
+    }
+    constexpr std::string_view hex = "0123456789abcdef";
+    std::array<char, 64> challenge {};
+    for (std::size_t i = 0; i < digest.size(); ++i) {
+      challenge[2 * i] = hex[digest[i] >> 4];
+      challenge[2 * i + 1] = hex[digest[i] & 15];
+    }
+    retired_t retired;
+    std::lock_guard lock {mutex_};
+    expire_locked(retired);
+    if (!wake_.entry || wake_.entry->remote_host != peer || wake_.ticket.size() != ticket.size() ||
+        CRYPTO_memcmp(ticket.data(), wake_.ticket.data(), ticket.size()) != 0 ||
+        CRYPTO_memcmp(challenge.data(), wake_.challenge.data(), challenge.size()) != 0) {
+      return std::nullopt;
+    }
+    // Only a matching headset can learn that teardown is still in progress.
+    if (!wake_.entry->conversation || tokens_.size() + conversations_.size() >= 32) {
+      return std::string {};
+    }
+    auto fresh = random_(32);
+    if (fresh.empty() || fresh == ticket || tokens_.contains(fresh) || conversations_.contains(fresh)) {
+      return std::nullopt;
+    }
+    wake_.entry->expires = std::min(wake_.entry->expires, now_() + std::chrono::seconds {30});
+    tokens_.emplace(fresh, std::move(wake_.entry));
+    wake_ = {};
+    wake_setup_ = fresh;
+    return fresh;
+  }
+
+  bool web_auth_manager_t::may_take_over(std::string_view token) {
+    std::lock_guard lock {mutex_};
+    return token != wake_setup_;
   }
 
   void web_auth_manager_t::cancel(std::string_view token) {
@@ -214,6 +301,11 @@ namespace plank::auth {
       retired.entries.push_back(std::move(entry));
     }
     tokens_.clear();
+    if (wake_.entry) {
+      retired.entries.push_back(std::move(wake_.entry));
+      wake_ = {};
+    }
+    wake_setup_.clear();
   }
 
   void web_auth_manager_t::expire() {
@@ -269,6 +361,10 @@ namespace plank::auth {
 
   void web_auth_manager_t::expire_locked(retired_t &retired) {
     const auto time = now_();
+    if (wake_.entry && (wake_.entry->conversation ? time >= wake_.entry->expires : wake_.entry->claimed_session.expired())) {
+      retired.entries.push_back(std::move(wake_.entry));
+      wake_ = {};
+    }
     std::erase_if(conversations_, [time, &retired](const auto &item) {
       auto &entry = item.second;
       if (entry->expires > time || entry->cancelled) {

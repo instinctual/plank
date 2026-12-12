@@ -530,6 +530,10 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
 }
 - (void)stopOnQueueForReason:(NSString *)reason {
     if (self.state == PLANKMacPreviewStopping || self.state == PLANKMacPreviewStopped) return;
+    BOOL park = self.state == PLANKMacPreviewStreaming && _endpoint &&
+        plank_transport_native_endpoint_state(_endpoint) == PLANK_TRANSPORT_STATE_FAILED &&
+        ([reason isEqual:@"transport-ended"] || [reason hasPrefix:@"input-receive-failed"] ||
+         [reason hasPrefix:@"control-receive-failed"] || [reason isEqual:@"capture-failed"]);
     self.stopReason = reason;
     // One first-cause line per session, before revocation/drain hides the cause.
     // Log no remote strings, coordinates, keys, text, accounts or tokens.
@@ -553,7 +557,9 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
     if (_repeatWatch) { dispatch_source_cancel(_repeatWatch); _repeatWatch = nil; }
     [_input stop]; // authorized releases first; never release into a replacement desktop
     [_inputDevice stopUserActivity]; // release even if capture/input startup failed
-    [_sessions endStreamLease:_lease]; // revoke before any asynchronous drain
+    // Revoke media and input before any asynchronous drain in either case.
+    if (park) [_sessions parkStreamLease:_lease];
+    else [_sessions endStreamLease:_lease];
     if (_watch) { dispatch_source_cancel(_watch); _watch = nil; }
     // Close the network even if a framework stop callback stalls. Keep the
     // allocated endpoint until drain so no borrowed callback sees freed memory.

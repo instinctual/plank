@@ -135,6 +135,18 @@ namespace plank::auth {
      */
     std::shared_ptr<conversation_i> claim(std::string_view token, std::string_view remote_host);
 
+    /** @brief Issue a single peer-bound ticket for a claimed stream, retiring its original setup token. */
+    std::string issue_wake(std::string_view token, std::string_view peer, std::string_view challenge);
+
+    /** @brief Retain only the PAM claim of the lost stream while its media drains. */
+    void park_for_wake(std::string_view ticket);
+
+    /** @brief Redeem a matching ticket and proof once, without permitting a takeover. */
+    std::optional<std::string> wake(std::string_view ticket, std::string_view verifier, std::string_view peer);
+
+    /** @brief A wake credential may never displace a newer stream. */
+    bool may_take_over(std::string_view token);
+
     /**
      * @brief Revoke a token or cancel a pending conversation, including in-flight work.
      *
@@ -184,6 +196,14 @@ namespace plank::auth {
      * @param retired Collect entries for cleanup after unlocking.
      */
     void expire_locked(retired_t &retired);
+
+    struct wake_t {
+      std::string ticket;  ///< Random launch reply, never sent in a URL.
+      std::string challenge;  ///< SHA-256 of the headset's in-memory verifier.
+      entry_ptr_t entry;  ///< Weak while streaming, strong only after unexpected loss.
+    };
+    wake_t wake_;
+    std::string wake_setup_;  ///< One redeemed setup token, invalidated by intervening claims.
 
     conversation_factory_t factory_;  ///< PAM conversation factory.
     random_t random_;  ///< Secure opaque-string generator.

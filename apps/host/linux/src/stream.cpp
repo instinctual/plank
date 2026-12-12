@@ -127,6 +127,8 @@ namespace stream {
     std::string input_session_id;  ///< Internal desktop key retaining input devices across resume.
     bool plank_display_lease {};  ///< Whether this stream owns the temporary physical-display layout.
     uid_t plank_display_lease_uid {};  ///< PAM account that owns the display lease.
+    std::function<void()> park_for_wake;  ///< Registered only by clients that negotiate sleep recovery.
+    std::atomic<bool> wake_revoked {false};  ///< Intentional disconnects and handoffs must never park.
     std::shared_ptr<void> authentication_session;  ///< PAM lifetime retained until this stream is destroyed.
     std::shared_ptr<void> plank_transport_endpoint;  ///< Native QUIC data-plane lifetime.
 
@@ -739,6 +741,7 @@ namespace stream {
       }
       switch (control.type) {
         case PLANK_TRANSPORT_CONTROL_CLIENT_DISCONNECT:
+          session->wake_revoked = true;
           if (control.payload_size != 0) {
             BOOST_LOG(error) << "Rejected malformed PlankTransport disconnect"sv;
           } else {
@@ -1257,6 +1260,7 @@ namespace stream {
     }
 
     void stop(session_t &session, const std::uint32_t termination_reason) {
+      session.wake_revoked = true;
       stop(session);
 #ifdef PLANK_TRANSPORT
       if (send_host_termination(&session, termination_reason) != 0) {
@@ -1272,6 +1276,7 @@ namespace stream {
     }
 
     void notify_desktop_handoff(session_t &session) {
+      session.wake_revoked = true;
 #ifdef PLANK_TRANSPORT
       if (state(session) != state_e::RUNNING || !session.plank_transport_endpoint) {
         return;
@@ -1334,6 +1339,10 @@ namespace stream {
         PlankTransportNativeStats stats {};
         stats.struct_size = sizeof(stats);
         auto *endpoint = static_cast<PlankTransportNativeEndpoint *>(session.plank_transport_endpoint.get());
+        if (session.park_for_wake && !session.wake_revoked &&
+            plank_transport_native_endpoint_state(endpoint) == PLANK_TRANSPORT_STATE_FAILED) {
+          session.park_for_wake();
+        }
         std::array<char, 1024> endpoint_error {};
         const auto endpoint_error_size = plank_transport_native_endpoint_last_error(
           endpoint,
@@ -1438,6 +1447,7 @@ namespace stream {
       session->plank_display_lease_uid =
         launch_session.plank_display_lease_uid;
       session->authentication_session = launch_session.authentication_session;
+      session->park_for_wake = std::move(launch_session.park_for_wake);
       session->plank_transport_endpoint = launch_session.plank_transport_endpoint;
       session->plank_feature_flags = launch_session.plank_feature_flags;
 

@@ -175,3 +175,71 @@ TEST(WebAuthManager, ResolvesOnlyValidOperatingSystemAccounts) {
   embedded_nul.append("another-account");
   EXPECT_FALSE(auth::account_uid(embedded_nul));
 }
+
+TEST(WebAuthManager, WakeProofIsSingleUseAndCannotCrossStreams) {
+  auto state = std::make_shared<fake_state_t>();
+  using manager_t = auth::web_auth_manager_t;
+  auto now = manager_t::clock_t::time_point {};
+  manager_t manager {
+    [state]() { return std::make_unique<fake_conversation_t>(state); },
+    auth::secure_random_hex,
+    [&now]() { return now; },
+  };
+  const std::string challenge = "60e05bd1b195af2f94112fa7197a5c88289058840ce7c6df9693756bc6250f55";
+  const std::string proof(64, '0');
+  const auto login = [&]() {
+    const auto prompt = manager.begin("test-user", "peer");
+    return manager.respond(prompt.conversation_id, "peer", {"secret"}).session_token;
+  };
+
+  auto old = login();
+  auto live = manager.claim(old, "peer");
+  ASSERT_TRUE(live);
+  EXPECT_TRUE(manager.issue_wake(old, "other", challenge).empty());
+  EXPECT_TRUE(manager.issue_wake(old, "peer", "bad").empty());
+  auto ticket = manager.issue_wake(old, "peer", challenge);
+  ASSERT_EQ(ticket.size(), 64U);
+  EXPECT_FALSE(manager.authorize(old, "peer"));
+  now += std::chrono::hours {2};
+  EXPECT_EQ(manager.wake(ticket, proof, "peer"), std::string {});
+  manager.park_for_wake(ticket);
+  live.reset();
+  now += std::chrono::seconds {299};
+  EXPECT_FALSE(manager.wake(ticket, proof, "other"));
+  EXPECT_FALSE(manager.wake(ticket, std::string(64, '1'), "peer"));
+  EXPECT_FALSE(manager.wake("", proof, "peer"));
+  auto fresh = manager.wake(ticket, proof, "peer");
+  ASSERT_TRUE(fresh && !fresh->empty());
+  EXPECT_FALSE(manager.may_take_over(*fresh));
+  EXPECT_FALSE(manager.wake(ticket, proof, "peer"));
+  EXPECT_FALSE(manager.claim(*fresh, "other"));
+  auto next = manager.claim(*fresh, "peer");
+  ASSERT_TRUE(next);
+  const auto rotated = manager.issue_wake(*fresh, "peer", challenge);
+  ASSERT_NE(rotated, ticket);
+  manager.park_for_wake(ticket);
+  EXPECT_FALSE(manager.wake(ticket, proof, "peer"));
+  manager.park_for_wake(rotated);
+  next.reset();
+  now += std::chrono::minutes {5};
+  manager.expire();
+  EXPECT_EQ(state->destroyed, 1);
+  EXPECT_FALSE(manager.wake(rotated, proof, "peer"));
+
+  old = login();
+  live = manager.claim(old, "peer");
+  ticket = manager.issue_wake(old, "peer", challenge);
+  live.reset();  // No transport loss on explicit disconnect.
+  EXPECT_FALSE(manager.wake(ticket, proof, "peer"));
+  old = login();
+  live = manager.claim(old, "peer");
+  ticket = manager.issue_wake(old, "peer", challenge);
+  manager.park_for_wake(ticket);
+  live.reset();
+  auto replacement = manager.claim(login(), "peer");
+  ASSERT_TRUE(replacement);
+  manager.park_for_wake(ticket);
+  EXPECT_FALSE(manager.wake(ticket, proof, "peer"));
+  replacement.reset();
+  EXPECT_EQ(state->destroyed, 4);
+}

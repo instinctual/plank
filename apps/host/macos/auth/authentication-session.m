@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "authentication-session.h"
 #import <Security/Security.h>
+#import <CommonCrypto/CommonDigest.h>
 #include <stdio.h>
 #include <time.h>
 #include <stdatomic.h>
@@ -34,6 +35,8 @@
     uint64_t _revocationGeneration;
     BOOL _verifying;
     NSString *_takeoverToken;
+    NSString *_wakeTicket, *_wakeChallenge, *_wakeSetup;
+    PLANKMacAuthRecord *_parked;
     uint64_t _takeoverDeadline;
 }
 
@@ -81,6 +84,11 @@ enum { MaximumPendingChallenges = 16, MaximumSetupTokens = 4 };
     return self;
 }
 
+- (void)forgetWake {
+    _wakeTicket = nil;
+    _wakeChallenge = nil;
+    _parked = nil;
+}
 - (PLANKMacGraphicalIdentity)prune {
     uint64_t now = monotonicSeconds();
     PLANKMacGraphicalIdentity current = _snapshot();
@@ -91,6 +99,8 @@ enum { MaximumPendingChallenges = 16, MaximumSetupTokens = 4 };
                 [records removeObjectForKey:key];
         }
     }
+    if (_parked && (now >= _parked.expires ||
+            !plank_macos_account_may_attach(_parked.account, _parked.scope, current))) [self forgetWake];
     if (_takeoverToken && (now >= _takeoverDeadline || !_tokens[_takeoverToken])) _takeoverToken = nil;
     if (_lease && ((!_lease.active && _lease.activateBefore <= now) ||
             !plank_macos_account_may_attach(_lease.record.account, _lease.record.scope, current))) {
@@ -214,6 +224,8 @@ enum { MaximumPendingChallenges = 16, MaximumSetupTokens = 4 };
 - (void)revokeAll {
     @synchronized(self) {
         ++_revocationGeneration;
+        [self forgetWake];
+        _wakeSetup = nil;
         [_pending removeAllObjects];
         [_tokens removeAllObjects];
         _takeoverToken = nil;
@@ -244,6 +256,11 @@ enum { MaximumPendingChallenges = 16, MaximumSetupTokens = 4 };
         lease.transportToken = transportToken;
         lease.activateBefore = monotonicSeconds() + 15;
         [_tokens removeObjectForKey:token];
+        // Any new claim supersedes a disconnected headset, including an
+        // already redeemed ticket whose setup has not launched yet.
+        [self forgetWake];
+        if (_wakeSetup) [_tokens removeObjectForKey:_wakeSetup];
+        _wakeSetup = nil;
         _lease = lease;
         atomic_store_explicit(&_hasStreamLease, true, memory_order_relaxed);
         return lease;
@@ -269,9 +286,62 @@ enum { MaximumPendingChallenges = 16, MaximumSetupTokens = 4 };
     }
 }
 
+static BOOL validWakeHex(NSString *value) {
+    if (![value isKindOfClass:NSString.class] || value.length != 64) return NO;
+    const char *bytes = value.UTF8String;
+    return bytes && strspn(bytes, "0123456789abcdef") == 64;
+}
+
+- (NSString *)issueWakeTicketForToken:(NSString *)token challenge:(NSString *)challenge {
+    @synchronized(self) {
+        if (![_lease.claimedToken isEqual:token] || _wakeTicket || !validWakeHex(challenge)) return nil;
+        _wakeTicket = randomToken();
+        _wakeChallenge = [challenge copy];
+        return _wakeTicket;
+    }
+}
+
+- (void)parkStreamLease:(PLANKMacStreamLease *)lease {
+    @synchronized(self) {
+        if (!lease || lease != _lease) return;
+        if (lease.active && _wakeTicket && !_takeoverToken &&
+            plank_macos_account_may_attach(lease.record.account, lease.record.scope, _snapshot())) {
+            _parked = lease.record;
+            _parked.expires = monotonicSeconds() + 300;
+        }
+        [self endStreamLease:lease];
+    }
+}
+
+- (NSDictionary *)wakeForPeer:(NSData *)peer ticket:(NSString *)ticket verifier:(NSString *)verifier {
+    if (!validPeer(peer) || ![ticket isKindOfClass:NSString.class] || ticket.length != 44 ||
+            !validWakeHex(verifier)) return denied();
+    unsigned char hash[CC_SHA256_DIGEST_LENGTH];
+    CC_SHA256(verifier.UTF8String, 64, hash);
+    char hex[65];
+    for (size_t i = 0; i < sizeof(hash); i++) snprintf(hex + 2 * i, 3, "%02x", hash[i]);
+    @synchronized(self) {
+        [self prune];
+        PLANKMacAuthRecord *record = _parked ?: _lease.record;
+        if (![_wakeTicket isEqual:ticket] || ![record.peer isEqual:peer] ||
+                ![_wakeChallenge isEqual:[NSString stringWithUTF8String:hex]]) return denied();
+        if (!_parked || _tokens.count >= MaximumSetupTokens) return busy();
+        NSString *token = randomToken();
+        if (!token || _tokens[token] || [token isEqual:ticket]) return denied();
+        const uint64_t deadline = monotonicSeconds() + 30;
+        record.expires = MIN(record.expires, deadline);
+        [self forgetWake];
+        _tokens[token] = record;
+        _wakeSetup = token;
+        return @{@"state": @"authenticated", @"session_token": token,
+            @"desktop_stage": record.scope.phase == PLANKMacScopeSignIn ? @"greeter" : @"desktop"};
+    }
+}
+
 - (void)endStreamLease:(PLANKMacStreamLease *)lease {
     @synchronized(self) {
         if (!lease || lease != _lease) return;
+        if (!_parked) [self forgetWake];
         lease.active = NO;
         lease.transportToken = nil;
         lease.claimedToken = nil;
@@ -289,7 +359,7 @@ enum { MaximumPendingChallenges = 16, MaximumSetupTokens = 4 };
                          lease:(PLANKMacStreamLease *)lease {
     @synchronized(self) {
         PLANKMacAccountIdentity account = {0};
-        return [self authorizeToken:token peer:peer identity:&account] &&
+        return ![_wakeSetup isEqual:token] && [self authorizeToken:token peer:peer identity:&account] &&
             lease && lease == _lease && lease.record &&
             account.uid == lease.record.account.uid &&
             !memcmp(account.uuid, lease.record.account.uuid, sizeof(account.uuid));

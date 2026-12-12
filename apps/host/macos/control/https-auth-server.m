@@ -146,6 +146,12 @@
                     NSMutableData *password = [[value[@"responses"][0] dataUsingEncoding:NSUTF8StringEncoding] mutableCopy];
                     reply = [_sessions respondForPeer:request.peer conversation:value[@"conversation_id"] password:password];
                     status = 200;
+                } else if ([path isEqual:@"/plank/auth/wake"] && [value count] == 3 &&
+                        [value[@"version"] isKindOfClass:NSNumber.class] &&
+                        CFGetTypeID((__bridge CFTypeRef)value[@"version"]) != CFBooleanGetTypeID() &&
+                        [value[@"version"] isEqual:@1]) {
+                    reply = [_sessions wakeForPeer:request.peer ticket:value[@"ticket"] verifier:value[@"verifier"]];
+                    status = 200;
                 } else if (([path isEqual:@"/plank/launch"] && _launch) ||
                            ([path isEqual:@"/plank/display"] && self.prepareDisplay) ||
                            ([path isEqual:@"/plank/negotiate"] && self.negotiateMedia)) {
@@ -320,6 +326,7 @@
                     return;
                 }
                 if (![path isEqual:@"/plank/auth/start"] && ![path isEqual:@"/plank/auth/respond"] &&
+                    ![path isEqual:@"/plank/auth/wake"] &&
                     !([path isEqual:@"/plank/launch"] && owner->_launch) &&
                     !([path isEqual:@"/plank/display"] && owner.prepareDisplay) &&
                     !([path isEqual:@"/plank/negotiate"] && owner.negotiateMedia)) {

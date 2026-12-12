@@ -47,6 +47,11 @@ typedef PLANKMacGraphicalIdentity (^PLANKMacGraphicalSnapshot)(void);
 // Linearize a bounded, nonblocking media enqueue with revocation. Do not do
 // encoding, socket waits, callbacks into UI, or account verification in action.
 - (BOOL)performWithStreamLease:(PLANKMacStreamLease *)lease action:(void (^)(void))action;
+// Optional v1 wake. Bind the active claim to a fresh headset verifier.
+// Only a failed transport can park a lease. A normal end revokes it.
+- (NSString *)issueWakeTicketForToken:(NSString *)token challenge:(NSString *)challenge;
+- (void)parkStreamLease:(PLANKMacStreamLease *)lease;
+- (NSDictionary *)wakeForPeer:(NSData *)peer ticket:(NSString *)ticket verifier:(NSString *)verifier;
 - (void)endStreamLease:(PLANKMacStreamLease *)lease;
 // Advisory, lock-free snapshot for discovery. Includes pending stream setup;
 // never prunes tokens, queries accounts or grants authorization.

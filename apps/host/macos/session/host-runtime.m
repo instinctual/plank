@@ -411,6 +411,10 @@
         reply[@"required_features"] = request[@"required_features"];
         reply[@"features"] = PLANKMacMediaReplyFeatures(request, _stream.clipboardEnabled,
             _stream.microphoneEnabled, _stream.cameraEnabled);
+        if (request[@"sleep_resume_v1"]) {
+            NSString *ticket = [_sessions issueWakeTicketForToken:token challenge:request[@"sleep_resume_v1"]];
+            if (ticket) reply[@"wake_ticket"] = ticket;
+        }
         [_stream start]; *status = 200; return reply;
     }
 }

@@ -88,6 +88,8 @@ static NSString *publicSessionUser(NSString *name) {
     ];
     for (NSArray *field in fields)
         [root addChild:[NSXMLNode elementWithName:field[0] stringValue:field[1]]];
+    if (_streaming)
+        [root addChild:[NSXMLNode elementWithName:@"PlankSleepResume" stringValue:@"1"]];
     if (_sessionUser)
         [root addChild:[NSXMLNode elementWithName:@"PlankSessionUser" stringValue:_sessionUser]];
     return [[[NSXMLDocument alloc] initWithRootElement:root] XMLData];

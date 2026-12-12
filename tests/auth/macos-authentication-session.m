@@ -303,6 +303,42 @@ int main(void) {
         CHECK(![sessions hasStreamLease]); // expired setup clears occupancy
         CHECK([sessions claimToken:second peer:peer] == nil);
 
+        NSString *proof = [@"" stringByPaddingToLength:64 withString:@"0" startingAtIndex:0];
+        NSString *challenge = @"60e05bd1b195af2f94112fa7197a5c88289058840ce7c6df9693756bc6250f55";
+        for (unsigned test = 0; test < 5; ++test) {
+            start = [sessions startForPeer:peer username:@"test"];
+            token = respond(sessions, peer, start[@"conversation_id"])[@"session_token"];
+            lease = [sessions claimToken:token peer:peer];
+            CHECK(lease && [sessions activateStreamLease:lease]);
+            CHECK(![sessions issueWakeTicketForToken:token challenge:@"bad"]);
+            NSString *ticket = [sessions issueWakeTicketForToken:token challenge:challenge];
+            CHECK(ticket.length == 44 && ![ticket isEqual:lease.transportToken]);
+            CHECK([[sessions wakeForPeer:peer ticket:ticket verifier:proof][@"state"] isEqual:@"busy"]);
+            if (test == 1) [sessions endStreamLease:lease];
+            else [sessions parkStreamLease:lease];
+            CHECK(![sessions hasStreamLease]);
+            CHECK(![sessions authorizeToken:token peer:peer identity:&identity]);
+            CHECK([[sessions wakeForPeer:other ticket:ticket verifier:proof][@"state"] isEqual:@"denied"]);
+            CHECK([[sessions wakeForPeer:peer ticket:ticket verifier:challenge][@"state"] isEqual:@"denied"]);
+            if (test == 2) ++desktop.generation;
+            if (test == 3) [[sessions valueForKey:@"parked"] setValue:@0 forKey:@"expires"];
+            if (test == 4) {
+                start = [sessions startForPeer:other username:@"test"];
+                NSString *replacement = respond(sessions, other, start[@"conversation_id"])[@"session_token"];
+                PLANKMacStreamLease *changed = [sessions claimToken:replacement peer:other];
+                CHECK(changed != nil);
+                [sessions endStreamLease:changed];
+            }
+            NSString *fresh = [sessions wakeForPeer:peer ticket:ticket verifier:proof][@"session_token"];
+            if (test == 2) --desktop.generation;
+            if (!test) {
+                CHECK(fresh && [sessions authorizeToken:fresh peer:peer identity:&identity]);
+                CHECK([sessions claimToken:fresh peer:peer] != nil);
+            } else CHECK(!fresh);
+            CHECK([[sessions wakeForPeer:peer ticket:ticket verifier:proof][@"state"] isEqual:@"denied"]);
+            [sessions revokeAll];
+        }
+
         start = [sessions startForPeer:peer username:@"test"];
         token = respond(sessions, peer, start[@"conversation_id"])[@"session_token"];
         lease = [sessions claimToken:token peer:peer];

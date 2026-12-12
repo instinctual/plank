@@ -6,6 +6,7 @@
 
 // standard includes
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <sys/types.h>
@@ -43,6 +44,7 @@ namespace session_stream {
     bool plank_display_lease {};  ///< Whether this stream owns a temporary physical-display layout.
     uid_t plank_display_lease_uid {};  ///< PAM account that owns the temporary display lease.
 
+    std::function<void()> park_for_wake;  ///< Optional one-use wake grant for a lost transport.
     std::shared_ptr<void> authentication_session;  ///< PAM lifetime retained by PLANK streams.
     std::shared_ptr<void> plank_transport_endpoint;  ///< Experimental QUIC data-plane lifetime.
   };

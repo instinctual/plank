@@ -73,6 +73,7 @@ int main(int argc, const char *argv[]) {
             initWithData:[desktop XMLForControlPort:28989] options:0 error:NULL];
         NSArray<NSXMLElement *> *occupied = [occupiedDocument.rootElement elementsForName:@"PlankOccupied"];
         assert(occupied.count == 1 && [occupied.firstObject.stringValue isEqual:@"1"]);
+        assert([[[occupiedDocument.rootElement elementsForName:@"PlankSleepResume"] firstObject].stringValue isEqual:@"1"]);
         // LoginWindow occupancy follows stream claim/end without changing auth.
         for (NSNumber *stream in @[@YES, @NO, @YES, @NO]) {
             for (NSNumber *authorized in @[@NO, @YES]) {
@@ -100,7 +101,7 @@ int main(int argc, const char *argv[]) {
                 NSXMLDocument *live = [[NSXMLDocument alloc] initWithData:[named XMLForControlPort:28989
                     authorized:authorized.boolValue streamOccupied:stream.boolValue] options:0 error:NULL];
                 assert([[[live.rootElement elementsForName:@"PlankSessionUser"] firstObject].stringValue isEqual:@"example-user"]);
-                assert(live.rootElement.childCount == expected.count + 1);
+                assert(live.rootElement.childCount == expected.count + 2);
             }
         }
         NSArray *validNames = @[@"Example.User_2-3", [@"x" stringByPaddingToLength:64 withString:@"x" startingAtIndex:0]];

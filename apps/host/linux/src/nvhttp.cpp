@@ -83,7 +83,7 @@ namespace nvhttp {
 
   constexpr std::string_view runtime_display_state =
     "/run/plank/host/display-state"sv;
-  std::unique_ptr<plank::auth::web_auth_manager_t> web_auth;  ///< PAM conversations and ephemeral tokens.
+  std::shared_ptr<plank::auth::web_auth_manager_t> web_auth;  ///< PAM conversations and ephemeral tokens.
   constexpr auto plank_topology_version = plank::topology::protocol_version;
   constexpr std::uint32_t plank_host_metadata_version = 1;
   constexpr auto plank_feature_selected_output =
@@ -394,6 +394,32 @@ namespace nvhttp {
     const auto conversation_id = body["conversation_id"].get<std::string>();
     const auto step = web_auth->respond(conversation_id, peer, std::move(responses), cancellation);
     write_auth_json(response, SimpleWeb::StatusCode::success_ok, auth_step_json(step));
+  }
+
+  /** @brief Exchange one peer-bound wake proof over the existing TLS authentication queue. */
+  void auth_wake(const resp_https_t &response, const req_https_t &request, const std::string &peer, std::stop_token cancellation) {
+    auto body = read_auth_json(request);
+    nlohmann::json reply = {{"state", "denied"}};
+    if (web_auth && !cancellation.stop_requested() && body.is_object() && body.size() == 3 &&
+        body.contains("version") && body["version"].is_number_unsigned() && body["version"] == 1 &&
+        body.contains("ticket") && body["ticket"].is_string() && body.contains("verifier") && body["verifier"].is_string()) {
+      auto &ticket = body["ticket"].get_ref<std::string &>();
+      auto &verifier = body["verifier"].get_ref<std::string &>();
+      const auto token = web_auth->wake(ticket, verifier, peer);
+      explicit_bzero(ticket.data(), ticket.size());
+      explicit_bzero(verifier.data(), verifier.size());
+      if (token && token->empty()) {
+        reply["state"] = "busy";
+      } else if (token) {
+        if (cancellation.stop_requested()) {
+          web_auth->cancel(*token);
+          return;
+        }
+        reply = {{"state", "authenticated"}, {"session_token", *token},
+                 {"desktop_stage", plank::session::confirmed_desktop_stage()}};
+      }
+    }
+    write_auth_json(response, SimpleWeb::StatusCode::success_ok, reply);
   }
 
   /**
@@ -1214,6 +1240,7 @@ namespace nvhttp {
     tree.put("root.HttpsPort", net::map_port(PORT_HTTPS));
     tree.put("root.ExternalPort", net::map_port(PORT_HTTPS));
     tree.put("root.PlankAuth", 1);
+    tree.put("root.PlankSleepResume", 1);
     tree.put("root.PlankHostMetadataVersion", plank_host_metadata_version);
     tree.put("root.PlankHostVersion", PROJECT_VERSION);
     tree.put("root.PlankWorkerInstance", worker_instance_id());
@@ -1363,7 +1390,7 @@ namespace nvhttp {
     }
     const bool active_session = session_stream::session_count() > 0 ||
                                 session_stream::launch_session_pending();
-    if (active_session && !*takeover_requested) {
+    if (active_session && (!*takeover_requested || !web_auth->may_take_over(bearer_token(request)))) {
       tree.put("root.gamesession", 0);
       tree.put("root.<xmlattr>.status_code", 409);
       tree.put("root.<xmlattr>.status_message", "PLANK workstation session is active");
@@ -1459,6 +1486,17 @@ namespace nvhttp {
 
     tree.put("root.<xmlattr>.status_code", 200);
     tree.put("root.gamesession", 1);
+    if (const auto proof = args.find("plankSleepResumeV1"); proof != args.end()) {
+      const auto ticket = web_auth->issue_wake(bearer_token(request), authentication_peer(request), proof->second);
+      if (!ticket.empty()) {
+        tree.put("root.PlankWakeTicket", ticket);
+        launch_session->park_for_wake = [manager = std::weak_ptr {web_auth}, ticket]() {
+          if (auto owner = manager.lock()) {
+            owner->park_for_wake(ticket);
+          }
+        };
+      }
+    }
     tree.put("root.PlankWorkerInstance", worker_instance_id());
     tree.put("root.PlankCaptureSource", launch_session->capture_source);
     tree.put("root.PlankEncoderBackend", launch_session->encoder_backend);
@@ -1528,7 +1566,7 @@ namespace nvhttp {
     }
     const bool active_session = session_stream::session_count() > 0 ||
                                 session_stream::launch_session_pending();
-    if (active_session && !*takeover_requested) {
+    if (active_session && (!*takeover_requested || !web_auth->may_take_over(bearer_token(request)))) {
       tree.put("root.resume", 0);
       tree.put("root.<xmlattr>.status_code", 409);
       tree.put("root.<xmlattr>.status_message", "PLANK workstation session is active");
@@ -1628,7 +1666,7 @@ namespace nvhttp {
       return;
     }
     close(broker_probe);
-    web_auth = std::make_unique<plank::auth::web_auth_manager_t>(
+    web_auth = std::make_shared<plank::auth::web_auth_manager_t>(
       plank::auth::pam_conversation_factory(),
       plank::auth::secure_random_hex
     );
@@ -1663,6 +1701,7 @@ namespace nvhttp {
     };
     https_server.resource["^/plank/auth/start$"]["POST"] = dispatch_auth(auth_start);
     https_server.resource["^/plank/auth/respond$"]["POST"] = dispatch_auth(auth_respond);
+    https_server.resource["^/plank/auth/wake$"]["POST"] = dispatch_auth(auth_wake);
     auto session_request = [&video_startup](auto handler) {
       return [&video_startup, handler](auto resp, auto req) {
         if (const auto *error = video_request_error(authenticated(req), video_startup.ready())) {
@@ -1705,8 +1744,10 @@ namespace nvhttp {
     };
     std::jthread ssl {accept_and_run, &https_server};
 
-    // Wait for any event
-    shutdown_event->view();
+    // Reap an unused PAM claim even if no further HTTP request arrives.
+    while (!shutdown_event->view(1s) && shutdown_event->running()) {
+      web_auth->expire();
+    }
 
     https_server.stop();
 
