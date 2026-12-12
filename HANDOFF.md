@@ -76,14 +76,28 @@ covers the original 0.9.1 candidate, internal 0.9.0 builds and the installed
 [1.7.2 catalog](#shared-build-catalog) for current downloads.
 [Installed desktop keyboard acceptance remains open](https://github.com/instinctual/plank/actions/runs/48925119396).
 
-### PLANK Vision behavior
+### Native Apple bookmarks
 
-Vision **Settings → General → Wake PC** starts off. When enabled, only a
-manual offline bookmark offers Wake PC. Earlier saved addresses predate
-origin tracking and count as manual. Check that a nearby discovery, online
-Host or identity warning never offers wake. Test the button and row menu
-with a configured workstation relay. Verify its answer, then wait for
-the independent status poll to show the Host online before connecting.
+Vision, iPad and native Mac use the [shared editor and browser](apps/apple-client/shared/Views/).
+When adding a bookmark, enter the address first. A hostname suggests its
+first label. An IP address needs a manual name. Editing the name stops
+suggestions, and editing a saved address preserves its name. Check both
+Return and the confirmation button, including a change that closes a
+logged-in session.
+
+**Wake PC** defaults off in each app. Find it under Vision **Settings →
+General**, iPad **Client Options** or native Mac **Settings**. Only manual
+offline bookmarks qualify. Earlier addresses without origin tracking count
+as manual. Check that discovery, online Hosts and identity warnings never
+offer wake. Test the action with a configured workstation relay. Confirm
+the reply, then wait for the independent status check to show **Online**.
+
+The visible browser polls public [Host status](protocol/host-version.md)
+once per endpoint per cycle, with a single retry for a previously reachable
+Host. It never enrolls a key, sends sign-in details or saves session names.
+Check session ownership and optional names on both Host platforms.
+
+### PLANK Vision behavior
 
 Vision 76.1 reported a certificate error as Offline on a previously working
 bookmark. The server-info request now supplies the PLANK trust delegate
@@ -98,15 +112,15 @@ bookmark and dimensions.
 
 The approved bookmark and Settings designs use a shared native visionOS
 form with fixed tabs. Bookmarks group Connection, Displays and Video.
-Both sheets request a fitted 840 × 650 point presentation. Settings groups
+Both sheets request a fitted 840 × 650 point presentation. The two-display
+diagram uses 120 points including its vertical padding. Check the full
+Desktop row at 4096 × 2160 plus 1024 × 2160 with standard text size.
+The single-display preview retains its original size. Settings groups
 General, Network, Tablet Relay and Apple Pencil. General contains workstation
 audio, keyboard type, **Log video performance** and the version and build.
 Vision leaves display timing to visionOS at every stream rate.
 Vision defaults to 60 fps. Linux bookmarks accept 1–60 fps, and saved rates
 above 60 normalize to 60 on load. Mac Hosts still require 60 fps.
-The visible browser polls public [Host status](protocol/host-version.md)
-by endpoint. It never enrolls a key, sends sign-in details or saves session
-names. Check session ownership and optional names on both Host platforms.
 
 **Show Desktop** brings the existing desktop forward.
 **Video** holds the capture source, exact encoding profile and starting
@@ -135,7 +149,7 @@ the width per bookmark. If visionOS rejects resizing, the move bar and
 **Done** remain available. The toolbar pin has no effect on the system bar.
 
 Only Vision opts into [session recovery](protocol/vision-sleep-resume.md).
-A surviving stream requests a fresh picture after unlock. Build 82.1 also
+A surviving stream requests a fresh picture after unlock. The branch also
 uses the one-use ticket when an established stream fails during active use.
 **Waiting for Workstation** allows up to five minutes for recovery in the
 same window. Disconnect, denial, a changed identity or expiry stops recovery.
@@ -263,19 +277,20 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Native Apple clients and Setup
 
-[Unsigned 1.7.2 (82.1)](https://github.com/instinctual/plank/actions/runs/49023437561)
+[Unsigned 1.7.2 (85.1)](https://github.com/instinctual/plank/actions/runs/49026332495)
 passed for Vision and iPad devices and the Mac pilot on `apple-shared-host-trust`
-at `67f791105636e160bf55d52666c1817ad296dc75`. The 13 external revisions
-above are unchanged. Real loopback HTTPS tests passed for both ticket formats,
-temporary service errors, a busy Host and a changed key. Cancellation and
-expiry tests also passed. The headset still needs an installed test.
+at `6317044e2d21b808d4f9ee8d168f164f04c12004`. The 13 external revisions
+above are unchanged. All 35 bookmark checks passed, along with status polling,
+Wake PC over loopback and HTTPS recovery for both Host ticket formats.
+The devices still need installed checks, including the shorter two-display
+preview on Vision and a wake request through a real workstation relay.
 
 All three application and executable checksums matched their receipts.
-The 82.1 Mac pilot ZIP in `artifacts/packages/candidates/1.7.2-apple-shared-host-trust/macos/`
-has SHA-256 `b14de77f260dfe475aa77fa1df10d668195fd01fecd2f4615986b45ebfa666d5`.
+The 85.1 Mac pilot ZIP in `artifacts/packages/candidates/1.7.2-apple-shared-host-trust/macos/`
+has SHA-256 `dca55d10ff933c94194ff6dfded7681569b367193b15613b0bc31394e16e30e4`.
 Vision and the Mac pilot had no Swift warnings. The iPad pilot retains 12
 warnings in UIKit gesture handling, keyboard dismissal and orientation.
-82.1 has no TestFlight delivery. The previous [unsigned Vision 80.1](https://github.com/instinctual/plank/actions/runs/49019849745)
+85.1 has no TestFlight delivery. The [unsigned Vision 80.1](https://github.com/instinctual/plank/actions/runs/49019849745)
 executable matches the device archive for delivery 79.1.
 
 The [shared Host identity checks](https://github.com/instinctual/plank/actions/runs/49022361849)
