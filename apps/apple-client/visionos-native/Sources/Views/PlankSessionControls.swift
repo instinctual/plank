@@ -13,7 +13,7 @@ struct PlankSessionControls: View {
     @Binding var volume: Double
     @Binding var muted: Bool
     @Binding var mouseSensitivity: Double
-    let resize: () -> Void
+    let moveOrResize: () -> Void
     let togglePin: () -> Void
 
     @Environment(\.openWindow) private var openWindow
@@ -288,10 +288,11 @@ struct PlankSessionControls: View {
             .tint(.cyan)
             .accessibilityLabel("Desktop mouse speed")
         }
-        Button(action: resize) {
-            Label("Resize Window", systemImage: "arrow.up.left.and.arrow.down.right")
+        Button(action: moveOrResize) {
+            Label("Move or Resize Window", systemImage: "arrow.up.left.and.arrow.down.right")
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityHint("Shows the window bar, close button and resize handles.")
         .accessibilityIdentifier("plank.resize-window")
         Button {
             toolbar.dismiss(.controls)

@@ -26,7 +26,7 @@ session back into view. Switching bookmarks during sign-in cancels that request.
 
 A display change can require PLANK to renew sign-in during startup. PLANK
 tries once. If the Host rejects the login or the saved session has expired,
-open **Workstations** to sign in again. PLANK never saves your password to disk.
+choose **Show Bookmarks** to sign in again. PLANK never saves your password to disk.
 
 ## Workstation bookmarks
 
@@ -34,7 +34,7 @@ Use **Connection** for the name, address and port. **Displays** previews the
 desktop at the selected proportions. **Video** sets the capture source,
 encoding profile, frame rate and starting encoder target. Two bookmarks for
 the same address can use different settings. Changing the live encoder
-target in Session controls leaves the bookmark intact.
+target in the toolbar leaves the bookmark intact.
 
 | Capture source | Encoding profiles | Display limits |
 | --- | --- | --- |
@@ -67,11 +67,11 @@ A temporary output error clears when the audio device recovers.
 
 ## Settings
 
-**General** covers workstation audio, keyboard type and the installed build.
+**General** covers workstation audio, keyboard type and the app version.
 **Tablet Relay** shows drawing connection status and links to Relay Setup.
 Expand **Connection details** to investigate an attachment problem.
 **Apple Pencil** connects an iPad. **Diagnostics** contains the statistics
-overlay and the timing log. Each section opens separately.
+overlay, timing log and build number. Each section opens separately.
 
 ## Network settings
 
@@ -94,13 +94,43 @@ rejects a link too small to carry the 1200-byte minimum with overhead.
 **Show video decoding statistics** displays the active size, address family
 and interface MTU. These settings apply to the workstation stream only.
 
+## Session toolbar
+
+Look at the small glass button above the desktop and pinch to open the
+toolbar. Pin it to keep it visible. Unpin to collapse it. An unpinned bar
+folds after six seconds with no open panel. The bar stays attached to the
+window, including when you move it. A pinned bar leaves desktop input active.
+
+| Control | What it does |
+| --- | --- |
+| FPS | Opens Performance with received video rate, round-trip time, packet loss before and after FEC, decoded fps and decode time. |
+| Video | Shows the active capture source, encoder, profile, color, decoder, desktop dimensions and QUIC payload. |
+| Encoder Target | Changes the live bitrate from 10 to 150 Mbps when supported. The bookmark retains its starting target. |
+| Speaker | Adjusts volume or mutes workstation audio in the headset. |
+| Pen | Shows Wacom Relay status and iPad image sharing. |
+| Sliders | Adjusts mouse speed, shows window controls or opens the bookmark browser. |
+
+**FPS** counts pictures presented by Metal on the headset. The simulator
+does not report display timing. **Video** shows the received video payload
+rate. **Loss** shows the peak incoming video loss before FEC over the last
+ten seconds, using the same calculation as the desktop Client. **RTT** is
+the QUIC round trip. A dash means no measurement is available.
+
 ## Session window
 
-Open **Session controls → Allow resizing**, then drag a corner. PLANK remembers
-the width for each bookmark even after you turn resizing off. Height follows
-the current desktop layout, including both monitors when you use two displays.
-**Reset Window Size** returns that bookmark to 1280 points wide. Resizing
-the window leaves the workstation resolution and tablet coordinates alone.
+When the picture appears, PLANK asks visionOS to hide the close button and
+window bar below the desktop. Pinning the top toolbar leaves them hidden.
+Choose **Session controls → Move or Resize Window** to show them again.
+
+- To move the window, pinch and drag the bottom bar, then choose **Done**.
+- To resize, pinch and drag a corner. Releasing it saves the width for this
+  bookmark and returns to the desktop. The window keeps the desktop aspect
+  ratio across one or two displays. The Host resolution stays the same.
+- To close the window and end the session, use the system close button.
+
+**Done** also returns to the desktop without changing the size. If visionOS
+declines resizing, the bar stays available until you choose **Done**.
+**Show Bookmarks** opens the browser without ending the stream.
 
 If you take off the headset, leave the session window open. When you unlock
 it, Vision asks for a fresh picture if the connection survived. If it timed
@@ -109,7 +139,7 @@ the same session for up to five minutes. The app must still be running and
 the Host must still recognize the same Client and account.
 
 **Disconnect** ends the session and leaves the window in place. Choose
-**Show Workstations** to sign in again or switch bookmarks. After an
+**Show Bookmarks** to sign in again or switch bookmarks. After an
 interruption, **Reconnect** is available only while sign-in is still valid.
 Closing the window ends the stream. A restored window never signs in by itself.
 Use visionOS **Lock in Place** to keep the window in a particular room.

@@ -1,9 +1,11 @@
 import Foundation
 import CoreGraphics
+import SwiftUI
 
 @main
 struct PlankWindowSizeTests {
     static func main() {
+        testWindowControls()
         let suite = "plank.vision.window-tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -43,6 +45,37 @@ struct PlankWindowSizeTests {
         gesture.observe(width: 1600, interactive: false, layout: single, defaults: defaults)
         precondition(single.preferred(in: defaults) == standard, "removed bookmark stays forgotten")
         precondition(other.preferred(in: defaults).width == 2560, "independent bookmarks")
-        print("Vision bookmark sizing, one-shot resize, deletion and aspect ratio passed.")
+        print("Vision bookmark sizing, system controls, one-shot resize, deletion and aspect ratio passed.")
+    }
+
+    private static func testWindowControls() {
+        var adjustment = PlankWindowAdjustment.inactive
+        precondition(adjustment.systemOverlays(streaming: false) == .automatic)
+        precondition(adjustment.systemOverlays(streaming: true) == .hidden)
+
+        let first = UUID()
+        adjustment = .moveOrResize(first)
+        precondition(adjustment.systemOverlays(streaming: true) == .visible)
+        precondition(adjustment.resizeRequest == first)
+        adjustment = .inactive // Done after moving, without a corner drag.
+        precondition(adjustment.systemOverlays(streaming: true) == .hidden)
+
+        let next = UUID()
+        adjustment = .moveOrResize(next)
+        adjustment.finishResize(first, failed: true)
+        precondition(adjustment.resizeRequest == next, "Ignore late callbacks from previous adjustments")
+        adjustment.finishResize(next, failed: false)
+        precondition(adjustment.systemOverlays(streaming: true) == .hidden)
+        precondition(adjustment.resizeRequest == nil)
+
+        let denied = UUID()
+        adjustment = .moveOrResize(denied)
+        adjustment.finishResize(denied, failed: true)
+        precondition(adjustment.resizeRequest == nil)
+        precondition(adjustment.systemOverlays(streaming: true) == .visible)
+        adjustment.finishResize(denied, failed: false)
+        precondition(adjustment == .moveOnly)
+        adjustment = .inactive
+        precondition(adjustment.systemOverlays(streaming: false) == .automatic)
     }
 }

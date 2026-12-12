@@ -38,7 +38,7 @@ private final class PlankDisplayTimingHint: NSObject, ObservableObject {
 struct RemoteDesktopView: View {
     let host: HostBookmark
     @ObservedObject var client: PlankCoreClient
-    @Binding var resizeRequest: UUID?
+    @Binding var adjustment: PlankWindowAdjustment
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("plank.vision.keyboardFunctionKeyMode") private var keyboardFunctionKeyMode = KeyboardFunctionKeyMode.pc.rawValue
     @AppStorage("plank.vision.showStatistics") private var showStatistics = false
@@ -52,7 +52,7 @@ struct RemoteDesktopView: View {
     @AppStorage("plank.vision.pinSessionToolbar") private var toolbarPinned = false
     @State private var toolbar = PlankSessionToolbar()
     @State private var toolbarFocusGeneration = 0
-    private var showingSessionControls: Bool { toolbar.panel != nil || resizeRequest != nil }
+    private var showingSessionControls: Bool { toolbar.panel != nil || adjustment != .inactive }
     @StateObject private var controlWindows = PlankSessionControlWindows()
     @StateObject private var mouseCapture = PlankMouseCaptureRequest()
     @AppStorage(PlankMouseSensitivity.storageKey) private var mouseSensitivity = PlankMouseSensitivity.defaultValue
@@ -107,6 +107,11 @@ struct RemoteDesktopView: View {
             sessionControlsOrnament
                 .padding(.bottom, 12)
         }
+        // Scope this preference to the remote desktop. Pinning the PLANK
+        // toolbar must not bring back the system controls below the picture.
+        .persistentSystemOverlays(adjustment.systemOverlays(
+            streaming: client.frameDimensions != nil && !client.resumingAfterSleep
+        ))
         .onAppear {
             toolbar.restore(pinned: toolbarPinned)
             mouseCapture.beginDesktop()
@@ -133,7 +138,7 @@ struct RemoteDesktopView: View {
         .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }
         .onChange(of: client.resumingAfterSleep) { _, resuming in
             if resuming {
-                resizeRequest = nil
+                adjustment = .inactive
                 toolbar.restore(pinned: toolbarPinned)
             }
         }
@@ -301,10 +306,14 @@ struct RemoteDesktopView: View {
 
     private var sessionControlsOrnament: some View {
         Group {
-            if resizeRequest != nil {
+            if adjustment != .inactive {
                 HStack(spacing: 16) {
-                    Label("Drag a corner", systemImage: "arrow.up.left.and.arrow.down.right")
-                    Button("Done") { resizeRequest = nil }
+                    if adjustment == .moveOnly {
+                        Text("Drag the bar to move. Resizing is unavailable.")
+                    } else {
+                        Text("Drag the bar to move or a corner to resize.")
+                    }
+                    Button("Done") { adjustment = .inactive }
                         .buttonStyle(.borderedProminent)
                 }
                 .padding(.leading, 20)
@@ -317,8 +326,8 @@ struct RemoteDesktopView: View {
                     controlWindows: controlWindows, toolbar: $toolbar,
                     volume: $audioVolume, muted: $audioMuted,
                     mouseSensitivity: $mouseSensitivity,
-                    resize: {
-                        resizeRequest = UUID()
+                    moveOrResize: {
+                        adjustment = .moveOrResize(UUID())
                         toolbar.restore(pinned: toolbarPinned)
                     },
                     togglePin: {

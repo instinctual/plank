@@ -1,5 +1,30 @@
 import Foundation
 import CoreGraphics
+import SwiftUI
+
+/// Move and resize share one explicit toolbar action. A move alone doesn't
+/// produce a resize completion, so Done stays available above the window.
+enum PlankWindowAdjustment: Equatable {
+    case inactive
+    case moveOrResize(UUID)
+    case moveOnly
+
+    var resizeRequest: UUID? {
+        if case let .moveOrResize(id) = self { return id }
+        return nil
+    }
+
+    func systemOverlays(streaming: Bool) -> Visibility {
+        if self != .inactive { return .visible }
+        return streaming ? .hidden : .automatic
+    }
+
+    mutating func finishResize(_ id: UUID, failed: Bool) {
+        guard resizeRequest == id else { return }
+        // A denied geometry update must leave the move bar and Close available.
+        self = failed ? .moveOnly : .inactive
+    }
+}
 
 /// Only width is user-selected. Derive height from the current composite, even
 /// if the bookmark has changed from one monitor to two since the last session.

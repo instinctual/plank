@@ -7,7 +7,7 @@ struct PlankDesktopWindow: View {
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
     @SceneStorage("plank.vision.desktopBookmark") private var previousBookmark: String?
-    @State private var resizeRequest: UUID?
+    @State private var adjustment = PlankWindowAdjustment.inactive
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
 
@@ -27,7 +27,7 @@ struct PlankDesktopWindow: View {
         }
         .onChange(of: liveID, initial: true) { _, id in
             // Never persist a login or begin a connection during scene restoration.
-            resizeRequest = nil
+            adjustment = .inactive
             if let id { previousBookmark = id.uuidString }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -47,7 +47,7 @@ struct PlankDesktopWindow: View {
     }
 
     private func updateActivity(_ phase: ScenePhase, unlocked: Bool) {
-        if phase == .background || !unlocked { resizeRequest = nil }
+        if phase == .background || !unlocked { adjustment = .inactive }
         client.desktopActivity(active: phase == .active && unlocked,
                                background: phase == .background || !unlocked)
     }
@@ -63,7 +63,7 @@ struct PlankDesktopWindow: View {
         let maximum = layout.size(width: PlankWindowSize.widths.upperBound)
         return ZStack {
             if liveID == host.id {
-                RemoteDesktopView(host: host, client: client, resizeRequest: $resizeRequest)
+                RemoteDesktopView(host: host, client: client, adjustment: $adjustment)
                     .id(host.id)
             } else {
                 disconnected(host: host)
@@ -72,8 +72,10 @@ struct PlankDesktopWindow: View {
         .frame(minWidth: minimum.width, maxWidth: maximum.width,
                minHeight: minimum.height, maxHeight: maximum.height)
         .background {
-            WindowGeometryConfigurator(layout: layout, request: liveID == host.id ? resizeRequest : nil) { finished in
-                if resizeRequest == finished { resizeRequest = nil }
+            WindowGeometryConfigurator(
+                layout: layout, request: liveID == host.id ? adjustment.resizeRequest : nil
+            ) { id, failed in
+                adjustment.finishResize(id, failed: failed)
             }
             .allowsHitTesting(false)
         }
@@ -142,7 +144,7 @@ extension PlankCoreClient {
 private struct WindowGeometryConfigurator: UIViewRepresentable {
     let layout: PlankWindowSize
     let request: UUID?
-    let endRequest: (UUID) -> Void
+    let endRequest: (UUID, Bool) -> Void
 
     func makeUIView(context: Context) -> GeometryView { GeometryView() }
 
@@ -190,9 +192,9 @@ private struct WindowGeometryConfigurator: UIViewRepresentable {
             }
         }
 
-        private func finish(_ request: UUID) {
+        private func finish(_ request: UUID, failed: Bool = false) {
             guard let settings, settings.request == request else { return }
-            settings.endRequest(request)
+            settings.endRequest(request, failed)
         }
 
         private func requestSize(in scene: UIWindowScene, restoreWidth: Bool) {
@@ -208,7 +210,9 @@ private struct WindowGeometryConfigurator: UIViewRepresentable {
             preferences.resizingRestrictions = request != nil ? .uniform : UIWindowScene.ResizingRestrictions.none
             scene.requestGeometryUpdate(preferences) { [weak self] error in
                 NSLog("PLANK window geometry update failed: %@", error.localizedDescription)
-                if let request { DispatchQueue.main.async { [weak self] in self?.finish(request) } }
+                if let request {
+                    DispatchQueue.main.async { [weak self] in self?.finish(request, failed: true) }
+                }
             }
         }
     }
