@@ -9,15 +9,7 @@
 #include <string.h>
 #include <unistd.h>
 
-namespace {
-
-struct Physical {
-    std::string path;
-    std::uint16_t bus = 0;
-    std::uint16_t product = 0;
-};
-
-Physical physicalWacom(udev_device* device) {
+PltrWacomIdentity pltr_physical_wacom(udev_device* device) {
     if (device == nullptr) return {};
     udev_device* parent = udev_device_get_parent_with_subsystem_devtype(
         device, "usb", "usb_device");
@@ -49,6 +41,8 @@ Physical physicalWacom(udev_device* device) {
     return {};
 }
 
+namespace {
+
 bool collect(udev* context, const char* subsystem, PltrWacomNodeKind kind,
              std::vector<PltrWacomNode>& nodes) {
     udev_enumerate* enumeration = udev_enumerate_new(context);
@@ -74,7 +68,7 @@ bool collect(udev* context, const char* subsystem, PltrWacomNodeKind kind,
             udev_device_unref(device);
             continue;
         }
-        const Physical physical = physicalWacom(device);
+        const auto physical = pltr_physical_wacom(device);
         if (!physical.path.empty()) {
             const char* path = udev_device_get_devnode(device);
             bool readable = false;

@@ -75,6 +75,9 @@ int pltr_decode_frame(const uint8_t *bytes, size_t size,
                       PltrDirection direction, PltrPhase phase,
                       uint32_t expected_sequence, PltrFrame *out);
 
+// Validate a timestamp-prefixed drawing report without serializing a frame.
+int pltr_valid_client_payload(const uint8_t *bytes, size_t size);
+
 // Encode a validated frame. The sequence must start at 1 and never wrap.
 int pltr_encode_frame(uint16_t type, uint32_t sequence,
                       const uint8_t *payload, size_t payload_size,

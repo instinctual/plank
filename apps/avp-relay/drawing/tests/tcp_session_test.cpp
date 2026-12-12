@@ -1,4 +1,5 @@
 #include "tcp_session.hpp"
+#include "drawing_setup.hpp"
 #include "link.h"
 
 #include <array>
@@ -57,10 +58,18 @@ int main(int argc, char **) {
     crypto_box_keypair(client_public, client_private);
     assert(pltr_identity_store_add(&store, client_public) == 0);
 
+    const auto uid = static_cast<std::uint32_t>(getuid());
+    const auto name = lease_name + "-status";
+    PltrDrawingStatusServer status({name, uid});
+    PltrDrawingEnrollment grants(store, {lease_name + "-grants", uid});
+    assert(status.publishListener(store.public_key, "0.0.0.0", 5099, true));
+    assert(status.bind() == PltrDrawingStatusServer::BindResult::Bound);
+    assert(grants.bind());
     int sockets[2];
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
     int server_result = -2;
     std::thread server([&] {
+        PltrSetupDuringDrawing setup(status, grants);
         server_result = pltr_run_stream_session(sockets[1], store, -1, link_type, lease_name);
         close(sockets[1]);
     });
@@ -85,6 +94,23 @@ int main(int argc, char **) {
     assert(pltr_link_send(&client, PLTR_SESSION_READY, ready, sizeof(ready),
                           output.data(), output.size(), &size) == 0);
     send_bytes(sockets[0], output.data(), size);
+    // The drawing stream stays connected and no further client data arrives.
+    // Setup must still obtain the public endpoint within its usual deadline.
+    int probe_fd = socket(AF_UNIX, SOCK_STREAM, 0);
+    assert(probe_fd >= 0);
+    sockaddr_un address{};
+    address.sun_family = AF_UNIX;
+    std::memcpy(address.sun_path + 1, name.data(), name.size());
+    assert(connect(probe_fd, reinterpret_cast<sockaddr *>(&address),
+                   offsetof(sockaddr_un, sun_path) + 1 + name.size()) == 0);
+    timeval deadline{0, 750000};
+    assert(setsockopt(probe_fd, SOL_SOCKET, SO_RCVTIMEO, &deadline, sizeof(deadline)) == 0);
+    const char request[] = "{\"op\":\"drawing-status\",\"version\":2}\n";
+    send_bytes(probe_fd, reinterpret_cast<const std::uint8_t *>(request), sizeof(request) - 1);
+    char response[PLTR_DRAWING_STATUS_RESPONSE_MAX + 1]{};
+    assert(recv(probe_fd, response, sizeof(response) - 1, MSG_WAITALL) > 0);
+    assert(std::strstr(response, "\"bluetooth\":true") != nullptr);
+    close(probe_fd);
     const std::uint8_t end[] = {1};
     assert(pltr_link_send(&client, PLTR_SESSION_END, end, sizeof(end),
                           output.data(), output.size(), &size) == 0);

@@ -3,7 +3,6 @@
 #include "../vendor/plank-client/plank.h"
 
 #include <algorithm>
-#include <array>
 #include <cstdio>
 #include <ctime>
 #include <limits>
@@ -33,7 +32,6 @@ PltrWorkerBridge::PltrWorkerBridge(
         [this](const unsigned char *bytes, std::size_t size) {
             return enqueue(bytes, size);
         },
-        [] {},
         [](LinuxRawWacomInput::LogLevel level, const std::string &message) {
             std::fprintf(stderr, "Wacom %s: %s\n",
                          level == LinuxRawWacomInput::LogLevel::Warning ?
@@ -73,7 +71,7 @@ void PltrWorkerBridge::handleControl(const std::uint8_t *bytes, std::size_t size
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (generation_ != 0 && le16(bytes + 10) == generation_ &&
-                status_.state != state) {
+                status_.state == 2) {
                 status_.state = state;
                 ++status_.epoch;
             }
@@ -102,15 +100,11 @@ bool PltrWorkerBridge::enqueue(const std::uint8_t *bytes, std::size_t size) {
     }
     const std::uint64_t captured = le16(bytes + 6) == PLANK_RAW_HID_INPUT ?
                                    monotonic_us() : 0;
-    std::array<std::uint8_t, PLTR_MAX_PAYLOAD_SIZE> payload{};
+    std::vector<std::uint8_t> payload(size + 8);
     for (unsigned i = 0; i < 8; ++i)
         payload[i] = static_cast<std::uint8_t>(captured >> (i * 8));
     std::copy(bytes, bytes + size, payload.begin() + 8);
-    std::array<std::uint8_t, PLTR_MAX_FRAME_SIZE> scratch{};
-    std::size_t written;
-    if (pltr_encode_frame(PLTR_CLIENT_FRAME, 1, payload.data(), size + 8,
-                          PLTR_RELAY_TO_CLIENT, PLTR_SECURE,
-                          scratch.data(), scratch.size(), &written) != 0) {
+    if (!pltr_valid_client_payload(payload.data(), payload.size())) {
         markFailed();
         return false;
     }
@@ -121,7 +115,7 @@ bool PltrWorkerBridge::enqueue(const std::uint8_t *bytes, std::size_t size) {
             size + 8 > MaxBytes - queued_bytes_) {
             failed_ = true;
         } else {
-            queue_.push_back({captured, std::vector<std::uint8_t>(bytes, bytes + size)});
+            queue_.push_back({std::move(payload)});
             queued_bytes_ += size + 8;
             accepted = true;
             const std::uint16_t type = le16(bytes + 6);
@@ -144,6 +138,7 @@ bool PltrWorkerBridge::enqueue(const std::uint8_t *bytes, std::size_t size) {
                 generation_ = 0;
                 next_state = 0;
             } else if (type == PLANK_RAW_HID_SUSPEND) {
+                generation_ = 0; // A late acknowledgement must not reactivate this tablet.
                 next_state = 4;
             }
             if (next_state != status_.state) {
@@ -161,7 +156,7 @@ bool PltrWorkerBridge::pop(PltrQueuedTabletFrame &frame) {
     if (queue_.empty()) return false;
     frame = std::move(queue_.front());
     queue_.pop_front();
-    queued_bytes_ -= frame.plwh.size() + 8;
+    queued_bytes_ -= frame.payload.size();
     return true;
 }
 

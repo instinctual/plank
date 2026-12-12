@@ -261,7 +261,8 @@ final class PlankRelayLiveLink: @unchecked Sendable {
                 case 1: reportState("Relay owns the tablet; attaching to the Host…")
                 case 2: reportState("Tablet attachment in progress…")
                 case 3: reportState("Wacom tablet attached to the Host.")
-                case 4: reportState("Tablet suspended while PLANK is inactive.")
+                case 4: reportState(active ? "Waiting for the tablet to reconnect." :
+                                    "Tablet suspended while PLANK is inactive.")
                 default: reportState("Relay reported a tablet error (\(body[0])).")
                 }
                 if !sessionReady {

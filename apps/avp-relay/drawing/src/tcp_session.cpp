@@ -184,8 +184,3 @@ int pltr_run_stream_session(int socket_fd, PltrIdentityStore &store, int stop_fd
     pltr_link_clear(&link);
     return result;
 }
-
-int pltr_run_tcp_session(int fd, PltrIdentityStore &store, int stop_fd,
-                         std::string lease) {
-    return pltr_run_stream_session(fd, store, stop_fd, 2, std::move(lease));
-}

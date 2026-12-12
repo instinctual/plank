@@ -88,6 +88,13 @@ static int valid_plwh(const uint8_t *bytes, size_t size,
            type == PLANK_RAW_HID_SUSPEND;
 }
 
+int pltr_valid_client_payload(const uint8_t *bytes, size_t size) {
+    return bytes != NULL && size >= 8 && size <= PLTR_MAX_PAYLOAD_SIZE &&
+           valid_plwh(bytes + 8, size - 8, PLTR_RELAY_TO_CLIENT) &&
+           (read_le16(bytes + 8 + 6) == PLANK_RAW_HID_INPUT ||
+            memcmp(bytes, "\0\0\0\0\0\0\0\0", 8) == 0);
+}
+
 static int valid_payload(uint16_t type, const uint8_t *bytes, size_t size,
                          PltrDirection direction) {
     switch (type) {
@@ -110,9 +117,7 @@ static int valid_payload(uint16_t type, const uint8_t *bytes, size_t size,
     case PLTR_HOST_FRAME:
         return valid_plwh(bytes, size, PLTR_CLIENT_TO_RELAY);
     case PLTR_CLIENT_FRAME:
-        return size >= 8 && valid_plwh(bytes + 8, size - 8, PLTR_RELAY_TO_CLIENT) &&
-               (read_le16(bytes + 8 + 6) == PLANK_RAW_HID_INPUT ||
-                memcmp(bytes, "\0\0\0\0\0\0\0\0", 8) == 0);
+        return pltr_valid_client_payload(bytes, size);
     case PLTR_STATUS:
         return valid_string(bytes, size, 7, 128) && bytes[0] <= 7 &&
                bytes[5] <= PLANK_RAW_HID_MAX_INTERFACES &&

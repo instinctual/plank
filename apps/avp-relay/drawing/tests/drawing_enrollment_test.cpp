@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "drawing_enrollment.hpp"
+#include "drawing_setup.hpp"
 #include "client_enrollment.h"
 #include "noise.h"
 #include <cassert>
@@ -15,7 +15,7 @@ static std::uint64_t ms() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
 static std::uint8_t command(PltrDrawingEnrollment &g, const std::string &name,
-    unsigned action, const std::uint8_t id[16], const std::uint8_t client[32], const std::uint8_t target[32]) {
+    unsigned action, const std::uint8_t id[16], const std::uint8_t client[32], const std::uint8_t target[32], bool drawing = false) {
     const int fd = socket(AF_UNIX,SOCK_STREAM,0); assert(fd>=0);
     sockaddr_un address{}; address.sun_family = AF_UNIX;
     memcpy(address.sun_path+1,name.data(),name.size());
@@ -23,7 +23,9 @@ static std::uint8_t command(PltrDrawingEnrollment &g, const std::string &name,
     std::uint8_t request[86], reply[22]; memcpy(request,"PLEN\1",5); request[5]=action;
     memcpy(request+6,id,16); memcpy(request+22,client,32); memcpy(request+54,target,32);
     assert(send(fd,request,86,MSG_NOSIGNAL)==86);
-    for (int i=0;i<4;++i) g.service(ms());
+    if (!drawing) for (int i=0;i<4;++i) g.service(ms());
+    timeval deadline{0, 750000};
+    assert(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &deadline, sizeof(deadline)) == 0);
     assert(recv(fd,reply,22,MSG_WAITALL)==22); close(fd);
     assert(memcmp(reply,"PLEN\1",5)==0 && memcmp(reply+6,id,16)==0); return reply[5];
 }
@@ -79,6 +81,17 @@ int main() {
     {
         PltrDrawingEnrollment grants(store,{name,static_cast<std::uint32_t>(getuid())}); assert(grants.bind());
         randombytes_buf(id,16);
+        PltrDrawingStatusServer status({name+"-status",static_cast<std::uint32_t>(getuid())});
+        std::uint8_t pending[16];
+        randombytes_buf(pending,16);
+        assert(command(grants,name,1,pending,public_key,store.public_key)==0);
+        {
+            PltrSetupDuringDrawing active(status, grants);
+            assert(command(grants,name,1,id,public_key,store.public_key,true)==4);
+            assert(command(grants,name,2,pending,public_key,store.public_key,true)==0);
+        }
+        assert(!grants.claim(pending,public_key,ms()));
+        assert(!grants.claim(id,public_key,ms()));
         assert(command(grants,name,1,id,public_key,wrong_public)==2);
         assert(!grants.claim(id,public_key,ms()));
         assert(command(grants,name,1,id,public_key,store.public_key)==0);

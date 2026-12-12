@@ -19,7 +19,7 @@ public:
         : store_(store), listener_({std::move(policy.name), policy.uid}) {}
     ~PltrDrawingEnrollment();
     bool bind() { return listener_.bind(); }
-    void service(std::uint64_t now);
+    void service(std::uint64_t now, bool drawing = false);
     // A Noise-authenticated Client claims only its exact live grant. Claiming
     // burns the grant for other attempts; failure never adds an allowlist entry.
     bool claim(const std::uint8_t id[16], const std::uint8_t client[32], std::uint64_t now);
@@ -39,7 +39,7 @@ private:
         std::size_t received = 0, sent = 0;
         bool replying = false;
     };
-    std::uint8_t command(const std::uint8_t *request, std::uint64_t now);
+    std::uint8_t command(const std::uint8_t *request, std::uint64_t now, bool drawing);
     Grant *find(const std::uint8_t id[16]);
     static void drop(Connection &connection);
     PltrIdentityStore &store_;

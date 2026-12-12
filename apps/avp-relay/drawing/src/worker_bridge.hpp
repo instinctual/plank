@@ -1,6 +1,6 @@
 #pragma once
 
-#include "../vendor/plank-client/linuxrawwacom.h"
+#include "linuxrawwacom.h"
 #include "wacom_preflight.hpp"
 
 #include <cstddef>
@@ -12,8 +12,8 @@
 #include <vector>
 
 struct PltrQueuedTabletFrame {
-    std::uint64_t capture_time_us;
-    std::vector<std::uint8_t> plwh;
+    // Capture timestamp (LE64) followed by the original PLWH report.
+    std::vector<std::uint8_t> payload;
 };
 
 struct PltrWorkerStatus {

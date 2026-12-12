@@ -1,7 +1,9 @@
 #include "worker_bridge.hpp"
 #include "../vendor/plank-client/plank.h"
 
+#include <algorithm>
 #include <cassert>
+#include "protocol.h"
 #include <cstdint>
 
 static void le16(std::uint8_t *p, std::uint16_t value) {
@@ -26,8 +28,10 @@ int main() {
     assert(bridge.enqueue(frame, sizeof(frame) - 1));
     PltrQueuedTabletFrame item;
     assert(bridge.pop(item));
-    assert(item.capture_time_us == 0 &&
-           item.plwh.size() == sizeof(frame) - 1 && wakeups == 1);
+    assert(item.payload.size() == 8 + sizeof(frame) - 1 && wakeups == 1);
+    assert(std::all_of(item.payload.begin(), item.payload.begin() + 8, [](auto byte) { return byte == 0; }));
+    item.payload[0] = 1;
+    assert(!pltr_valid_client_payload(item.payload.data(), item.payload.size()));
     assert(!bridge.pop(item));
 
     le16(frame + 6, PLANK_RAW_HID_INPUT);
@@ -35,7 +39,11 @@ int main() {
     frame[sizeof(frame) - 1] = 7;
     assert(bridge.enqueue(frame, sizeof(frame)));
     assert(bridge.pop(item));
-    assert(item.capture_time_us != 0 && item.plwh.back() == 7);
+    assert(std::any_of(item.payload.begin(), item.payload.begin() + 8, [](auto byte) { return byte != 0; }));
+    assert(std::equal(item.payload.begin() + 8, item.payload.end(), frame, frame + sizeof(frame)));
+    assert(pltr_valid_client_payload(item.payload.data(), item.payload.size()));
+    assert(!pltr_valid_client_payload(nullptr, 8));
+    assert(!pltr_valid_client_payload(item.payload.data(), item.payload.size() - 1));
 
     std::uint8_t device[sizeof(PLANK_RAW_HID_WIRE_HEADER) +
                         sizeof(PLANK_RAW_HID_DEVICE_MESSAGE)] = {};
@@ -74,6 +82,12 @@ int main() {
     std::uint8_t detach[sizeof(PLANK_RAW_HID_WIRE_HEADER)] = {};
     le32(detach, PLANK_RAW_HID_WIRE_MAGIC);
     le16(detach + 4, PLANK_RAW_HID_WIRE_VERSION);
+    le16(detach + 6, PLANK_RAW_HID_SUSPEND);
+    le16(detach + 10, 0x1234);
+    assert(bridge.enqueue(detach, sizeof(detach)));
+    assert(bridge.pop(item));
+    bridge.handleControl(accepted, sizeof(accepted));
+    assert(bridge.status().state == 4);
     le16(detach + 6, PLANK_RAW_HID_DETACH);
     assert(bridge.enqueue(detach, sizeof(detach)));
     assert(bridge.status().state == 0);
@@ -85,5 +99,21 @@ int main() {
         assert(bridge.enqueue(frame, sizeof(frame) - 1));
     assert(!bridge.enqueue(frame, sizeof(frame) - 1));
     assert(bridge.failed());
+
+    PltrWorkerBridge large([] {});
+    std::uint8_t big[sizeof(PLANK_RAW_HID_WIRE_HEADER) + PLANK_RAW_HID_MAX_REPORT_SIZE]{};
+    std::copy_n(frame, sizeof(PLANK_RAW_HID_WIRE_HEADER), big);
+    le16(big + 6, PLANK_RAW_HID_INPUT);
+    le32(big + 16, PLANK_RAW_HID_MAX_REPORT_SIZE);
+    constexpr auto limit = (256u * 1024u) / (sizeof(big) + 8);
+    for (unsigned i = 0; i < limit; ++i) {
+        big[sizeof(big) - 1] = i;
+        assert(large.enqueue(big, sizeof(big)));
+    }
+    assert(large.pop(item) && item.payload.back() == 0);
+    assert(large.enqueue(big, sizeof(big)));
+    assert(!large.enqueue(big, sizeof(big)) && large.failed());
+    for (unsigned i = 1; i < limit; ++i)
+        assert(large.pop(item) && item.payload.back() == i);
     return 0;
 }

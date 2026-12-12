@@ -46,7 +46,7 @@ PltrDrawingEnrollment::Grant *PltrDrawingEnrollment::find(const std::uint8_t id[
     for (auto &g : grants_) if (g.state && sodium_memcmp(g.id.data(), id, 16) == 0) return &g;
     return nullptr;
 }
-std::uint8_t PltrDrawingEnrollment::command(const std::uint8_t *r, std::uint64_t now) {
+std::uint8_t PltrDrawingEnrollment::command(const std::uint8_t *r, std::uint64_t now, bool drawing) {
     if (std::memcmp(r,"PLEN\1",5) || (r[5] != 1 && r[5] != 2) ||
         sodium_is_zero(r+6,16) || sodium_is_zero(r+22,32)) return 1;
     if (sodium_memcmp(r+54,store_.public_key,32)) return 2;
@@ -59,6 +59,9 @@ std::uint8_t PltrDrawingEnrollment::command(const std::uint8_t *r, std::uint64_t
     // Request ids are never idempotent authorization: a repeated request,
     // including a canceled or failed attempt, must receive a refusal.
     if (g) return 3;
+    // Cancellation remains available. Never defer new grants until the pen
+    // session ends, or mutate the identity store under the capture owner.
+    if (drawing) return 4;
     std::uint8_t shared[32];
     const int valid = crypto_scalarmult(shared,store_.private_key,r+22);
     sodium_memzero(shared,sizeof(shared));
@@ -69,7 +72,7 @@ std::uint8_t PltrDrawingEnrollment::command(const std::uint8_t *r, std::uint64_t
     }
     return 4;
 }
-void PltrDrawingEnrollment::service(std::uint64_t now) {
+void PltrDrawingEnrollment::service(std::uint64_t now, bool drawing) {
     for (auto &c : connections_) {
         if (c.fd < 0) {
             c.fd = listener_.accept();
@@ -85,7 +88,7 @@ void PltrDrawingEnrollment::service(std::uint64_t now) {
             if (c.received > 86) { drop(c); continue; }
             if (c.received < 86) continue;
             std::memcpy(c.reply.data(),"PLEN\1",5);
-            c.reply[5] = command(c.request.data(),now);
+            c.reply[5] = command(c.request.data(),now,drawing);
             std::memcpy(c.reply.data()+6,c.request.data()+6,16); c.replying = true;
         }
         const auto n = send(c.fd,c.reply.data()+c.sent,c.reply.size()-c.sent,MSG_DONTWAIT|MSG_NOSIGNAL);

@@ -4,6 +4,17 @@
 #include <string>
 #include <vector>
 
+struct udev_device;
+struct PltrWacomIdentity {
+    std::string path;
+    std::uint16_t bus = 0;
+    std::uint16_t product = 0;
+};
+
+// Discovery and the final ownership check must group the same USB or
+// Bluetooth nodes under the same physical parent.
+PltrWacomIdentity pltr_physical_wacom(udev_device *device);
+
 enum class PltrWacomNodeKind { Hidraw, Event };
 
 struct PltrWacomNode {

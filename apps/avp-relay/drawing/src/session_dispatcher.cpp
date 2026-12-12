@@ -4,7 +4,6 @@
 #include <cstring>
 #include <exception>
 #include <utility>
-#include <vector>
 
 PltrSessionDispatcher::PltrSessionDispatcher(
     std::function<void()> wake,
@@ -89,13 +88,8 @@ int PltrSessionDispatcher::next(PltrLink &link, std::uint8_t *out,
     if (!worker_->pop(frame)) return 0;
     // The queue is single-use. A failed encryption must close the link rather
     // than silently discard this tablet report and continue with later ones.
-    if (frame.plwh.size() > PLTR_MAX_PAYLOAD_SIZE - 8) return -1;
-    std::vector<std::uint8_t> payload(8 + frame.plwh.size());
-    for (unsigned i = 0; i < 8; ++i)
-        payload[i] = static_cast<std::uint8_t>(frame.capture_time_us >> (i * 8));
-    std::memcpy(payload.data() + 8, frame.plwh.data(), frame.plwh.size());
     return pltr_link_send(&link, PLTR_CLIENT_FRAME,
-                           payload.data(), payload.size(),
+                           frame.payload.data(), frame.payload.size(),
                            out, capacity, written) == 0 ? 1 : -1;
 }
 

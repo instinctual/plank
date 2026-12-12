@@ -1,6 +1,6 @@
 #include "capture_lease.hpp"
 #include "drawing_status_server.hpp"
-#include "drawing_enrollment.hpp"
+#include "drawing_setup.hpp"
 #include "identity.h"
 #include "pad.h"
 #include "pair_budget.h"
@@ -24,6 +24,7 @@
 #include <netinet/tcp.h>
 #include <poll.h>
 #include <sys/socket.h>
+#include <system_error>
 #include <unistd.h>
 
 namespace {
@@ -264,6 +265,14 @@ int main(int argc, char **argv) {
                      pairing_mode ? "pairing" : "session", bind_address, port);
         std::fflush(stdout);
     }
+    auto draw = [&](int fd, unsigned link_type) {
+        try {
+            PltrSetupDuringDrawing setup(drawing_status, drawing_enrollment);
+            (void)pltr_run_stream_session(fd, store, signal_pipe[0], link_type);
+        } catch (const std::system_error &error) {
+            std::fprintf(stderr, "Could not start drawing session: %s\n", error.what());
+        }
+    };
     int result = pairing_mode ? 1 : 0;
     std::uint64_t next_pad_retry = 0;
     while (!stopping) {
@@ -333,7 +342,7 @@ int main(int argc, char **argv) {
                     if (mode == 3)
                         (void)pltr_run_enrollment(bluetooth_client, store, drawing_enrollment, signal_pipe[0]);
                     else if (mode == 1)
-                        (void)pltr_run_stream_session(bluetooth_client, store, signal_pipe[0], 1);
+                        draw(bluetooth_client, 1);
                 }
                 close(bluetooth_client);
                 std::fputs("Bluetooth raw drawing session ended\n", stderr);
@@ -385,7 +394,7 @@ int main(int argc, char **argv) {
                 // The worker claims the Pad exclusively during a session.
                 pltr_pad_close(&pad);
                 pairing_lease.release();
-                (void)pltr_run_tcp_session(client, store, signal_pipe[0]);
+                draw(client, 2);
                 if (!stopping) (void)pltr_pad_open(&pad, 0x056a, 0);
             }
         }

@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Derived from the PLANK Client worker. See vendor/plank-client/VENDOR.md.
 #include "linuxrawwacom.h"
-#include "wacomidentity.h"
+#include "wacom_preflight.hpp"
 
 #include <plank.h>
 #include <libudev.h>
@@ -16,7 +18,9 @@
 #include <linux/input.h>
 #include <linux/uhid.h>
 #include <poll.h>
-#include <set>
+#include <atomic>
+#include <system_error>
+#include <sys/eventfd.h>
 #include <type_traits>
 #include <utility>
 #include <sys/ioctl.h>
@@ -35,91 +39,6 @@ std::uint16_t nextGeneration()
             s_NextGeneration.fetch_add(1, std::memory_order_relaxed) + 1);
     } while (generation == 0);
     return generation;
-}
-
-struct WacomPhysicalDevice {
-    std::string path;
-    std::uint32_t product = 0;
-};
-
-WacomPhysicalDevice wacomPhysicalDevice(udev_device* device)
-{
-    if (device == nullptr) return {};
-    udev_device* parent = udev_device_get_parent_with_subsystem_devtype(
-        device, "usb", "usb_device");
-    const char* vendor = parent != nullptr ?
-        udev_device_get_sysattr_value(parent, "idVendor") : nullptr;
-    const char* product = parent != nullptr ?
-        udev_device_get_sysattr_value(parent, "idProduct") : nullptr;
-    if (vendor != nullptr && product != nullptr) {
-        char* vendorEnd = nullptr;
-        char* productEnd = nullptr;
-        const unsigned long vendorId = std::strtoul(vendor, &vendorEnd, 16);
-        const unsigned long productId = std::strtoul(product, &productEnd, 16);
-        if (vendorEnd != vendor && *vendorEnd == '\0' &&
-                productEnd != product && *productEnd == '\0' &&
-                vendorId == kWacomVendorId && productId <= 0xffff) {
-            const char* path = udev_device_get_syspath(parent);
-            if (path != nullptr) return {std::string("usb:") + path,
-                                         static_cast<std::uint32_t>(productId)};
-        }
-    }
-
-    // BlueZ exposes a bonded tablet through UHID. Its hidraw and evdev nodes
-    // share the same HID ancestor, while neither has a USB parent.
-    parent = udev_device_get_parent_with_subsystem_devtype(device, "hid", nullptr);
-    const char* hidId = parent != nullptr ?
-        udev_device_get_property_value(parent, "HID_ID") : nullptr;
-    const char* path = parent != nullptr ? udev_device_get_syspath(parent) : nullptr;
-    PlankWacomHidIdentity identity{};
-    if (path != nullptr && plankParseWacomHidIdentity(hidId, &identity)) {
-        return {std::string("bluetooth:") + path, identity.product};
-    }
-    return {};
-}
-
-PlankWacomTransportDecision connectedWacomTransportDecision()
-{
-    PlankWacomTransportDecision decision = {
-        PlankWacomTransport::ExactRawHid, 0, 0};
-    udev* context = udev_new();
-    if (context == nullptr) {
-        return decision;
-    }
-
-    std::vector<std::pair<std::string, std::uint32_t> > candidates;
-    udev_enumerate* enumerate = udev_enumerate_new(context);
-    udev_enumerate_add_match_subsystem(enumerate, "hidraw");
-    udev_enumerate_scan_devices(enumerate);
-    udev_list_entry* devices = udev_enumerate_get_list_entry(enumerate);
-    udev_list_entry* entry = nullptr;
-    udev_list_entry_foreach(entry, devices) {
-        udev_device* device = udev_device_new_from_syspath(
-            context, udev_list_entry_get_name(entry));
-        const WacomPhysicalDevice physical = wacomPhysicalDevice(device);
-        if (!physical.path.empty())
-            candidates.emplace_back(physical.path, physical.product);
-        if (device != nullptr) {
-            udev_device_unref(device);
-        }
-    }
-    udev_enumerate_unref(enumerate);
-    udev_unref(context);
-
-    if (candidates.empty()) {
-        return decision;
-    }
-
-    std::sort(candidates.begin(), candidates.end());
-    if (candidates.front().first != candidates.back().first) {
-        // Leave input offline rather than selecting an arbitrary tablet.
-        return decision;
-    }
-    decision.vendor = kWacomVendorId;
-    decision.product = candidates.front().second;
-    decision.transport = plankWacomTransportForUsbDevice(
-        decision.vendor, decision.product);
-    return decision;
 }
 
 unsigned long getReportIoctl(std::uint8_t type, std::size_t size)
@@ -190,37 +109,42 @@ void writeLittle(T& destination, T value)
 
 } // namespace
 
-PlankWacomTransportDecision plankWacomTransportForConnectedDevice()
-{
-    return connectedWacomTransportDecision();
-}
-
-LinuxRawWacomInput::LinuxRawWacomInput(
-        SendFrame sendFrame, std::function<void()> tabletActivity, Log log,
-        GenerationProvider generationProvider)
-    : m_Active(false),
-      m_Stopping(false),
-      m_Reconnecting(false),
-      m_AttachFailed(false),
+LinuxRawWacomInput::LinuxRawWacomInput(SendFrame sendFrame, Log log,
+                                       GenerationProvider generationProvider)
+    : m_WakeFd(eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK)),
       m_Generation(0),
       m_InputSequence(0),
       m_AttachPending(false),
       m_Attached(false),
       m_SendFrame(std::move(sendFrame)),
-      m_TabletActivity(std::move(tabletActivity)),
       m_Log(std::move(log)),
       m_GenerationProvider(std::move(generationProvider))
 {
-    m_Thread = std::thread(&LinuxRawWacomInput::run, this);
+    if (m_WakeFd < 0) throw std::system_error(errno, std::generic_category(), "Wacom eventfd");
+    try {
+        m_Thread = std::thread(&LinuxRawWacomInput::run, this);
+    } catch (...) {
+        close(m_WakeFd);
+        throw;
+    }
 }
 
 LinuxRawWacomInput::~LinuxRawWacomInput()
 {
-    m_Active.store(false);
-    m_Stopping.store(true);
-    if (m_Thread.joinable()) {
-        m_Thread.join();
+    {
+        std::lock_guard<std::mutex> lock(m_Mutex);
+        m_Stopping = true;
+        wake();
     }
+    m_Thread.join();
+    close(m_WakeFd);
+}
+
+void LinuxRawWacomInput::wake()
+{
+    // An already signaled eventfd coalesces changes. The flags under m_Mutex
+    // are authoritative when poll returns.
+    while (eventfd_write(m_WakeFd, 1) < 0 && errno == EINTR) {}
 }
 
 void LinuxRawWacomInput::log(LogLevel level, const std::string& message) const
@@ -232,95 +156,92 @@ void LinuxRawWacomInput::log(LogLevel level, const std::string& message) const
 
 void LinuxRawWacomInput::setActive(bool active)
 {
-    if (!active) {
-        m_Active.store(false);
-        std::lock_guard<std::recursive_mutex> lock(m_Mutex);
-        suspendForFocusLoss();
-        return;
-    }
-
-    if (!m_Active.exchange(true)) {
-        m_AttachFailed.store(false);
-    }
+    std::lock_guard<std::mutex> lock(m_Mutex);
+    if (m_Active == active) return;
+    m_Active = active;
+    if (!active) suspendForwarding();
+    m_RetryAt = {};
+    wake();
 }
 
 void LinuxRawWacomInput::beginReconnect()
 {
-    m_Reconnecting.store(true);
-    std::lock_guard<std::recursive_mutex> lock(m_Mutex);
-
-    // Stop the old transport before LiStopConnection() tears down its control
-    // channel. The host keeps the stable UHID endpoints for the resumed
-    // session, while the reconnect barrier prevents this worker from racing
-    // ahead and attaching to a partially initialized replacement channel.
-    suspendForFocusLoss();
-    m_AttachFailed.store(false);
+    std::lock_guard<std::mutex> lock(m_Mutex);
+    m_Reconnecting = true;
+    suspendForwarding();
+    wake();
 }
 
 void LinuxRawWacomInput::finishReconnect()
 {
-    std::lock_guard<std::recursive_mutex> lock(m_Mutex);
-
-    // Discard any stale local transaction state, then allow the worker to
-    // perform exactly one fresh attachment on the ready replacement stream.
-    release(false);
-    m_AttachFailed.store(false);
-    m_Reconnecting.store(false);
+    std::lock_guard<std::mutex> lock(m_Mutex);
+    if (!m_Reconnecting) return;
+    m_Reconnecting = false;
+    m_RetryAt = {};
+    wake();
 }
 
 void LinuxRawWacomInput::run()
 {
-    log(LogLevel::Info, "PLANK exact raw Wacom capture initialized");
-    while (!m_Stopping.load()) {
-        if (!m_Active.load() || m_Reconnecting.load()) {
-            {
-                std::lock_guard<std::recursive_mutex> lock(m_Mutex);
-                if (!m_Interfaces.empty()) {
-                    suspendForFocusLoss();
-                }
+    using namespace std::chrono;
+    std::array<pollfd, 1 + PLANK_RAW_HID_MAX_INTERFACES> fds{};
+    fds[0] = {m_WakeFd, POLLIN, 0};
+    std::unique_lock<std::mutex> lock(m_Mutex);
+    while (!m_Stopping) {
+        int timeout = -1;
+        nfds_t count = 1;
+        if (m_Active && !m_Reconnecting) {
+            const auto now = steady_clock::now();
+            if (m_AttachPending && now >= m_AttachDeadline) {
+                log(LogLevel::Warning, "Wacom attachment timed out, retrying");
+                suspendForwarding();
+                m_RetryAt = now + seconds(1);
             }
-            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            if (m_Interfaces.empty() && now >= m_RetryAt && (!discover() || !sendAttach())) {
+                release();
+                m_RetryAt = steady_clock::now() + seconds(1);
+            }
+            if (m_Attached) {
+                for (const auto &interface : m_Interfaces)
+                    fds[count++] = {interface.fd, POLLIN, 0};
+            } else {
+                const auto deadline = m_AttachPending ? m_AttachDeadline : m_RetryAt;
+                timeout = static_cast<int>(std::max<int64_t>(0, ceil<milliseconds>(
+                    deadline - steady_clock::now()).count()));
+            }
+        }
+
+        // No periodic sleep between reports. Control changes wake the same
+        // wait, including during a retry, a pending attach or an idle session.
+        lock.unlock();
+        const int ready = poll(fds.data(), count, timeout);
+        const int error = errno;
+        lock.lock();
+        if (m_Stopping) break;
+        if (ready < 0) {
+            if (error == EINTR) continue;
+            suspendForwarding();
+            m_RetryAt = steady_clock::now() + seconds(1);
             continue;
         }
-
-        bool delayRetry = false;
-        {
-            std::lock_guard<std::recursive_mutex> lock(m_Mutex);
-            if (m_AttachPending &&
-                    std::chrono::steady_clock::now() >= m_AttachDeadline) {
-                log(LogLevel::Warning,
-                    "Timed out waiting for exact Wacom host attachment; retrying");
-                release(false);
-                delayRetry = true;
-            }
-            else if (m_Interfaces.empty()) {
-                if (m_AttachFailed.exchange(false)) {
-                    delayRetry = true;
-                }
-                else if (!discover() || !sendAttach()) {
-                    log(LogLevel::Warning,
-                        "Unable to attach exact Wacom device; will retry after checking hidraw and input permissions");
-                    release(false);
-                    m_AttachFailed.store(true);
-                }
-            }
-        }
-
-        if (delayRetry) {
-            std::this_thread::sleep_for(std::chrono::seconds(1));
+        if (fds[0].revents) {
+            eventfd_t value;
+            while (eventfd_read(m_WakeFd, &value) < 0 && errno == EINTR) {}
             continue;
         }
-
-        handlePhysicalReports();
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        // A control operation may have closed the descriptors between poll
+        // and reacquiring the lock. Only this thread opens replacements.
+        if (!m_Attached || count != m_Interfaces.size() + 1) continue;
+        for (nfds_t i = 1; i < count; ++i) {
+            const auto events = fds[i].revents;
+            if ((events & (POLLHUP | POLLERR | POLLNVAL)) ||
+                ((events & POLLIN) && !drainReports(static_cast<std::uint16_t>(i - 1)))) {
+                suspendForwarding();
+                break;
+            }
+        }
     }
-
-    std::lock_guard<std::recursive_mutex> lock(m_Mutex);
-
-    // Normal stream teardown may be followed by a resume into the same host
-    // application. Release the physical tablet locally, but let the host keep
-    // its stable UHID/XInput endpoints.
-    release(false);
+    release();
 }
 
 bool LinuxRawWacomInput::discover()
@@ -332,15 +253,19 @@ bool LinuxRawWacomInput::discover()
 
     std::vector<std::pair<std::string, std::string> > candidates;
     udev_enumerate* enumerate = udev_enumerate_new(context);
-    udev_enumerate_add_match_subsystem(enumerate, "hidraw");
-    udev_enumerate_scan_devices(enumerate);
+    if (!enumerate || udev_enumerate_add_match_subsystem(enumerate, "hidraw") != 0 ||
+            udev_enumerate_scan_devices(enumerate) != 0) {
+        if (enumerate) udev_enumerate_unref(enumerate);
+        udev_unref(context);
+        return false;
+    }
     udev_list_entry* devices = udev_enumerate_get_list_entry(enumerate);
     udev_list_entry* entry = nullptr;
     udev_list_entry_foreach(entry, devices) {
         udev_device* device = udev_device_new_from_syspath(
             context, udev_list_entry_get_name(entry));
         const char* node = device != nullptr ? udev_device_get_devnode(device) : nullptr;
-        const WacomPhysicalDevice physical = wacomPhysicalDevice(device);
+        const auto physical = pltr_physical_wacom(device);
         if (node != nullptr && !physical.path.empty())
             candidates.emplace_back(physical.path, node);
         if (device != nullptr) {
@@ -373,7 +298,7 @@ bool LinuxRawWacomInput::discover()
             continue;
         }
         const int fd = open(candidate.second.c_str(),
-                            O_RDWR | O_CLOEXEC | O_NONBLOCK);
+                            O_RDWR | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
         if (fd < 0) {
             udev_unref(context);
             return false;
@@ -413,24 +338,32 @@ bool LinuxRawWacomInput::discover()
         interface.fd = fd;
         interface.descriptor.assign(descriptor.value,
                                     descriptor.value + descriptor.size);
-        m_Interfaces.push_back(interface);
+        m_Interfaces.push_back(std::move(interface));
     }
 
     enumerate = udev_enumerate_new(context);
-    udev_enumerate_add_match_subsystem(enumerate, "input");
-    udev_enumerate_scan_devices(enumerate);
+    if (!enumerate || udev_enumerate_add_match_subsystem(enumerate, "input") != 0 ||
+            udev_enumerate_scan_devices(enumerate) != 0) {
+        if (enumerate) udev_enumerate_unref(enumerate);
+        udev_unref(context);
+        return false;
+    }
     devices = udev_enumerate_get_list_entry(enumerate);
     udev_list_entry_foreach(entry, devices) {
         udev_device* device = udev_device_new_from_syspath(
             context, udev_list_entry_get_name(entry));
         const char* node = device != nullptr ? udev_device_get_devnode(device) : nullptr;
         if (device != nullptr && node != nullptr &&
-                wacomPhysicalDevice(device).path == selectedParent &&
+                pltr_physical_wacom(device).path == selectedParent &&
                 std::strncmp(node, "/dev/input/event", 16) == 0) {
-            const int fd = open(node, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
-            if (fd >= 0) {
-                m_EventFds.push_back(fd);
+            const int fd = open(node, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+            if (fd < 0) {
+                udev_device_unref(device);
+                udev_enumerate_unref(enumerate);
+                udev_unref(context);
+                return false;
             }
+            m_EventFds.push_back(fd);
         }
         if (device != nullptr) {
             udev_device_unref(device);
@@ -511,7 +444,7 @@ bool LinuxRawWacomInput::sendFrame(std::uint16_t type,
             (payloadLength != 0 && payload == nullptr)) {
         return false;
     }
-    std::vector<unsigned char> frame(sizeof(PLANK_RAW_HID_WIRE_HEADER) + payloadLength);
+    std::array<unsigned char, sizeof(PLANK_RAW_HID_WIRE_HEADER) + PLANK_RAW_HID_MAX_PAYLOAD_SIZE> frame;
     PLANK_RAW_HID_WIRE_HEADER header = {};
     writeLittle(header.magic, static_cast<std::uint32_t>(PLANK_RAW_HID_WIRE_MAGIC));
     writeLittle(header.version, static_cast<std::uint16_t>(PLANK_RAW_HID_WIRE_VERSION));
@@ -524,47 +457,21 @@ bool LinuxRawWacomInput::sendFrame(std::uint16_t type,
     if (payloadLength != 0) {
         std::memcpy(frame.data() + sizeof(header), payload, payloadLength);
     }
-    return m_SendFrame && m_SendFrame(frame.data(), frame.size());
+    return m_SendFrame && m_SendFrame(frame.data(), sizeof(header) + payloadLength);
 }
 
-void LinuxRawWacomInput::handlePhysicalReports()
+bool LinuxRawWacomInput::drainReports(std::uint16_t interfaceId)
 {
-    std::lock_guard<std::recursive_mutex> lock(m_Mutex);
-    if (!m_Attached || m_Interfaces.empty()) {
-        return;
+    std::array<unsigned char, PLANK_RAW_HID_MAX_REPORT_SIZE> report;
+    // Bound a busy interface so a second one and control replies get a turn.
+    for (unsigned i = 0; i < 32; ++i) {
+        const auto bytes = read(m_Interfaces[interfaceId].fd, report.data(), report.size());
+        if (bytes < 0 && errno == EINTR) continue;
+        if (bytes < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) return true;
+        if (bytes <= 0 || !sendFrame(PLANK_RAW_HID_INPUT, interfaceId, ++m_InputSequence,
+                                    report.data(), static_cast<std::size_t>(bytes))) return false;
     }
-
-    std::vector<pollfd> pollFds;
-    for (const HidInterface& interface : m_Interfaces) {
-        pollfd descriptor = {interface.fd, POLLIN, 0};
-        pollFds.push_back(descriptor);
-    }
-    const int result = poll(pollFds.data(), pollFds.size(), 0);
-    if (result < 0 && errno != EINTR) {
-        release(true);
-        m_AttachFailed.store(false);
-        return;
-    }
-
-    std::array<unsigned char, PLANK_RAW_HID_MAX_REPORT_SIZE> report = {};
-    for (std::size_t index = 0; index < pollFds.size(); ++index) {
-        if ((pollFds[index].revents & (POLLHUP | POLLERR | POLLNVAL)) != 0) {
-            release(true);
-            m_AttachFailed.store(false);
-            return;
-        }
-        if ((pollFds[index].revents & POLLIN) == 0) {
-            continue;
-        }
-        const ssize_t bytes = read(pollFds[index].fd, report.data(), report.size());
-        if (bytes > 0) {
-            if (sendFrame(PLANK_RAW_HID_INPUT, static_cast<std::uint16_t>(index),
-                          ++m_InputSequence, report.data(),
-                          static_cast<std::size_t>(bytes)) && m_TabletActivity) {
-                m_TabletActivity();
-            }
-        }
-    }
+    return true;
 }
 
 void LinuxRawWacomInput::handleControl(const unsigned char* data,
@@ -589,11 +496,12 @@ void LinuxRawWacomInput::handleControl(const unsigned char* data,
     const std::uint32_t transactionId = readLittle(header.transactionId);
     const unsigned char* payload = data + sizeof(header);
 
-    std::lock_guard<std::recursive_mutex> lock(m_Mutex);
+    std::lock_guard<std::mutex> lock(m_Mutex);
     if (generation != m_Generation || m_Interfaces.empty()) {
         return;
     }
     if (type == PLANK_RAW_HID_ATTACH_RESULT && payloadLength == sizeof(std::int32_t)) {
+        if (!m_AttachPending) return;
         std::int32_t result;
         std::memcpy(&result, payload, sizeof(result));
         result = littleEndian(result);
@@ -609,9 +517,10 @@ void LinuxRawWacomInput::handleControl(const unsigned char* data,
             if (result == 0) {
                 sendFrame(PLANK_RAW_HID_SUSPEND, 0, 0, nullptr, 0);
             }
-            release(false);
-            m_AttachFailed.store(true);
+            release();
+            m_RetryAt = std::chrono::steady_clock::now() + std::chrono::seconds(1);
         }
+        wake();
     }
     else if (type == PLANK_RAW_HID_GET_REPORT) {
         handleGetReport(interfaceId, transactionId, payload, payloadLength);
@@ -672,7 +581,7 @@ void LinuxRawWacomInput::handleSetReport(std::uint16_t type,
 
 bool LinuxRawWacomInput::ownsTablet()
 {
-    std::lock_guard<std::recursive_mutex> lock(m_Mutex);
+    std::lock_guard<std::mutex> lock(m_Mutex);
     return m_Attached && !m_EventFds.empty();
 }
 
@@ -694,7 +603,7 @@ bool LinuxRawWacomInput::setGrabbed(bool grabbed)
     return success;
 }
 
-void LinuxRawWacomInput::suspendForFocusLoss()
+void LinuxRawWacomInput::suspendForwarding()
 {
     if (m_AttachPending || m_Attached) {
         if (sendFrame(PLANK_RAW_HID_SUSPEND, 0, 0, nullptr, 0)) {
@@ -706,14 +615,11 @@ void LinuxRawWacomInput::suspendForFocusLoss()
                 "Unable to suspend exact Wacom forwarding cleanly");
         }
     }
-    release(false);
+    release();
 }
 
-void LinuxRawWacomInput::release(bool notifyHost)
+void LinuxRawWacomInput::release()
 {
-    if (notifyHost && (m_AttachPending || m_Attached)) {
-        sendFrame(PLANK_RAW_HID_DETACH, 0, 0, nullptr, 0);
-    }
     if (m_Attached) {
         setGrabbed(false);
     }

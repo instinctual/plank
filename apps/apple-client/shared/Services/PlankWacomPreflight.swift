@@ -118,7 +118,9 @@ final class PlankWacomPreflight: @unchecked Sendable {
                 product != 0 && status[5] > 0 && status[6] == 1
             gates[.deviceOwnership] = ownsRawWacom ? .passed :
                 (status[0] == 3 || status[0] >= 5 ? .failed : .pending)
-            if status[0] == 0 || status[0] >= 5 {
+            // A suspend retains the Host device, but it ends this generation's
+            // input permission. The next attach must prove all three gates.
+            if status[0] == 0 || status[0] >= 4 {
                 generation = 0
                 expectedDescriptors = 0
                 sentDescriptors.removeAll()

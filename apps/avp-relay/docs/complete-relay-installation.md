@@ -1,7 +1,7 @@
 # Complete Relay installation
 
-Version 0.6.8 includes management, raw Bluetooth/TCP drawing, and Setup-mediated
-Client enrollment in one installer. Native Ubuntu 26.04 amd64 and Debian 13
+One installer includes management, Bluetooth and TCP drawing, and Setup-mediated
+Client enrollment. Native Ubuntu 26.04 amd64 and Debian 13
 arm64 package and installation checks qualify the supported userspaces; each
 Armbian board, kernel and radio still needs hardware qualification.
 
@@ -46,8 +46,8 @@ Linux package architectures run the shared handoff fixtures. See
 The raw build uses the same private, checked libsodium as the managed build.
 Both CTest suites run with assertions enabled. Avahi is a required build input,
 so automatic raw listener discovery cannot silently disappear. Package
-provenance includes the raw pin and archive hash; its license and vendored
-Client worker attribution ship with the installer.
+provenance includes the drawing source digest. The drawing license and
+[reader attribution](../drawing/vendor/plank-client/VENDOR.md) ship with the installer.
 
 ## Existing hand-installed raw service
 
@@ -78,10 +78,7 @@ requires the raw executable, unit, permissions, bind conffile and provenance.
 The Linux package workflow builds both suites, checks systemd units and installs
 and removes the full package in disposable amd64/arm64 environments.
 
-The integration source passed all 37 managed and 26 raw suites on both
-architectures, plus independent install/reinstall/remove checks in
-[upstream run 37552714637](https://github.com/instinctual/plank-avp-relay/actions/runs/37552714637).
-Release 0.6.8 is rebuilt and verified from its tagged source; release provenance
-identifies those final artifacts. Disposable installation checks do not prove
-hardware capture or radio timing. Preserve state and retain rollback packages
-when qualifying a live relay; do not reset pairing to make a test pass.
+Use the [current package checks](https://github.com/instinctual/plank/actions/workflows/avp-relay.yml)
+for each candidate. Validate physical capture and radio timing on paired
+hardware. Preserve state and retain rollback packages when qualifying a
+live relay. Do not reset pairing to make a test pass.

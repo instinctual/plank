@@ -72,21 +72,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_executable(pad_probe tools/pad_probe.c)
     target_link_libraries(pad_probe PRIVATE plank_relay_pad)
 
-    # A vendored source change must be made in the Client and pinned again.
+    # The wire definitions and identity parser are unmodified snapshots.
     set(PLANK_CLIENT_VENDOR "${CMAKE_CURRENT_SOURCE_DIR}/vendor/plank-client")
-    file(SHA256 "${PLANK_CLIENT_VENDOR}/linuxrawwacom.cpp" WORKER_CPP_SHA256)
-    file(SHA256 "${PLANK_CLIENT_VENDOR}/linuxrawwacom.h" WORKER_H_SHA256)
     file(SHA256 "${PLANK_CLIENT_VENDOR}/wacomidentity.h" WACOM_IDENTITY_H_SHA256)
     file(SHA256 "${PLANK_CLIENT_VENDOR}/plank.h" PLANK_H_SHA256)
-    if(NOT WORKER_CPP_SHA256 STREQUAL
-            "654e2301f29779854d746185a5fb67230dd5d70942628a2c2b7f98193475804b" OR
-       NOT WORKER_H_SHA256 STREQUAL
-            "7f6c9880c2a91f80b1100246c8692e47b39a0973f460e10909ed8d20ccf916e4" OR
-       NOT WACOM_IDENTITY_H_SHA256 STREQUAL
+    if(NOT WACOM_IDENTITY_H_SHA256 STREQUAL
             "e339de432d646892ad1787741bfc3a61715dd5df239affe1ff90fec2bb3e93c4" OR
        NOT PLANK_H_SHA256 STREQUAL
             "b6a197da614ec5becc812b73d1d8e0ac5861cea22805f8443690b71ee16c8392")
-        message(FATAL_ERROR "Vendored PLANK Client worker differs from its pinned snapshot")
+        message(FATAL_ERROR "Vendored PLANK Client header differs from its pinned snapshot")
     endif()
 
     find_package(PkgConfig REQUIRED)
@@ -94,17 +88,21 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     pkg_check_modules(SODIUM QUIET IMPORTED_TARGET "libsodium>=1.0.19")
     pkg_check_modules(AVAHI QUIET IMPORTED_TARGET avahi-client)
     find_package(Threads REQUIRED)
-    add_library(plank_wacom_worker STATIC "${PLANK_CLIENT_VENDOR}/linuxrawwacom.cpp")
-    target_include_directories(plank_wacom_worker PUBLIC "${PLANK_CLIENT_VENDOR}")
+    add_library(plank_wacom_worker STATIC src/linuxrawwacom.cpp src/wacom_preflight.cpp)
+    target_include_directories(plank_wacom_worker PUBLIC src "${PLANK_CLIENT_VENDOR}")
     target_compile_features(plank_wacom_worker PUBLIC cxx_std_17)
     target_link_libraries(plank_wacom_worker PUBLIC PkgConfig::UDEV Threads::Threads)
+
+    add_executable(wacom_reader_test tests/wacom_reader_test.cpp)
+    target_link_libraries(wacom_reader_test PRIVATE plank_wacom_worker)
+    add_test(NAME wacom_reader_test COMMAND wacom_reader_test)
+    set_tests_properties(wacom_reader_test PROPERTIES TIMEOUT 10)
 
     add_executable(wacom_identity_test tests/wacom_identity_test.cpp)
     target_compile_features(wacom_identity_test PRIVATE cxx_std_17)
     add_test(NAME wacom_identity_test COMMAND wacom_identity_test)
 
-    add_library(plank_relay_worker_bridge STATIC
-        src/worker_bridge.cpp src/wacom_preflight.cpp)
+    add_library(plank_relay_worker_bridge STATIC src/worker_bridge.cpp)
     target_include_directories(plank_relay_worker_bridge PUBLIC src)
     target_compile_features(plank_relay_worker_bridge PUBLIC cxx_std_17)
     target_link_libraries(plank_relay_worker_bridge PUBLIC plank_wacom_worker plank_relay_protocol)
@@ -113,11 +111,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_link_libraries(worker_bridge_test PRIVATE plank_relay_worker_bridge)
     add_test(NAME worker_bridge_test COMMAND worker_bridge_test)
 
-    add_executable(wacom_preflight_test tests/wacom_preflight_test.cpp
-        src/wacom_preflight.cpp)
-    target_include_directories(wacom_preflight_test PRIVATE src)
-    target_compile_features(wacom_preflight_test PRIVATE cxx_std_17)
-    target_link_libraries(wacom_preflight_test PRIVATE PkgConfig::UDEV)
+    add_executable(wacom_preflight_test tests/wacom_preflight_test.cpp)
+    target_link_libraries(wacom_preflight_test PRIVATE plank_wacom_worker)
     add_test(NAME wacom_preflight_test COMMAND wacom_preflight_test)
 
     if(SODIUM_FOUND)
@@ -172,7 +167,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         target_compile_features(plank_relay_drawing_enrollment PUBLIC cxx_std_17)
         target_link_libraries(plank_relay_drawing_enrollment PUBLIC plank_relay_identity)
         add_executable(drawing_enrollment_test tests/drawing_enrollment_test.cpp)
-        target_link_libraries(drawing_enrollment_test PRIVATE plank_relay_drawing_enrollment plank_relay_client_enrollment Threads::Threads)
+        target_link_libraries(drawing_enrollment_test PRIVATE plank_relay_drawing_enrollment plank_relay_client_enrollment plank_relay_drawing_status_server Threads::Threads)
         add_test(NAME drawing_enrollment_test COMMAND drawing_enrollment_test)
         set_tests_properties(drawing_enrollment_test PROPERTIES TIMEOUT 20)
 
@@ -267,7 +262,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         endif()
 
         add_executable(tcp_session_test tests/tcp_session_test.cpp)
-        target_link_libraries(tcp_session_test PRIVATE plank_relay_tcp_session)
+        target_link_libraries(tcp_session_test PRIVATE plank_relay_tcp_session plank_relay_drawing_status_server plank_relay_drawing_enrollment)
         add_test(NAME tcp_session_test COMMAND tcp_session_test)
         add_test(NAME bluetooth_stream_session_test COMMAND tcp_session_test bluetooth)
     else()
