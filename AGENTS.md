@@ -135,8 +135,9 @@ Use the [native build guide](docs/development/build/apple-native-builds.md)
 and GitHub-hosted runners. Vision delivery requires the headset archive and
 shared tests. Keep Mac and iPad pilot builds out of that dependency chain.
 Use `scope=vision` with `testflight=false` to exercise it without uploading.
-The Vision simulator is available on demand through `scope=simulator` or
-`scope=full`. Verify headset behavior on the device.
+Automatic and standard native builds skip both simulators. Request
+`scope=simulator` for Vision alone or `scope=full` for both simulators
+alongside the device builds. Verify headset behavior on the device.
 
 Dispatch an authorized delivery from the exact pushed `main` commit.
 Default to internal-only TestFlight. Enable external eligibility only when

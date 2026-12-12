@@ -249,10 +249,21 @@ class NativePolicyTests(unittest.TestCase):
                 with patch.object(native.subprocess, "check_output", return_value=(vision + file).encode()):
                     self.assertEqual(native.automatic_scope({"before": base}, head), "standard", file)
 
+    def test_simulators_are_only_selected_on_demand(self):
+        event = {"before": "a" * 40}
+        for path in ("shared/Services/PlankCoreClient.swift", "ios-native/Sources/PlankIPadApp.swift",
+                     "visionos-native/Sources/PlankVisionApp.swift"):
+            with self.subTest(path=path), patch.object(
+                    native.subprocess, "check_output", return_value=f"apps/apple-client/{path}\0".encode()):
+                scope = native.automatic_scope(event, "b" * 40)
+                self.assertTrue({"ios-simulator", "simulator"}.isdisjoint(native.build_platforms(scope)))
+        self.assertIn("ios-simulator", native.build_platforms("full"))
+        self.assertNotIn("ios-simulator", native.build_platforms("simulator"))
+
     def test_vision_dispatch_builds_only_headset_and_checks(self):
         self.assertEqual(native.build_platforms("vision"), ["device", "vision-checks"])
         self.assertEqual(native.build_platforms("simulator"), ["simulator"])
-        self.assertEqual(native.build_platforms("standard"), ["macos", "device", "ios-device", "ios-simulator"])
+        self.assertEqual(native.build_platforms("standard"), ["macos", "device", "ios-device"])
         self.assertEqual(native.build_platforms("full"), list(native.TARGETS))
         with self.assertRaises(ValueError):
             native.build_platforms("skip-tests")

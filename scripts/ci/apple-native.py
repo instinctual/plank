@@ -61,7 +61,7 @@ def build_platforms(scope):
     if scope == "simulator":
         return ["simulator"]
     if scope == "standard":
-        return [target for target in TARGETS if target != "simulator"]
+        return ["macos", "device", "ios-device"]
     if scope == "full":
         return list(TARGETS)
     raise ValueError("Unknown native build scope")

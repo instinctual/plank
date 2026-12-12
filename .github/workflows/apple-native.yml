@@ -40,7 +40,7 @@ on:
         required: true
         type: string
       scope:
-        description: Unsigned checks (standard, Vision delivery rehearsal, Vision simulator, or all five targets)
+        description: Unsigned checks (standard skips both simulators, full includes both)
         type: choice
         options: [standard, vision, simulator, full]
         default: standard

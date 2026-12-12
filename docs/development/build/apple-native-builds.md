@@ -43,16 +43,17 @@ The shipping Qt desktop Clients have a separate media build.
 Pushes and pull requests confined to Vision sources and tests build the
 headset app and run the shared checks. Edits to the Metal video view, Pencil
 settings or shared code also build the Mac and iPad pilots. An unavailable
-comparison defaults to the wider check. The Vision simulator runs on demand.
+comparison defaults to the wider check. Neither simulator runs automatically.
+Use `full` to include the iPad simulator.
 Use `scope` on a manual unsigned run to select checks. Each app job verifies its
 own dependencies and bundle, records provenance and uploads seven-day artifacts.
 
 | Scope | Jobs |
 | --- | --- |
-| `standard` | Native Mac, Vision device, iPad device and iPad simulator |
+| `standard` | Native Mac, Vision device and iPad device |
 | `vision` | Vision device and shared checks, with the same build inputs as TestFlight |
 | `simulator` | Vision simulator only |
-| `full` | Standard plus Vision simulator |
+| `full` | Standard plus Vision and iPad simulators |
 
 For example, exercise the Vision delivery path without uploading anything.
 

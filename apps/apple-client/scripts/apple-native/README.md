@@ -3,8 +3,9 @@
 PLANK Vision and the native Mac and iPad pilots build from one PLANK checkout.
 Their transport, wire headers, drawing library and relay registration types come
 from the same commit. The shipping Qt desktop Client has a separate build.
-For the five GitHub runner jobs and the protected internal TestFlight workflow,
-see the [native Apple build and delivery guide](../../../../docs/development/build/apple-native-builds.md).
+The standard workflow builds for a Mac, a Vision Pro and an iPad.
+Both simulators are optional. See the [native Apple build and delivery guide](../../../../docs/development/build/apple-native-builds.md)
+for manual simulator builds and TestFlight.
 
 ## Targets
 
