@@ -50,10 +50,18 @@ The Apple Silicon Host and Client share a 26.7 deployment minimum. The Mac
 Client dependency receipts include that target. Hosted SDK 27 builds verify
 the package, and installed 26.7 and 27 sessions qualify the product.
 
-The initial policy job has a root-only checkout, with no initialized submodules.
-Keep its assertions limited to tracked root files. Dependency-source checks
-belong after product bootstrap: `build.sh` requires the Kynet datagram-sender
-check for all four products and fails if the pinned dependency is absent.
+The policy job keeps full Git history for change detection and checks the
+repository layout, documentation links and literal build script references
+without initializing submodules. The privacy workflow also keeps full
+history. Documentation-only changes skip the separate X11 clipboard job.
+
+Product jobs check out the selected revision at depth one. Before restoring
+libraries, Rocky fetches FFmpeg, NV codec headers, Simple-Web-Server,
+lizardbyte-common and the Host's GoogleTest pin. Clean bootstraps use the
+same five sources. Vulkan pin or test changes select the dedicated Vulkan
+job, which fetches the headers, loader and GoogleTest. GoogleTest changes
+select both Rocky and Vulkan. Each desktop Client fetches only qmdnsengine. A full
+recursive checkout is still required to verify every upstream pin.
 
 Linux package artifacts expire after seven days and do not publish releases.
 Before building the RPM, the [Linux Host input job](../../../scripts/ci/test-linux-host-input.sh)
@@ -76,8 +84,11 @@ local builders remain available until hosted builds are qualified.
 The Hosted builds workflow accepts `product=dependency-tests` with
 `dependency_scope=all`, `transport` or `vulkan`. Select `transport` for isolated
 QUIC window/ACK-delay and native KyProto loss tests without rebuilding application
-or FFmpeg dependencies. Its test-only Rust cache is keyed by the toolchain,
-lockfile and tested sources. These loopback measurements do not replace an
+or FFmpeg dependencies. The test-only Rust cache separates OS, architecture,
+toolchain and Cargo manifests and locks. Changes to Rust sources or the
+embedded protocol vectors can reuse compatible intermediate objects.
+The Linux job runs the vendor datagram tests in the same Cargo target
+directory before saving. These loopback measurements do not replace an
 installed WAN/session comparison. The transport group runs natively on Ubuntu
 and the SDK27 Mac worker; labelling a second Linux invocation as a Mac test is
 not platform qualification. The credential-free Mac job also exports its exact
@@ -347,11 +358,11 @@ overlapping directories from independent keys. Qt is outside that prefix.
 fingerprint hashes only its own preparation commands, versions, flags and
 required patches. Keep such inputs in the relevant recipe, not in the shared
 `bootstrap.sh` orchestration wrapper. The Host FFmpeg group additionally hashes
-build-relevant tracked files and source gitlinks. The standalone Vulkan
-Loader qualification files have no effect on Rocky media keys. Both Client
-library groups include the shared identity patch. The VideoToolbox hardware
-patch affects only the Mac library group. These two Linux FFmpeg input
-changes use fingerprint schema 4 inside the existing v3 cache namespace.
+build-relevant tracked files and source gitlinks. The disabled Vulkan pins,
+patches and test files do not change the Rocky media key. Inside the v3
+namespace the Rocky FFmpeg fingerprint uses schema 5 and Ubuntu uses schema 4.
+Both Client library groups verify the shared identity patch. Mac restores
+also verify the VideoToolbox hardware patch. Both checks require exact context.
 
 Rust toolchain changes invalidate Rust and Cargo downloads; transport and
 vendor-test manifests/locks invalidate only their Cargo group. Linux Host
@@ -373,8 +384,9 @@ all dependency versions/build flags are unchanged.
 
 The composite action `.github/actions/dependency-cache` handles the same
 restore/verify and seal/save sequence for all four products. Each group can hit
-or miss independently. Save skips exact hits, and job-local hit bookkeeping is
-not cached. The narrow Rust/Cargo allowlist excludes credentials/configuration
+or miss independently. The save step calculates keys once, checks and seals
+only missing or changed entries, and skips uploads for verified hits.
+Job-local hit bookkeeping stays outside the archives. The narrow Rust/Cargo allowlist excludes credentials/configuration
 and compiled target objects. Dependency caches never contain application,
 package or signing state. Compiler reuse uses a separate store on both Linux
 products and the two unsigned Mac jobs.
@@ -440,7 +452,9 @@ Linking, test binaries and application assembly run from clean directories.
 The Mac Host runs independent synthetic display lease and retirement checks
 in parallel using private identities and ephemeral ports.
 
-Signed package jobs and clean bootstraps skip this object store. Use
+An unsigned Mac job that restored a snapshot and recorded zero compiler
+misses after the probe skips the duplicate upload. Signed package jobs
+and clean bootstraps skip this object store. Use
 `Report Mac compiler reuse` in the job summary to inspect actual hits.
 
 ### Compiler snapshot retention

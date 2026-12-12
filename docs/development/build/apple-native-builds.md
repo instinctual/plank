@@ -22,8 +22,10 @@ gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)
 ## Ordinary builds
 
 Changes to native sources, their workflow or shared input headers compile Release builds for
-native macOS, visionOS device/simulator and iPadOS device/simulator. They run native policy
-tests, retain source/hash provenance and upload seven-day artifacts. Mac stays
+native macOS, visionOS device/simulator and iPadOS device/simulator. The Mac job
+runs the shared Mac SDK policy tests once. Each target builds and verifies
+its own libraries and application, records provenance and uploads seven-day
+artifacts. TestFlight requires all five targets to pass. Mac stays
 Apple Silicon/macOS 26.7+ with SDK27+; Vision uses the recipe's visionOS deployment
 target; iPadOS uses the recipe's 26.0 minimum with SDK27 or newer. Compile/test
 success is not streaming, audio, color or Wacom acceptance.

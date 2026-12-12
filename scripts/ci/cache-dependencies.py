@@ -20,7 +20,15 @@ COMPONENTS = {
 }
 PRODUCTS = tuple(COMPONENTS)
 ALL_COMPONENTS = ('rust', 'cargo', 'ffmpeg', 'boost', 'native', 'qt')
-HOST_DEPS = 'apps/host/linux/third-party/build-deps'
+HOST_THIRD_PARTY = 'apps/host/linux/third-party/'
+HOST_DEPS = HOST_THIRD_PARTY + 'build-deps'
+HOST_SOURCES = (
+    HOST_THIRD_PARTY + 'Simple-Web-Server',
+    HOST_THIRD_PARTY + 'googletest',
+    HOST_THIRD_PARTY + 'lizardbyte-common',
+    HOST_DEPS + '/third-party/FFmpeg/FFmpeg',
+    HOST_DEPS + '/third-party/FFmpeg/nv-codec-headers',
+)
 CLIENT_PATCHES = 'apps/client/app/deploy/linux/ffmpeg-patches'
 IDENTITY_PATCH = CLIENT_PATCHES + '/0001-hevc-enable-hwaccel-for-identity-gbr.patch'
 VIDEOTOOLBOX_PATCH = CLIENT_PATCHES + '/0002-videotoolbox-require-hevc-hardware.patch'
@@ -76,13 +84,18 @@ def dependency_inputs(root, product, component):
     else:
         paths.update((RECIPES + 'host-ffmpeg.sh',
                       'scripts/build/verify-host-dependency-patches.sh'))
-        # Host FFmpeg uses the pinned build-deps recipe and submodules.
+        # The Rocky recipe and its independent package preflight require
+        # Vulkan to be off. Its separate qualification job uses both pins.
         for entry in output(['git', '-C', str(root / HOST_DEPS), 'ls-files', '--stage', '--', '.']).splitlines():
             metadata, name = entry.split('\t', 1)
             mode, revision, stage = metadata.split()
             if stage != '0':
                 raise ValueError('Unmerged dependency input')
-            if name.startswith(('.github/', 'docs/', 'tests/vulkan-loader/')) or name.endswith(('.md', '.rst')):
+            if (name.startswith(('.github/', 'docs/', 'tests/', 'patches/FFmpeg/FFmpeg/vulkan/'))
+                    or name.endswith(('.md', '.rst', '/.keep'))
+                    or name in ('.gitignore', '.sonarcloud.properties', 'renovate.json',
+                                'sonar-project.properties', 'attributes',
+                                'third-party/FFmpeg/Vulkan-Headers', 'third-party/FFmpeg/Vulkan-Loader')):
                 continue
             if mode == '160000':
                 pins[name] = revision
@@ -105,7 +118,9 @@ def fingerprint(root, deps, product, component, toolchain):
         tools['rust'] = fingerprint(root, deps, product, 'rust', toolchain)
     # Scope the schema change to the affected compiled inputs. Keep the v3
     # namespace for the independent downloads and diagnostic receipt format.
-    schema = 4 if component == 'ffmpeg' else 3
+    schema = 3
+    if component == 'ffmpeg':
+        schema = 5 if product == 'linux-host' else 4
     data = {'schema': schema, 'product': product, 'component': component,
             'inputs': hashes, 'pins': pins, 'toolchain': tools}
     if component in ('ffmpeg', 'native', 'qt'):
@@ -184,9 +199,11 @@ def check_prepared(root, deps, product, component):
     elif component == 'native' or (component == 'ffmpeg' and product == 'linux-client'):
         source = (f'macos-client/src/{release}' if component == 'native'
                   else f'client-ffmpeg/{release}')
-        with (root / IDENTITY_PATCH).open('rb') as patch:
-            subprocess.run(['patch', '--batch', '--reverse', '--dry-run', '-p1',
-                            '-d', str(deps / source)], stdin=patch, check=True)
+        patches = (IDENTITY_PATCH, VIDEOTOOLBOX_PATCH) if component == 'native' else (IDENTITY_PATCH,)
+        for name in patches:
+            with (root / name).open('rb') as patch:
+                subprocess.run(['patch', '--batch', '--fuzz=0', '--reverse', '--dry-run', '-p1',
+                                '-d', str(deps / source)], stdin=patch, check=True)
 
 
 def toolchain_inputs(product):
@@ -263,10 +280,10 @@ def ubuntu_build_packages(packages):
 
 def prepare_sources(root, product):
     if product == 'linux-host':
-        # The cached preparation verifies patches against these upstream sources.
+        # Before restore, even on a clean bootstrap. Avoid the nested docs
+        # and test dependencies of the standalone upstream projects.
         subprocess.run(['git', '-C', str(root), 'submodule', 'update', '--init',
-                        '--recursive', '--depth', '1', '--', HOST_DEPS + '/third-party/FFmpeg'],
-                       check=True)
+                        '--checkout', '--depth', '1', '--jobs', '4', '--', *HOST_SOURCES], check=True)
 
 
 def hits_path(deps, product):
@@ -316,15 +333,16 @@ def seal(root, deps, product, keys):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=('prepare', 'verify', 'seal'))
+    parser.add_argument('operation', choices=('sources', 'prepare', 'verify', 'seal'))
     parser.add_argument('--product', required=True, choices=PRODUCTS)
     args = parser.parse_args()
     root = Path(os.environ['PLANK_SOURCE_ROOT']).resolve()
     deps = Path(os.environ['PLANK_DEP_ROOT']).resolve()
     if any(c in str(root) + str(deps) for c in ('\n', '\r')):
         raise ValueError('Invalid builder path')
-    if args.operation == 'prepare':
+    if args.operation == 'sources':
         prepare_sources(root, args.product)
+        return
     tools = toolchain_inputs(args.product)
     keys = {component: fingerprint(root, deps, args.product, component, tools)
             for component in COMPONENTS[args.product]}
@@ -338,10 +356,13 @@ def main():
                 report_restores(args.product, hits, summary)
         state.parent.mkdir(parents=True, exist_ok=True)
         state.write_text(json.dumps(hits, sort_keys=True) + '\n')
-    elif args.operation == 'seal':
-        seal(root, deps, args.product, keys)
     else:
         hits = json.loads(state.read_text()) if state.exists() else {}
+        if args.operation == 'seal':
+            # Only exact, verified hits are immutable. A partial restore or
+            # changed input still requires a fresh check and receipt.
+            seal(root, deps, args.product, {component: key for component, key in keys.items()
+                                            if hits.get(component) != key})
         with open(os.environ['GITHUB_OUTPUT'], 'a') as result:
             emit_plan(root, deps, args.product, keys, hits, result)
         for component, key in keys.items():

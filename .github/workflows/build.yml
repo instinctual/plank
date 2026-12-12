@@ -95,11 +95,11 @@ jobs:
           retention-days: 7
 
   dependency-tests:
-    if: ${{ inputs.product == 'dependency-tests' }}
+    if: ${{ inputs.product == 'dependency-tests' || (!inputs.product && contains(fromJSON(needs.policy.outputs.products), 'vulkan')) }}
     needs: policy
     uses: ./.github/workflows/dependency-qualification.yml
     with:
-      scope: ${{ inputs.dependency_scope || 'all' }}
+      scope: ${{ inputs.product == 'dependency-tests' && (inputs.dependency_scope || 'all') || 'vulkan' }}
 
   policy:
     outputs:
@@ -115,6 +115,8 @@ jobs:
       - name: Select affected products
         id: affected
         run: python3 scripts/ci/affected-products.py
+      - name: Check repository layout and documentation links
+        run: python3 scripts/test/check-repository-layout.py
       - name: Install source-gate test dependency
         run: |
           test -s /etc/apt/sources.list.d/ubuntu.sources
@@ -152,10 +154,11 @@ jobs:
             install -y git tar gzip python3 dnf-plugins-core
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - run: python3 scripts/ci/context.py
       - run: bash scripts/ci/install-linux-deps.sh host
+      - name: Check out pinned Host build and test sources
+        run: python3 scripts/ci/cache-dependencies.py sources --product linux-host
       - name: Restore and verify dependencies
         if: ${{ !inputs.clean_bootstrap }}
         uses: ./.github/actions/dependency-cache
@@ -243,7 +246,6 @@ jobs:
             mutter-devel libepoxy-devel gobject-introspection-devel xorg-x11-server-Xvfb mesa-dri-drivers dbus-daemon xz
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - run: python3 scripts/ci/context.py
       - run: bash scripts/ci/native10-fast.sh
@@ -273,7 +275,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - run: python3 scripts/ci/context.py
       - name: Require retained dependency inputs
@@ -323,7 +324,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - run: python3 scripts/ci/context.py
       - run: bash scripts/ci/install-linux-deps.sh client
@@ -445,7 +445,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Require macOS 27 and SDK 27 on Apple Silicon
         run: |
@@ -485,10 +484,19 @@ jobs:
         run: bash scripts/ci/macos-object-cache.sh verify
       - run: bash scripts/ci/build.sh macos-${{ matrix.product }}
       - name: Report Mac compiler reuse
+        id: mac-report
         if: ${{ always() && steps.mac-compiler.outcome == 'success' }}
-        run: bash scripts/ci/macos-object-cache.sh report
+        run: |
+          bash scripts/ci/macos-object-cache.sh report
+          # The probe resets the counters before the product build.
+          if grep -Eq '^Cache misses[[:space:]]+0[[:space:]]*$' "$PLANK_WORK_ROOT/compiler-tools/stats.txt"; then
+            echo 'fully-reused=true' >> "$GITHUB_OUTPUT"
+          fi
       - name: Save verified unsigned Mac compiler outputs
-        if: ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' && steps.mac-restore.outputs.cache-hit != 'true' }}
+        if: >-
+          ${{ !inputs.clean_bootstrap && github.event_name != 'pull_request' &&
+              steps.mac-restore.outputs.cache-hit != 'true' &&
+              (steps.mac-restore.outputs.cache-matched-key == '' || steps.mac-report.outputs.fully-reused != 'true') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         with:
           path: ${{ steps.mac-compiler.outputs.path }}
@@ -511,7 +519,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
           persist-credentials: false
       - name: Validate target and clean source
         run: |

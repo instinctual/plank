@@ -1546,20 +1546,15 @@ for required_log_token in \
 done
 echo "client_persistent_log_source_gate=pass"
 
-# Frontend selection must preserve the existing settings/trust/log namespace.
-# Test shared identity with and without the Linux Qt session define.
-for variant in production qt; do
-  identity_test_build="$build_dir/tests/identity-$variant"
-  mkdir -p "$identity_test_build"
-  (
-    cd "$identity_test_build"
-    identity_config=()
-    if [[ $variant == qt ]]; then identity_config+=(CONFIG+=plank-qt-session); fi
-    qmake6 "$source_dir/tests/clientidentity/clientidentity.pro" "${identity_config[@]}"
-    make -j"${PLANK_BUILD_JOBS:-4}"
-    ./clientidentity
-  )
-done
+# Check the production settings, trust and log namespace.
+identity_test_build="$build_dir/tests/identity-production"
+mkdir -p "$identity_test_build"
+(
+  cd "$identity_test_build"
+  qmake6 "$source_dir/tests/clientidentity/clientidentity.pro"
+  make -j"${PLANK_BUILD_JOBS:-4}"
+  ./clientidentity
+)
 
 # The entire build directory was required to be empty. Stable paths let
 # sccache recognize unchanged qmake and moc inputs on the next clean runner.

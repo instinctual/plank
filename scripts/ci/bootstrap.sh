@@ -7,19 +7,13 @@ role=${1:?linux-host, linux-client, macos-host or macos-client}
 : "${PLANK_SOURCE_ROOT:?}" "${PLANK_DEP_ROOT:?}" "${PLANK_WORK_ROOT:?}"
 mkdir -p "$PLANK_DEP_ROOT" "$PLANK_WORK_ROOT"
 case $role in
-  linux-host) product=apps/host/linux; target=x86_64-unknown-linux-gnu ;;
-  linux-client) product=apps/client; target=x86_64-unknown-linux-gnu ;;
-  macos-host) product=; target=aarch64-apple-darwin ;;
-  macos-client) product=apps/client; target=aarch64-apple-darwin ;;
+  linux-host|linux-client) target=x86_64-unknown-linux-gnu ;;
+  macos-host|macos-client) target=aarch64-apple-darwin ;;
   *) exit 2 ;;
 esac
-if [[ -n $product ]]; then
-  # Initialize external dependencies of this product only.
-  if [[ $role = linux-host ]]; then
-    git -C "$PLANK_SOURCE_ROOT" submodule update --init --recursive --depth 1 -- "$product"
-  else
-    git -C "$PLANK_SOURCE_ROOT" submodule update --init --recursive -- "$product"
-  fi
+if [[ $role = *-client ]]; then
+  # The Rocky Host needs its sources earlier, before cache verification.
+  git -C "$PLANK_SOURCE_ROOT" submodule update --init --checkout --depth 1 -- apps/client/qmdnsengine/qmdnsengine
 fi
 export CARGO_HOME="$PLANK_CARGO_ROOT" RUSTUP_HOME="$PLANK_RUSTUP_ROOT"
 export PATH="$CARGO_HOME/bin:$PATH"

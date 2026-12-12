@@ -15,6 +15,23 @@ spec.loader.exec_module(cache)
 
 
 class DependencyCacheTests(unittest.TestCase):
+    def test_transport_test_cache_covers_manifests_and_vendor_tests(self):
+        workflow = (ROOT / '.github/workflows/dependency-qualification.yml').read_text()
+        linux, mac = workflow.split('\n  transport-macos:')
+        for group in ('transport-key', 'transport-prefix'):
+            key = linux.split('&' + group + ' ', 1)[1].splitlines()[0]
+            for item in ('runner.os', 'runner.arch', 'rust-toolchain.toml', 'protocol/plank-transport/Cargo.*',
+                         'third_party/kyber-kymux/**/Cargo.toml', 'third_party/quinn-*/Cargo.*'):
+                self.assertIn(item, key)
+            self.assertIn('*' + group, mac)
+        self.assertIn('tests/protocol/*.hex', linux)
+        self.assertNotIn('cargo test --no-run', linux)
+        tests = linux.split('Test transport state and datagram accounting')[1].split('actions/cache/save@')[0]
+        self.assertIn('CARGO_TARGET_DIR: ${{ github.workspace }}/protocol/plank-transport/target', tests)
+        self.assertIn('--lib connection::datagrams::', tests)
+        self.assertEqual(tests.count('cargo test --locked --release'), 3)
+        self.assertIn('cargo test --no-run', mac)
+
     def test_workflow_has_exact_restore_and_trusted_save_for_every_product(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
         for job in ('linux-host', 'linux-client', 'macos', 'macos-signed'):
@@ -50,7 +67,9 @@ class DependencyCacheTests(unittest.TestCase):
         self.assertNotIn('restore-keys:', action)
         self.assertNotIn('always()', action)
         self.assertIn('$GITHUB_EVENT_NAME == pull_request', action)
-        self.assertIn('case "$CACHE_OPERATION" in restore|save)', action)
+        self.assertIn('case "$CACHE_OPERATION" in', action)
+        self.assertIn('restore) operation=prepare', action)
+        self.assertIn('*) exit 2', action)
         for component in cache.ALL_COMPONENTS:
             self.assertEqual(action.count('key: ${{ steps.keys.outputs.' + component + '-key }}'), 2)
             self.assertEqual(action.count('path: ${{ steps.keys.outputs.' + component + '-paths }}'), 2)
@@ -58,7 +77,23 @@ class DependencyCacheTests(unittest.TestCase):
             self.assertIn('CACHE_MATCHED_' + component.upper() +
                           ': ${{ steps.' + component + '.outputs.cache-matched-key }}', action)
         self.assertLess(action.index('Restore qt'), action.index('Verify exact restored dependencies'))
-        self.assertLess(action.index('Seal successful dependencies'), action.index('Save rust'))
+        self.assertLess(action.index('operation=seal'), action.index('Save rust'))
+        self.assertLess(action.index('$GITHUB_EVENT_NAME == pull_request'), action.index('operation=seal'))
+        self.assertEqual(action.count('python3 scripts/ci/cache-dependencies.py '), 2)
+
+    def test_source_history_and_external_inputs_are_scoped_to_their_jobs(self):
+        workflow = (ROOT / '.github/workflows/build.yml').read_text()
+        self.assertEqual(workflow.count('fetch-depth: 0'), 1)
+        policy, host = workflow.split('  policy:\n')[1].split('  linux-host:\n')
+        self.assertIn('fetch-depth: 0', policy)
+        self.assertIn('scripts/test/check-repository-layout.py', policy)
+        command = 'cache-dependencies.py sources --product linux-host'
+        self.assertEqual(workflow.count(command), 1)
+        self.assertLess(host.index(command), host.index('Restore and verify dependencies'))
+        self.assertNotIn('clean_bootstrap', host.split(command)[0])
+        bootstrap = (ROOT / 'scripts/ci/bootstrap.sh').read_text()
+        self.assertEqual(bootstrap.count('submodule update'), 1)
+        self.assertIn('--depth 1 -- apps/client/qmdnsengine/qmdnsengine', bootstrap)
 
     def test_output_plan_tracks_mixed_hits_per_key_not_whole_product(self):
         root, deps = ROOT, Path('/dependencies')

@@ -173,6 +173,20 @@ class NativePolicyTests(unittest.TestCase):
                 self.assertEqual(args[args.index("--configuration") + 1], "Release")
                 self.assertEqual(args[args.index("--branch") + 1], "native-builds")
 
+    def test_mac_sdk_fixtures_run_once_across_the_required_matrix(self):
+        with patch.dict(os.environ, {"PLANK_NATIVE_WORK": "/tmp/native-fixture"}), \
+                patch.object(native, "recipe") as recipe, patch.object(native, "run") as run:
+            for target in native.TARGETS:
+                native.dependencies(target)
+                recipe.assert_called_with("deps", target)
+                suite = native.CLIENT / "scripts/apple-native/test.sh"
+                self.assertEqual(sum(suite in call.args[0] for call in run.call_args_list),
+                                 int(target == "macos"))
+                run.reset_mock()
+        workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
+        self.assertRegex(workflow, r"platform: \[[^\]]*\bmacos\b")
+        self.assertIn("needs: build", workflow.split("\n  testflight:\n")[1])
+
     def test_imported_component_tests_are_mandatory_and_fail_closed(self):
         with patch.dict(os.environ, {"PLANK_NATIVE_WORK": "/tmp/native-fixture"}), \
                 patch.object(native, "recipe"), patch.object(native, "run") as run:

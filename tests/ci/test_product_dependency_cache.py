@@ -28,10 +28,22 @@ class ProductDependencyCacheTests(unittest.TestCase):
         with patch.object(cache.subprocess, 'run') as run:
             cache.prepare_sources(root, 'linux-host')
         commands = [call.args[0] for call in run.call_args_list]
-        self.assertEqual(commands, [
-            ['git', '-C', str(root), 'submodule', 'update', '--init', '--recursive',
-             '--depth', '1', '--', cache.HOST_DEPS + '/third-party/FFmpeg'],
-        ])
+        self.assertEqual(len(commands), 1)
+        command = commands[0]
+        self.assertEqual(command[:command.index('--')], [
+            'git', '-C', str(root), 'submodule', 'update', '--init',
+            '--checkout', '--depth', '1', '--jobs', '4'])
+        paths = command[command.index('--') + 1:]
+        self.assertCountEqual(paths, [cache.HOST_THIRD_PARTY + name for name in (
+            'Simple-Web-Server', 'googletest', 'lizardbyte-common',
+            'build-deps/third-party/FFmpeg/FFmpeg', 'build-deps/third-party/FFmpeg/nv-codec-headers')])
+        pins = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', '--stage', '--', *paths],
+                                       text=True).splitlines()
+        self.assertCountEqual([s.split('\t')[1] for s in pins if s.startswith('160000 ')], paths)
+        _, media = cache.dependency_inputs(ROOT, 'linux-host', 'ffmpeg')
+        self.assertEqual({cache.HOST_DEPS + '/' + p for p in media},
+                         {p for p in paths if p.startswith(cache.HOST_DEPS + '/')})
+        self.assertIn('-DBUILD_FFMPEG_VULKAN=OFF', (ROOT / cache.RECIPES / 'host-ffmpeg.sh').read_text())
         self.assertTrue(all(call.kwargs['check'] for call in run.call_args_list))
 
     def test_client_source_is_present_without_submodule_fetches(self):
@@ -63,7 +75,7 @@ class ProductDependencyCacheTests(unittest.TestCase):
             'scripts/build/build-paths.sh', 'scripts/build/build-client-ffmpeg.sh',
             'scripts/build/bootstrap-macos-client-deps.sh', 'scripts/build/macos-client-target.sh',
             'scripts/build/relocate-openssl-pc.py', 'scripts/build/sanitize-ffmpeg-build-info.py',
-            'scripts/build/verify-host-dependency-patches.sh', cache.IDENTITY_PATCH,
+            'scripts/build/verify-host-dependency-patches.sh', cache.IDENTITY_PATCH, cache.VIDEOTOOLBOX_PATCH,
         )
         for name in (*inputs, *(str(p.relative_to(ROOT)) for p in
                                 (ROOT / cache.RECIPES).glob('*.sh'))):
@@ -122,12 +134,21 @@ class ProductDependencyCacheTests(unittest.TestCase):
         after = self.keys()
         self.assertEqual({key for key in before if before[key] != after[key]}, {('linux-host', 'ffmpeg')})
 
-    def test_vulkan_fixture_does_not_invalidate_host_media(self):
+    def test_disabled_vulkan_pins_patches_and_tests_do_not_invalidate_host_media(self):
         before = self.keys()
-        path = 'tests/vulkan-loader/id-filter-allocation-tests.patch'
-        self.write(self.host_deps / path, 'test only')
-        subprocess.run(['git', '-C', str(self.host_deps), 'add', path], check=True)
+        for path in ('tests/vulkan-loader/id-filter-allocation-tests.patch', 'tests/apply-git-patch.cmake',
+                     'patches/FFmpeg/FFmpeg/vulkan/change.patch', 'renovate.json'):
+            self.write(self.host_deps / path, 'test only')
+        subprocess.run(['git', '-C', str(self.host_deps), 'add', '.'], check=True)
+        for pin in ('Vulkan-Headers', 'Vulkan-Loader'):
+            subprocess.run(['git', '-C', str(self.root), 'update-index', '--add', '--cacheinfo',
+                            '160000,' + 'b' * 40 + ',' + cache.HOST_DEPS + '/third-party/FFmpeg/' + pin],
+                           check=True)
         self.assertEqual(before, self.keys())
+        patch_file = 'patches/FFmpeg/FFmpeg/cbs/01-explicit-intmath.patch'
+        self.write(self.host_deps / patch_file, 'active patch')
+        subprocess.run(['git', '-C', str(self.host_deps), 'add', patch_file], check=True)
+        self.assertNotEqual(before['linux-host', 'ffmpeg'], self.key('linux-host', 'ffmpeg'))
 
     def test_videotoolbox_patch_only_changes_mac_libraries(self):
         self.assert_changes_only(cache.VIDEOTOOLBOX_PATCH, {('macos-client', 'native')})
@@ -415,6 +436,8 @@ class ProductDependencyCacheTests(unittest.TestCase):
                 if product == 'linux-host':
                     self.assertIn('verify-host-dependency-patches.sh', run.call_args.args[0][1])
                 else:
+                    self.assertEqual(run.call_count, 2 if component == 'native' else 1)
+                    self.assertIn('--fuzz=0', run.call_args.args[0])
                     self.assertIn('--reverse', run.call_args.args[0])
                     self.assertIn('--dry-run', run.call_args.args[0])
             with patch.object(cache.subprocess, 'run', side_effect=subprocess.CalledProcessError(1, 'patch')):
@@ -436,10 +459,13 @@ class ProductDependencyCacheTests(unittest.TestCase):
         def invoke(operation, extra=None):
             with patch.dict(cache.os.environ, dict(env, **(extra or {})), clear=True), \
                  patch('sys.argv', ['cache-dependencies.py', operation, '--product', product]), \
-                 patch.object(cache, 'prepare_sources'), \
+                 patch.object(cache, 'prepare_sources') as sources, \
                  patch.object(cache, 'toolchain_inputs', return_value=self.tools), \
                  patch.object(cache.subprocess, 'run'), patch('sys.stdout', new_callable=io.StringIO):
-                cache.main()
+                with patch.object(cache, 'check_prepared', wraps=cache.check_prepared) as checked:
+                    cache.main()
+                sources.assert_not_called()
+                return [call.args[-1] for call in checked.call_args_list]
 
         invoke('prepare')
         self.assertIn('rust-hit=false', output_path.read_text())
@@ -449,14 +475,18 @@ class ProductDependencyCacheTests(unittest.TestCase):
                      *(f'client-ffmpeg/install/lib/{name}.so' for name in
                        ('libavcodec', 'libavutil', 'libswscale', 'libswresample'))):
             self.write(self.deps / name, 'fixture')
-        invoke('seal')
+        self.assertCountEqual(invoke('seal'), cache.COMPONENTS[product])
         invoke('verify', {'CACHE_MATCHED_RUST': self.key(product, 'rust'),
                           'CACHE_MATCHED_FFMPEG': self.key(product, 'ffmpeg')})
         hits = json.loads(cache.hits_path(self.deps, product).read_text())
         self.assertEqual(set(hits), {'rust', 'ffmpeg'})
+        self.assertEqual(invoke('seal'), ['cargo'])
+        invoke('verify', {'CACHE_MATCHED_' + c.upper(): self.key(product, c)
+                          for c in cache.COMPONENTS[product]})
+        self.assertEqual(invoke('seal'), [])
         self.write(output_path, '')
         self.write(self.root / 'protocol/plank-transport/Cargo.lock', 'new lock')
-        invoke('prepare')
+        self.assertEqual(invoke('seal'), ['cargo'])
         result = output_path.read_text()
         self.assertIn('rust-hit=true', result)
         self.assertIn('ffmpeg-hit=true', result)

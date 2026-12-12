@@ -13,6 +13,29 @@ spec.loader.exec_module(context)
 
 
 class ContextTests(unittest.TestCase):
+    def test_static_build_references_are_tracked(self):
+        # Protect literal in-repo script calls even on jobs that run rarely.
+        tracked = set(subprocess.check_output(
+            ['git', '-C', str(ROOT), 'ls-files', '-z'], text=True).split('\0'))
+        script = re.compile(r'\b(scripts/(?:build|ci|maintenance|package|test)/[\w./-]+\.(?:py|sh|conf|lock))\b')
+        for name in sorted(tracked):
+            if not (name.startswith(('.github/workflows/', '.github/actions/', 'scripts/'))
+                    and name.endswith(('.yml', '.sh', '.py'))):
+                continue
+            source = (ROOT / name).read_text()
+            for path in script.findall(source):
+                self.assertIn(path, tracked, f'{name} references missing {path}')
+            for path in re.findall(r'uses: \./(\.github/[\w./-]+)', source):
+                entry = path + '/action.yml' if path.startswith('.github/actions/') else path
+                self.assertIn(entry, tracked, f'{name} references missing {entry}')
+
+    def test_clipboard_skips_documentation_changes_only(self):
+        workflow = (ROOT / '.github/workflows/clipboard-regression.yml').read_text()
+        ignored = workflow.split('paths-ignore: &documentation\n', 1)[1].split('  pull_request:')[0]
+        self.assertEqual(re.findall(r"- '([^']+)'", ignored), ['docs/**', '**/*.md', '**/*.plan'])
+        self.assertIn('pull_request:\n    paths-ignore: *documentation', workflow)
+        self.assertIn('workflow_dispatch:', workflow)
+
     def test_hosted_ubuntu_uses_only_its_own_package_indexes(self):
         apt = (ROOT / 'scripts/ci/ubuntu-apt.conf').read_text()
         self.assertIn('Dir::Etc::sourcelist "/etc/apt/sources.list.d/ubuntu.sources";', apt)
@@ -51,6 +74,9 @@ class ContextTests(unittest.TestCase):
         save = unsigned.split('Save verified unsigned Mac compiler outputs')[1].split('\n      - ')[0]
         self.assertIn('!inputs.clean_bootstrap', save)
         self.assertIn("github.event_name != 'pull_request'", save)
+        self.assertIn("steps.mac-restore.outputs.cache-matched-key == ''", save)
+        self.assertIn("steps.mac-report.outputs.fully-reused != 'true'", save)
+        self.assertIn('--zero-stats', (ROOT / 'scripts/ci/macos-object-cache.sh').read_text())
         self.assertNotIn('always()', save)
         self.assertNotIn('macos-object-cache', signed)
         self.assertNotIn('steps.mac-compiler', signed)

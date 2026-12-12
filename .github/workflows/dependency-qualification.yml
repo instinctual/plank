@@ -55,13 +55,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             protocol/plank-transport/target
-          key: plank-transport-tests-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-${{ hashFiles('protocol/plank-transport/src/**/*.rs', 'protocol/plank-transport/tests/**/*.rs', 'third_party/kyber-kymux/**/*.rs', 'third_party/quinn-proto-0.11.19/**/*.rs', 'third_party/quinn-udp-0.5.16/**/*.rs', 'third_party/quinn-udp-0.5.16/Cargo.toml', 'third_party/quinn-udp-0.5.16/Cargo.lock') }}
-          restore-keys: |
-            plank-transport-tests-v1-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-
-      - name: Compile transport qualification tests
-        run: |
-          cargo test --no-run --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features quinn-telemetry
-          cargo test --no-run --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features quinn-telemetry,sender-timing
+          key: &transport-key plank-transport-tests-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.*', 'third_party/kyber-kymux/**/Cargo.toml', 'third_party/quinn-*/Cargo.*') }}-${{ hashFiles('protocol/plank-transport/**/*.rs', 'third_party/kyber-kymux/**/*.rs', 'third_party/quinn-*/**/*.rs', 'tests/protocol/*.hex') }}
+          restore-keys: &transport-prefix plank-transport-tests-v3-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.*', 'third_party/kyber-kymux/**/Cargo.toml', 'third_party/quinn-*/Cargo.*') }}-
       - name: Verify the locked UDP backport and test Linux receive paths
         env:
           CARGO_TARGET_DIR: ${{ github.workspace }}/protocol/plank-transport/target
@@ -69,6 +64,13 @@ jobs:
           python3 scripts/build/verify-quinn-udp.py
           cargo test --locked --release --manifest-path third_party/quinn-udp-0.5.16/Cargo.toml --lib --tests
           cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml -p kyproto --lib router::dispatch_tests
+      - name: Test transport state and datagram accounting
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/protocol/plank-transport/target
+        run: |
+          cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features quinn-telemetry
+          cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features quinn-telemetry,sender-timing
+          cargo test --locked --release --manifest-path third_party/quinn-proto-0.11.19/Cargo.toml --lib connection::datagrams::
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         if: success() && steps.rust-cache.outputs.cache-hit != 'true'
         with:
@@ -77,11 +79,6 @@ jobs:
             ~/.cargo/git
             protocol/plank-transport/target
           key: ${{ steps.rust-cache.outputs.cache-primary-key }}
-      - name: Test transport state and datagram accounting
-        run: |
-          cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features quinn-telemetry
-          cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features quinn-telemetry,sender-timing
-          cargo test --locked --release --manifest-path third_party/quinn-proto-0.11.19/Cargo.toml --lib connection::datagrams::
       - name: Validate optional metrics through the real Telegraf parser
         run: python3 scripts/test/test-metrics-telegraf.py --download-test-agent --release
       - name: Exercise the C media API with metrics disabled and a stalled collector
@@ -114,10 +111,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             protocol/plank-transport/target
-          key: plank-macos-transport-tests-v2-sender-timing-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-${{ hashFiles('protocol/plank-transport/src/**/*.rs', 'protocol/plank-transport/tests/**/*.rs', 'third_party/kyber-kymux/**/*.rs', 'third_party/quinn-proto-0.11.19/**/*.rs', 'third_party/quinn-udp-0.5.16/**/*.rs', 'third_party/quinn-udp-0.5.16/Cargo.toml', 'third_party/quinn-udp-0.5.16/Cargo.lock') }}
-          restore-keys: |
-            plank-macos-transport-tests-v2-sender-timing-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-
-            plank-macos-transport-tests-v1-${{ hashFiles('rust-toolchain.toml', 'protocol/plank-transport/Cargo.lock') }}-
+          key: *transport-key
+          restore-keys: *transport-prefix
       - name: Build isolated native test executable
         run: |
           mkdir -p build/transport-qualification
@@ -163,7 +158,7 @@ jobs:
           sudo apt-get update -c scripts/ci/ubuntu-apt.conf
           sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y cmake ninja-build g++ pkg-config \
             libx11-dev libxrandr-dev libxcb1-dev libwayland-dev libxkbcommon-dev
-          git submodule update --init -- apps/host/linux/third-party/googletest \
+          git submodule update --init --checkout --depth 1 --jobs 3 -- apps/host/linux/third-party/googletest \
             apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Loader \
             apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
       - run: bash scripts/test/qualify-vulkan-loader.sh

@@ -16,9 +16,15 @@ class QtSessionWorkflowTests(unittest.TestCase):
         package = (ROOT / 'scripts/build/build-client-package-binaries.sh').read_text()
         self.assertEqual(session.count('run-qt-session-tests.sh --with-package'), 1)
         self.assertIn('PLANK_QT_SESSION_SANITIZERS:-0} == 1', components)
-        for fixture in ('clientidentity.pro', 'client-hardware-formats.cpp', 'for variant in production qt'):
+        for fixture in ('clientidentity.pro', 'client-hardware-formats.cpp'):
             self.assertIn(fixture, components)
             self.assertIn(fixture, package)
+        for script in (components, package):
+            self.assertEqual(script.count('./clientidentity'), 1)
+            self.assertNotIn('for variant in production qt', script)
+        for suite in ('clientidentity', 'qtsystemproperties'):
+            project = (ROOT / f'apps/client/tests/{suite}/{suite}.pro').read_text()
+            self.assertNotIn('PLANK_QT_SESSION', project)
         self.assertNotIn('mktemp -d --tmpdir plank-client-bookmark', package)
         self.assertIn('package build directory is not empty', package)
 

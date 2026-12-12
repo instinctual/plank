@@ -117,8 +117,10 @@ def prepare(target):
 def dependencies(target):
     work = Path(os.environ["PLANK_NATIVE_WORK"])
     recipe("deps", target)
-    run(["bash", CLIENT / "scripts/apple-native/test.sh", work / "policy-tests"])
     if target == "macos":
+        # These shared Swift and C fixtures always compile against the Mac SDK.
+        # TestFlight requires the entire matrix, including this job, to pass.
+        run(["bash", CLIENT / "scripts/apple-native/test.sh", work / "policy-tests"])
         run(["bash", CLIENT / "apple-native/Tests/run-pencil-image-checks.sh",
              work, work / "image-tests"])
         run(["bash", CLIENT / "scripts/test-macos-native.sh", work / "mac-tests"])

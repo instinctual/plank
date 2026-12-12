@@ -195,6 +195,29 @@ The five steps saved 21m 29s of combined runner time. They run concurrently.
 Each application still compiles and runs its verification steps. No signing
 or TestFlight delivery was requested.
 
+## Follow-up on the consolidated build
+
+The [main Rocky job](https://github.com/instinctual/plank/actions/runs/48896323275/job/150376035051)
+checked out 12 external repositories. The RPM and its tests use five.
+Two Vulkan repositories belong to the loader qualification job. The other
+five provide documentation tools and a second GoogleTest checkout.
+The [README-only push](https://github.com/instinctual/plank/actions/runs/48900922339)
+also provisioned a separate Rocky clipboard test runner.
+
+The warm run above spent 11 to 15 seconds per desktop product fetching
+the parent repository. Even with all 92 cacheable requests served from
+the cache, the [Mac Host](https://github.com/instinctual/plank/actions/runs/48892331642/job/150362106646)
+spent nine minutes building and testing. The logs show time spent testing
+recovery, cancellation and sign-in. Preserve those checks when comparing
+changes. The [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/48892331642/job/150362106543)
+also needs separate ordinary, instrumented and Wayland runs. Its former
+frontend identity variants used a compiler definition with no consumers.
+
+For the next measurement, compare a fresh Rocky FFmpeg build with a repeat
+after the new key is populated. Check compiler hits separately from
+dependency restores and measure the elapsed time for each product. The
+figures above predate the follow-up changes.
+
 ## Shorter checks during development
 
 For immediate iteration, the [existing dispatch helper](../../../scripts/ci/dispatch.sh)

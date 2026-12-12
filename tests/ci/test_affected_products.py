@@ -56,6 +56,23 @@ class AffectedProducts(unittest.TestCase):
     def test_documentation_only_skips_packages(self):
         self.assertEqual(module.affected(['HANDOFF.md', 'docs/development/plans/example.plan']), [])
 
+    def test_loader_pins_use_the_dedicated_workflow_even_in_mixed_diffs(self):
+        loader = 'apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Loader'
+        self.assertIn(loader, module.VULKAN_INPUTS)
+        tracked = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', '-z'], text=True).split('\0')
+        for path in module.VULKAN_INPUTS:
+            self.assertIn(path, tracked, path)
+            self.assertEqual(module.affected([path]), ['vulkan'])
+        self.assertEqual(module.affected([loader, 'apps/host/linux/src/video.cpp']), ['linux-host', 'vulkan'])
+        self.assertEqual(module.affected(['apps/host/linux/third-party/googletest']), ['linux-host', 'vulkan'])
+        for paths in ([loader, 'unknown'], ['unknown', loader]):
+            self.assertEqual(module.affected(paths), [*module.PRODUCTS, 'vulkan'])
+        workflow = (ROOT / '.github/workflows/build.yml').read_text()
+        job = workflow.split('\n  dependency-tests:\n')[1].split('\n  policy:\n')[0]
+        self.assertIn("contains(fromJSON(needs.policy.outputs.products), 'vulkan')", job)
+        self.assertIn("inputs.dependency_scope || 'all'", job)
+        self.assertIn("|| 'vulkan'", job)
+
     def test_native_apple_changes_use_the_dedicated_workflow(self):
         native = ['apps/apple-client/visionos-native/CMakeLists.txt',
                   '.github/workflows/apple-native.yml', 'scripts/ci/apple-native.py',
@@ -89,8 +106,15 @@ class AffectedProducts(unittest.TestCase):
         self.assertEqual(module.affected([mac]), ['macos-client'])
         self.assertEqual(module.affected([linux]), ['linux-client'])
         self.assertEqual(module.affected([linux, mac]), list(module.CLIENTS))
-        self.assertEqual(module.affected(['apps/client/tests/qtsession/test_qtsession.cpp']),
-                         ['linux-client'])
+        for fixture in ('clientidentity', 'qtsystemproperties', 'qtsession', 'pipewireaudio'):
+            self.assertEqual(module.affected([f'apps/client/tests/{fixture}/test_{fixture}.cpp']),
+                             ['linux-client'])
+        for fixture in ('macqtwindow', 'macqtsession', 'macnativeaudio'):
+            self.assertEqual(module.affected([f'apps/client/tests/{fixture}/{fixture}.pro']),
+                             ['macos-client'])
+        self.assertEqual(module.affected(['apps/client/tests/plankclientpolicy/plankclientpolicy.pro']),
+                         list(module.CLIENTS))
+        self.assertEqual(module.affected(['scripts/test/run-source-first-fec.sh']), list(module.HOSTS))
         self.assertEqual(module.affected([base + 'qt/qtsession.pri']), list(module.CLIENTS))
         for common in ('qt/sessionwindow.cpp', 'qt/SessionSurface.qml', 'qt/sessionshell.h'):
             self.assertEqual(module.affected([base + common]), list(module.CLIENTS))

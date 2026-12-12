@@ -11,30 +11,28 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 ## Build status and next work
 
-The `build-efficiency` branch starts at `7f5d4d053` after
-[PR #46](https://github.com/instinctual/plank/pull/46). It changes build
-selection, cache reuse and test scheduling. Product source, version, policy
-defaults and the 13 external revisions below are unchanged. See the
-[timing comparison](docs/development/reviews/build-time-review.md#validation-on-build-efficiency)
-and [hosted build guide](docs/development/build/github-builds.md).
+The first build-efficiency pass merged at
+`8464b971e7a90772c0eca344ce6c7d90c7ea94f3`. The
+[desktop jobs](https://github.com/instinctual/plank/actions/runs/48896323275),
+[native Apple matrix](https://github.com/instinctual/plank/actions/runs/48896323183),
+[Setup](https://github.com/instinctual/plank/actions/runs/48896323181) and
+[relay packages](https://github.com/instinctual/plank/actions/runs/48896323311)
+passed on main. The [timings](docs/development/reviews/build-time-review.md)
+distinguish runner waits, bootstrap and product tests.
 
-- The [first desktop run](https://github.com/instinctual/plank/actions/runs/48887775094),
-  [Relay Setup](https://github.com/instinctual/plank/actions/runs/48887775142) and
-  [both clean relay installs](https://github.com/instinctual/plank/actions/runs/48887774992)
-  passed at `dbb8a8f70023038caec7dbff6c30a539ce9b3edb`.
-- [All four desktop jobs](https://github.com/instinctual/plank/actions/runs/48892331642)
-  passed at `6dea00b5b5c6b3608519a2d63cb6f38a3c1b735b` after fixing the
-  restored-window icon test and isolating Ubuntu package indexes. The Linux
-  payloads matched the first run apart from build metadata and timestamps.
-  The branch artifacts remain in Actions. The local release catalog is unchanged.
-- All five [native Apple targets](https://github.com/instinctual/plank/actions/runs/48887096454)
-  passed with new and restored libraries at `04d019d8aa1fc54eb38197e58dfdd876005441fd`.
-  Mac desktop builds were unsigned. Signing, TestFlight and installed hardware
-  qualification remain separate.
-- After merge, expect one initial population of the new cache keys on main.
-  Confirm the first scheduled compiler cleanup and the next Dependabot PR.
-  The cleanup workflow runs only on upstream main. Keep build permissions
-  read-only and signing restricted to main.
+The follow-up build review starts from
+`4750f77b8e32b8484347e61f4a01f837b2f33303`. It preserves the package version,
+runtime code, compiler cache identities and all 13 external revisions below.
+A clean local fixture verified the pinned checkouts, cache selection, build
+scripts and CI tests. The [hosted guide](docs/development/build/github-builds.md)
+describes the new checkout and cache rules.
+
+- Verify the four desktop products and all five native Apple targets on
+  Actions. Repeat Rocky to confirm the new FFmpeg key restores after its
+  initial build. Exercise both transport platforms and Vulkan through
+  `dependency-tests`. Check the first scheduled compiler cleanup.
+- Signing, TestFlight and installed hardware qualification remain separate.
+  The local release catalog is unchanged.
 
 Contributor signing branches and the PR comment build command have been
 retired. Deferred dependency PRs are

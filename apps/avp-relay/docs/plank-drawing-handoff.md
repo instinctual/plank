@@ -65,8 +65,8 @@ metadata reports unavailable while normal Setup management remains usable.
 
 The frozen `plank-drawing-handoff-v1+r3` contract remains TCP-only for V1 callers.
 Current Setup opts into V2 to include verified Bluetooth capability and a
-peripheral route. The pinned raw source describes the extensions in
-`docs/setup-drawing-enrollment.md` and `docs/registered-relay-transports.md`.
+peripheral route. See [drawing enrollment](../drawing/docs/setup-drawing-enrollment.md)
+and [registered relay transports](../drawing/docs/registered-relay-transports.md).
 
 ## Verification and remaining qualification
 
