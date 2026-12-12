@@ -19,6 +19,11 @@ see **Workstation identity changed**, cancel and verify the new fingerprint
 with your administrator. Only choose **Trust New Key** after verification.
 Deleting a bookmark keeps this protection for other bookmarks on that Host.
 
+Choose **Connect**, enter your username and password, then select **Sign In**
+or press Return in the password field. Successful sign-in starts the stream
+and opens the desktop window immediately. **Open Session** brings an existing
+session back into view. Switching bookmarks during sign-in cancels that request.
+
 A display change can require PLANK to renew sign-in during startup. PLANK
 tries once. If the Host rejects the login or the saved session has expired,
 open **Workstations** to sign in again. PLANK never saves your password to disk.
@@ -28,6 +33,10 @@ open **Workstations** to sign in again. PLANK never saves your password to disk.
 PLANK Vision uses hardware HEVC 10-bit 4:4:4 decoding and Metal. Select
 **Settings → Debug Overlays → Show video decoding statistics** to see
 the decoder and frame counts. The simulator may lack the required hardware.
+
+For a Linux Host, Vision uses the full-range RGB identity profile. For a
+Mac Host, choose **One Virtual Display** and **60 fps**. Vision checks the
+full-range BT.709 profile and converts the picture to RGB for display.
 
 A damaged frame triggers a request for a clean picture. A quiet desktop
 that already has a good image needs no refresh. If the hardware decoder
@@ -67,10 +76,16 @@ the current desktop layout, including both monitors when you use two displays.
 **Reset Window Size** returns that bookmark to 1280 points wide. Resizing
 the window leaves the workstation resolution and tablet coordinates alone.
 
-Disconnecting or losing the stream leaves the window in place. Choose
-**Reconnect** to start another session when a sign-in is still available,
-or **Show Workstations** to sign in or switch bookmarks. Closing the window
-ends the stream. A restored window never signs in or starts streaming by itself.
+If you take off the headset, leave the session window open. When you unlock
+it, Vision asks for a fresh picture if the connection survived. If it timed
+out, a [compatible Host](../../../protocol/vision-sleep-resume.md) can resume
+the same session for up to five minutes. The app must still be running and
+the Host must still recognize the same Client and account.
+
+**Disconnect** ends the session and leaves the window in place. Choose
+**Show Workstations** to sign in again or switch bookmarks. After an
+interruption, **Reconnect** is available only while sign-in is still valid.
+Closing the window ends the stream. A restored window never signs in by itself.
 Use visionOS **Lock in Place** to keep the window in a particular room.
 The system controls placement when you close a window and open it again.
 
@@ -87,7 +102,7 @@ The combined width must not exceed 8192 pixels. Examples include
 3840x2160 + 1280x2160, two 2560x2160 displays, and two 3840x2160 displays.
 The editor shows the combined size and prevents saving an oversized layout.
 Changing either resolution uses the existing session-close confirmation and
-applies on the next connection. Start and Retry Session retain both modes.
+applies on the next connection. Retries keep both display settings.
 
 This uses the Linux Host's existing virtual-display support. It does not add
 multiple virtual displays to a macOS Host. Actual headset decoding, visual

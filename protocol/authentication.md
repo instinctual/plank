@@ -65,8 +65,10 @@ to the client address. Application list, asset, launch, resume, and cancel
 requests require that token.
 
 The first launch transfers the open PAM session into the native QUIC stream lifetime.
-Concurrent streams may share it. Releasing the last stream closes PAM and
-invalidates the token; a later resume requires a new login. Pending
+Concurrent streams may share it. Normally releasing the last stream closes PAM
+and invalidates the token. With [Vision sleep recovery](vision-sleep-resume.md)
+negotiated, an unexpected transport failure can keep the existing PAM session
+available for a single authenticated resume for up to five minutes. Pending
 conversations expire after 120 seconds, and unclaimed tokens after 300 seconds.
 
 ## Execution bounds and cancellation (Linux Host)
