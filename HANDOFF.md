@@ -20,20 +20,29 @@ Both [desktop Client jobs](https://github.com/instinctual/plank/actions/runs/489
 passed all 18 authentication tests offscreen. An installed session check remains
 open. The Host, versions and 13 external pins are unchanged.
 
-PLANK Vision on `avp-development` uses the shared desktop QUIC payload policy
-at `f2306b919e3c0da16d181f0654425772e42739ab`. All 13 external pins below are
-unchanged. [All five native builds](https://github.com/instinctual/plank/actions/runs/48929591312)
-passed, including Swift preference tests and a multi-packet loopback video frame.
+PLANK Vision on `avp-development` is at `5ee853f65483f136ff595615668dc222c44e993c`.
+The [desktop window](apps/apple-client/visionos-native/README.md#session-window)
+keeps its place on disconnect and remembers the resized width per bookmark.
+The current desktop aspect determines the height. Restoring a window never
+starts a session. Failed streams ignore late frame, cursor and Relay callbacks.
+[All five native builds](https://github.com/instinctual/plank/actions/runs/48931806744)
+passed, including the sizing, reset, decoder recovery and loopback video tests.
+The Vision archive is unsigned. It has not been delivered to TestFlight.
+
+The branch includes the [shared QUIC payload policy](https://github.com/instinctual/plank/actions/runs/48929591312)
+from `f2306b919e3c0da16d181f0654425772e42739ab`. All 13 external pins below are unchanged.
 Both [Qt desktop Clients](https://github.com/instinctual/plank/actions/runs/48929591248)
 passed all 32 network checks, now included in each full build.
-The unsigned Vision archive has not been delivered to TestFlight. The iPad and
-native Mac pilots retain their previous fixed payload.
+The iPad and native Mac pilots retain their previous fixed payload.
 
-On the headset, verify [Settings → Network](apps/apple-client/visionos-native/README.md#network-settings)
-and the statistics overlay on direct Wi-Fi and a VPN. Check automatic selection,
-a manual limit, and a reconnect through a Host display change. Then run the
-[paired headset checks](#hardware-checks-still-open) before changing Relay enrollment
-or drawing behavior.
+On the headset, resize two different bookmarks, disable resizing and reconnect.
+Verify independent widths, a switch to two unequal displays, Reset Window Size,
+and visionOS Lock in Place. Check that closing the window ends the stream,
+losing the stream offers an explicit retry, and no old image or input survives.
+Verify [Settings → Network](apps/apple-client/visionos-native/README.md#network-settings)
+and statistics on direct Wi-Fi and a VPN. Check automatic and manual limits
+across a Host display change. Run the [paired headset checks](#hardware-checks-still-open)
+before changing Relay enrollment or drawing behavior.
 
 The [desktop jobs](https://github.com/instinctual/plank/actions/runs/48904529295),
 [native Apple matrix](https://github.com/instinctual/plank/actions/runs/48904529194),
