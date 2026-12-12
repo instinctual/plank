@@ -5,6 +5,8 @@ struct HostDetailView: View {
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
     let availability: PlankBookmarkStatus
+    let onWake: (() -> Void)?
+    let wakingID: HostBookmark.ID?
     let onEdit: (HostBookmark) -> Void
     @Environment(\.openWindow) private var openWindow
     @State private var username = ""
@@ -49,10 +51,18 @@ struct HostDetailView: View {
 
             status
 
-            Button {
-                onEdit(host)
-            } label: {
-                Label("Edit Workstation", systemImage: "pencil")
+            HStack(spacing: 16) {
+                if wakingID == host.id {
+                    ProgressView("Requesting wake…")
+                } else if let onWake {
+                    Button("Wake PC", systemImage: "power", action: onWake)
+                        .disabled(wakingID != nil)
+                }
+                Button {
+                    onEdit(host)
+                } label: {
+                    Label("Edit Workstation", systemImage: "pencil")
+                }
             }
             .buttonStyle(.bordered)
             if isAnySessionActive {

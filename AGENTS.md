@@ -40,8 +40,10 @@ Keep host/client protocol changes synchronized. Preserve the upstream history an
 
 The public AVP tablet accessory is part of the Client stack. Keep its code and drawing fixtures in this repository. Do not add private infrastructure
 repositories as submodules or require their code or credentials to build.
-Optional wake requests default off and require administrator policy. Do not
-add a user preference or restore Client-side magic packets or MAC storage.
+Wake PC defaults off. Desktop Clients require administrator policy. PLANK
+Vision uses an opt-in switch under Settings → General. Only an explicit
+action on an offline saved workstation may contact the PLANK Relay wake
+service. Keep magic packets and MAC addresses out of all Clients.
 
 Linux Host and desktop Client source is tracked directly at `apps/host/linux` and
 `apps/client`. Preserve the old component checkouts and their public refs for

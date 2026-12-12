@@ -7,6 +7,7 @@ struct SettingsView: View {
     @AppStorage(PlankVisionNetwork.automaticKey) private var automaticMTU = true
     @AppStorage(PlankVisionNetwork.manualKey) private var manualPayload = PlankVisionNetwork.manualDefault
     @AppStorage("plank.vision.timingCapture") private var timingCapture = false
+    @AppStorage(PlankRelayWake.enabledKey) private var wakeEnabled = false
 #if PLANK_TABLET_RELAY
     @ObservedObject private var relayHandoff = PlankRelayHandoffInbox.shared
     @Environment(\.openURL) private var openURL
@@ -50,6 +51,11 @@ struct SettingsView: View {
     }
 
     @ViewBuilder private var general: some View {
+        Section {
+            Toggle("Wake PC", isOn: $wakeEnabled)
+        } header: { Text("Workstations") } footer: {
+            Text("Show Wake PC on offline bookmarks. Requires a PLANK Relay with wake support.")
+        }
         Section("Audio") {
             Toggle("Also play on workstation speakers", isOn: $playAudioOnHost)
                 .accessibilityHint("Applies to the next connection.")

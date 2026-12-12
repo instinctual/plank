@@ -17,7 +17,7 @@ private actor Probe {
 
 @main
 struct PlankBookmarkStatusTests {
-    @MainActor static func main() async {
+    @MainActor static func main() async throws {
         let online = PlankBookmarkStatus(fields: ["PlankAuth": "1"])
         precondition(online.state == .online && online.version == nil)
         var fields = ["PlankAuth": "1", "PlankSessionUser": "example-user", "PlankHostVersion": "1.7.2"]
@@ -76,5 +76,6 @@ struct PlankBookmarkStatusTests {
         await old.value
         precondition(monitor[first] == .checking)
         print("Vision bookmark metadata, duplicate endpoints, retry, concurrency and cancellation passed.")
+        try await PlankRelayWakeTests.run()
     }
 }

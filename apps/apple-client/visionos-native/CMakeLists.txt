@@ -20,6 +20,7 @@ add_executable(PlankVision MACOSX_BUNDLE
     ${PLANK_APPLE_CORE_SOURCES}
     Sources/PlankVisionApp.swift
     Sources/PlankBookmarkStatus.swift
+    Sources/PlankRelayWake.swift
     Sources/PlankVisionNetwork.swift
     Sources/PlankMacDesktop.swift
     Sources/PlankVideoSamples.cpp

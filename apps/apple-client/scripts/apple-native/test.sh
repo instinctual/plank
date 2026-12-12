@@ -49,10 +49,12 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$vision/Sources/PlankSessionToolbar.swift" "$vision/Tests/PlankSessionToolbarTests.swift" \
     -o "$output/vision-toolbar"
 "$output/vision-toolbar"
-xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$shared/Models/HostBookmark.swift" "$vision/Sources/PlankBookmarkStatus.swift" \
-    "$vision/Tests/PlankBookmarkStatusTests.swift" -o "$output/vision-bookmarks"
-"$output/vision-bookmarks"
+MACOSX_DEPLOYMENT_TARGET=26.7 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    "$shared/Models/HostBookmark.swift" "$shared/Services/HostStore.swift" \
+    "$vision/Sources/PlankBookmarkStatus.swift" "$vision/Sources/PlankRelayWake.swift" \
+    "$vision/Tests/PlankBookmarkStatusTests.swift" "$vision/Tests/PlankRelayWakeTests.swift" \
+    -o "$output/vision-bookmarks"
+python3 "$vision/Tests/run-wake-checks.py" "$output/vision-bookmarks"
 for name in HostTrust LiveBitrate; do
     xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
         "$shared/Models/HostBookmark.swift" "$shared/Services/Plank${name}.swift" \

@@ -46,6 +46,21 @@ Vision defaults to **60 fps**. For Linux Hosts, choose a lower preset or
 enter a whole number from 1 to 60. Bookmarks saved above 60 fps open at
 60 fps. Mac Hosts require 60 fps.
 
+### Wake PC
+
+If your workstation uses a PLANK Relay with wake support, enable **Settings →
+General → Wake PC**. This switch starts off. Select an offline bookmark and
+choose **Wake PC**, or press and hold its row to open the menu. Wait for
+**Online** before connecting. An accepted request means the relay received it.
+
+Use a manually entered workstation address. New entries from **Nearby** do
+not offer Wake PC. Vision treats older saved bookmarks as manually entered
+because they have no record of how the address was added. The workstation
+relay handles wake requests on TCP port 28988. The AVP tablet relay is
+independent of this feature.
+
+### Capture and encoding
+
 | Capture source | Encoding profiles | Display limits |
 | --- | --- | --- |
 | NvFBC on Linux | H.265 10-bit or 8-bit, H.264 8-bit, all 4:4:4 | H.264 up to 4096 × 2160 combined |
@@ -80,7 +95,7 @@ A temporary output error clears when the audio device recovers.
 
 ## Settings
 
-**General** covers workstation audio, keyboard type and video performance
+**General** covers Wake PC, workstation audio, keyboard type and video performance
 logging. It also shows the app version and build number.
 **Tablet Relay** shows drawing connection status and links to Relay Setup.
 Expand **Connection details** to investigate an attachment problem.
