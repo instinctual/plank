@@ -15,6 +15,7 @@ set(PLANK_APPLE_CORE_SOURCES
     "${PLANK_APPLE_SHARED}/Services/PlankControlReceiver.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankCoreClient.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankHTTPClient.swift"
+    "${PLANK_APPLE_SHARED}/Services/PlankHTTPError.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankHostTrust.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankHardwareVideoDecoder.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankInputQueue.swift"

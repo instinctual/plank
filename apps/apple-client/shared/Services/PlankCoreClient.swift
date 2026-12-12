@@ -908,11 +908,10 @@ final class PlankCoreClient: ObservableObject {
             showingTabletWaitScreen = false
             tabletWaitTimeoutID = UUID()
 #endif
-            sessionTopology = nil
-            sessionLocalDisplayLayout = nil
-            latestFrame = nil; frameDimensions = nil
-            remoteCursor = nil; remoteCursorShape = nil
-            videoSurfaces.frame(nil); videoSurfaces.cursor(nil); videoSurfaces.shape(nil)
+            tabletControlReceiver.set(nil)
+            hostSupportsNormalizedPen = false
+            hostSupportsTabletRelay = false
+            clearPresentation()
             phase = .failed(Self.message(for: error))
         }
     }
@@ -976,38 +975,22 @@ final class PlankCoreClient: ObservableObject {
         let firstStatus: Int
         do {
             return (initialAuthentication, requestedTopology, try await launch(requestedTopology))
-        } catch let PlankHTTPError.rejected(code, _) where [401, 409, 425, 503].contains(code) {
+        } catch let PlankHTTPError.rejected(code, _) where PlankSessionStartupDeadline.handles(code) {
             firstStatus = code
         }
 
-        var status = firstStatus
         var authentication = initialAuthentication
-        var deadline = PlankSessionStartupDeadline(now: .now,
-            waitingForRelease: status == 409 || status == 503)
-        while deadline.canRetry(at: .now) {
-            try await Task.sleep(for: .milliseconds(500))
-            if status == 401 {
-                authentication = try await renewForTransition(client, deadline: deadline)
-                status = 425
-            }
-            do {
-                let topology = try await deadline.bounded { try await client.fetchTopology() }
-                guard topology.matches(host.spatialDisplaySize, second: host.secondDisplaySize,
-                                       primaryOutput: requestedTopology.requestedPrimaryOutput) else { continue }
-                let request = topology.requesting(host.spatialDisplaySize, second: host.secondDisplaySize,
-                                                  primaryOutput: requestedTopology.requestedPrimaryOutput)
-                let credentials = try await deadline.bounded { try await launch(request) }
-                return (authentication, request, credentials)
-            } catch let PlankHTTPError.rejected(code, _) where [401, 409, 425, 503].contains(code) {
-                status = code
-                if code == 425 { deadline.displayTransition() }
-            } catch where PlankSessionStartupDeadline.transient(error) {
-                // A replacement display worker can briefly be unreachable.
-                // Check readiness with the current token, never resend a password here.
-                continue
-            }
+        return try await PlankSessionStartupDeadline.resume(after: firstStatus) { deadline in
+            authentication = try await renewForTransition(client, deadline: deadline)
+        } attempt: { deadline in
+            let topology = try await deadline.bounded { try await client.fetchTopology() }
+            guard topology.matches(host.spatialDisplaySize, second: host.secondDisplaySize,
+                                   primaryOutput: requestedTopology.requestedPrimaryOutput) else { return nil }
+            let request = topology.requesting(host.spatialDisplaySize, second: host.secondDisplaySize,
+                                              primaryOutput: requestedTopology.requestedPrimaryOutput)
+            let credentials = try await deadline.bounded { try await launch(request) }
+            return (authentication, request, credentials)
         }
-        throw PlankSessionStartupDeadline.Expired()
     }
 
     // Presentation failure belongs to the registered surface only. Ignore a
@@ -1048,8 +1031,17 @@ final class PlankCoreClient: ObservableObject {
         default:
             resumable = nil
         }
+        if let resumable, lastAuthentication != nil {
+            finishDesktop(next: .authenticated(resumable.0, resumable.1))
+        } else {
+            finishDesktop(next: .idle)
+        }
+    }
+
+    @discardableResult
+    private func finishDesktop(next: ConnectionPhase) -> Task<Void, Never>? {
         let taskToStop = streamTask ?? stoppingStreamTask
-        streamTask?.cancel()
+        taskToStop?.cancel()
         if let taskToStop { stoppingStreamTask = taskToStop }
         streamTask = nil
 #if PLANK_TABLET_RELAY
@@ -1075,6 +1067,13 @@ final class PlankCoreClient: ObservableObject {
         pencilRelay.endDesktop()
 #endif
         inputQueue.stop()
+        clearPresentation()
+        phase = next
+        return awaitStreamClosure(taskToStop, generation: closingGeneration)
+    }
+
+    private func clearPresentation() {
+        audioWarning = nil
         latestFrame = nil
         remoteCursor = nil
         remoteCursorShape = nil
@@ -1088,12 +1087,6 @@ final class PlankCoreClient: ObservableObject {
         videoSurfaces.frame(nil)
         videoSurfaces.cursor(nil)
         videoSurfaces.shape(nil)
-        if let resumable {
-            phase = .authenticated(resumable.0, resumable.1)
-        } else {
-            phase = .idle
-        }
-        awaitStreamClosure(taskToStop, generation: closingGeneration)
     }
 
     @discardableResult
@@ -1314,52 +1307,10 @@ final class PlankCoreClient: ObservableObject {
     }
 
     private func resetAfterCaptureRelease() -> Task<Void, Never>? {
-        let taskToStop = streamTask ?? stoppingStreamTask
-        taskToStop?.cancel()
-        if let taskToStop { stoppingStreamTask = taskToStop }
-        streamTask = nil
-#if PLANK_TABLET_RELAY
-        let closingTabletBridge = tabletBridge ?? stoppingTabletBridge
-        closingTabletBridge?.close(reason: .userDisconnect)
-        stoppingTabletBridge = closingTabletBridge
-        tabletBridge = nil
-        tabletSceneActive = false
-        tabletRelayStatus = "Tablet link idle; start a desktop session to connect."
-        applyRelayLink(.sessionEnded)
-        tabletPreflightSummary = "No active Wacom preflight."
-        tabletInputPolicy.begin(hasPairedTablet: false)
-        waitingForTablet = false
-        showingTabletWaitScreen = false
-        tabletWaitTimeoutID = UUID()
-#endif
-        tabletControlReceiver.set(nil)
-        hostSupportsNormalizedPen = false
-        hostSupportsTabletRelay = false
-        streamGeneration = UUID()
-        let closingGeneration = streamGeneration
-#if PLANK_PENCIL_RELAY_RECEIVER
-        pencilRelay.endDesktop()
-#endif
-        inputQueue.stop()
         clearSignIn()
         connectedHost = nil
         activeHostID = nil
-        let closure = awaitStreamClosure(taskToStop, generation: closingGeneration)
-        latestFrame = nil
-        remoteCursor = nil
-        remoteCursorShape = nil
-        frameDimensions = nil
-        sessionTopology = nil
-        sessionLocalDisplayLayout = nil
-        videoDiagnosticText = "Video starting…"
-        audioDiagnosticText = "Audio starting…"
-        liveBitrateController = nil
-        liveBitrate = nil
-        videoSurfaces.frame(nil)
-        videoSurfaces.cursor(nil)
-        videoSurfaces.shape(nil)
-        phase = .idle
-        return closure
+        return finishDesktop(next: .idle)
     }
 
     func registerVideoSurface(

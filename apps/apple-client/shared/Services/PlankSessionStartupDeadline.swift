@@ -18,9 +18,7 @@ struct PlankSessionStartupDeadline {
     func canRetry(at now: ContinuousClock.Instant) -> Bool {
         now < deadline
     }
-}
 
-extension PlankSessionStartupDeadline {
     struct Expired: LocalizedError {
         var errorDescription: String? { "The workstation did not finish starting in time." }
     }
@@ -48,5 +46,41 @@ extension PlankSessionStartupDeadline {
         case .cannotConnectToHost, .networkConnectionLost, .timedOut: return true
         default: return false
         }
+    }
+
+    static func handles(_ status: Int) -> Bool { [401, 409, 425, 503].contains(status) }
+
+    /// Establishing a fresh login is a separate operation. Its rejection must
+    /// never be caught by the retry loop for an expired launch token.
+    @MainActor
+    static func resume<T: Sendable>(
+        after status: Int, pause: Duration = .milliseconds(500),
+        renew: @MainActor (Self) async throws -> Void,
+        attempt: @MainActor (Self) async throws -> T?
+    ) async throws -> T {
+        var budget = Self(now: .now, waitingForRelease: status == 409 || status == 503)
+        var needsRenewal = status == 401
+        var renewed = false
+        while budget.canRetry(at: .now) {
+            try await Task.sleep(for: pause)
+            try Task.checkCancellation()
+            guard budget.canRetry(at: .now) else { break }
+            if needsRenewal {
+                guard !renewed else { throw PlankHTTPError.signInRequired }
+                try await renew(budget)
+                needsRenewal = false
+                renewed = true
+            }
+            do {
+                if let result = try await attempt(budget) { return result }
+            } catch let PlankHTTPError.rejected(code, _) where handles(code) {
+                needsRenewal = code == 401
+                if code == 425 { budget.displayTransition() }
+            } catch where transient(error) {
+                // Probe a temporarily unavailable worker with the current token.
+                continue
+            }
+        }
+        throw Expired()
     }
 }

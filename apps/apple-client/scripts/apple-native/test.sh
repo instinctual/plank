@@ -37,6 +37,9 @@ done
 for name in Presentation MouseCapture SessionStartupDeadline WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery RelayApprovalRoutes; do
     command=(xcrun --sdk macosx swiftc -Onone -parse-as-library
         "$shared/Services/Plank${name}.swift")
+    if [[ $name == SessionStartupDeadline ]]; then
+        command+=(-swift-version 6 "$shared/Services/PlankHTTPError.swift")
+    fi
     if [[ $name == VideoDecoderRecovery ]]; then
         command+=("$shared/Services/PlankHardwareVideoDecoder.swift")
     fi

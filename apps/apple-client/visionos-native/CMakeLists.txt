@@ -33,6 +33,8 @@ add_executable(PlankVision MACOSX_BUNDLE
     Sources/Views/PlankDesktopWindow.swift
     Sources/Views/PlankSessionControls.swift
     Sources/Views/PlankMetalVideoView.swift
+    Sources/Views/KeyboardCapture.swift
+    Sources/Views/RemoteInputSurface.swift
     Sources/Views/RemoteDesktopView.swift
     Sources/Views/SettingsView.swift
     PrivacyInfo.xcprivacy

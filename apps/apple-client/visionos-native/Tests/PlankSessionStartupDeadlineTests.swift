@@ -1,6 +1,6 @@
 import Foundation
 
-@main
+@main @MainActor
 struct PlankSessionStartupDeadlineTests {
     static func main() async throws {
         let start = ContinuousClock.now
@@ -44,6 +44,44 @@ struct PlankSessionStartupDeadlineTests {
         } catch is PlankSessionStartupDeadline.Expired {}
         let value = try await retry.bounded { 123 }
         assert(value == 123)
+        var renewals = 0
+        var requests = 0
+        let success: Int = try await PlankSessionStartupDeadline.resume(after: 409, pause: .zero) { _ in
+            renewals += 1
+        } attempt: { _ in
+            requests += 1
+            switch requests {
+            case 1: throw PlankHTTPError.rejected(425, "transition")
+            case 2: throw URLError(.networkConnectionLost)
+            case 3: throw PlankHTTPError.rejected(401, "token expired")
+            case 4: return nil
+            default: return 42
+            }
+        }
+        precondition(success == 42 && renewals == 1 && requests == 5)
+        renewals = 0
+        do {
+            let _: Int = try await PlankSessionStartupDeadline.resume(after: 401, pause: .zero) { _ in
+                renewals += 1
+                throw PlankHTTPError.rejected(401, "login denied")
+            } attempt: { _ in fatalError("retried after denial") }
+            fatalError("ignored denial")
+        } catch PlankHTTPError.rejected(401, _) {}
+        precondition(renewals == 1)
+        do {
+            let _: Int = try await PlankSessionStartupDeadline.resume(after: 401, pause: .zero) { _ in
+                renewals += 1
+            } attempt: { _ in throw PlankHTTPError.rejected(401, "token still rejected") }
+            fatalError("ignored second rejection")
+        } catch PlankHTTPError.signInRequired {}
+        precondition(renewals == 2)
+        do {
+            let _: Int = try await PlankSessionStartupDeadline.resume(after: 425, pause: .zero) { _ in
+                fatalError("credentials resubmitted")
+            } attempt: { _ in throw PlankHTTPError.invalidCertificate }
+            fatalError("ignored identity error")
+        } catch PlankHTTPError.invalidCertificate {}
+        print("PASS: scripted busy, worker transition, renewal, denial and trust handling")
         print("PASS: finite session startup and display-transition retry budgets")
     }
 }
