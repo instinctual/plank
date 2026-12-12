@@ -19,7 +19,7 @@ static void padded_little_endian_gbr(void) {
         word(br + y * 9 + x * 4, b[p]); word(br + y * 9 + x * 4 + 2, r[p]);
     }
     const uint8_t expected[] = {0,128,255,255, 255,0,64,255, 192,64,0,255, 128,255,255,255};
-    check(plank_pencil_image_convert_gbr10(green, 10, 5, br, 18, 9, 2, 2, destination, sizeof destination, 2, 2));
+    check(plank_pencil_image_convert_xf44(0, green, 10, 5, br, 18, 9, 2, 2, destination, sizeof destination, 2, 2));
     // 32736 retains lower word bits and rounds 127.5 to128; silently masking
     // would instead produce127. High words saturate before interpolation.
     check(memcmp(destination, expected, sizeof expected) == 0);
@@ -27,14 +27,14 @@ static void padded_little_endian_gbr(void) {
     check(br_storage[0] == 165 && br[8] == 165 && br[17] == 165);
     uint8_t average[4];
     const uint8_t expected_average[] = {144,112,144,255};
-    check(plank_pencil_image_convert_gbr10(green, 10, 5, br, 18, 9, 2, 2, average, sizeof average, 1, 1));
+    check(plank_pencil_image_convert_xf44(0, green, 10, 5, br, 18, 9, 2, 2, average, sizeof average, 1, 1));
     check(memcmp(average, expected_average, sizeof average) == 0);
 }
 
 static void invalid_storage(void) {
     uint8_t source[16] = {0}, green[8] = {0}, destination[16];
     memset(destination, 107, sizeof destination);
-#define GBR(G,GL,GS,BR,BL,BS,SW,SH,D,DL,DW,DH) check(!plank_pencil_image_convert_gbr10(G,GL,GS,BR,BL,BS,SW,SH,D,DL,DW,DH))
+#define GBR(G,GL,GS,BR,BL,BS,SW,SH,D,DL,DW,DH) check(!plank_pencil_image_convert_xf44(0, G,GL,GS,BR,BL,BS,SW,SH,D,DL,DW,DH))
     GBR(NULL,8,4,source,16,8,2,2,destination,16,2,2);
     GBR(green,8,4,NULL,16,8,2,2,destination,16,2,2);
     GBR(green,8,4,source,16,8,2,2,NULL,16,2,2);
@@ -58,7 +58,25 @@ static void invalid_storage(void) {
     for (unsigned i = 0; i < sizeof destination; ++i) check(destination[i] == 107);
 }
 
+static void color_bars(void) {
+    // Full-range 10-bit Y, Cb, Cr and the expected B, G, R bytes.
+    const unsigned bars[][6] = {{0,512,512,0,0,0}, {1023,512,512,255,255,255},
+        {217,395,1023,0,0,255}, {732,118,47,0,255,0}, {74,1023,465,255,0,0},
+        {512,512,512,128,128,128}};
+    for (size_t i = 0; i < sizeof bars / sizeof *bars; i++) {
+        uint8_t y[2], uv[4], out[4];
+        word(y, bars[i][0] << 6); word(uv, bars[i][1] << 6); word(uv + 2, bars[i][2] << 6);
+        check(plank_pencil_image_convert_xf44(1, y, 2, 2, uv, 4, 4, 1, 1, out, 4, 1, 1));
+        for (unsigned j = 0; j < 3; j++) {
+            int delta = (int)out[j] - (int)bars[i][3 + j];
+            check(delta >= -1 && delta <= 1);
+        }
+        check(out[3] == 255);
+    }
+}
+
 int main(void) {
+    color_bars();
     padded_little_endian_gbr(); invalid_storage();
     printf("Pencil image native conversion: %u checks passed\n", checks);
     return 0;

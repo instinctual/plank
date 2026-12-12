@@ -78,3 +78,33 @@ struct PlankHostTrust {
         }
     }
 }
+
+/// The Host receives only the digest during launch. Neither the one-use
+/// ticket nor its verifier is stored in bookmarks, Keychain or state restoration.
+struct PlankWakeProof: Sendable {
+    let verifier: String
+
+    init() {
+        verifier = SymmetricKey(size: .bits256).withUnsafeBytes {
+            $0.map { String(format: "%02x", $0) }.joined()
+        }
+    }
+
+    var challenge: String {
+        SHA256.hash(data: Data(verifier.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func validToken(_ raw: String) -> Bool {
+        if raw.utf8.count == 64 {
+            return raw.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
+        }
+        return raw.utf8.count == 44 && Data(base64Encoded: raw).map {
+            $0.count == 32 && $0.base64EncodedString() == raw
+        } == true
+    }
+
+    func grant(ticket: String?) -> PlankWakeGrant? {
+        guard let ticket, Self.validToken(ticket) else { return nil }
+        return PlankWakeGrant(ticket: ticket, verifier: verifier)
+    }
+}

@@ -23,6 +23,8 @@ add_executable(PlankVision MACOSX_BUNDLE
     ${PLANK_APPLE_CORE_SOURCES}
     Sources/PlankVisionApp.swift
     Sources/PlankVisionNetwork.swift
+    Sources/PlankMacDesktop.swift
+    Sources/PlankSleepRecovery.swift
     Sources/PlankWindowSize.swift
     ../shared/Input/PlankControlKeyOwnership.swift
     ${PLANK_APPLE_SHARED}/Services/PlankAudioOutput.swift

@@ -28,6 +28,12 @@ xcrun --sdk macosx swiftc -Onone -parse-as-library \
     "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
     "$vision/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration"
 PLANK_HANDOFF_FIXTURES="$repo/../avp-relay/tests/fixtures/plank-drawing-handoff-v1" "$output/drawing-registration"
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    "$shared/Models/HostBookmark.swift" "$shared/Services/PlankHostTrust.swift" \
+    "$shared/Services/PlankHTTPError.swift" "$vision/Sources/PlankMacDesktop.swift" \
+    "$vision/Sources/PlankSleepRecovery.swift" "$vision/Tests/PlankVisionSessionTests.swift" \
+    -o "$output/vision-session"
+"$output/vision-session"
 for name in HostTrust LiveBitrate; do
     xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
         "$shared/Models/HostBookmark.swift" "$shared/Services/Plank${name}.swift" \

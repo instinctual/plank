@@ -141,12 +141,13 @@ private final class PlankInputSenderState: @unchecked Sendable {
 
 enum PlankSessionError: LocalizedError, Sendable {
     case transport(String)
+    case lostTransport(String)
     case invalidNegotiation
     case noVideo
 
     var errorDescription: String? {
         switch self {
-        case let .transport(message): return message
+        case let .transport(message), let .lostTransport(message): return message
         case .invalidNegotiation: return "The Host returned invalid native session values."
         case .noVideo: return "The Host started the session but sent no video frame."
         }
@@ -319,43 +320,9 @@ struct PlankSessionEngine: Sendable {
             }
             defer { beforeTransportClose(); plank_vision_transport_disconnect(transport) }
 
-            let request = PlankStreamRequest.negotiation(
-                topology: topology,
-                frameRate: frameRate,
-                encoderTargetKbps: encoderTargetKbps
-            )
-            NSLog("PLANK session %@ requesting encoder target %d kbps at %d fps",
-                  sessionLabel, StreamBitrate.normalized(encoderTargetKbps), frameRate)
-            let requestData = try JSONSerialization.data(withJSONObject: request)
-            var response = [UInt8](repeating: 0, count: 64 * 1024)
-            var responseSize = 0
-            let negotiationResult = requestData.withUnsafeBytes { bytes in
-                plank_vision_transport_negotiate(
-                    transport,
-                    bytes.bindMemory(to: UInt8.self).baseAddress,
-                    bytes.count,
-                    &response,
-                    response.count,
-                    &responseSize,
-                    { Task.isCancelled ? 1 : 0 },
-                    &error,
-                    error.count
-                )
-            }
-            try Task.checkCancellation()
-            guard negotiationResult == PLANK_VISION_TRANSPORT_OK else {
-                throw PlankSessionError.transport(String(cString: error))
-            }
-            let responseData = Data(response.prefix(responseSize))
-            guard let responseObject = try JSONSerialization.jsonObject(with: responseData) as? [String: Any],
-                  responseObject["video_format"] as? Int == 0x0800 else {
-                throw PlankSessionError.invalidNegotiation
-            }
-            guard let audioFormat = PlankAudioFormat.negotiated(from: responseObject) else {
-                throw PlankSessionError.transport(
-                    "The Host returned unsupported native audio values."
-                )
-            }
+            let (audioFormat, hostFeatures) = try Self.mediaSettings(transport, launch: launch,
+                topology: topology, frameRate: frameRate, encoderTargetKbps: encoderTargetKbps,
+                sessionLabel: sessionLabel)
             // Declared after the transport's defer, so it runs first: the
             // receive thread has exited before the endpoint is destroyed.
             let audio = try PlankAudioReceiver(
@@ -364,7 +331,6 @@ struct PlankSessionEngine: Sendable {
             )
             defer { audio.stop() }
             audio.start()
-            let hostFeatures = UInt32(truncatingIfNeeded: responseObject["host_feature_flags"] as? Int ?? 0)
             onHostFeatures(hostFeatures)
             liveBitrate?.setSupported(
                 PlankLiveBitrateState.hostSupportsChanges(hostFeatures)
@@ -448,6 +414,11 @@ struct PlankSessionEngine: Sendable {
                             "The remote input channel stopped unexpectedly" + Self.failureSuffix(transport)
                         )
                     }
+#if os(visionOS)
+                    if inputQueue.takePictureRequest() {
+                        try Self.requestPicture(transport)
+                    }
+#endif
                     var payloadSize = 0
                     let result = plank_vision_transport_receive_video(
                         transport, &frame, &payload,
@@ -563,7 +534,8 @@ struct PlankSessionEngine: Sendable {
                         Self.logResumption(recovery.frameDecoded(now: reportTime))
                         onFrame(PlankRenderedFrame(
                             pixelBuffer: image, width: CVPixelBufferGetWidth(image),
-                            height: CVPixelBufferGetHeight(image), frameNumber: frame.frame_number
+                            height: CVPixelBufferGetHeight(image), frameNumber: frame.frame_number,
+                            bt709: launch.macDesktop
                         ))
                     case .waiting:
                         recovery.needsOutput()
@@ -618,6 +590,13 @@ struct PlankSessionEngine: Sendable {
                 inputQueue.stop()
                 plank_vision_transport_stop_input(transport)
                 await sender.value
+#if os(visionOS)
+                var failure = PlankVisionTransportFailure()
+                _ = plank_vision_transport_first_failure(transport, &failure, nil, 0)
+                if failure.kind == UInt32(PLANK_VISION_FAILURE_TERMINATED) {
+                    throw PlankSessionError.lostTransport(error.localizedDescription)
+                }
+#endif
                 throw error
             }
             NSLog("PLANK video summary: session=%@ elapsed=%.1fs decoder=[%@] received=%llu decoded=%llu",
@@ -637,6 +616,55 @@ struct PlankSessionEngine: Sendable {
             inputQueue.stop()
             worker.cancel()
         }
+    }
+
+    private static func mediaSettings(_ transport: OpaquePointer, launch: PlankLaunchCredentials,
+                                      topology: PlankTopology, frameRate: Int, encoderTargetKbps: Int,
+                                      sessionLabel: String) throws -> (PlankAudioFormat, UInt32) {
+        // The Mac v7 HTTPS reply has already confirmed these exact parameters.
+        // Its QUIC control lane carries events immediately, without Linux setup.
+        if launch.macDesktop {
+            return (PlankAudioFormat(sampleRate: 48_000, channels: 2, streams: 1, coupledStreams: 1,
+                                     packetDurationMilliseconds: 5, mapping: [0, 1]),
+                    PlankHostFeature.normalizedPen | 0x18)
+        }
+        var error = [CChar](repeating: 0, count: 512)
+        let request = PlankStreamRequest.negotiation(
+            topology: topology,
+            frameRate: frameRate,
+            encoderTargetKbps: encoderTargetKbps
+        )
+        NSLog("PLANK session %@ requesting encoder target %d kbps at %d fps",
+              sessionLabel, StreamBitrate.normalized(encoderTargetKbps), frameRate)
+        let requestData = try JSONSerialization.data(withJSONObject: request)
+        var response = [UInt8](repeating: 0, count: 64 * 1024)
+        var responseSize = 0
+        let negotiationResult = requestData.withUnsafeBytes { bytes in
+            plank_vision_transport_negotiate(
+                transport,
+                bytes.bindMemory(to: UInt8.self).baseAddress,
+                bytes.count,
+                &response,
+                response.count,
+                &responseSize,
+                { Task.isCancelled ? 1 : 0 },
+                &error,
+                error.count
+            )
+        }
+        try Task.checkCancellation()
+        guard negotiationResult == PLANK_VISION_TRANSPORT_OK else {
+            throw PlankSessionError.transport(String(cString: error))
+        }
+        let responseData = Data(response.prefix(responseSize))
+        guard let responseObject = try JSONSerialization.jsonObject(with: responseData) as? [String: Any],
+              responseObject["video_format"] as? Int == 0x0800 else {
+            throw PlankSessionError.invalidNegotiation
+        }
+        guard let audioFormat = PlankAudioFormat.negotiated(from: responseObject) else {
+            throw PlankSessionError.transport("The Host returned unsupported native audio values.")
+        }
+        return (audioFormat, UInt32(truncatingIfNeeded: responseObject["host_feature_flags"] as? Int ?? 0))
     }
 
     private static func requestPicture(_ transport: OpaquePointer) throws {

@@ -327,12 +327,20 @@ struct PlankLocalDisplayLayout: Equatable, Sendable {
     }
 }
 
+/// Both values are ephemeral and belong to one running app and one launch.
+struct PlankWakeGrant: Equatable, Sendable {
+    let ticket: String
+    let verifier: String
+}
+
 struct PlankLaunchCredentials: Equatable, Sendable {
     let transportPort: UInt16
     let certificateSHA256: String
     let transportToken: String
     let udpPayloadMTU: UInt32
     let encodingMode: String
+    var wake: PlankWakeGrant? = nil
+    var macDesktop: Bool { encodingMode == "hevc-10-444-videotoolbox" }
 }
 
 struct PlankFrameProbe: Equatable, Sendable {
@@ -349,6 +357,7 @@ struct PlankRenderedFrame: @unchecked Sendable {
     let width: Int
     let height: Int
     let frameNumber: UInt64
+    var bt709 = false
 }
 
 struct PlankFrameDimensions: Equatable, Sendable {

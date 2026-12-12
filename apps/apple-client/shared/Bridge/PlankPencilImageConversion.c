@@ -59,7 +59,21 @@ static inline double source_coordinate(uint32_t destination, double scale, uint3
     return value < 0 ? 0 : (value > (double)(extent - 1) ? (double)(extent - 1) : value);
 }
 
-int plank_pencil_image_convert_gbr10(
+static inline uint8_t channel(double x) {
+    return (uint8_t)round(fmin(255.0, fmax(0.0, x)));
+}
+
+static inline void write_bt709(uint8_t *out, Pixel a, Pixel b, Pixel c, Pixel d, double u, double v) {
+    const double y = interpolate(a.g, b.g, c.g, d.g, u, v);
+    const double cb = interpolate(a.b, b.b, c.b, d.b, u, v) - 512.0 * 255.0 / 1023.0;
+    const double cr = interpolate(a.r, b.r, c.r, d.r, u, v) - 512.0 * 255.0 / 1023.0;
+    out[0] = channel(y + 1.8556 * cb);
+    out[1] = channel(y - 0.187324 * cb - 0.468124 * cr);
+    out[2] = channel(y + 1.5748 * cr);
+    out[3] = 255;
+}
+
+int plank_pencil_image_convert_xf44(int bt709,
     const uint8_t *green, size_t green_length, size_t green_stride,
     const uint8_t *blue_red, size_t blue_red_length, size_t blue_red_stride,
     uint32_t sw, uint32_t sh, uint8_t *destination, size_t destination_length, uint32_t dw, uint32_t dh) {
@@ -81,7 +95,7 @@ int plank_pencil_image_convert_gbr10(
         for (uint32_t x = 0; x < dw; ++x, out += 4) {
             const double sx = source_coordinate(x, scale_x, sw);
             const uint32_t left = (uint32_t)sx, right = left + 1 < sw ? left + 1 : sw - 1;
-            write_pixel(out, gbr_sample(green_upper, br_upper, left), gbr_sample(green_upper, br_upper, right),
+            (bt709 ? write_bt709 : write_pixel)(out, gbr_sample(green_upper, br_upper, left), gbr_sample(green_upper, br_upper, right),
                         gbr_sample(green_lower, br_lower, left), gbr_sample(green_lower, br_lower, right), sx - left, vertical);
         }
     }

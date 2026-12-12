@@ -7,6 +7,7 @@ struct PlankDesktopWindow: View {
     @ObservedObject var client: PlankCoreClient
     @SceneStorage("plank.vision.desktopBookmark") private var previousBookmark: String?
     @AppStorage("plank.vision.allowWindowResizing") private var allowWindowResizing = false
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openWindow) private var openWindow
     @State private var resetGeneration = 0
 
@@ -27,6 +28,9 @@ struct PlankDesktopWindow: View {
         .onChange(of: liveID, initial: true) { _, id in
             // Never persist a login or begin a connection during scene restoration.
             if let id { previousBookmark = id.uuidString }
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            client.desktopActivity(active: phase == .active, background: phase == .background)
         }
         .onDisappear {
             // A user closing the window must release the Host. Replacing the
@@ -76,7 +80,11 @@ struct PlankDesktopWindow: View {
                     Text("Disconnected from \(host.name)")
                 }
             } else {
-                Text("No active session")
+                if case let .failed(message) = client.phase, client.activeHostID == host?.id {
+                    Text(message).foregroundStyle(.secondary).lineLimit(3)
+                } else {
+                    Text("No active session")
+                }
             }
             HStack {
                 if let host, client.canResumeDesktop(for: host) {

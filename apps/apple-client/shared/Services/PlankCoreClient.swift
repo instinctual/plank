@@ -249,6 +249,12 @@ final class PlankCoreClient: ObservableObject {
     private var streamTask: Task<Void, Never>?
     private var stoppingStreamTask: Task<Void, Never>?
     private var streamGeneration = UUID()
+#if os(visionOS)
+    private var sleepRecovery = PlankSleepRecovery()
+    private var wakeTask: Task<Void, Never>?
+    private var wakeExpiry: Task<Void, Never>?
+    @Published private(set) var resumingAfterSleep = false
+#endif
     private let tabletControlReceiver = PlankTabletControlReceiver()
     private let videoDiagnostics = PlankVideoDiagnosticsGate()
     private var liveBitrateController: PlankLiveBitrate?
@@ -474,6 +480,9 @@ final class PlankCoreClient: ObservableObject {
     }
 
     private func clearSignIn() {
+#if os(visionOS)
+        cancelWake()
+#endif
         httpClient?.cancel()
         httpClient = nil
         identityChange = nil
@@ -522,6 +531,9 @@ final class PlankCoreClient: ObservableObject {
         audioDiagnosticText = "Audio starting…"
         videoDiagnosticText = "Video starting…"
 
+#if os(visionOS)
+        cancelWake()
+#endif
         let previousStreamTask = streamTask ?? stoppingStreamTask
         previousStreamTask?.cancel()
 #if PLANK_TABLET_RELAY
@@ -673,25 +685,6 @@ final class PlankCoreClient: ObservableObject {
         do {
             let frameMailbox = PlankFrameMailbox()
             let cursorMailbox = PlankCursorMailbox()
-            let (readyAuthentication, hostTopology, applications) =
-                try await loadSessionMetadata(
-                    httpClient: httpClient,
-                    authentication: authentication
-                )
-            try Task.checkCancellation()
-            guard let desktop = applications.first(where: {
-                $0.title.localizedCaseInsensitiveCompare("Desktop") == .orderedSame
-            }) ?? applications.first else {
-                throw PlankHTTPError.invalidResponse("The Host has no Desktop application.")
-            }
-            let requestedTopology = hostTopology.requesting(connectedHost.spatialDisplaySize,
-                second: connectedHost.secondDisplaySize, primaryOutput: localDisplayLayout?.primarySpatialIndex)
-            if let localDisplayLayout, connectedHost.secondDisplaySize != nil {
-                NSLog("PLANK display request: localPrimarySide=%@ negotiatedPrimarySide=%@ modes=%@",
-                    localDisplayLayout.primarySpatialIndex.map(String.init) ?? "unmapped",
-                    requestedTopology.requestedPrimaryOutput.map(String.init) ?? "not supported",
-                    requestedTopology.layout.virtualModes.joined(separator: ","))
-            }
             let host = connectedHost.address.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
 #if os(visionOS)
             let network = try await PlankVisionNetwork.resolve(
@@ -707,20 +700,15 @@ final class PlankCoreClient: ObservableObject {
             let udpPayloadMTU = UInt32(PLANK_QUIC_MIN_PAYLOAD)
             let routeInfo = ""
 #endif
-            let (activeAuthentication, topology, launch) = try await launchDesktop(
-                httpClient: httpClient,
-                authentication: readyAuthentication,
-                connectedHost: connectedHost,
-                applicationID: desktop.id,
-                requestedTopology: requestedTopology,
-                presentation: presentation,
-                udpPayloadMTU: udpPayloadMTU,
-                // Read once per connection: a change applies to the next one.
-                playAudioOnHost: PlankAudioPreferences.playOnHost()
-            )
+            let (activeAuthentication, topology, launch) = try await prepareStream(
+                client: httpClient, authentication: authentication, host: connectedHost,
+                presentation: presentation, localDisplayLayout: localDisplayLayout, mtu: udpPayloadMTU)
             if self.streamGeneration == generation {
                 self.transitionCredentials = nil
                 self.lastAuthentication = activeAuthentication
+#if os(visionOS)
+                self.sleepRecovery.begin(launch.wake)
+#endif
                 self.sessionLocalDisplayLayout = localDisplayLayout
                 self.sessionTopology = topology
             }
@@ -912,8 +900,60 @@ final class PlankCoreClient: ObservableObject {
             hostSupportsNormalizedPen = false
             hostSupportsTabletRelay = false
             clearPresentation()
+#if os(visionOS)
+            if case .streaming(let identity, let active, _) = phase,
+               case PlankSessionError.lostTransport = error, sleepRecovery.lost(now: .now) {
+                phase = .startingSession(identity, active)
+                resumingAfterSleep = true
+                waitForWake()
+                return
+            }
+            cancelWake()
+#endif
             phase = .failed(Self.message(for: error))
         }
+    }
+
+    private func prepareStream(
+        client httpClient: PlankHTTPClient, authentication: PlankAuthentication, host connectedHost: HostBookmark,
+        presentation: PlankDesktopPresentation, localDisplayLayout: PlankLocalDisplayLayout?, mtu udpPayloadMTU: UInt32
+    ) async throws -> (PlankAuthentication, PlankTopology, PlankLaunchCredentials) {
+#if os(visionOS)
+        if httpClient.macHost {
+            let (topology, credentials) = try await httpClient.launchMac(connectedHost, mtu: udpPayloadMTU)
+            return (authentication, topology, credentials)
+        }
+#endif
+        let (readyAuthentication, hostTopology, applications) =
+            try await loadSessionMetadata(
+                httpClient: httpClient,
+                authentication: authentication
+            )
+        try Task.checkCancellation()
+        guard let desktop = applications.first(where: {
+            $0.title.localizedCaseInsensitiveCompare("Desktop") == .orderedSame
+        }) ?? applications.first else {
+            throw PlankHTTPError.invalidResponse("The Host has no Desktop application.")
+        }
+        let requestedTopology = hostTopology.requesting(connectedHost.spatialDisplaySize,
+            second: connectedHost.secondDisplaySize, primaryOutput: localDisplayLayout?.primarySpatialIndex)
+        if let localDisplayLayout, connectedHost.secondDisplaySize != nil {
+            NSLog("PLANK display request: localPrimarySide=%@ negotiatedPrimarySide=%@ modes=%@",
+                localDisplayLayout.primarySpatialIndex.map(String.init) ?? "unmapped",
+                requestedTopology.requestedPrimaryOutput.map(String.init) ?? "not supported",
+                requestedTopology.layout.virtualModes.joined(separator: ","))
+        }
+        return try await launchDesktop(
+            httpClient: httpClient,
+            authentication: readyAuthentication,
+            connectedHost: connectedHost,
+            applicationID: desktop.id,
+            requestedTopology: requestedTopology,
+            presentation: presentation,
+            udpPayloadMTU: udpPayloadMTU,
+            // Read once per connection: a change applies to the next one.
+            playAudioOnHost: PlankAudioPreferences.playOnHost()
+        )
     }
 
     private func loadSessionMetadata(
@@ -1001,8 +1041,80 @@ final class PlankCoreClient: ObservableObject {
         phase = .failed(message)
     }
 
+#if os(visionOS)
+    // The window owns these callbacks. Replacing the video view during
+    // recovery is not a request to disconnect or open another window.
+    func desktopActivity(active: Bool, background: Bool) {
+        guard hasActiveDesktopSession else { return }
+        if !active {
+            sleepRecovery.away(background: background, now: .now)
+            return
+        }
+        if sleepRecovery.foreground(now: .now) { inputQueue.requestPicture() }
+        if resumingAfterSleep { resumeWhenReady() }
+    }
+
+    private func waitForWake() {
+        guard let deadline = sleepRecovery.deadline else { return }
+        let generation = streamGeneration
+        wakeExpiry = Task { [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            guard let self, generation == streamGeneration, resumingAfterSleep else { return }
+            endWake(PlankHTTPError.signInRequired)
+        }
+        resumeWhenReady()
+    }
+
+    private func resumeWhenReady() {
+        guard sleepRecovery.active, wakeTask == nil, let deadline = sleepRecovery.deadline,
+              let host = connectedHost, let client = httpClient, let identity = lastIdentity else { return }
+        guard let grant = sleepRecovery.take(now: .now) else {
+            endWake(PlankHTTPError.signInRequired)
+            return
+        }
+        let generation = streamGeneration
+        wakeTask = Task { [weak self] in
+            do {
+                let authentication = try await PlankSleepRecovery.exchange(until: deadline) {
+                    try await client.redeem(grant)
+                }
+                guard let self, !Task.isCancelled, client === httpClient, streamGeneration == generation,
+                      matchesDestination(host) else { return }
+                guard sleepRecovery.active else { endWake(PlankHTTPError.signInRequired); return }
+                wakeTask = nil
+                lastAuthentication = authentication
+                phase = .authenticated(identity, authentication)
+                startSession(displaySize: host.spatialDisplaySize, frameRate: host.streamFrameRate,
+                             videoBitrateKbps: host.videoBitrateKbps, secondDisplaySize: host.secondDisplaySize)
+            } catch {
+                guard let self, !Task.isCancelled, streamGeneration == generation, client === httpClient else { return }
+                endWake(error)
+            }
+        }
+    }
+
+    private func endWake(_ error: Error) {
+        cancelWake()
+        lastAuthentication = nil
+        phase = .failed(Self.message(for: error))
+    }
+
+    private func cancelWake() {
+        wakeExpiry?.cancel()
+        wakeExpiry = nil
+        wakeTask?.cancel()
+        wakeTask = nil
+        resumingAfterSleep = false
+        sleepRecovery = PlankSleepRecovery()
+    }
+#endif
+
     func disconnectSession() {
         guard !isClosingSession else { return }
+#if os(visionOS)
+        if resumingAfterSleep { lastAuthentication = nil }
+        cancelWake()
+#endif
 #if PLANK_NATIVE_MAC_WACOM
         if let nativeWacom {
             self.nativeWacom = nil

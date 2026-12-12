@@ -16,7 +16,7 @@ nonisolated struct PlankPencilEncodedReferenceImage: Sendable {
 
 /// Synchronous worker operations; the caller owns scheduling and a latest-frame
 /// mailbox. Nothing here captures a UI object, persists pixels or uses CoreImage's
-/// YUV conversion (the Host's xf44 samples are identity GBR, not YUV).
+/// YUV conversion (the two Hosts use different matrices for xf44).
 nonisolated enum PlankPencilReferenceImageCodec {
     enum Failure: Error {
         case invalidSourceDimensions
@@ -42,7 +42,7 @@ nonisolated enum PlankPencilReferenceImageCodec {
         // Allocate only the reduced output. Hardware reconstruction never makes
         // an RGBA copy of the potentially much larger original pixel buffer.
         var output = Data(count: width * height * 4)
-        try reconstructGBR(frame.pixelBuffer, sourceWidth: frame.width, sourceHeight: frame.height,
+        try reconstruct(frame.pixelBuffer, bt709: frame.bt709, sourceWidth: frame.width, sourceHeight: frame.height,
                            output: &output, width: width, height: height)
         let image = try bgraImage(output, width: width, height: height)
         // A noisy frame can exceed the wire bound. Retry at a finite number of
@@ -127,8 +127,8 @@ nonisolated enum PlankPencilReferenceImageCodec {
         return count.partialValue
     }
 
-    nonisolated private static func reconstructGBR(
-        _ buffer: CVPixelBuffer, sourceWidth: Int, sourceHeight: Int,
+    nonisolated private static func reconstruct(
+        _ buffer: CVPixelBuffer, bt709: Bool, sourceWidth: Int, sourceHeight: Int,
         output: inout Data, width: Int, height: Int
     ) throws {
         guard CVPixelBufferGetPixelFormatType(buffer) == kCVPixelFormatType_444YpCbCr10BiPlanarFullRange else {
@@ -156,7 +156,7 @@ nonisolated enum PlankPencilReferenceImageCodec {
             throw Failure.unavailablePixelStorage
         }
         let converted = output.withUnsafeMutableBytes { destination in
-            plank_pencil_image_convert_gbr10(
+            plank_pencil_image_convert_xf44(bt709 ? 1 : 0,
                 green.assumingMemoryBound(to: UInt8.self), greenCount, greenStride,
                 blueRed.assumingMemoryBound(to: UInt8.self), blueRedCount, blueRedStride,
                 UInt32(sourceWidth), UInt32(sourceHeight),

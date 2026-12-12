@@ -5,12 +5,13 @@ import QuartzCore
 import UIKit
 
 // One decoded xf44 image is mapped directly to two Metal textures. The Host
-// stores G in Y and B/R in Cb/Cr, so standard video presentation is incorrect.
+// supplies either identity GBR (Linux) or full-range BT.709 (Mac).
 final class PlankMetalVideoView: UIView {
     override class var layerClass: AnyClass { CAMetalLayer.self }
 
     private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
     private var latestBuffer: CVPixelBuffer?
+    private var bt709 = false
     private var presentation = PlankPresentation()
     var onFailure: ((String) -> Void)?
 
@@ -36,7 +37,8 @@ final class PlankMetalVideoView: UIView {
         latestBuffer = nil
     }
 
-    func display(_ buffer: CVPixelBuffer) {
+    func display(_ buffer: CVPixelBuffer, bt709: Bool = false) {
+        self.bt709 = bt709
         latestBuffer = buffer
         presentation.offer()
         drawLatest()
@@ -70,7 +72,7 @@ final class PlankMetalVideoView: UIView {
         // The drawable tracks source pixels, not the spatial window's point size.
         let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
         if metalLayer.drawableSize != size { metalLayer.drawableSize = size }
-        let request = PlankMetalRequest(layer: metalLayer, buffer: buffer, id: id)
+        let request = PlankMetalRequest(layer: metalLayer, buffer: buffer, id: id, bt709: bt709)
         PlankMetalRenderer.worker.async { [weak self] in
             autoreleasepool {
                 PlankMetalRenderer.shared.render(request) { [weak self] result in
@@ -106,6 +108,7 @@ private struct PlankMetalRequest: @unchecked Sendable {
     let layer: CAMetalLayer
     let buffer: CVPixelBuffer
     let id: UInt64
+    let bt709: Bool
 }
 
 private final class PlankMetalDevice: @unchecked Sendable {
@@ -152,13 +155,22 @@ private final class PlankMetalRenderer: @unchecked Sendable {
             return out;
         }
         constexpr sampler pixelSampler(coord::normalized, address::clamp_to_edge, filter::linear);
-        fragment float4 plankIdentityGBR(Vertex input [[stage_in]],
+        fragment float4 plankVideoColor(Vertex input [[stage_in]],
                 texture2d<float> greenPlane [[texture(0)]],
-                texture2d<float> blueRedPlane [[texture(1)]]) {
+                texture2d<float> blueRedPlane [[texture(1)]],
+                constant uint &bt709 [[buffer(0)]]) {
             float green = greenPlane.sample(pixelSampler, input.uv).r;
             float2 blueRed = blueRedPlane.sample(pixelSampler, input.uv).rg;
             // xf44 stores each 10-bit code left-aligned in a 16-bit word.
             float scale = 65535.0 / 65472.0;
+            if (bt709 != 0) {
+                float y = green * scale;
+                float2 cbcr = blueRed * scale - 512.0 / 1023.0;
+                float3 rgb = float3(y + 1.5748 * cbcr.y,
+                                    y - 0.187324 * cbcr.x - 0.468124 * cbcr.y,
+                                    y + 1.8556 * cbcr.x);
+                return float4(saturate(rgb), 1.0);
+            }
             return float4(saturate(blueRed.y * scale),
                           saturate(green * scale),
                           saturate(blueRed.x * scale), 1.0);
@@ -167,7 +179,7 @@ private final class PlankMetalRenderer: @unchecked Sendable {
         if let device,
            let library = try? device.makeLibrary(source: source, options: nil),
            let vertex = library.makeFunction(name: "plankVertex"),
-           let fragment = library.makeFunction(name: "plankIdentityGBR") {
+           let fragment = library.makeFunction(name: "plankVideoColor") {
             let descriptor = MTLRenderPipelineDescriptor()
             descriptor.vertexFunction = vertex
             descriptor.fragmentFunction = fragment
@@ -224,6 +236,8 @@ private final class PlankMetalRenderer: @unchecked Sendable {
         guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { completion(.missed); return }
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBytes(&vertices, length: MemoryLayout<SIMD4<Float>>.stride * 4, index: 0)
+        var bt709: UInt32 = request.bt709 ? 1 : 0
+        encoder.setFragmentBytes(&bt709, length: MemoryLayout<UInt32>.size, index: 0)
         encoder.setFragmentTexture(greenTexture, index: 0)
         encoder.setFragmentTexture(blueRedTexture, index: 1)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4)

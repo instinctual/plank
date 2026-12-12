@@ -1,0 +1,83 @@
+import Foundation
+
+/// Window lifecycle and network failure callbacks may arrive in either order
+/// after suspension. This state never survives a closed window or app launch.
+struct PlankSleepRecovery {
+    typealias Instant = ContinuousClock.Instant
+    private(set) var active = true
+    private(set) var deadline: Instant?
+    private var returned: Instant?
+    private var backgrounded = false
+    private var grant: PlankWakeGrant?
+    private(set) var waiting = false
+
+    mutating func begin(_ value: PlankWakeGrant?) {
+        grant = value
+        deadline = nil
+        returned = nil
+        waiting = false
+        backgrounded = false
+    }
+
+    mutating func away(background: Bool, now: Instant) {
+        active = false
+        if deadline == nil || (returned != nil && !waiting) {
+            deadline = now.advanced(by: .seconds(300))
+            returned = nil
+        }
+        backgrounded = backgrounded || background
+    }
+
+    /// A short focus change from looking at an ornament needs no new IDR.
+    mutating func foreground(now: Instant) -> Bool {
+        guard !active else { return false }
+        active = true
+        returned = now
+        let refresh = backgrounded || deadline.map { now >= $0.advanced(by: .seconds(-299)) } == true
+        backgrounded = false
+        return refresh && !waiting
+    }
+
+    mutating func lost(now: Instant) -> Bool {
+        guard grant != nil, let deadline, now < deadline, !waiting else { return false }
+        if active {
+            guard let returned, now < returned.advanced(by: .seconds(12)) else { return false }
+        }
+        waiting = true
+        return true
+    }
+
+    mutating func take(now: Instant) -> PlankWakeGrant? {
+        guard waiting, active, let deadline, now < deadline else { return nil }
+        defer { grant = nil }
+        return grant
+    }
+
+    /// Retry readiness and temporary network unavailability only. A denial,
+    /// changed identity or malformed reply ends this attempt immediately.
+    @MainActor static func exchange(until deadline: Instant,
+                         operation: () async throws -> PlankAuthentication?) async throws -> PlankAuthentication {
+        let end = min(deadline, ContinuousClock.now.advanced(by: .seconds(20)))
+        var delay = 250
+        while ContinuousClock.now < end {
+            try Task.checkCancellation()
+            do {
+                if let authentication = try await operation() {
+                    try Task.checkCancellation()
+                    guard ContinuousClock.now < deadline else { break }
+                    return authentication
+                }
+            } catch PlankHTTPError.rejected(503, _) {
+                // The previous media owner can still be draining.
+            } catch let error as URLError where [.notConnectedToInternet, .networkConnectionLost,
+                                                  .cannotConnectToHost, .timedOut, .dnsLookupFailed,
+                                                  .cannotFindHost].contains(error.code) {
+                // Wi-Fi or the overlay route may take a moment to return.
+            }
+            try await Task.sleep(until: min(end, ContinuousClock.now.advanced(by: .milliseconds(delay))),
+                                 clock: .continuous)
+            delay = min(delay * 2, 1000)
+        }
+        throw PlankHTTPError.signInRequired
+    }
+}

@@ -86,6 +86,15 @@ struct RemoteDesktopView: View {
 
             keyboardSurface
 
+            if client.resumingAfterSleep {
+                VStack(spacing: 12) {
+                    ProgressView("Resuming desktop…")
+                    Button("Disconnect") { client.disconnectSession() }
+                }
+                .padding(24)
+                .glassBackgroundEffect()
+            }
+
 #if PLANK_TABLET_RELAY
             tabletWaitOverlay
 #endif
@@ -491,7 +500,7 @@ private final class VideoSurfaceView: UIView {
         dimensions = PlankFrameDimensions(width: frame.width, height: frame.height)
         layoutVideo()
         metalVideo.isHidden = false
-        metalVideo.display(frame.pixelBuffer)
+        metalVideo.display(frame.pixelBuffer, bt709: frame.bt709)
         layoutCursor()
     }
 
