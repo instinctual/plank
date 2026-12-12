@@ -62,18 +62,6 @@ struct HostDetailView: View {
                     .foregroundStyle(.secondary)
             }
 
-            if client.activeHostID == host.id, !client.isClosingSession,
-               case .authenticated = client.phase {
-                Button {
-                    openWindow(id: "plank-desktop")
-                    client.resumeDesktop(for: host)
-                } label: {
-                    Label("Start Session", systemImage: "play.rectangle.fill")
-                        .frame(minWidth: 160)
-                }
-                .buttonStyle(.borderedProminent)
-            }
-
             if isSessionActive {
                 HStack(spacing: 16) {
                     Button {
@@ -99,20 +87,10 @@ struct HostDetailView: View {
                         .autocorrectionDisabled()
                     SecureField("Password", text: $password)
                         .textContentType(.password)
+                        .submitLabel(.go)
+                        .onSubmit(signIn)
 
-                    Button {
-                        let suppliedPassword = password
-                        password = ""
-                        Task {
-                            await client.authenticate(
-                                username: username,
-                                password: suppliedPassword, for: host
-                            )
-                            if client.matchesDestination(host), case .authenticated = client.phase {
-                                store.markConnected(host)
-                            }
-                        }
-                    } label: {
+                    Button(action: signIn) {
                         Label("Sign In", systemImage: "person.badge.key.fill")
                             .frame(minWidth: 140)
                     }
@@ -152,6 +130,24 @@ struct HostDetailView: View {
         }
     }
 
+    private func signIn() {
+        guard !username.isEmpty, !password.isEmpty, client.matchesDestination(host),
+              case .needsCredentials = client.phase else { return }
+        let suppliedUsername = username
+        let suppliedPassword = password
+        password = ""
+        Task {
+            await client.authenticate(username: suppliedUsername, password: suppliedPassword, for: host) {
+                guard let current = store.hosts.first(where: { $0.id == host.id }),
+                      client.canResumeDesktop(for: current) else { return }
+                client.resumeDesktop(for: current)
+                guard client.hasActiveDesktopSession else { return }
+                store.markConnected(current)
+                openWindow(id: "plank-desktop")
+            }
+        }
+    }
+
     private var isSessionActive: Bool {
         client.activeHostID == host.id && client.hasActiveDesktopSession
     }
@@ -186,15 +182,8 @@ struct HostDetailView: View {
                 .foregroundStyle(.green)
         case let .authenticating(identity):
             ProgressView("Signing in to \(identity.name)…")
-        case let .authenticated(identity, authentication):
-            VStack(spacing: 8) {
-                Label("Signed in to \(identity.name)", systemImage: "checkmark.seal.fill")
-                    .foregroundStyle(.green)
-                Text(authentication.desktopStage == "greeter" ?
-                     "The workstation is at the sign-in screen." :
-                     "The workstation is ready.")
-                    .foregroundStyle(.secondary)
-            }
+        case .authenticated:
+            ProgressView("Opening desktop…")
         case let .startingSession(identity, _):
             ProgressView("Starting secure stream from \(identity.name)…")
         case let .frameReceived(_, _, probe):

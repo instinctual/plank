@@ -126,6 +126,14 @@ struct HostBrowserView: View {
             browserVisible = true
             updateDiscovery()
         }
+        .onChange(of: selection) { previous, current in
+            guard previous != current, previous == client.activeHostID else { return }
+            switch client.phase {
+            case .probing, .needsCredentials, .authenticating:
+                client.reset()
+            default: break
+            }
+        }
         .onChange(of: client.hasActiveDesktopSession) { _, _ in updateDiscovery() }
         .onDisappear {
             browserVisible = false

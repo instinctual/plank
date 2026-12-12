@@ -1120,8 +1120,9 @@ final class PlankCoreClient: ObservableObject {
     func disconnectSession() {
         guard !isClosingSession else { return }
 #if os(visionOS)
-        if sleepRecovery.issued || httpClient?.macHost == true { lastAuthentication = nil }
-        cancelWake()
+        // Disconnect is an explicit end, including on older Hosts that
+        // never issued a wake ticket. Never offer to reuse a spent login.
+        clearSignIn()
 #endif
 #if PLANK_NATIVE_MAC_WACOM
         if let nativeWacom {
@@ -1361,7 +1362,10 @@ final class PlankCoreClient: ObservableObject {
 #endif
     }
 
-    func authenticate(username: String, password: String, for host: HostBookmark? = nil) async {
+    // Deliver just this credential submission's success. Phase also becomes
+    // authenticated during a wake or retry, which must never open a window.
+    func authenticate(username: String, password: String, for host: HostBookmark? = nil,
+                      onSignIn: @MainActor () -> Void = {}) async {
         guard case .needsCredentials = phase,
               host.map({ matchesDestination($0) }) ?? true else { return }
         guard let httpClient,
@@ -1380,6 +1384,7 @@ final class PlankCoreClient: ObservableObject {
             guard self.httpClient === httpClient else { return }
             lastAuthentication = authentication
             phase = .authenticated(identity, authentication)
+            onSignIn()
         } catch {
             guard self.httpClient === httpClient else { return }
             transitionCredentials = nil
