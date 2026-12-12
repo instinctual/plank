@@ -71,13 +71,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && 1 || 0 }}
           persist-credentials: false
       - run: python3 -m unittest discover -s tests/ci -p test_apple_native.py -v
       - run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
       - name: Select native builds
         id: plan
         env:
-          PLANK_NATIVE_SCOPE: ${{ inputs.testflight && 'vision' || inputs.scope || 'standard' }}
+          PLANK_NATIVE_SCOPE: ${{ inputs.testflight && 'vision' || inputs.scope || 'auto' }}
         run: python3 scripts/ci/apple-native.py plan
 
   build:

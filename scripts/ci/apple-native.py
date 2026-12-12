@@ -26,6 +26,34 @@ TARGETS = {
 }
 
 
+def automatic_scope(event, head):
+    """Skip pilots when only the headset sources or tests changed."""
+    base = event.get("pull_request", {}).get("base", {}).get("sha") or event.get("before")
+    try:
+        if base == "0" * 40 and event.get("created"):
+            default = event.get("repository", {}).get("default_branch")
+            if not default or event.get("ref") == "refs/heads/" + default:
+                return "standard"
+            base = subprocess.check_output(["git", "merge-base", "origin/" + default, head],
+                                           text=True, stderr=subprocess.PIPE).strip()
+        if not base or not re.fullmatch(r"[a-f0-9]{40}", base):
+            return "standard"
+        diff = subprocess.check_output(["git", "diff", "--no-renames", "--name-only", "-z", base, head],
+                                       stderr=subprocess.PIPE)
+        paths = {p for p in diff.decode().split("\0") if p and not p.endswith(".md")}
+    except (subprocess.CalledProcessError, UnicodeError):
+        return "standard"
+
+    vision = "apps/apple-client/visionos-native/"
+    # These views also compile into the iPad and Mac pilots respectively.
+    shared = {vision + "Sources/Views/" + name for name in
+              ("PlankMetalVideoView.swift", "PlankPencilRelaySettings.swift")}
+    if paths and paths.isdisjoint(shared) and all(p.startswith((vision + "Sources/", vision + "Tests/"))
+                                                 for p in paths):
+        return "vision"
+    return "standard"
+
+
 def build_platforms(scope):
     # TestFlight and its unsigned rehearsal run the same two independent jobs.
     if scope == "vision":
@@ -263,7 +291,11 @@ def build(target):
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["plan"]:
-        platforms = build_platforms(os.environ["PLANK_NATIVE_SCOPE"])
+        scope = os.environ["PLANK_NATIVE_SCOPE"]
+        if scope == "auto":
+            event = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+            scope = automatic_scope(event, os.environ["GITHUB_SHA"])
+        platforms = build_platforms(scope)
         with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
             stream.write(f"platforms={json.dumps(platforms)}\n")
         sys.exit(0)

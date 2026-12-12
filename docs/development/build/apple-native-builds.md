@@ -38,8 +38,10 @@ The shipping Qt desktop Clients have a separate media build.
 
 ## Ordinary builds
 
-Ordinary pushes and pull requests build the native Mac pilot, the Vision
-headset app and both iPad targets. The Vision simulator is available on demand.
+Pushes and pull requests confined to Vision sources and tests build the
+headset app and run the shared checks. Edits to the Metal video view, Pencil
+settings or shared code also build the Mac and iPad pilots. An unavailable
+comparison defaults to the wider check. The Vision simulator runs on demand.
 Use `scope` on a manual unsigned run to select checks. Each app job verifies its
 own dependencies and bundle, records provenance and uploads seven-day artifacts.
 

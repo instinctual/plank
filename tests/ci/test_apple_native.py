@@ -93,7 +93,7 @@ class NativePolicyTests(unittest.TestCase):
         self.assertNotIn("self-hosted", workflow)
         self.assertNotIn("pull_request_target", workflow)
         self.assertIn("platform: ${{ fromJSON(needs.policy.outputs.platforms) }}", workflow)
-        self.assertIn("inputs.testflight && 'vision' || inputs.scope || 'standard'", workflow)
+        self.assertIn("inputs.testflight && 'vision' || inputs.scope || 'auto'", workflow)
         self.assertIn("archive_name: native-device-${{ github.run_id }}-${{ github.run_attempt }}", workflow)
         signing = (ROOT / ".github/actions/apple-internal-testflight/action.yml").read_text()
         setup = (ROOT / ".github/workflows/avp-relay-setup.yml").read_text()
@@ -219,6 +219,35 @@ class NativePolicyTests(unittest.TestCase):
         self.assertIn("macos", native.build_platforms("standard"))
         self.assertIn("macos", native.build_platforms("full"))
         self.assertIn("needs: build", workflow.split("\n  testflight:\n")[1])
+
+    def test_automatic_vision_checks_preserve_shared_consumers(self):
+        vision = "apps/apple-client/visionos-native/"
+        view = vision + "Sources/Views/SettingsView.swift"
+        base, head = "a" * 40, "b" * 40
+        for event in ({"before": base}, {"pull_request": {"base": {"sha": base}}}):
+            for extra in ("", "HANDOFF.md", vision + "Tests/PlankSessionToolbarTests.swift"):
+                with patch.object(native.subprocess, "check_output", return_value=f"{view}\0{extra}\0".encode()) as git:
+                    self.assertEqual(native.automatic_scope(event, head), "vision")
+                    self.assertIn("--no-renames", git.call_args.args[0])
+            for extra in ("packaging/VERSION", vision + "PrivacyInfo.xcprivacy",
+                          vision + "Sources/Views/PlankMetalVideoView.swift",
+                          vision + "Sources/Views/PlankPencilRelaySettings.swift",
+                          "apps/apple-client/shared/Models/HostBookmark.swift", "unknown"):
+                with patch.object(native.subprocess, "check_output", return_value=f"{view}\0{extra}\0".encode()):
+                    self.assertEqual(native.automatic_scope(event, head), "standard")
+        self.assertEqual(native.automatic_scope({}, head), "standard")
+        with patch.object(native.subprocess, "check_output", side_effect=native.subprocess.CalledProcessError(1, "git")):
+            self.assertEqual(native.automatic_scope({"before": base}, head), "standard")
+        event = {"before": "0" * 40, "created": True, "ref": "refs/heads/vision",
+                 "repository": {"default_branch": "main"}}
+        with patch.object(native.subprocess, "check_output", side_effect=[base, view.encode()]):
+            self.assertEqual(native.automatic_scope(event, head), "vision")
+        # A new shared view must receive the wider build even if it lives under Vision.
+        for project in ("apple-native", "ios-native"):
+            cmake = (native.CLIENT / project / "CMakeLists.txt").read_text()
+            for file in re.findall(r"\$\{VISION\}/(Sources/[^\s\)\"]+)", cmake):
+                with patch.object(native.subprocess, "check_output", return_value=(vision + file).encode()):
+                    self.assertEqual(native.automatic_scope({"before": base}, head), "standard", file)
 
     def test_vision_dispatch_builds_only_headset_and_checks(self):
         self.assertEqual(native.build_platforms("vision"), ["device", "vision-checks"])
