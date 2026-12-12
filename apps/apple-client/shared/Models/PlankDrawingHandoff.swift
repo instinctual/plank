@@ -563,7 +563,9 @@ enum PlankDrawingAddress {
             guard inet_ntop(AF_INET6, source.baseAddress, &rendered, 46) != nil else {
                 return nil
             }
-            return String(cString: rendered)
+            return rendered.withUnsafeBytes {
+                String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self)
+            }
         }
         guard let roundTrip, roundTrip == text else { return .nonCanonical }
         return .literal(.ipv6(raw))

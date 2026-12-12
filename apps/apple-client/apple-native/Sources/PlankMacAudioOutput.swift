@@ -67,20 +67,22 @@ final class PlankAudioOutput: @unchecked Sendable {
         engine?.stop(); if let engine, let source { engine.detach(source) }; engine = nil; source = nil
     }
     private func readDevice() {
-        var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
-        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice, mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
-        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr else { route = "unavailable"; return }
-        var name: CFString = "Output" as CFString
-        address.mSelector = kAudioObjectPropertyName; size = UInt32(MemoryLayout<CFString>.size)
-        if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &name) == noErr { route = name as String }
-        var frames: UInt32 = 0
-        address.mSelector = kAudioDevicePropertyBufferFrameSize; size = 4
-        if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &frames) == noErr {
-            let rate = engine?.outputNode.outputFormat(forBus: 0).sampleRate ?? 0
-            bufferDuration = rate > 0 ? Double(frames) / rate : 0
-        }
-        address.mSelector = kAudioDevicePropertyVolumeScalar; address.mScope = kAudioDevicePropertyScopeOutput; size = 4
+        route = "unavailable"
+        bufferDuration = 0
         systemVolume = .nan
-        _ = AudioObjectGetPropertyData(device, &address, 0, nil, &size, &systemVolume)
+        guard let device = try? AudioHardwareSystem.shared.defaultOutputDevice else { return }
+        route = (try? device.name) ?? "Output"
+        let rate = engine?.outputNode.outputFormat(forBus: 0).sampleRate ?? 0
+        if rate > 0, let frames = try? device.bufferFrameSize {
+            bufferDuration = Double(frames) / rate
+        }
+
+        // Some devices have no volume control for the main output.
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyVolumeScalar,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain)
+        var size = UInt32(MemoryLayout<Float>.size)
+        _ = AudioObjectGetPropertyData(device.id, &address, 0, nil, &size, &systemVolume)
     }
 }

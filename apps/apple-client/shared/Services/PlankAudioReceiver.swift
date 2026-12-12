@@ -77,7 +77,7 @@ final class PlankAudioReceiver: @unchecked Sendable {
             )
         }
         guard let decoder else {
-            throw PlankSessionError.transport(String(cString: error))
+            throw PlankSessionError.transport(PlankSessionEngine.nativeMessage(error))
         }
         guard let ring = PlankAudioRingHandle() else {
             plank_audio_decoder_destroy(decoder)
