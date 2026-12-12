@@ -204,7 +204,8 @@ struct AddHostView: View {
         guard !saving, canSave, let parsedPort, let parsedFrameRate else { return }
         let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let cleanAddress = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        if var edited = editingHost {
+        if let editingHost {
+            var edited = editingHost
             edited.name = cleanName
             edited.address = cleanAddress
             edited.port = parsedPort
