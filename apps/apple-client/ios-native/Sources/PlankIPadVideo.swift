@@ -12,6 +12,9 @@ final class PlankIPadVideoView: UIView {
     private let softwareImage = CALayer()
     private let viewportClip = UIView(frame:.zero)
     private let metalVideo = PlankMetalVideoView(frame: .zero)
+    var onVideoFailure: ((String) -> Void)? {
+        didSet { metalVideo.onFailure = onVideoFailure }
+    }
     private var suppliedViewport: PlankIPadViewport?
     private var ownsViewport = false
 
@@ -65,7 +68,7 @@ final class PlankIPadVideoView: UIView {
     }
 
     func display(_ frame: PlankRenderedFrame?) {
-        if let frame, let pixelBuffer = frame.pixelBuffer, metalVideo.canRender {
+        if let frame, let pixelBuffer = frame.pixelBuffer {
             dimensions = PlankFrameDimensions(width: frame.width, height: frame.height)
             layoutVideo()
             softwareImage.contents = nil
@@ -75,6 +78,7 @@ final class PlankIPadVideoView: UIView {
             return
         }
         metalVideo.isHidden = true
+        metalVideo.clear()
         guard let frame,
               let provider = CGDataProvider(data: frame.pixels as CFData),
               let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {

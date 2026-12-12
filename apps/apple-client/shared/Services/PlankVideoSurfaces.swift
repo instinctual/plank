@@ -10,6 +10,7 @@ import Foundation
     }
     private var surfaces: [UUID: Surface] = [:]
     func register(id: UUID, surface: Surface) { surfaces[id] = surface }
+    func contains(_ id: UUID) -> Bool { surfaces[id] != nil }
     func unregister(id: UUID) { surfaces.removeValue(forKey: id) }
     func frame(_ value: PlankRenderedFrame?) { Array(surfaces.values).forEach { $0.frame(value) } }
     func cursor(_ value: PlankRemoteCursor?) { Array(surfaces.values).forEach { $0.cursor(value) } }

@@ -34,7 +34,7 @@ for name in HostTrust LiveBitrate; do
         "$vision/Tests/Plank${name}Tests.swift" -o "$output/$name"
     "$output/$name"
 done
-for name in MouseCapture SessionStartupDeadline WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery RelayApprovalRoutes; do
+for name in Presentation MouseCapture SessionStartupDeadline WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery RelayApprovalRoutes; do
     command=(xcrun --sdk macosx swiftc -Onone -parse-as-library
         "$shared/Services/Plank${name}.swift")
     if [[ $name == VideoDecoderRecovery ]]; then

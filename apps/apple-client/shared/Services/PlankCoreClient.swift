@@ -1010,6 +1010,14 @@ final class PlankCoreClient: ObservableObject {
         throw PlankSessionStartupDeadline.Expired()
     }
 
+    // Presentation failure belongs to the registered surface only. Ignore a
+    // Metal completion from a view that has already been replaced.
+    func presentationFailed(surface: UUID, message: String) {
+        guard videoSurfaces.contains(surface), hasActiveDesktopSession, !isClosingSession else { return }
+        disconnectSession()
+        phase = .failed(message)
+    }
+
     func disconnectSession() {
         guard !isClosingSession else { return }
 #if PLANK_NATIVE_MAC_WACOM

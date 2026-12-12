@@ -338,6 +338,10 @@ struct PlankIPadCanvas: UIViewRepresentable {
         NotificationCenter.default.addObserver(self, selector: #selector(keyboardChanged),
             name: .GCKeyboardDidDisconnect, object: nil)
         attachKeyboard()
+        video.onVideoFailure = { [weak self] message in
+            guard let self, self.registered else { return }
+            self.client.presentationFailed(surface: self.surfaceID, message: message)
+        }
         client.registerVideoSurface(id: surfaceID,
             frame: { [weak self] frame in
                 self?.updateDimensions(frame.map { .init(width: $0.width, height: $0.height) })

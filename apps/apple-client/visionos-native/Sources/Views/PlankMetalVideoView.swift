@@ -7,6 +7,119 @@ import UIKit
 // One decoded xf44 image is mapped directly to two Metal textures. The Host
 // stores G in Y and B/R in Cb/Cr, so standard video presentation is incorrect.
 final class PlankMetalVideoView: UIView {
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+
+    private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+    private var latestBuffer: CVPixelBuffer?
+    private var presentation = PlankPresentation()
+    var onFailure: ((String) -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = true
+        isUserInteractionEnabled = false
+        metalLayer.device = PlankMetalDevice.shared.device
+        metalLayer.pixelFormat = .rgba16Float
+        metalLayer.framebufferOnly = true
+        metalLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
+        metalLayer.backgroundColor = UIColor.black.cgColor
+        metalLayer.contentsScale = contentScaleFactor
+        NotificationCenter.default.addObserver(self, selector: #selector(resume(_:)),
+            name: UIScene.didActivateNotification, object: nil)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    func clear() {
+        guard latestBuffer != nil else { return }
+        presentation.invalidate()
+        latestBuffer = nil
+    }
+
+    func display(_ buffer: CVPixelBuffer) {
+        latestBuffer = buffer
+        presentation.offer()
+        drawLatest()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        drawLatest()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { presentation.invalidate() }
+        else { drawLatest() }
+    }
+
+    @objc private func resume(_ note: Notification) {
+        guard let scene = note.object as? UIScene, scene === window?.windowScene else { return }
+        presentation.offer()
+        drawLatest()
+    }
+
+    private var visible: Bool {
+        guard let scene = window?.windowScene else { return false }
+        return !isHidden && bounds.width > 0 && bounds.height > 0 &&
+            scene.activationState != .background && scene.activationState != .unattached
+    }
+
+    private func drawLatest() {
+        guard let buffer = latestBuffer, visible, let id = presentation.take() else { return }
+        // The drawable tracks source pixels, not the spatial window's point size.
+        let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+        if metalLayer.drawableSize != size { metalLayer.drawableSize = size }
+        let request = PlankMetalRequest(layer: metalLayer, buffer: buffer, id: id)
+        PlankMetalRenderer.worker.async { [weak self] in
+            autoreleasepool {
+                PlankMetalRenderer.shared.render(request) { [weak self] result in
+                    DispatchQueue.main.async { [weak self] in self?.finished(id: id, result: result) }
+                }
+            }
+        }
+    }
+
+    private func finished(id: UInt64, result: PlankPresentation.Result) {
+        switch presentation.finish(id: id, result: result) {
+        case .ignore: break
+        case .next: drawLatest()
+        case .retry:
+            // A single missed drawable during resize is normal. Also retry
+            // a still picture when no further frames are expected.
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(100)) { [weak self] in
+                self?.presentation.retry(id: id)
+                self?.drawLatest()
+            }
+        case .fail:
+            guard visible else { presentation.invalidate(); return }
+            onFailure?(result == .unavailable
+                ? "Metal could not prepare the 10-bit video renderer."
+                : "Metal could not display the desktop after several attempts.")
+        }
+    }
+}
+
+// Only the render queue acquires drawables. The view retains ownership of
+// UIKit and layer geometry. The immutable buffer and layer outlive submission.
+private struct PlankMetalRequest: @unchecked Sendable {
+    let layer: CAMetalLayer
+    let buffer: CVPixelBuffer
+    let id: UInt64
+}
+
+private final class PlankMetalDevice: @unchecked Sendable {
+    static let shared = PlankMetalDevice()
+    let device = MTLCreateSystemDefaultDevice()
+}
+
+private final class PlankMetalRenderer: @unchecked Sendable {
+    static let worker = DispatchQueue(label: "plank.vision.metal", qos: .userInteractive)
+    static let shared = PlankMetalRenderer()
+    private let queue: MTLCommandQueue?
+    private let cache: CVMetalTextureCache?
+    private let pipeline: MTLRenderPipelineState?
+
     private final class FrameLease: @unchecked Sendable {
         let buffer: CVPixelBuffer
         let green: CVMetalTexture
@@ -19,20 +132,8 @@ final class PlankMetalVideoView: UIView {
         }
     }
 
-    override class var layerClass: AnyClass { CAMetalLayer.self }
-
-    private let device: MTLDevice?
-    private let queue: MTLCommandQueue?
-    private let cache: CVMetalTextureCache?
-    private let pipeline: MTLRenderPipelineState?
-    private var latestBuffer: CVPixelBuffer?
-    private var frameID = DispatchTime.now().uptimeNanoseconds
-
-    private var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
-
-    override init(frame: CGRect) {
-        let device = MTLCreateSystemDefaultDevice()
-        self.device = device
+    private init() {
+        let device = PlankMetalDevice.shared.device
         queue = device?.makeCommandQueue()
         var newCache: CVMetalTextureCache?
         if let device {
@@ -75,43 +176,13 @@ final class PlankMetalVideoView: UIView {
         } else {
             pipeline = nil
         }
-        super.init(frame: frame)
-        isOpaque = true
-        isUserInteractionEnabled = false
-        metalLayer.device = device
-        metalLayer.pixelFormat = .rgba16Float
-        metalLayer.framebufferOnly = true
-        metalLayer.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
-        metalLayer.backgroundColor = UIColor.black.cgColor
-        metalLayer.contentsScale = contentScaleFactor
     }
 
-    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
-
-    var canRender: Bool { queue != nil && cache != nil && pipeline != nil }
-
-    func display(_ buffer: CVPixelBuffer) {
-        latestBuffer = buffer
-        frameID &+= 1
-        drawLatest()
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        drawLatest()
-    }
-
-    private func drawLatest() {
-        guard let buffer = latestBuffer, let queue, let cache, let pipeline,
-              bounds.width > 0, bounds.height > 0 else { return }
-        // A visionOS window is sized in points (1280 wide by default), while
-        // the remote desktop is commonly 2560 pixels wide or more. Drawing at
-        // the point size discards detail before the system scales the window.
-        let size = CGSize(
-            width: CVPixelBufferGetWidth(buffer),
-            height: CVPixelBufferGetHeight(buffer)
-        )
-        if metalLayer.drawableSize != size { metalLayer.drawableSize = size }
+    func render(_ request: PlankMetalRequest,
+                completion: @escaping @Sendable (PlankPresentation.Result) -> Void) {
+        guard let queue, let cache, let pipeline else { completion(.unavailable); return }
+        let metalLayer = request.layer
+        let buffer = request.buffer
         var green: CVMetalTexture?
         var blueRed: CVMetalTexture?
         let greenStatus = CVMetalTextureCacheCreateTextureFromImage(
@@ -127,17 +198,17 @@ final class PlankMetalVideoView: UIView {
         guard greenStatus == kCVReturnSuccess, blueRedStatus == kCVReturnSuccess,
               let green, let blueRed,
               let greenTexture = CVMetalTextureGetTexture(green),
-              let blueRedTexture = CVMetalTextureGetTexture(blueRed) else { return }
-        // nextDrawable() blocks this (main) thread when no drawable is free.
+              let blueRedTexture = CVMetalTextureGetTexture(blueRed) else { completion(.missed); return }
+        // Only the render queue waits for a drawable.
         let drawableStart = DispatchTime.now().uptimeNanoseconds
         let nextDrawable = metalLayer.nextDrawable()
         PlankTimingCapture.shared.drawableAcquired(
             drawableWaitNanos: DispatchTime.now().uptimeNanoseconds - drawableStart,
             gotDrawable: nextDrawable != nil,
-            background: UIApplication.shared.applicationState == .background
+            background: false
         )
         guard let drawable = nextDrawable,
-              let command = queue.makeCommandBuffer() else { return }
+              let command = queue.makeCommandBuffer() else { completion(.missed); return }
 
         var vertices: [SIMD4<Float>] = [
             SIMD4(-1,  1, 0, 0),
@@ -150,7 +221,7 @@ final class PlankMetalVideoView: UIView {
         pass.colorAttachments[0].loadAction = .clear
         pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 1)
         pass.colorAttachments[0].storeAction = .store
-        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { return }
+        guard let encoder = command.makeRenderCommandEncoder(descriptor: pass) else { completion(.missed); return }
         encoder.setRenderPipelineState(pipeline)
         encoder.setVertexBytes(&vertices, length: MemoryLayout<SIMD4<Float>>.stride * 4, index: 0)
         encoder.setFragmentTexture(greenTexture, index: 0)
@@ -164,11 +235,12 @@ final class PlankMetalVideoView: UIView {
                 seconds: buffer.gpuEndTime - buffer.gpuStartTime,
                 succeeded: buffer.status == .completed
             )
+            completion(buffer.status == .completed ? .presented : .missed)
         }
         // The simulator Metal SDK omits presentation callbacks. Do not invent
         // scanout timing from GPU completion; retain real-device measurements.
 #if !targetEnvironment(simulator)
-        let submittedFrameID = frameID
+        let submittedFrameID = request.id
         drawable.addPresentedHandler { shown in
             PlankTimingCapture.shared.presented(frameID: submittedFrameID, time: shown.presentedTime)
         }

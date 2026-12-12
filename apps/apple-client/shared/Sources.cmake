@@ -20,6 +20,7 @@ set(PLANK_APPLE_CORE_SOURCES
     "${PLANK_APPLE_SHARED}/Services/PlankInputQueue.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankLiveBitrate.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankPencilReferenceImageCodec.swift"
+    "${PLANK_APPLE_SHARED}/Services/PlankPresentation.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankSessionEngine.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankSessionFocus.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankSessionStartupDeadline.swift"

@@ -420,6 +420,10 @@ private struct VideoSurface: UIViewRepresentable {
 
     func makeUIView(context: Context) -> VideoSurfaceView {
         let view = VideoSurfaceView(frame: .zero)
+        let id = context.coordinator.id
+        view.onVideoFailure = { [weak client] message in
+            client?.presentationFailed(surface: id, message: message)
+        }
         client.registerVideoSurface(
             id: context.coordinator.id,
             frame: { [weak view] in view?.display($0) },
@@ -451,6 +455,9 @@ private final class VideoSurfaceView: UIView {
     private let cursorLayer = CALayer()
     private let cursorFallback = CALayer()
     private let metalVideo = PlankMetalVideoView(frame: .zero)
+    var onVideoFailure: ((String) -> Void)? {
+        didSet { metalVideo.onFailure = onVideoFailure }
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -474,7 +481,7 @@ private final class VideoSurfaceView: UIView {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     func display(_ frame: PlankRenderedFrame?) {
-        if let frame, let pixelBuffer = frame.pixelBuffer, metalVideo.canRender {
+        if let frame, let pixelBuffer = frame.pixelBuffer {
             dimensions = PlankFrameDimensions(width: frame.width, height: frame.height)
             layoutVideo()
             layer.contents = nil
@@ -484,6 +491,7 @@ private final class VideoSurfaceView: UIView {
             return
         }
         metalVideo.isHidden = true
+        metalVideo.clear()
         guard let frame,
               let provider = CGDataProvider(data: frame.pixels as CFData),
               let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else {
