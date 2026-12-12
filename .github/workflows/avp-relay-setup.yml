@@ -12,6 +12,7 @@ on:
       - 'apps/avp-relay/src/**'
       - 'apps/avp-relay/shared/archives/**'
       - 'apps/avp-relay/shared/registration/**'
+      - 'apps/avp-relay/shared/bluetooth/**'
       - 'apps/avp-relay/shared/pairing/confirm.*'
       - 'apps/avp-relay/shared/pairing/cpace.*'
       - 'apps/avp-relay/tests/**'
@@ -22,6 +23,7 @@ on:
       - '.github/workflows/avp-relay-setup.yml'
       - 'scripts/ci/avp-relay-setup.py'
       - 'scripts/ci/block-external-plank-fetches.sh'
+      - 'scripts/build/apple_archive.py'
   pull_request:
     branches: [main]
     paths: *inputs
@@ -65,8 +67,25 @@ jobs:
       - run: bash scripts/ci/block-external-plank-fetches.sh
       - id: metadata
         run: python3 scripts/ci/avp-relay-setup.py metadata
+      - name: Identify exact Setup dependency
+        id: sodium
+        if: ${{ !inputs.testflight }}
+        env:
+          PLANK_AVP_RELAY_BUILD_ROOT: ${{ runner.temp }}/avp-setup
+        run: bash apps/avp-relay/scripts/build-avp-relay.sh ${{ matrix.platform }} --cache-key
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: ${{ !inputs.testflight }}
+        id: installed
+        with:
+          key: ${{ steps.sodium.outputs.key }}
+          path: ${{ steps.sodium.outputs.prefix }}
       - name: Build and verify Setup
         run: python3 scripts/ci/avp-relay-setup.py ${{ matrix.platform }}
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        if: ${{ !inputs.testflight && github.event_name != 'pull_request' && steps.installed.outputs.cache-hit != 'true' }}
+        with:
+          key: ${{ steps.sodium.outputs.key }}
+          path: ${{ steps.sodium.outputs.prefix }}
       - if: matrix.platform == 'device'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

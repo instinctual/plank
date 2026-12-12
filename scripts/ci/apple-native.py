@@ -7,14 +7,15 @@ import os
 from pathlib import Path
 import platform
 import re
-import shutil
 import subprocess
 import sys
-import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "apps/apple-client/scripts/apple-native"))
 from source_inputs import CLIENT, bundle_identifier, manifest_digest, native_version, settings
+
+sys.path.insert(0, str(ROOT / "scripts/build"))
+from apple_archive import package_archive, record_artifact
 
 RECIPE = CLIENT / "scripts/apple-native/build.py"
 TARGETS = {
@@ -26,16 +27,33 @@ TARGETS = {
 }
 
 
-def automatic_scope(event, head):
-    """Skip pilots when only the headset sources or tests changed."""
-    base = event.get("pull_request", {}).get("base", {}).get("sha") or event.get("before")
+def tested_base(event, head):
+    # PRs already compare the entire branch. A push's "before" may refer
+    # to a cancelled or failed build, so use a green push on this branch.
+    if "pull_request" in event:
+        return event["pull_request"]["base"]["sha"]
+    ref = event.get("ref", "")
+    if not ref.startswith("refs/heads/"):
+        return None
     try:
-        if base == "0" * 40 and event.get("created"):
-            default = event.get("repository", {}).get("default_branch")
-            if not default or event.get("ref") == "refs/heads/" + default:
-                return "standard"
-            base = subprocess.check_output(["git", "merge-base", "origin/" + default, head],
-                                           text=True, stderr=subprocess.PIPE).strip()
+        repo = os.environ["GITHUB_REPOSITORY"]
+        response = subprocess.check_output(
+            ["gh", "api", "-X", "GET", f"repos/{repo}/actions/workflows/apple-native.yml/runs",
+             "-f", "event=push", "-f", "status=success", "-f", "branch=" + ref[11:], "-f", "per_page=10"],
+            text=True, stderr=subprocess.PIPE, timeout=15)
+        for entry in json.loads(response)["workflow_runs"]:
+            sha = entry["head_sha"]
+            if sha != head and re.fullmatch(r"[a-f0-9]{40}", sha) and subprocess.run(
+                    ["git", "merge-base", "--is-ancestor", sha, head], stderr=subprocess.DEVNULL).returncode == 0:
+                return sha
+    except (OSError, KeyError, ValueError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def automatic_scope(event, head):
+    try:
+        base = tested_base(event, head)
         if not base or not re.fullmatch(r"[a-f0-9]{40}", base):
             return "standard"
         diff = subprocess.check_output(["git", "diff", "--no-renames", "--name-only", "-z", base, head],
@@ -44,6 +62,9 @@ def automatic_scope(event, head):
     except (subprocess.CalledProcessError, UnicodeError):
         return "standard"
 
+    for folder, scope in (("ios-native", "ipad"), ("apple-native", "macos")):
+        if paths and all(p.startswith(f"apps/apple-client/{folder}/") for p in paths):
+            return scope
     vision = "apps/apple-client/visionos-native/"
     # These views also compile into the iPad and Mac pilots respectively.
     shared = {vision + "Sources/Views/" + name for name in
@@ -58,6 +79,10 @@ def build_platforms(scope):
     # TestFlight and its unsigned rehearsal run the same two independent jobs.
     if scope == "vision":
         return ["device", "vision-checks"]
+    if scope == "ipad":
+        return ["ios-device", "ipad-checks"]
+    if scope == "macos":
+        return ["macos"]
     if scope == "simulator":
         return ["simulator"]
     if scope == "standard":
@@ -155,7 +180,7 @@ def prepare(target):
     versions = toolchain(inputs, target)[-1]
     key = library_key(target, Path(os.environ["PLANK_NATIVE_WORK"]), versions)
     with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
-        stream.write(f"libraries=native-apple-libraries-v1-{target}-{key}\n")
+        stream.write(f"libraries=native-apple-libraries-v2-{target}-{key}\n")
 
 
 def shared_checks(work):
@@ -204,47 +229,41 @@ def dependencies(target):
             transport = worker.submit(transport_check, work)
             shared_checks(work)
             transport.result()
-        return
+        if os.environ.get("PLANK_CHECKS_SCOPE") == "ipad-checks":
+            ipad_checks(work)
 
+
+def pilot_checks(work):
     shared_checks(work)
     run(["bash", CLIENT / "scripts/test-macos-native.sh", work / "mac-tests"])
     env = dict(os.environ, PLANK_RELAY_SODIUM_PREFIX=str(work / "install"))
     run(["bash", CLIENT / "scripts/test-macos-relay.sh", work / "relay-tests"], env=env)
+    ipad_checks(work)
+
+
+def ipad_checks(work):
     for name in ("zoom-policy", "zoom-input-integration", "finger-input", "automatic-image"):
         run([sys.executable, CLIENT / "ios-native/Tests" / f"run-{name}-checks.py",
              "--output", work / f"{name}-tests"])
 
 
-def collect_symbols(archive, generated, name="PLANK"):
-    executable = archive / "Products/Applications" / f"{name}.app" / name
-    symbols = archive / "dSYMs" / f"{name}.app.dSYM"
-    # CMake overrides DWARF_DSYM_FOLDER_PATH to its configuration directory.
-    # Xcode therefore generates symbols but does not copy them into .xcarchive.
-    if not symbols.exists():
-        require(generated.is_dir(), "CMake did not generate the required crash symbols")
-        symbols.parent.mkdir(exist_ok=True)
-        shutil.copytree(generated, symbols)
-    def uuids(path):
-        return set(re.findall(r"UUID: ([A-Fa-f0-9-]+) \(([^)]+)\)", output(["dwarfdump", "--uuid", path])))
-    expected = uuids(executable)
-    require(expected and expected == uuids(symbols), "Archive crash-symbol UUID mismatch")
-
-
-def record_artifact(receipt, artifact, executable):
-    # Xcode archives and ad-hoc staging can both rewrite the binary produced
-    # by the first compile. Identify the bytes in the downloadable bundle.
-    receipt["compiled_executable_sha256"] = receipt["executable_sha256"]
-    receipt["executable_sha256"] = sha(executable)
-    receipt["artifact"] = artifact.name
-    receipt["artifact_sha256"] = sha(artifact)
-
-
 def build(target):
+    if target != "macos":
+        return build_product(target)
+    # Test fixtures and the app only share read-only installed libraries.
+    # Their outputs are isolated. Never publish or save a cache on failure.
+    with ThreadPoolExecutor(max_workers=1) as worker:
+        checks = worker.submit(pilot_checks, Path(os.environ["PLANK_NATIVE_WORK"]))
+        build_product(target)
+        checks.result()
+
+
+def build_product(target):
     inputs = settings()
     work = Path(os.environ["PLANK_NATIVE_WORK"])
     destination = Path(os.environ["PLANK_NATIVE_ARTIFACTS"])
     destination.mkdir()
-    recipe("build", target)
+    recipe("archive" if target in ("device", "ios-device") else "build", target)
     receipt = json.loads((work / "application.json").read_text())
     require(receipt["source_commit"] == os.environ["EXPECTED_SOURCE_SHA"],
             "Native build used an unexpected PLANK commit")
@@ -257,21 +276,9 @@ def build(target):
         project = "PlankIPad" if ipad else "PlankVision"
         name = "PLANK iPad Pilot" if ipad else "PLANK"
         archive = work / f"{project}.xcarchive"
-        env = dict(os.environ, CARGO_HOME=str(work / "cargo"), CARGO_NET_OFFLINE="true",
-                   RUSTUP_TOOLCHAIN=inputs["toolchain"]["rust"], CARGO_PROFILE_RELEASE_STRIP="none")
-        run(["xcodebuild", "-project", work / "app-build" / f"{project}.xcodeproj", "-scheme", project,
-             "-configuration", "Release", "-destination", "generic/platform=" + ("iOS" if ipad else "visionOS"), "-archivePath", archive,
-             "archive", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY=", "DEVELOPMENT_TEAM="], env=env)
         executable = archive / "Products/Applications" / f"{name}.app" / name
-        require(executable.is_file(), "Archive application is absent")
-        from build import verify_app_version, verify_video_backend
-        verify_app_version(archive / "Products/Applications" / f"{name}.app/Info.plist",
-                           receipt["version"], receipt["build_number"])
-        verify_video_backend(executable)
-        collect_symbols(archive, work / "app-build" / f"Release-{TARGETS[target][0]}" / f"{name}.app.dSYM", name)
-        artifact = destination / f"{project}.xcarchive.tar.gz"
-        with tarfile.open(artifact, "w:gz") as stream:
-            stream.add(archive, arcname=archive.name)
+        require(receipt["executable_sha256"] == sha(executable), "Archive changed after verification")
+        artifact = package_archive(archive, destination)
     else:
         sdk = TARGETS[target][0]
         app = work / "app-build" / ("Release" if target == "macos" else "Release-" + sdk) / (

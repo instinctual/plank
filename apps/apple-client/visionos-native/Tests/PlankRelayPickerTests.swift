@@ -4,15 +4,8 @@
 // migration, persistence and status labels derived from observed state.
 // Trust-gate and malformed-link coverage stays in the existing suites.
 //
-// Build/run (assertions live; precondition survives -O):
-//   swiftc -Onone -DPLANK_TABLET_RELAY -parse-as-library \
-//     ../shared/Models/PlankDrawingHandoff.swift \
-//     ../shared/Services/PlankDrawingIdentityStore.swift \
-//     ../shared/Models/PlankRelayRegistry.swift \
-//     Tests/PlankRelayPickerTests.swift -o out && out
 import Foundation
 
-@main
 enum PlankRelayPickerTests {
     static let studio = "b4805f947954ddad8645c4a87d1bead9bcd2aceb3cacfa133dcdf10f1048191c"
     static let other = "6f830f05473e3b6d4654cce8a68af4a0d9c1f01e4701529d5f94eb4532f86b07"

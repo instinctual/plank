@@ -24,6 +24,7 @@ on:
       - 'apps/avp-relay/shared/archives/**'
       - 'apps/avp-relay/drawing/**'
       - 'apps/avp-relay/shared/registration/**'
+      - 'apps/avp-relay/shared/bluetooth/**'
       - 'apps/avp-relay/shared/pairing/confirm.*'
       - 'apps/avp-relay/shared/pairing/cpace.*'
       - 'apps/avp-relay/shared/pairing/pair_budget.*'
@@ -31,6 +32,7 @@ on:
       - '.github/workflows/apple-native.yml'
       - 'scripts/ci/apple-native.py'
       - 'scripts/ci/block-external-plank-fetches.sh'
+      - 'scripts/build/apple_archive.py'
   pull_request:
     branches: [main]
     paths: *native-inputs
@@ -69,6 +71,9 @@ env:
 
 jobs:
   policy:
+    permissions:
+      actions: read
+      contents: read
     outputs:
       platforms: ${{ steps.plan.outputs.platforms }}
     runs-on: ubuntu-26.04
@@ -88,6 +93,7 @@ jobs:
       - name: Select native builds
         id: plan
         env:
+          GH_TOKEN: ${{ github.token }}
           PLANK_NATIVE_SCOPE: ${{ inputs.testflight && 'vision' || inputs.scope || 'auto' }}
         run: python3 scripts/ci/apple-native.py plan
 
@@ -102,7 +108,7 @@ jobs:
       matrix:
         platform: ${{ fromJSON(needs.policy.outputs.platforms) }}
     env:
-      PLANK_NATIVE_PLATFORM: ${{ matrix.platform == 'vision-checks' && 'macos' || matrix.platform }}
+      PLANK_NATIVE_PLATFORM: ${{ endsWith(matrix.platform, '-checks') && 'macos' || matrix.platform }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -159,7 +165,8 @@ jobs:
       - name: Prepare libraries and run native policy tests
         env:
           PLANK_NATIVE_LIBRARY_HIT: ${{ steps.libraries.outputs.cache-hit }}
-          PLANK_VISION_CHECKS_ONLY: ${{ matrix.platform == 'vision-checks' }}
+          PLANK_CHECKS_SCOPE: ${{ matrix.platform }}
+          PLANK_VISION_CHECKS_ONLY: ${{ endsWith(matrix.platform, '-checks') }}
         run: python3 scripts/ci/apple-native.py dependencies
       - name: Save locked Cargo downloads
         if: ${{ github.event_name != 'pull_request' && steps.cargo.outputs.cache-hit != 'true' }}
@@ -170,7 +177,7 @@ jobs:
             ${{ env.PLANK_NATIVE_WORK }}/cargo/registry
             ${{ env.PLANK_NATIVE_WORK }}/cargo/git
       - name: Build and verify unsigned Release application
-        if: ${{ matrix.platform != 'vision-checks' }}
+        if: ${{ !endsWith(matrix.platform, '-checks') }}
         run: python3 scripts/ci/apple-native.py build
       - name: Save verified native libraries
         if: ${{ !inputs.testflight && inputs.scope != 'vision' && github.event_name != 'pull_request' && steps.libraries.outputs.cache-hit != 'true' }}
@@ -181,7 +188,7 @@ jobs:
             ${{ env.PLANK_NATIVE_WORK }}/install
             ${{ env.PLANK_NATIVE_WORK }}/dependencies.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ matrix.platform != 'vision-checks' }}
+        if: ${{ !endsWith(matrix.platform, '-checks') }}
         with:
           name: native-${{ matrix.platform }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ env.PLANK_NATIVE_ARTIFACTS }}/

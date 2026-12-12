@@ -42,7 +42,7 @@ set(PLANK_APPLE_DRAWING_SOURCES
     "${PLANK_APPLE_SHARED}/Models/PlankDrawingHandoff.swift"
     "${PLANK_APPLE_SHARED}/Models/PlankRelayRegistry.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankDrawingIdentityStore.swift"
-    "${PLANK_APPLE_SHARED}/Services/PlankDrawingL2CAPStream.swift"
+    "${PLANK_APPLE_SHARED}/../../avp-relay/shared/bluetooth/RelayL2CAPStream.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankPencilRelayReceiver.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankRelayApprovalRoutes.swift"
     "${PLANK_APPLE_SHARED}/Services/PlankRelayBluetoothTransport.swift"

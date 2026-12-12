@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """Build and verify the existing headset Setup app from the PLANK checkout."""
-import hashlib
 import json
 import os
 from pathlib import Path
 import platform
 import re
-import shutil
 import subprocess
 import sys
-import tarfile
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts/build"))
+from apple_archive import archive_device, package_archive, record_artifact, verify_unsigned
+
 RELAY = ROOT / "apps/avp-relay"
 APP = "PLANK AVP Relay"
 PROJECT = "PlankAVPRelay"
@@ -47,35 +47,22 @@ def build(target):
     env = dict(os.environ, PLANK_BUILD_BRANCH=branch, PLANK_AVP_RELAY_BUILD_NUMBER=number,
                PLANK_AVP_RELAY_BUILD_ROOT=str(work),
                PLANK_AVP_RELAY_CONFIGURATION="Debug" if target == "macos" else "Release")
+    if target == "device":
+        env["PLANK_AVP_CONFIGURE_ONLY"] = "1"
     run("bash", RELAY / "scripts/build-avp-relay.sh", target, env=env)
     if target != "device":
         return
     archive = work / (PROJECT + ".xcarchive")
-    run("xcodebuild", "-quiet", "-project", work / "device" / (PROJECT + ".xcodeproj"), "-scheme", PROJECT,
-        "-configuration", "Release", "-destination", "generic/platform=visionOS", "-archivePath", archive,
-        "archive", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY=", "DEVELOPMENT_TEAM=")
-    app = archive / "Products/Applications" / (APP + ".app")
+    app = archive_device(work / "device", PROJECT, "xros", APP, env)
     run(sys.executable, RELAY / "scripts/check-avp-relay-bundle.py", app, "--platform", "device", "--build-number", number)
-    signature = subprocess.run(["codesign", "-dv", "--verbose=4", str(app)], capture_output=True, text=True)
-    if signature.returncode == 0 and ("Signature=adhoc" not in signature.stderr or "Authority=" in signature.stderr):
-        raise RuntimeError("Public build contains a distribution or developer signature")
-    symbols = archive / "dSYMs" / (APP + ".app.dSYM")
-    if not symbols.exists():
-        symbols.parent.mkdir(exist_ok=True)
-        shutil.copytree(work / "device/Release-xros" / symbols.name, symbols)
+    verify_unsigned(app)
     run(sys.executable, RELAY / "scripts/check-avp-relay-symbols.py", archive)
     out = work / "artifacts"
     out.mkdir()
-    artifact = out / (archive.name + ".tar.gz")
-    with tarfile.open(artifact, "w:gz") as stream:
-        stream.add(archive, arcname=archive.name)
-    with artifact.open("rb") as stream:
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
-    with (app / APP).open("rb") as stream:
-        executable_digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    artifact = package_archive(archive, out)
     receipt = dict(parent_commit=revision, source_commit=revision, version=version, build_number=number,
-                   bundle_id=BUNDLE, platform="device", configuration="Release", signed=False,
-                   artifact=artifact.name, artifact_sha256=digest, executable_sha256=executable_digest)
+                   bundle_id=BUNDLE, platform="device", configuration="Release", signed=False)
+    record_artifact(receipt, artifact, app / APP)
     (out / "provenance.json").write_text(json.dumps(receipt, indent=2) + "\n")
 
 

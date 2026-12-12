@@ -28,7 +28,7 @@ final class RelayL2CAPStream: NSObject, @preconcurrency StreamDelegate {
     func open() async throws {
         try Task.checkCancellation()
         if let failure { throw failure }
-        guard !started else { throw RelaySetupError.invalidState }
+        guard !started else { throw PlankL2CAPError.invalidState }
         started = true
         try await withCheckedThrowingContinuation { continuation in
             opening = continuation
@@ -44,7 +44,7 @@ final class RelayL2CAPStream: NSObject, @preconcurrency StreamDelegate {
         try Task.checkCancellation()
         if let failure { throw failure }
         guard opened.count == 2, writing == nil, data.count <= 16384 else {
-            throw RelaySetupError.invalidState
+            throw PlankL2CAPError.invalidState
         }
         if data.isEmpty { return }
         try await withCheckedThrowingContinuation { continuation in
@@ -53,7 +53,7 @@ final class RelayL2CAPStream: NSObject, @preconcurrency StreamDelegate {
             sent = 0
             writeDeadline = Task { [weak self] in
                 do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                self?.close(RelaySetupError.timedOut)
+                self?.close(PlankL2CAPError.timedOut)
             }
             flush()
         }
@@ -62,7 +62,7 @@ final class RelayL2CAPStream: NSObject, @preconcurrency StreamDelegate {
     func receive() async throws -> Data {
         try Task.checkCancellation()
         if let failure { throw failure }
-        guard opened.count == 2, reading == nil else { throw RelaySetupError.invalidState }
+        guard opened.count == 2, reading == nil else { throw PlankL2CAPError.invalidState }
         if !received.isEmpty {
             let data = received
             received = Data()
@@ -102,9 +102,9 @@ final class RelayL2CAPStream: NSObject, @preconcurrency StreamDelegate {
         case .hasSpaceAvailable: flush()
         case .hasBytesAvailable: drain()
         case .errorOccurred:
-            close(stream.streamError ?? RelaySetupError.network("Bluetooth L2CAP stream failed."))
+            close(stream.streamError ?? PlankL2CAPError.network("Bluetooth L2CAP stream failed."))
         case .endEncountered:
-            close(RelaySetupError.network("Bluetooth L2CAP stream closed."))
+            close(PlankL2CAPError.network("Bluetooth L2CAP stream closed."))
         default: break
         }
     }
@@ -115,7 +115,7 @@ final class RelayL2CAPStream: NSObject, @preconcurrency StreamDelegate {
                 output.write(buffer.bindMemory(to: UInt8.self).baseAddress!.advanced(by: sent),
                              maxLength: pending.count - sent)
             }
-            if count < 0 { close(output.streamError ?? RelaySetupError.protocolError); return }
+            if count < 0 { close(output.streamError ?? PlankL2CAPError.protocolError); return }
             if count == 0 { return }
             sent += count
             if sent == pending.count {
@@ -132,7 +132,7 @@ final class RelayL2CAPStream: NSObject, @preconcurrency StreamDelegate {
         var buffer = [UInt8](repeating: 0, count: 4096)
         while input.hasBytesAvailable {
             let count = input.read(&buffer, maxLength: buffer.count)
-            if count < 0 { close(input.streamError ?? RelaySetupError.protocolError); return }
+            if count < 0 { close(input.streamError ?? PlankL2CAPError.protocolError); return }
             if count == 0 { return }
             let data = Data(buffer.prefix(count))
             if let waiter = reading {
@@ -140,7 +140,7 @@ final class RelayL2CAPStream: NSObject, @preconcurrency StreamDelegate {
                 waiter.resume(returning: data)
             } else {
                 guard received.count + count <= 16384 else {
-                    close(RelaySetupError.network("Bluetooth input is not being consumed.")); return
+                    close(PlankL2CAPError.network("Bluetooth input is not being consumed.")); return
                 }
                 received.append(data)
             }

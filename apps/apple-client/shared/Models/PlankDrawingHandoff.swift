@@ -8,31 +8,6 @@ import Foundation
 // Security and the relay C symbols so the standalone test harness can compile
 // it. Validation is pure: no socket, no Keychain, no Bonjour, no DNS.
 
-enum PlankDrawingHandoffContract {
-    static let revision = "plank-drawing-handoff-v1+r3"
-    static let scheme = "plank-vision"
-    static let host = "handoff"
-    static let path = "/v1"
-    static let parameter = "d"
-    static let maxURLBytes = 5490
-    static let maxEncodedCharacters = 5462
-    static let maxDecodedBytes = 4096
-    static let minDecodedBytes = 2
-    static let version = 1
-    static let protocolName = "pltr-raw-hid"
-    static let protocolVersion = 1
-    static let protocolRawHID = 1
-    static let protocolLinkTypeTCP = 2
-    static let minRoutes = 1
-    static let maxRoutes = 8
-    static let identityHexLength = 64
-    static let maxDisplayNameBytes = 64
-    static let maxRouteAddressBytes = 64
-    static let maxInterfaceBytes = 15
-    /// Contract §10.5: bounded, process-lifetime, non-persistent.
-    static let recentRequestIDCapacity = 16
-}
-
 // MARK: - Descriptor model
 
 enum PlankDrawingRouteKind: String, Equatable, Hashable {
@@ -760,42 +735,9 @@ enum PlankDrawingHandoffValidator {
 
     // MARK: Field checks
 
-    static func isCanonicalIdentity(_ text: String) -> Bool {
-        guard text.utf8.count == PlankDrawingHandoffContract.identityHexLength else {
-            return false
-        }
-        return text.utf8.allSatisfy {
-            ($0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9")) ||
-                ($0 >= UInt8(ascii: "a") && $0 <= UInt8(ascii: "f"))
-        }
-    }
-
-    static func isCanonicalRequestID(_ text: String) -> Bool {
-        let bytes = [UInt8](text.utf8)
-        guard bytes.count == 36 else { return false }
-        let hyphens = [8, 13, 18, 23]
-        for (offset, byte) in bytes.enumerated() {
-            if hyphens.contains(offset) {
-                guard byte == UInt8(ascii: "-") else { return false }
-                continue
-            }
-            let isDigit = byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")
-            let isLowerHex = byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "f")
-            guard isDigit || isLowerHex else { return false }
-        }
-        return true
-    }
-
-    static func isAcceptableDisplayName(_ text: String) -> Bool {
-        let byteCount = text.utf8.count
-        guard byteCount >= 1, byteCount <= PlankDrawingHandoffContract.maxDisplayNameBytes else {
-            return false
-        }
-        for scalar in text.unicodeScalars {
-            if scalar.value < 0x20 || scalar.value == 0x7F { return false }
-        }
-        return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
+    static func isCanonicalIdentity(_ text: String) -> Bool { PlankDrawingHandoffContract.isCanonicalIdentity(text) }
+    static func isCanonicalRequestID(_ text: String) -> Bool { PlankDrawingHandoffContract.isCanonicalRequestID(text) }
+    static func isAcceptableDisplayName(_ text: String) -> Bool { PlankDrawingHandoffContract.isAcceptableDisplayName(text) }
 
     private static func validateProtocol(_ value: PlankJSON) -> String? {
         guard let members = value.members else { return "drawingProtocol.type" }
@@ -900,7 +842,7 @@ enum PlankDrawingHandoffValidator {
 
         var interface: String?
         if let value = lookup["interface"] {
-            guard let text = value.stringValue, isAcceptableInterface(text) else {
+            guard let text = value.stringValue, PlankDrawingHandoffContract.isAcceptableInterface(text) else {
                 return .rejection("route.interface")
             }
             interface = text
@@ -918,18 +860,7 @@ enum PlankDrawingHandoffValidator {
         ))
     }
 
-    private static func isAcceptableInterface(_ text: String) -> Bool {
-        let bytes = [UInt8](text.utf8)
-        guard bytes.count >= 1,
-              bytes.count <= PlankDrawingHandoffContract.maxInterfaceBytes else { return false }
-        return bytes.allSatisfy { byte in
-            (byte >= UInt8(ascii: "A") && byte <= UInt8(ascii: "Z")) ||
-                (byte >= UInt8(ascii: "a") && byte <= UInt8(ascii: "z")) ||
-                (byte >= UInt8(ascii: "0") && byte <= UInt8(ascii: "9")) ||
-                byte == UInt8(ascii: ".") || byte == UInt8(ascii: "_") ||
-                byte == UInt8(ascii: "-")
-        }
-    }
+
 }
 
 // MARK: - Trust gate (contract §10)

@@ -21,29 +21,26 @@ jobs=${PLANK_BUILD_JOBS:-4}
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || { echo "Invalid PLANK_BUILD_JOBS" >&2; exit 2; }
 build_root=${PLANK_AVP_RELAY_BUILD_ROOT:-"$relay_root/build/avp-relay"}
 mkdir -p "$build_root/dependencies"
-archive=$(python3 "$relay_root/shared/archives/plank_archives.py" "$build_root/dependencies")
 # Include the complete fixed recipe as well as source and compiler/SDK inputs.
 sodium_recipe='-O2 --disable-shared --enable-static --disable-asm license-v1'
-fingerprint=$( { cat "$relay_root/shared/archives/libsodium.json"
+fingerprint=$( { cat "$relay_root/shared/archives/libsodium.json" "$relay_root/shared/archives/apple_sodium.py"
+                 xcrun --sdk "$sdk" --show-sdk-build-version
                  printf '%s\n' "$target" "$sdk_path" "$sdk_version" "$sodium_recipe";
                  xcrun --sdk "$sdk" clang --version; } | shasum -a 256 | cut -c1-20)
 dependency="$build_root/dependencies/sodium-$platform-$fingerprint"
 prefix="$dependency/install"
+if [[ ${2:-} == --cache-key ]]; then
+    echo "key=setup-sodium-v1-$platform-$fingerprint" >> "$GITHUB_OUTPUT"
+    echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+    exit 0
+fi
 if [[ -f "$prefix/.complete" ]]; then
     (cd "$prefix" && shasum -a 256 -c .complete)
 else
-    mkdir -p "$dependency/source" "$dependency/objects"
+    archive=$(python3 "$relay_root/shared/archives/plank_archives.py" "$build_root/dependencies")
+    mkdir -p "$dependency/source"
     tar -xzf "$archive" -C "$dependency/source" --strip-components=1
-    (
-        cd "$dependency/objects"
-        CC="$(xcrun --sdk "$sdk" --find clang)" \
-        CFLAGS="-O2 -target $target -isysroot $sdk_path" \
-        LDFLAGS="-target $target -isysroot $sdk_path" \
-        "$dependency/source/configure" --host=aarch64-apple-darwin \
-            --prefix="$prefix" --disable-shared --enable-static --disable-asm
-        make -j "$jobs"
-        make install
-    )
+    python3 "$relay_root/shared/archives/apple_sodium.py" "$dependency" "$jobs" "$sdk" "$target" "$sdk_path"
     mkdir -p "$prefix/share/licenses/libsodium"
     cp "$dependency/source/LICENSE" "$prefix/share/licenses/libsodium/LICENSE"
     (cd "$prefix" && shasum -a 256 lib/libsodium.a include/sodium.h include/sodium/*.h \
@@ -60,6 +57,7 @@ app_build="$build_root/$platform"
     -DPLANK_AVP_RELAY_BUILD_NUMBER="${PLANK_AVP_RELAY_BUILD_NUMBER:-1}" \
     -DPLANK_ENABLE_TRANSPORT_TESTING="${PLANK_ENABLE_TRANSPORT_TESTING:-ON}" \
     -DPLANK_SODIUM_PREFIX="$prefix"
+if [[ $platform == device && ${PLANK_AVP_CONFIGURE_ONLY:-0} == 1 ]]; then exit 0; fi
 configuration=${PLANK_AVP_RELAY_CONFIGURATION:-Debug}
 case "$configuration" in Debug|Release) ;; *) echo 'Expected Debug or Release' >&2; exit 2 ;; esac
 "$cmake_bin" --build "$app_build" --config "$configuration" --parallel "$jobs" -- -quiet CODE_SIGNING_ALLOWED=NO

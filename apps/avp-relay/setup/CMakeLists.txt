@@ -43,7 +43,7 @@ add_library(RelaySetupKit STATIC
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayBackgroundRefresh.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayBluetooth.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayBLEConnection.swift"
-    "${RELAY_ROOT}/apple/RelaySetupKit/RelayL2CAPStream.swift"
+    "${RELAY_ROOT}/shared/bluetooth/RelayL2CAPStream.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayTCPConnection.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayScanner.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/RelayDiscovery.swift"

@@ -4,6 +4,7 @@ import Foundation
 
 // Setup supplies a peripheral route hint; discovery never selects another Relay. The raw Noise
 // handshake must still authenticate the selected Relay's pinned public key.
+typealias PlankL2CAPError = PlankDrawingBluetoothError
 enum PlankDrawingBluetoothError: Error, LocalizedError {
     case invalidState, timedOut, protocolError
     case network(String)
@@ -80,7 +81,7 @@ private final class PlankDrawingBluetoothSession: NSObject,
     private var closed = false
     private var scanning = false
     private var channel: CBL2CAPChannel?
-    fileprivate var stream: PlankDrawingL2CAPStream?
+    fileprivate var stream: RelayL2CAPStream?
 
     init(identifier: UUID, ready: @escaping @Sendable () -> Void, failed: @escaping @Sendable (any Error) -> Void) {
         self.identifier = identifier; self.ready = ready; self.failed = failed
@@ -172,7 +173,7 @@ private final class PlankDrawingBluetoothSession: NSObject,
         guard !closed else { return }
         guard error == nil, let channel else { close(error ?? PlankDrawingBluetoothError.protocolError); return }
         self.channel = channel
-        let stream = PlankDrawingL2CAPStream(input: channel.inputStream, output: channel.outputStream,
+        let stream = RelayL2CAPStream(input: channel.inputStream, output: channel.outputStream,
                                            onFailure: { [weak self] in self?.close($0) })
         self.stream = stream
         Task { [weak self] in

@@ -72,10 +72,10 @@ public struct DrawingRoute: Equatable, Sendable {
 /// Bluetooth LE and is refused, because version 1 adds no Bluetooth drawing
 /// transport and the link type is bound into the Noise prologue.
 public struct DrawingProtocolDescriptor: Equatable, Sendable {
-    public static let name = "pltr-raw-hid"
-    public static let version = 1
-    public static let rawHID = 1
-    public static let linkType = 2
+    public static let name = PlankDrawingHandoffContract.protocolName
+    public static let version = PlankDrawingHandoffContract.protocolVersion
+    public static let rawHID = PlankDrawingHandoffContract.protocolRawHID
+    public static let linkType = PlankDrawingHandoffContract.protocolLinkTypeTCP
 
     public let name: String
     public let version: Int
@@ -219,13 +219,13 @@ public struct DrawingHandoffLink: Equatable, Sendable {
 }
 
 public enum DrawingHandoff {
-    public static let scheme = "plank-vision"
-    public static let host = "handoff"
-    public static let path = "/v1"
-    public static let parameter = "d"
-    static let maxDecodedBytes = 4096
-    static let maxEncodedCharacters = 5462
-    static let maxURLBytes = 5490
+    public static let scheme = PlankDrawingHandoffContract.scheme
+    public static let host = PlankDrawingHandoffContract.host
+    public static let path = PlankDrawingHandoffContract.path
+    public static let parameter = PlankDrawingHandoffContract.parameter
+    static let maxDecodedBytes = PlankDrawingHandoffContract.maxDecodedBytes
+    static let maxEncodedCharacters = PlankDrawingHandoffContract.maxEncodedCharacters
+    static let maxURLBytes = PlankDrawingHandoffContract.maxURLBytes
 
     // MARK: Entry point 2
 
@@ -373,8 +373,7 @@ public enum DrawingHandoff {
     /// Contract §5.1: exactly 64 lowercase hexadecimal characters.
     static func identity(_ value: HandoffJSON, member name: String) throws -> String {
         guard case let .string(text) = value else { throw reject("\(name).type") }
-        let utf8 = Array(text.utf8)
-        guard utf8.count == 64, utf8.allSatisfy({ ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) })
+        guard PlankDrawingHandoffContract.isCanonicalIdentity(text)
         else { throw reject("\(name).invalid") }
         return text
     }
@@ -432,8 +431,7 @@ public enum DrawingHandoff {
         guard let port = integer(portValue), (1...65535).contains(port) else { throw reject("route.port") }
         var interface: String?
         if let item = member("interface", members) {
-            guard case let .string(text) = item, (1...15).contains(text.utf8.count),
-                  text.utf8.allSatisfy(Self.interfaceByte) else { throw reject("route.interface") }
+            guard case let .string(text) = item, PlankDrawingHandoffContract.isAcceptableInterface(text) else { throw reject("route.interface") }
             interface = text
         }
         var kind: String?
@@ -443,11 +441,6 @@ public enum DrawingHandoff {
             kind = text
         }
         return DrawingRoute(address: address, port: UInt16(port), interface: interface, kind: kind)
-    }
-
-    private static func interfaceByte(_ byte: UInt8) -> Bool {
-        (byte >= 0x41 && byte <= 0x5a) || (byte >= 0x61 && byte <= 0x7a)
-            || (byte >= 0x30 && byte <= 0x39) || byte == 0x2e || byte == 0x5f || byte == 0x2d
     }
 
     private static func routeAddress(_ value: HandoffJSON) throws -> String {
@@ -599,20 +592,8 @@ public enum DrawingHandoff {
         return DrawingHandoffLink(url: url, requestID: requestID, payload: payload)
     }
 
-    static func isRequestID(_ value: String) -> Bool {
-        let groups = value.split(separator: "-", omittingEmptySubsequences: false)
-        guard groups.count == 5, groups.map(\.count) == [8, 4, 4, 4, 12] else { return false }
-        return groups.allSatisfy { group in
-            group.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || ($0 >= 0x61 && $0 <= 0x66) }
-        }
-    }
-
-    static func isDisplayName(_ value: String) -> Bool {
-        let utf8 = value.utf8.count
-        guard (1...64).contains(utf8) else { return false }
-        guard value.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value != 0x7f }) else { return false }
-        return !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
+    static func isRequestID(_ value: String) -> Bool { PlankDrawingHandoffContract.isCanonicalRequestID(value) }
+    static func isDisplayName(_ value: String) -> Bool { PlankDrawingHandoffContract.isAcceptableDisplayName(value) }
 
     /// Canonical unpadded base64url by construction: the bytes are encoded
     /// here, never decoded from a caller's string, so no pad bits survive.

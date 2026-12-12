@@ -10,9 +10,16 @@ import plistlib
 import re
 import subprocess
 import tarfile
+import sys
 
 from source_inputs import (CLIENT as REPOSITORY, ROOT, TRANSPORT, bundle_identifier,
                            manifest_digest, native_version, settings, verified_archive)
+
+
+sys.path.insert(0, str(ROOT / "scripts/build"))
+from apple_archive import archive_device, verify_unsigned
+import native_libraries
+import apple_sodium
 
 
 def digest(path):
@@ -135,10 +142,11 @@ def toolchain(inputs, target):
 
 
 def library_key(target, work, versions):
-    # The manifest pins archives and deployment targets.
-    # Installed pkg-config files also contain the absolute prefix.
-    identity = [target, str(work.resolve()), manifest_digest(), digest(Path(__file__)),
-                digest(Path(__file__).with_name("source_inputs.py")), versions]
+    # Keep the absolute install prefix, SDK and recipe in the key. Rust and
+    # the packaging script do not compile either of these two C libraries.
+    tools = {name: value for name, value in versions.items() if name != "rust"}
+    identity = [target, str(work.resolve()), manifest_digest(archives_only=True), tools,
+                digest(Path(native_libraries.__file__)), digest(Path(apple_sodium.__file__))]
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
 
 
@@ -156,17 +164,9 @@ def verify_libraries(args, versions):
 def dependencies(inputs, args):
     check_prepared(inputs, args)
     sdk, minimum, rust_target, flags, versions = toolchain(inputs, args.platform)
-    build = args.work / "dependencies-build"
-    require(not build.exists(), "Use a fresh work directory after a failed dependency build")
     prefix = args.work / "install"
-    prefix_flags = f"-ffile-prefix-map={args.work}=/build/apple-native -ffile-prefix-map={Path.home()}=/build/user"
-    env = dict(os.environ, RUSTUP_TOOLCHAIN=inputs["toolchain"]["rust"])
-    for name in ("SDKROOT", "MACOSX_DEPLOYMENT_TARGET", "XROS_DEPLOYMENT_TARGET", "IPHONEOS_DEPLOYMENT_TARGET",
-                 "CC", "CXX", "CFLAGS", "CPPFLAGS", "LDFLAGS", "LIBRARY_PATH",
-                 "CPATH", "C_INCLUDE_PATH", "CPLUS_INCLUDE_PATH", "PKG_CONFIG_PATH",
-                 "RUSTFLAGS", "CARGO_ENCODED_RUSTFLAGS", "RUSTC", "RUSTC_WRAPPER",
-                 "RUSTC_WORKSPACE_WRAPPER", "CARGO_BUILD_TARGET", "CARGO_NET_OFFLINE"):
-        env.pop(name, None)
+    env = native_libraries.clean_environment()
+    env["RUSTUP_TOOLCHAIN"] = inputs["toolchain"]["rust"]
     env["CARGO_HOME"] = str(args.work / "cargo")
     transport = TRANSPORT
     # Network acquisition is explicit; the application build below runs Cargo offline.
@@ -176,38 +176,13 @@ def dependencies(inputs, args):
         verify_libraries(args, versions)
         print("Verified installed native libraries for", args.platform, flush=True)
         return
-    build.mkdir()
-    prefix.mkdir()
-    opus = args.work / "source" / inputs["archives"]["opus"]["directory"]
-    opus_build = build / "opus"
-    cmake_args = ["cmake", "-S", opus, "-B", opus_build, "-G", "Ninja",
-                  "-DCMAKE_BUILD_TYPE=Release", f"-DCMAKE_INSTALL_PREFIX={prefix}",
-                  "-DCMAKE_OSX_ARCHITECTURES=arm64", f"-DCMAKE_OSX_SYSROOT={sdk}",
-                  f"-DCMAKE_OSX_DEPLOYMENT_TARGET={minimum}", f"-DCMAKE_C_FLAGS={prefix_flags}"]
-    if args.platform != "macos":
-        cmake_args += ["-DCMAKE_SYSTEM_NAME=" + ("iOS" if args.platform.startswith("ios-") else "visionOS")]
-    cmake_args += [f"-D{name}=OFF" for name in ("OPUS_BUILD_SHARED_LIBRARY", "OPUS_BUILD_PROGRAMS",
-                  "OPUS_BUILD_TESTING", "OPUS_DRED", "OPUS_OSCE", "OPUS_CUSTOM_MODES", "OPUS_FIXED_POINT")]
-    run(cmake_args + ["-DOPUS_ENABLE_FLOAT_API=ON"], env=env)
-    run(["cmake", "--build", opus_build, "--parallel", args.jobs], env=env)
-    run(["cmake", "--install", opus_build], env=env)
-    sodium = args.work / "source" / inputs["archives"]["sodium"]["directory"]
-    sodium_build = build / "sodium"
-    sodium_build.mkdir()
-    sodium_env = dict(env, CC=output(["xcrun", "--sdk", sdk, "--find", "clang"]),
-                      CFLAGS=f"-O2 {flags} {prefix_flags}", LDFLAGS=flags)
-    sodium_args = [sodium / "configure", "--host=aarch64-apple-darwin", f"--prefix={prefix}",
-                   "--disable-shared", "--enable-static"]
-    if args.platform == "macos":
-        sodium_args += ["--disable-asm"]
-    run(sodium_args, sodium_build, sodium_env)
-    run(["make", f"-j{args.jobs}"], sodium_build, sodium_env)
-    run(["make", "install"], sodium_build, sodium_env)
+    native_libraries.install(inputs, args, sdk, minimum, flags, env)
     check_prepared(inputs, args)
     (args.work / "dependencies.json").write_text(json.dumps({
         "key": library_key(args.platform, args.work, versions),
         "manifest_sha256": manifest_digest(), "platform": args.platform,
-        "recipe_sha256": digest(Path(__file__)),
+        "recipe_sha256": digest(Path(native_libraries.__file__)),
+        "sodium_recipe_sha256": digest(Path(apple_sodium.__file__)),
         "toolchain": versions, "prefix_inventory": tree_inventory(prefix)}, indent=2) + "\n")
 
 
@@ -270,24 +245,24 @@ def application(inputs, args):
                     f"-DPLANK_VISION_BUNDLE_ID={args.bundle_id}",
                     f"-DPLANK_BUILD_BRANCH={args.branch}"]
     run(command, env=env)
-    run(["cmake", "--build", build, "--config", args.configuration, "--parallel", args.jobs,
-         "--", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY=", "DEVELOPMENT_TEAM="], env=env)
-    app = build / (args.configuration if args.platform == "macos" else f"{args.configuration}-{sdk}") / (
-        "PLANK iPad Pilot.app" if args.platform.startswith("ios-") else
-        "PLANK Native Pilot.app" if args.platform == "macos" else "PLANK.app")
+    name = ("PLANK iPad Pilot" if args.platform.startswith("ios-") else
+            "PLANK Native Pilot" if args.platform == "macos" else "PLANK")
+    if args.stage == "archive":
+        require(args.configuration == "Release" and args.platform in ("device", "ios-device"),
+                "An archive requires a Release device target")
+        project = "PlankIPad" if args.platform == "ios-device" else "PlankVision"
+        app = archive_device(build, project, sdk, name, env)
+    else:
+        run(["cmake", "--build", build, "--config", args.configuration, "--parallel", args.jobs,
+             "--", "CODE_SIGNING_ALLOWED=NO", "CODE_SIGN_IDENTITY=", "DEVELOPMENT_TEAM="], env=env)
+        app = build / (args.configuration if args.platform == "macos" else f"{args.configuration}-{sdk}") / (name + ".app")
     require(app.is_dir(), "Expected app bundle is absent")
     verify_app_version(app / ("Contents/Info.plist" if args.platform == "macos" else "Info.plist"),
                        args.version, args.build_number)
-    executable = app / "Contents/MacOS/PLANK Native Pilot" if args.platform == "macos" else app / ("PLANK iPad Pilot" if args.platform.startswith("ios-") else "PLANK")
+    executable = app / "Contents/MacOS" / name if args.platform == "macos" else app / name
     require(executable.is_file(), "Expected app executable is absent")
     verify_video_backend(executable)
-    signature = subprocess.run(["codesign", "-dv", "--verbose=4", str(app)], capture_output=True, text=True)
-    # Apple Silicon linkers may emit ad-hoc Mach-O signatures without using a
-    # signing identity. Those are permitted; developer/distribution signing is not.
-    require(signature.returncode != 0 or ("Signature=adhoc" in signature.stderr
-            and "Authority=" not in signature.stderr), "Public build used a signing identity")
-    require(not (app / "_CodeSignature").exists() and not (app / "Contents/_CodeSignature").exists(),
-            "Public build unexpectedly has a signed resource envelope")
+    verify_unsigned(app)
     (args.work / "application.json").write_text(json.dumps({
         "source_commit": commit, "client_tree": client_tree, "protocol_header_blob": protocol_header,
         "manifest_sha256": manifest_digest(), "recipe_sha256": digest(Path(__file__)), "toolchain": versions,
@@ -299,7 +274,7 @@ def application(inputs, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("prepare", "verify", "deps", "build"))
+    parser.add_argument("stage", choices=("prepare", "verify", "deps", "build", "archive"))
     parser.add_argument("--platform", required=True, choices=("device", "simulator", "macos", "ios-device", "ios-simulator"))
     parser.add_argument("--work", type=Path, required=True)
     parser.add_argument("--cache", type=Path, help="Reusable checksum-verified release archives")
@@ -320,7 +295,7 @@ def main():
     args.cache = args.cache.expanduser().resolve() if args.cache else args.work.parent / "downloads"
     inputs = settings()
     {"prepare": prepare, "verify": check_prepared, "deps": dependencies,
-     "build": application}[args.stage](inputs, args)
+     "build": application, "archive": application}[args.stage](inputs, args)
 
 
 if __name__ == "__main__":

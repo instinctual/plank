@@ -9,14 +9,8 @@
 //   2. A conflicting stored pin is refused and the stored pin is NOT
 //      overwritten or removed.
 //
-// Build/run (assertions live; precondition survives -O):
-//   swiftc -Onone -DPLANK_TABLET_RELAY -parse-as-library \
-//     ../shared/Models/PlankDrawingHandoff.swift \
-//     ../shared/Services/PlankDrawingIdentityStore.swift \
-//     Tests/PlankDrawingTrustStateTests.swift -o out && out
 import Foundation
 
-@main
 enum PlankDrawingTrustStateTests {
     static let known = "b4805f947954ddad8645c4a87d1bead9bcd2aceb3cacfa133dcdf10f1048191c"
     static let other = "6f830f05473e3b6d4654cce8a68af4a0d9c1f01e4701529d5f94eb4532f86b07"

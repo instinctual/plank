@@ -230,6 +230,8 @@ class NativePolicyTests(unittest.TestCase):
             for target in native.TARGETS:
                 native.dependencies(target)
                 recipe.assert_called_with("deps", target)
+                with patch.object(native, "build_product"):
+                    native.build(target)
                 suite = native.CLIENT / "scripts/apple-native/test.sh"
                 self.assertEqual(sum(suite in call.args[0] for call in run.call_args_list),
                                  int(target == "macos"))
@@ -239,7 +241,30 @@ class NativePolicyTests(unittest.TestCase):
         self.assertIn("macos", native.build_platforms("full"))
         self.assertIn("needs: build", workflow.split("\n  testflight:\n")[1])
 
-    def test_automatic_vision_checks_preserve_shared_consumers(self):
+    def test_push_includes_cancelled_changes(self):
+        base, head = "a"*40, "b"*40
+        event = {"before": "c"*40, "ref": "refs/heads/feature"}
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY":"owner/repo"}), \
+             patch.object(native.subprocess, "run", return_value=Mock(returncode=0)), \
+             patch.object(native.subprocess, "check_output", side_effect=[
+                 json.dumps({"workflow_runs":[{"head_sha":base}]}),
+                 b"apps/apple-client/shared/Services/HostStore.swift\0apps/apple-client/visionos-native/Sources/View.swift\0"
+             ]) as calls:
+            self.assertEqual(native.automatic_scope(event, head), "standard")
+            self.assertIn(base, calls.call_args.args[0])
+        with patch.object(native, "tested_base", return_value=None):
+            self.assertEqual(native.automatic_scope(event, head), "standard")
+
+    def test_pilot_build_and_checks_fail_independently(self):
+        with patch.dict(os.environ, {"PLANK_NATIVE_WORK":"/tmp/fixture"}):
+            for failing in ("pilot_checks", "build_product"):
+                with patch.object(native, "pilot_checks"), patch.object(native, "build_product"):
+                    getattr(native, failing).side_effect = RuntimeError("failed check")
+                    with self.assertRaisesRegex(RuntimeError,"failed check"):
+                        native.build("macos")
+
+    @patch.object(native, "tested_base", return_value="a"*40)
+    def test_automatic_vision_checks_preserve_shared_consumers(self, tested_base):
         vision = "apps/apple-client/visionos-native/"
         view = vision + "Sources/Views/SettingsView.swift"
         base, head = "a" * 40, "b" * 40
@@ -254,13 +279,11 @@ class NativePolicyTests(unittest.TestCase):
                           "apps/apple-client/shared/Models/HostBookmark.swift", "unknown"):
                 with patch.object(native.subprocess, "check_output", return_value=f"{view}\0{extra}\0".encode()):
                     self.assertEqual(native.automatic_scope(event, head), "standard")
-        self.assertEqual(native.automatic_scope({}, head), "standard")
+        for folder, expected in (("apple-native", ["macos"]), ("ios-native", ["ios-device", "ipad-checks"])):
+            with patch.object(native.subprocess, "check_output", return_value=f"apps/apple-client/{folder}/Sources/Main.swift".encode()):
+                self.assertEqual(native.build_platforms(native.automatic_scope({}, head)), expected)
         with patch.object(native.subprocess, "check_output", side_effect=native.subprocess.CalledProcessError(1, "git")):
-            self.assertEqual(native.automatic_scope({"before": base}, head), "standard")
-        event = {"before": "0" * 40, "created": True, "ref": "refs/heads/vision",
-                 "repository": {"default_branch": "main"}}
-        with patch.object(native.subprocess, "check_output", side_effect=[base, view.encode()]):
-            self.assertEqual(native.automatic_scope(event, head), "vision")
+            self.assertEqual(native.automatic_scope({}, head), "standard")
         # A new shared view must receive the wider build even if it lives under Vision.
         for project in ("apple-native", "ios-native"):
             cmake = (native.CLIENT / project / "CMakeLists.txt").read_text()
@@ -269,7 +292,7 @@ class NativePolicyTests(unittest.TestCase):
                     self.assertEqual(native.automatic_scope({"before": base}, head), "standard", file)
 
     def test_simulators_are_only_selected_on_demand(self):
-        event = {"before": "a" * 40}
+        event = {"pull_request": {"base": {"sha": "a" * 40}}}
         for path in ("shared/Services/PlankCoreClient.swift", "ios-native/Sources/PlankIPadApp.swift",
                      "visionos-native/Sources/PlankVisionApp.swift"):
             with self.subTest(path=path), patch.object(
@@ -287,11 +310,11 @@ class NativePolicyTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             native.build_platforms("skip-tests")
         workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
-        self.assertIn("PLANK_VISION_CHECKS_ONLY: ${{ matrix.platform == 'vision-checks' }}", workflow)
-        self.assertIn("matrix.platform == 'vision-checks' && 'macos' || matrix.platform", workflow)
+        self.assertIn("PLANK_VISION_CHECKS_ONLY: ${{ endsWith(matrix.platform, '-checks') }}", workflow)
+        self.assertIn("endsWith(matrix.platform, '-checks') && 'macos' || matrix.platform", workflow)
         for marker in ("- name: Build and verify unsigned Release application", "- uses: actions/upload-artifact@"):
             step = workflow.split(marker, 1)[1].split("\n      - ", 1)[0]
-            self.assertIn("if: ${{ matrix.platform != 'vision-checks' }}", step)
+            self.assertIn("if: ${{ !endsWith(matrix.platform, '-checks') }}", step)
 
     def test_vision_checks_run_shared_suites_without_building_a_pilot(self):
         env = {"PLANK_NATIVE_WORK": "/tmp/native-fixture", "PLANK_VISION_CHECKS_ONLY": "true"}
@@ -323,7 +346,7 @@ class NativePolicyTests(unittest.TestCase):
     def test_imported_component_tests_are_mandatory_and_fail_closed(self):
         with patch.dict(os.environ, {"PLANK_NATIVE_WORK": "/tmp/native-fixture"}), \
                 patch.object(native, "recipe"), patch.object(native, "run") as run:
-            native.dependencies("macos")
+            native.pilot_checks(Path("/tmp/native-fixture"))
             commands = [list(map(str, call.args[0])) for call in run.call_args_list]
             for name in ("test-macos-native.sh", "test-macos-relay.sh", "run-pencil-image-checks.sh",
                          "test-apple-pencil.sh", "run-zoom-policy-checks.py", "run-zoom-input-integration-checks.py",
@@ -332,7 +355,7 @@ class NativePolicyTests(unittest.TestCase):
             run.reset_mock()
             run.side_effect = native.subprocess.CalledProcessError(1, "fixture")
             with self.assertRaises(native.subprocess.CalledProcessError):
-                native.dependencies("macos")
+                native.pilot_checks(Path("/tmp/native-fixture"))
             self.assertEqual(run.call_count, 1)
 
     def test_archive_receipt_identifies_staged_executable(self):
@@ -357,8 +380,9 @@ class NativePolicyTests(unittest.TestCase):
             generated = root / "PLANK iPad Pilot.app.dSYM"
             generated.mkdir()
             uuid = "UUID: AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE (arm64) fixture"
-            with patch.object(native, "output", return_value=uuid) as output:
-                native.collect_symbols(archive, generated, "PLANK iPad Pilot")
+            import apple_archive
+            with patch.object(apple_archive, "output", return_value=uuid) as output:
+                apple_archive.collect_symbols(archive, generated, "PLANK iPad Pilot")
                 self.assertEqual(output.call_args_list[0].args[0][-1],
                                  archive / "Products/Applications/PLANK iPad Pilot.app/PLANK iPad Pilot")
             self.assertTrue((archive / "dSYMs/PLANK iPad Pilot.app.dSYM").is_dir())
@@ -417,15 +441,16 @@ class NativePolicyTests(unittest.TestCase):
             generated = root / "PLANK.app.dSYM"
             generated.mkdir()
             uuid = "UUID: AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE (arm64) fixture"
-            with patch.object(native, "output", return_value=uuid):
-                native.collect_symbols(archive, generated)
+            import apple_archive
+            with patch.object(apple_archive, "output", return_value=uuid):
+                apple_archive.collect_symbols(archive, generated)
             self.assertTrue((archive / "dSYMs/PLANK.app.dSYM").is_dir())
-            with patch.object(native, "output", side_effect=[uuid, uuid.replace("AAAAAAAA", "FFFFFFFF")]):
+            with patch.object(apple_archive, "output", side_effect=[uuid, uuid.replace("AAAAAAAA", "FFFFFFFF")]):
                 with self.assertRaisesRegex(RuntimeError, "UUID mismatch"):
-                    native.collect_symbols(archive, generated)
-            with patch.object(native, "output", return_value=""):
+                    apple_archive.collect_symbols(archive, generated)
+            with patch.object(apple_archive, "output", return_value=""):
                 with self.assertRaisesRegex(RuntimeError, "UUID mismatch"):
-                    native.collect_symbols(archive, generated)
+                    apple_archive.collect_symbols(archive, generated)
 
     def test_external_eligibility_is_explicit_and_vision_only(self):
         for product in ("vision", "avp-relay"):

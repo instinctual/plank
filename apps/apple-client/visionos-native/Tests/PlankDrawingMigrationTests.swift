@@ -4,10 +4,7 @@ import Foundation
 // Harness 2: the additive, rollback-safe Keychain migration of contract §10.9,
 // driven by the shared migration fixtures.
 //
-//   swiftc -Onone -DPLANK_TABLET_RELAY -parse-as-library \
-//       shared/Models/PlankDrawingHandoff.swift \
-//       shared/Services/PlankDrawingIdentityStore.swift \
-//       visionos-native/Tests/PlankDrawingMigrationTests.swift -o <out> && <out>
+// Compiled together by scripts/apple-native/test.sh.
 //
 // `precondition`, never bare `assert`: -O strips `assert` entirely.
 
@@ -55,7 +52,6 @@ private struct MigrationFixture {
     let expectedIdentityIndexedAccount: String?
 }
 
-@main
 struct PlankDrawingMigrationTests {
     static func main() {
         let manifestData = try! Data(

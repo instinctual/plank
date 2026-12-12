@@ -4,10 +4,7 @@ import Foundation
 // Harness 1: app-link validation (entry point 3) plus the trust and lifecycle
 // outcomes of contract §10, driven entirely by the shared fixture files.
 //
-//   swiftc -Onone -DPLANK_TABLET_RELAY -parse-as-library \
-//       shared/Models/PlankDrawingHandoff.swift \
-//       shared/Services/PlankDrawingIdentityStore.swift \
-//       visionos-native/Tests/PlankDrawingHandoffTests.swift -o <out> && <out>
+// Compiled together by scripts/apple-native/test.sh.
 //
 // Assertions use `precondition`: Swift `assert` is stripped by -O, so an
 // assert-based suite can pass while checking nothing.
@@ -61,7 +58,6 @@ private let unknownDrawingIdentity =
 private let mismatchedDrawingIdentity =
     "6f830f05473e3b6d4654cce8a68af4a0d9c1f01e4701529d5f94eb4532f86b07"
 
-@main
 struct PlankDrawingHandoffTests {
     static func main() {
         let manifestData = try! Data(

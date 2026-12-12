@@ -2,7 +2,10 @@
 import Combine
 @preconcurrency import CoreBluetooth
 import Foundation
+
 import OSLog
+
+typealias PlankL2CAPError = RelaySetupError
 
 private let relayService = CBUUID(string: "462F3A10-7A31-4AB3-9E7F-C36AF495ECF0")
 private let relayPSM = CBUUID(string: "462F3A17-7A31-4AB3-9E7F-C36AF495ECF0")

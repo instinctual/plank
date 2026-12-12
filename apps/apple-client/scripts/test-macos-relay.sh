@@ -40,7 +40,7 @@ xcrun clang -O0 -Iapple-native/Bridge -c apple-native/Bridge/PlankMacRelayPermis
 xcrun swiftc -swift-version 6 -Onone -parse-as-library -import-objc-header apple-native/Bridge/PlankMacRelay.h \
     -Xcc -include -Xcc apple-native/Bridge/PlankMacSetup.h \
     -Xcc -include -Xcc apple-native/Tests/PlankMacRelaySocketFixture.h \
-    apple-native/Sources/PlankMacRelayHost.swift apple-native/Sources/PlankMacRelayUSBInventory.swift shared/Models/PlankDrawingHandoff.swift \
+    apple-native/Sources/PlankMacRelayHost.swift apple-native/Sources/PlankMacRelayUSBInventory.swift ../avp-relay/shared/registration/DrawingHandoffContract.swift shared/Models/PlankDrawingHandoff.swift \
     apple-native/Tests/PlankMacRelaySocketTests.swift "$out/worker.o" "$out/relay.o" "$out/permission.o" \
     "$out/setup.a" "$out/raw.a" "$sodium/lib/libsodium.a" -lc++ -framework IOKit -o "$out/relay-socket"
 "$out/relay-socket"
