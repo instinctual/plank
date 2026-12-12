@@ -260,7 +260,7 @@ pen capability only when the workstation advertises support.
   Pencil samples to `PlankNormalizedPen`: hover/contact/up/cancel/leave,
   normalized position, pressure or hover distance, tilt and tilt direction.
   Its `rotation` is tilt direction, not Pencil barrel roll.
-- `shared/Services/PlankCoreClient.swift` already sends those
+- `shared/Session/PlankCoreClient.swift` already sends those
   packets to the workstation. It currently refuses normalized pen when a raw
   Relay is selected. Add an explicit source/capability distinction; do not
   relax that guard for every Relay.

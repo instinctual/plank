@@ -90,7 +90,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         # No Content-Length. Enforce the limit during transfer, before XML parsing.
         padding = b" " * 65536 if self.server.mode == "large" else b""
-        self.wfile.write(b'<root status_code="200"><PlankAuth>1</PlankAuth>' + padding + b'</root>')
+        features = b""
+        if self.server.mode in ("handoff", "mac-resume"):
+            features += b"<PlankFeatureFlags>7897201</PlankFeatureFlags>"
+        if self.server.mode in ("handoff", "mac-resume", "linux-resume"):
+            features += b"<PlankSleepResume>1</PlankSleepResume>"
+        self.wfile.write(b'<root status_code="200"><PlankAuth>1</PlankAuth>' + features + padding + b'</root>')
 
     def do_POST(self):
         self.server.received.append((self.path, "Authorization" in self.headers))
@@ -109,6 +114,31 @@ class Handler(BaseHTTPRequestHandler):
             token = "A" * 43 + "=" if self.server.mode == "mac-resume" else "b" * 64
             reply = ({"state": "busy"} if attempt == 2 else
                      {"state": "authenticated", "session_token": token})
+        elif self.path == "/plank/negotiate":
+            reply = json.loads(body)
+            reply["features"] = {key: offers[0] for key, offers in reply["features"].items()}
+            reply["launch_schema"] = 7
+        elif self.path == "/plank/display":
+            display = json.loads(body)
+            if display["width"] != 1920 or display["height"] != 1080:
+                self.send_error(400)
+                return
+            self.server.capture = {
+                "id": "screen", "width": 1920, "height": 1080,
+                "logical_bounds": {"x": 0, "y": 0, "width": 1920, "height": 1080},
+                "encoding_profile": {"capture_source": "screencapturekit", "encoder_backend": "videotoolbox",
+                    "encoding_mode": "hevc-10-444-videotoolbox", "codec": "hevc", "profile": "rext", "bit_depth": 10,
+                    "chroma": "4:4:4", "matrix": "bt709", "range": "full", "rgb_identity": False,
+                    "primaries": "bt709", "transfer": "srgb"}}
+            reply = {"schema_version": 13, "feature_flags": 7897201, "capture": self.server.capture,
+                     "generation": "01020304-1111-4444-8888-000000000001"}
+        elif self.path == "/plank/launch":
+            reply = json.loads(body)
+            if reply["max_udp_payload_size"] != 1344 or len(reply.pop("sleep_resume_v1", "")) != 64:
+                self.send_error(400)
+                return
+            reply.update(state="connecting", udp_port=self.server.server_port,
+                         capture=self.server.capture, transport_token="A" * 43 + "=", wake_ticket="B" * 42 + "A=")
         elif self.path == "/plank/auth/start":
             reply = {"state": "challenge", "conversation_id": "fixture", "messages": [{"style": 1}]}
             self.server.context = self.server.after_username
@@ -152,6 +182,8 @@ def main(executable):
             server.mode, server.received = mode, []
             server.context, server.next_context, server.after_username = initial, next_context, after_username
             server.expected = [(path, False) for path in paths]
+            if mode == "handoff":
+                server.expected += [("/plank/" + operation, True) for operation in ("negotiate", "display", "launch")]
             Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
             stack.callback(server.shutdown)
             servers.append(server)

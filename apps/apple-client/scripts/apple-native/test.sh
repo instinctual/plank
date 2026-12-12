@@ -26,18 +26,18 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
 "$output/window-size"
 xcrun --sdk macosx swiftc -Onone -parse-as-library \
     "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
-    "$vision/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration"
+    "$shared/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration"
 PLANK_HANDOFF_FIXTURES="$repo/../avp-relay/tests/fixtures/plank-drawing-handoff-v1" "$output/drawing-registration"
 xcrun --sdk macosx clang++ -std=c++17 -Wall -Wextra -Werror \
     -I"$repo/../../protocol/plank-transport/include" -I"$repo/../client/app/streaming/video" \
     -c "$shared/Bridge/PlankVideoSamples.cpp" -o "$output/video-samples.o"
 # Exercise the shared bookmark limits in this Mac-hosted session suite.
-xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_NATIVE_VIDEO -DPLANK_VISION_SESSION_TESTS \
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library -DPLANK_VISION_SESSION_TESTS \
     -import-objc-header "$shared/Bridge/PlankVideoSamples.h" "$output/video-samples.o" -lc++ \
-    "$shared/Models/PlankStreamRequest.swift" "$shared/Services/PlankHardwareVideoDecoder.swift" \
-    "$shared/Services/HostStore.swift" \
-    "$shared/Models/HostBookmark.swift" "$shared/Services/PlankHostTrust.swift" \
-    "$shared/Services/PlankHTTPError.swift" "$shared/Session/PlankMacHost.swift" \
+    "$shared/Session/PlankStreamRequest.swift" "$shared/Video/PlankHardwareVideoDecoder.swift" "$shared/Video/PlankVideoProbe.swift" \
+    "$shared/Bookmarks/HostStore.swift" \
+    "$shared/Bookmarks/HostBookmark.swift" "$shared/Authentication/PlankHostTrust.swift" \
+    "$shared/Networking/PlankHTTPError.swift" "$shared/Session/PlankMacHost.swift" \
     "$shared/Session/PlankSessionRecovery.swift" "$shared/Tests/PlankSessionTests.swift" \
     -o "$output/vision-session"
 "$output/vision-session"
@@ -45,80 +45,81 @@ xcrun --sdk macosx clang++ -std=c++17 -Wall -Wextra -Werror \
     "$shared/Bridge/PlankVisionMeter.cpp" "$vision/Tests/test_vision_meter.cpp" -o "$output/vision-meter"
 "$output/vision-meter"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$shared/Services/PlankTimingCapture.swift" \
+    "$shared/Video/PlankTimingCapture.swift" \
     "$shared/Video/PlankVideoMetrics.swift" "$vision/Sources/PlankSessionToolbar.swift" "$vision/Tests/PlankSessionToolbarTests.swift" \
     -o "$output/vision-toolbar"
 "$output/vision-toolbar"
 MACOSX_DEPLOYMENT_TARGET=26.7 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$shared/Models/HostBookmark.swift" "$shared/Services/HostStore.swift" \
-    "$shared/Services/PlankBookmarkStatus.swift" "$shared/Services/PlankRelayWake.swift" \
+    "$shared/Bookmarks/HostBookmark.swift" "$shared/Bookmarks/HostStore.swift" \
+    "$shared/Bookmarks/PlankBookmarkStatus.swift" "$shared/Bookmarks/PlankRelayWake.swift" \
     "$shared/Tests/PlankBookmarkStatusTests.swift" "$shared/Tests/PlankRelayWakeTests.swift" \
     -o "$output/native-bookmarks"
 python3 "$shared/Tests/run-wake-checks.py" "$output/native-bookmarks"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$shared/Models/HostBookmark.swift" "$shared/Models/PlankTopologyDecoder.swift" \
-    "$shared/Models/PlankAudioFormat.swift" "$shared/Services/PlankHTTPError.swift" \
-    "$shared/Services/PlankHostTrust.swift" "$shared/Services/PlankHTTPClient.swift" "$shared/Session/PlankMacHost.swift" \
-    "$shared/Services/PlankBookmarkStatus.swift" "$shared/Session/PlankSessionRecovery.swift" \
+    "$shared/Bookmarks/HostBookmark.swift" "$shared/Session/PlankTopologyDecoder.swift" \
+    "$shared/Audio/PlankAudioFormat.swift" "$shared/Networking/PlankHTTPError.swift" \
+    "$shared/Authentication/PlankHostTrust.swift" "$shared/Networking/PlankHTTPClient.swift" "$shared/Session/PlankMacHost.swift" \
+    "$shared/Bookmarks/PlankBookmarkStatus.swift" "$shared/Session/PlankSessionRecovery.swift" \
     "$shared/Tests/PlankServerInfoTests.swift" \
     -o "$output/server-info"
 python3 "$shared/Tests/run-server-info-checks.py" "$output/server-info"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$shared/Models/HostBookmark.swift" "$shared/Services/PlankHostTrust.swift" \
+    "$shared/Bookmarks/HostBookmark.swift" "$shared/Authentication/PlankHostTrust.swift" \
     "$shared/Tests/PlankHostTrustTests.swift" -o "$output/host-trust"
 "$output/host-trust"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$shared/Models/HostBookmark.swift" "$shared/Services/PlankLiveBitrate.swift" \
-    "$vision/Tests/PlankLiveBitrateTests.swift" -o "$output/live-bitrate"
+    "$shared/Bookmarks/HostBookmark.swift" "$shared/Video/PlankLiveBitrate.swift" \
+    "$shared/Tests/PlankLiveBitrateTests.swift" -o "$output/live-bitrate"
 "$output/live-bitrate"
 # Exercise approval, stored identities and reconnects against the shared
 # fixtures without opening a real Keychain or starting a drawing session.
 xcrun --sdk macosx swiftc -Onone -parse-as-library -DPLANK_TABLET_RELAY \
     "$registration/DrawingHandoffContract.swift" \
-    "$shared/Models/PlankDrawingHandoff.swift" "$shared/Models/PlankRelayRegistry.swift" \
-    "$shared/Services/PlankDrawingIdentityStore.swift" \
-    "$vision/Tests/Plank"{DrawingHandoff,DrawingMigration,DrawingTrustState,RelayPicker,RelayTransport}Tests.swift \
+    "$shared/Relay/PlankDrawingHandoff.swift" "$shared/Relay/PlankRelayRegistry.swift" \
+    "$shared/Relay/PlankDrawingIdentityStore.swift" \
+    "$shared/Tests/Plank"{DrawingHandoff,DrawingMigration,DrawingTrustState,RelayPicker,RelayTransport}Tests.swift \
     "$shared/Tests/PlankDrawingTests.swift" -o "$output/drawing"
 "$output/drawing"
-for name in Presentation MouseCapture ControlReceiver SessionStartupDeadline WacomPreflight TabletInputPolicy SessionFocus VideoDecoderRecovery RelayApprovalRoutes; do
-    command=(xcrun --sdk macosx swiftc -Onone -parse-as-library
-        "$shared/Services/Plank${name}.swift")
-    if [[ $name == SessionStartupDeadline ]]; then
-        command+=(-swift-version 6 "$shared/Services/PlankHTTPError.swift")
-    fi
-    if [[ $name == VideoDecoderRecovery ]]; then
-        command+=("$shared/Services/PlankHardwareVideoDecoder.swift")
-    fi
-    command+=("$vision/Tests/Plank${name}Tests.swift" -o "$output/$name")
+for suite in Video/Presentation Input/MouseCapture Session/ControlReceiver Session/SessionStartupDeadline \
+             Input/WacomPreflight Input/TabletInputPolicy Session/SessionFocus Video/VideoDecoderRecovery \
+             Relay/RelayApprovalRoutes Relay/RelayWriteQueue Audio/AudioFormat Audio/AudioLevel; do
+    name=${suite#*/}
+    command=(xcrun --sdk macosx swiftc -Onone -parse-as-library "$shared/${suite%/*}/Plank${name}.swift")
+    case "$name" in
+        SessionStartupDeadline) command+=(-swift-version 6 "$shared/Networking/PlankHTTPError.swift") ;;
+        VideoDecoderRecovery) command+=(-swift-version 6 "$shared/Video/PlankHardwareVideoDecoder.swift") ;;
+        RelayWriteQueue) command+=(-swift-version 6 "$shared/Relay/PlankRelayConnectionTiming.swift") ;;
+        WacomPreflight|TabletInputPolicy) command+=(-swift-version 6) ;;
+    esac
+    command+=("$shared/Tests/Plank${name}Tests.swift" -o "$output/$name")
     "${command[@]}"
     "$output/$name"
 done
-for name in AudioFormat AudioLevel; do
-    xcrun --sdk macosx swiftc -Onone -parse-as-library \
-        "$shared/Models/Plank${name}.swift" \
-        "$vision/Tests/Plank${name}Tests.swift" -o "$output/$name"
-    "$output/$name"
-done
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$shared/Models/HostBookmark.swift" \
-    "$shared/Models/PlankBookmarkDraft.swift" \
+    "$shared/Bookmarks/HostBookmark.swift" "$shared/Bookmarks/HostStore.swift" \
+    "$shared/Session/PlankStreamRequest.swift" "$shared/Tests/PlankStreamBitrateTests.swift" \
+    -o "$output/stream-bitrate"
+"$output/stream-bitrate"
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    "$shared/Bookmarks/HostBookmark.swift" \
+    "$shared/Bookmarks/PlankBookmarkDraft.swift" \
     "$shared/Tests/PlankBookmarkSessionPolicyTests.swift" -o "$output/bookmark-session"
 "$output/bookmark-session"
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$shared/Models/HostBookmark.swift" \
-    "$shared/Models/PlankDesktopCanvas.swift" \
-    "$shared/Models/PlankTopologyDecoder.swift" \
-    "$shared/Models/PlankStreamRequest.swift" \
-    "$shared/Services/HostStore.swift" \
-    "$vision/Tests/PlankDesktopCanvasTests.swift" -o "$output/desktop-canvas"
+    "$shared/Bookmarks/HostBookmark.swift" \
+    "$shared/Video/PlankDesktopCanvas.swift" \
+    "$shared/Session/PlankTopologyDecoder.swift" \
+    "$shared/Session/PlankStreamRequest.swift" \
+    "$shared/Bookmarks/HostStore.swift" \
+    "$shared/Tests/PlankDesktopCanvasTests.swift" -o "$output/desktop-canvas"
 "$output/desktop-canvas" "$repo/apple-native/Tests/Fixtures/output-topology-v13.json"
 xcrun --sdk macosx clang "$shared/Bridge/PlankRawHidFrame.c" \
     "$vision/Tests/test_raw_hid_frame.c" -o "$output/raw-hid-frame"
 "$output/raw-hid-frame"
 printf 'Native pure policy and raw frame checks passed.\n'
 xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
-    "$shared/Services/PlankInputQueue.swift" "$shared/Input/PlankControlKeyOwnership.swift" \
-    "$vision/Tests/PlankInputPressureTests.swift" -o "$output/input-pressure"
+    "$shared/Input/PlankInputQueue.swift" "$shared/Input/PlankControlKeyOwnership.swift" \
+    "$shared/Tests/PlankInputPressureTests.swift" -o "$output/input-pressure"
 "$output/input-pressure"
 for suite in PlankRawHidSessionBridgeTests PlankControlBridgeTests PlankPenBridgeTests; do
     xcrun --sdk macosx clang -std=c11 -D_DARWIN_C_SOURCE -DPLANK_NATIVE_TRANSPORT=1 \

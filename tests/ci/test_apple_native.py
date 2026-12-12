@@ -162,7 +162,7 @@ class NativePolicyTests(unittest.TestCase):
     def test_shared_sources_and_registration_vectors(self):
         shared = native.CLIENT / "shared"
         manifest = (shared / "Sources.cmake").read_text()
-        names = re.findall(r'"\$\{PLANK_APPLE_SHARED\}/([^"]+)"', manifest)
+        names = re.findall(r'^\s*"\$\{PLANK_APPLE_SHARED\}/([^"]+)"', manifest, re.MULTILINE)
         self.assertEqual(len(names), len(set(names)))
         self.assertTrue(all((shared / name).is_file() for name in names))
         relay = ROOT / 'apps/avp-relay'
@@ -174,12 +174,12 @@ class NativePolicyTests(unittest.TestCase):
         for model in ('DrawingRegistrationRequest.swift', 'DrawingRegistrationReceipt.swift'):
             self.assertTrue((registration / model).is_file())
             self.assertIn(model, (registration / 'Sources.cmake').read_text())
-            self.assertFalse((shared / 'Models' / model).exists())
+            self.assertFalse(list(shared.rglob(model)))
             self.assertFalse((relay / 'apple/RelaySetupKit' / model).exists())
-        source_files = {p.relative_to(shared).as_posix() for name in ("Models", "Services", "Views")
-                        for p in (shared / name).glob("*.swift")}
-        self.assertEqual(source_files - set(names),
-                         {"Services/PlankMouseCapture.swift", "Views/PlankPencilRelaySettings.swift"})
+        # Check every production Swift source, including newly extracted groups.
+        source_files = {p.relative_to(shared).as_posix() for p in shared.glob("*/*.swift")
+                        if p.parent != shared / "Tests"}
+        self.assertEqual(source_files, {n for n in names if n.endswith(".swift") and not n.startswith("..")})
         for target in ("ios-native", "visionos-native", "apple-native"):
             source = (native.CLIENT / target / "CMakeLists.txt").read_text()
             self.assertIn("plank_link_native_transport(", source)
@@ -251,7 +251,7 @@ class NativePolicyTests(unittest.TestCase):
              patch.object(native.subprocess, "run", return_value=Mock(returncode=0)), \
              patch.object(native.subprocess, "check_output", side_effect=[
                  json.dumps({"workflow_runs":[{"head_sha":base}]}),
-                 b"apps/apple-client/shared/Services/HostStore.swift\0apps/apple-client/visionos-native/Sources/View.swift\0"
+                 b"apps/apple-client/shared/Bookmarks/HostStore.swift\0apps/apple-client/visionos-native/Sources/View.swift\0"
              ]) as calls:
             self.assertEqual(native.automatic_scope(event, head), "standard")
             self.assertIn(base, calls.call_args.args[0])
@@ -279,7 +279,7 @@ class NativePolicyTests(unittest.TestCase):
             for extra in ("packaging/VERSION", vision + "PrivacyInfo.xcprivacy",
                           "apps/apple-client/shared/Video/PlankMetalVideoView.swift",
                           "apps/apple-client/shared/Views/PlankPencilRelaySettings.swift",
-                          "apps/apple-client/shared/Models/HostBookmark.swift", "unknown"):
+                          "apps/apple-client/shared/Bookmarks/HostBookmark.swift", "unknown"):
                 with patch.object(native.subprocess, "check_output", return_value=f"{view}\0{extra}\0".encode()):
                     self.assertEqual(native.automatic_scope(event, head), "standard")
         for folder, expected in (("apple-native", ["macos"]), ("ios-native", ["ios-device", "ipad-checks"])):
@@ -296,7 +296,7 @@ class NativePolicyTests(unittest.TestCase):
 
     def test_simulators_are_only_selected_on_demand(self):
         event = {"pull_request": {"base": {"sha": "a" * 40}}}
-        for path in ("shared/Services/PlankCoreClient.swift", "ios-native/Sources/PlankIPadApp.swift",
+        for path in ("shared/Session/PlankCoreClient.swift", "ios-native/Sources/PlankIPadApp.swift",
                      "visionos-native/Sources/PlankVisionApp.swift"):
             with self.subTest(path=path), patch.object(
                     native.subprocess, "check_output", return_value=f"apps/apple-client/{path}\0".encode()):

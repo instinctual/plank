@@ -63,6 +63,7 @@ import Foundation
             precondition(state.take(now: request) == nil)
             var expired = state
             precondition(expired.launchWhenActive(now: end) == nil)
+            precondition(expired.signInMessage(now: end).contains("approval expired"))
             precondition(state.launchWhenActive(now: request.advanced(by: .seconds(1))) == setup)
             precondition(state.launchWhenActive(now: request) == nil)
         }

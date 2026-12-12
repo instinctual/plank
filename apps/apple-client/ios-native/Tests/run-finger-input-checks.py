@@ -116,8 +116,8 @@ def main():
     output = args.output or pathlib.Path(tempfile.mkdtemp(prefix="plank-finger-input-"))
     output.mkdir(parents=True, exist_ok=True)
     source = (REPO / "ios-native/Sources/PlankIPadInput.swift").read_text()
-    queue = (REPO / "shared/Services/PlankInputQueue.swift").read_text()
-    bookmark = (REPO / "shared/Models/HostBookmark.swift").read_text()
+    queue = (REPO / "shared/Input/PlankInputQueue.swift").read_text()
+    bookmark = (REPO / "shared/Bookmarks/HostBookmark.swift").read_text()
     markers = ["func clearContact()", "func clearPointerContact()", "func retireDirectContact()",
                "fileprivate func updateRemoteContact()", "private func beginHand(",
                "private func moveHand(", "private func endHand(",
@@ -149,8 +149,8 @@ def main():
     receipt = {"status":"PASS" if result.returncode == 0 else "FAIL", "exitCode":result.returncode,
         "stdout":result.stdout, "command":command,
         "sources":{path:hashlib.sha256((REPO / path).read_bytes()).hexdigest() for path in inputs + [
-            "ios-native/Sources/PlankIPadInput.swift", "shared/Services/PlankInputQueue.swift",
-            "shared/Models/HostBookmark.swift", "ios-native/Tests/run-finger-input-checks.py"]},
+            "ios-native/Sources/PlankIPadInput.swift", "shared/Input/PlankInputQueue.swift",
+            "shared/Bookmarks/HostBookmark.swift", "ios-native/Tests/run-finger-input-checks.py"]},
         "exactExtracts": {marker:hashlib.sha256(body.encode()).hexdigest() for marker, body in zip(markers,bodies)},
         "routerExtractSHA256":hashlib.sha256(declaration(source,"@MainActor final class PlankIPadInputRouter:").encode()).hexdigest(),
         "limitations":["UITouch/UIEvent/recognizer delivery and view hierarchy are stand-ins; genuine OS palm/cancellation delivery is not established.",

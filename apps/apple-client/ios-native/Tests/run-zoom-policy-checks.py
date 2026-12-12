@@ -20,8 +20,8 @@ def main():
     args = parser.parse_args()
     output = args.output or pathlib.Path(tempfile.mkdtemp(prefix="plank-zoom-policy-"))
     output.mkdir(parents=True, exist_ok=True)
-    shared = ["shared/Models/HostBookmark.swift",
-              "shared/Services/PlankInputQueue.swift",
+    shared = ["shared/Bookmarks/HostBookmark.swift",
+              "shared/Input/PlankInputQueue.swift",
               "shared/Input/PlankControlKeyOwnership.swift",
               "ios-native/Sources/PlankIPadInputPolicy.swift",
               "shared/Input/PlankKeyboardMapping.swift",

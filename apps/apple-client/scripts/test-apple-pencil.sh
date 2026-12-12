@@ -16,7 +16,7 @@ cd "$root"
 shared=shared/Input
 raw="$root/../avp-relay/drawing/src"
 prefix="$work/install"
-queue=shared/Services/PlankInputQueue.swift
+queue=shared/Input/PlankInputQueue.swift
 common=("$queue" "$shared/PlankControlKeyOwnership.swift"
     "$shared/PlankPencilModifiers.swift" "$shared/PlankPencilRelayWire.swift")
 swift=(xcrun --sdk macosx swiftc -swift-version 6 -strict-concurrency=complete -Onone -parse-as-library)

@@ -21,8 +21,7 @@ add_executable(PlankVision MACOSX_BUNDLE
     Sources/PlankVisionApp.swift
     Sources/PlankSessionToolbar.swift
     Sources/PlankWindowSize.swift
-    ../shared/Input/PlankControlKeyOwnership.swift
-    ${PLANK_APPLE_SHARED}/Services/PlankMouseCapture.swift
+    ${PLANK_APPLE_HEADSET_SOURCES}
     Sources/Views/AddHostView.swift
     Sources/Views/HostBrowserView.swift
     Sources/Views/HostDetailView.swift
@@ -35,10 +34,6 @@ add_executable(PlankVision MACOSX_BUNDLE
     Sources/Views/SettingsView.swift
     PrivacyInfo.xcprivacy
 )
-# Keep the bounded pixel conversion optimized in the normal Debug recipe.
-# Other application sources retain their existing build configuration.
-set_source_files_properties(${PLANK_APPLE_SHARED}/Bridge/PlankPencilImageConversion.c PROPERTIES
-    COMPILE_OPTIONS "-O2;-fno-fast-math;-ffp-contract=off")
 set_source_files_properties(PrivacyInfo.xcprivacy PROPERTIES MACOSX_PACKAGE_LOCATION "Resources")
 
 # visionOS requires a layered app icon. Render the existing PLANK artwork into
@@ -79,22 +74,12 @@ if(PLANK_RELAY_SODIUM_PREFIX)
     target_include_directories(PlankVision PRIVATE ../shared/Input)
     target_sources(PlankVision PRIVATE
         ${PLANK_APPLE_DRAWING_SOURCES}
-        ../shared/Input/PlankPencilCrypto.c
-        ../shared/Input/PlankPencilImageCrypto.c
-        ../shared/Input/PlankPencilImageWire.swift
-        ../shared/Input/PlankPencilImagePeer.swift
-        ../shared/Input/PlankPencilImageSession.swift
-        ../shared/Input/PlankPencilRelayWire.swift
-        ../shared/Input/PlankPencilModifiers.swift
-        ../shared/Input/PlankPencilRelayKeys.swift
-        ../shared/Input/PlankPencilRelayPeer.swift
-        ${PLANK_APPLE_SHARED}/Views/PlankPencilRelaySettings.swift
+        ${PLANK_APPLE_PENCIL_SOURCES} ${PLANK_APPLE_PENCIL_RECEIVER_SOURCES}
         Sources/Views/PlankRelayRegistrationSheet.swift)
 endif()
 
 # Host audio is decoded with xiph libopus, matching the desktop Client's
-# multistream decoder and packet-loss concealment. Build the pinned,
-# checksum-verified release with scripts/build-visionos-opus.sh.
+# multistream decoder and packet-loss concealment.
 set(PLANK_OPUS_DIR "" CACHE PATH "Path to the visionOS libopus installation")
 if(PLANK_OPUS_DIR)
     if(NOT EXISTS "${PLANK_OPUS_DIR}/lib/libopus.a" OR

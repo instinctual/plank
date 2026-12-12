@@ -81,6 +81,15 @@ struct PlankServerInfoTests {
         precondition(fingerprint(mac) == arguments[3] && mac.serverCertificateSHA256 == arguments[4])
         try reopened.requireKnown(endpoint: bookmark("handoff").endpoint, key: mac.serverKey!)
 
+        precondition(mac.macHost)
+        var destination = bookmark("handoff")
+        destination.spatialDisplaySize = .fullHD
+        let (topology, launch) = try await mac.launchMac(destination, mtu: 1344)
+        precondition(topology.outputs.count == 1 && topology.desktopWidth == 1920 && topology.desktopHeight == 1080)
+        precondition(launch.video.profile == .apple444 && launch.macDesktop && launch.udpPayloadMTU == 1344)
+        precondition(launch.certificateSHA256 == arguments[4] && launch.wake != nil)
+        print("Mac Host HTTPS negotiation, full-range BT.709, leaf pin, MTU and recovery grant passed.")
+
         let swapped = try makeClient("swapped")
         defer { swapped.cancel() }
         _ = try await swapped.fetchServerInfo()
@@ -97,6 +106,7 @@ struct PlankServerInfoTests {
             let session = try makeClient(scenario)
             defer { session.cancel() }
             _ = try await session.fetchServerInfo()
+            precondition(session.macHost == (scenario == "mac-resume"))
             try session.prepareSignIn()
             let ticket = scenario == "mac-resume" ? Data(repeating: 3, count: 32).base64EncodedString()
                                                   : String(repeating: "a", count: 64)

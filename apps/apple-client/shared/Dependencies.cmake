@@ -21,7 +21,6 @@ function(plank_link_native_transport consumer triple deployment_variable)
     add_dependencies(${consumer} ${consumer}Transport)
     target_include_directories(${consumer} PRIVATE "${PLANK_TRANSPORT_DIR}/include"
         "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../../client/app/streaming/video")
-    target_compile_options(${consumer} PRIVATE "$<$<COMPILE_LANGUAGE:Swift>:-DPLANK_NATIVE_VIDEO>")
     target_link_libraries(${consumer} PRIVATE "${archive}")
 endfunction()
 

@@ -157,8 +157,8 @@ notarization or release packaging.
 
 - Pilot: [README](../../../apple-native/README.md),
   [session controls](../../../apple-native/Sources/PlankMacDesktop.swift).
-- Shared [launch request](../../../shared/Models/PlankStreamRequest.swift)
-  and [topology/bookmark model](../../../shared/Models/HostBookmark.swift).
+- Shared [launch request](../../../shared/Session/PlankStreamRequest.swift)
+  and [topology/bookmark model](../../../shared/Bookmarks/HostBookmark.swift).
 - Root protocol contracts: `protocol/encoding-profiles.md`,
   `protocol/dynamic-bitrate.md`, `protocol/output-topology.md`; camera contract
   is on root upstream at the inspected revision above. Re-check exact candidate

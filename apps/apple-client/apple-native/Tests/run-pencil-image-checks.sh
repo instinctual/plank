@@ -32,7 +32,7 @@ done
 printf '#include "PlankPencilCrypto.h"\n#include "PlankPencilImageCrypto.h"\n' > "$output/Bridge.h"
 xcrun --sdk macosx swiftc -swift-version 6 -strict-concurrency=complete -parse-as-library \
     -I"$shared" -import-objc-header "$output/Bridge.h" \
-    "$repo/shared/Services/PlankInputQueue.swift" \
+    "$repo/shared/Input/PlankInputQueue.swift" \
     "$shared/PlankControlKeyOwnership.swift" "$shared/PlankPencilModifiers.swift" "$shared/PlankPencilRelayWire.swift" \
     "$shared/PlankPencilRelayKeys.swift" "$shared/PlankPencilRelayPeer.swift" \
     "$shared/PlankPencilImageWire.swift" "$shared/PlankPencilImagePeer.swift" \
@@ -45,7 +45,7 @@ python3 - "$repo" "$output" <<'PY'
 from pathlib import Path
 import sys
 repo, output = map(Path, sys.argv[1:])
-source = (repo / 'shared/Models/HostBookmark.swift').read_text()
+source = (repo / 'shared/Bookmarks/HostBookmark.swift').read_text()
 start = source.index('struct PlankRenderedFrame: @unchecked Sendable {')
 end = source.index('\n}', start) + 2
 body = source[start:end]
@@ -65,7 +65,7 @@ xcrun --sdk macosx clang -O2 -fno-fast-math -ffp-contract=off -fsanitize=address
 xcrun --sdk macosx swiftc -swift-version 6 -strict-concurrency=complete -sanitize=address \
     -import-objc-header "$repo/shared/Bridge/PlankPencilImageConversion.h" \
     -parse-as-library "$output/Frame.swift" \
-    "$repo/shared/Services/PlankPencilReferenceImageCodec.swift" \
-    "$repo/visionos-native/Tests/PlankPencilReferenceImageCodecTests.swift" \
+    "$repo/shared/Input/PlankPencilReferenceImageCodec.swift" \
+    "$repo/shared/Tests/PlankPencilReferenceImageCodecTests.swift" \
     "$output/PlankPencilImageConversion.o" -o "$output/codec-checks"
 "$output/codec-checks"

@@ -366,7 +366,7 @@ checkout. The pilot still needs installed checks for Host trust, exact-format
 decoding, audio timing and held-input release at disconnect. Confirm that the
 Host receives releases before the sender shuts down.
 
-`PlankIPadVideo.swift` and `PlankIPadKeys.swift` mechanically extract the current
+`PlankIPadVideo.swift` and `PlankKeyboardMapping.swift` mechanically extract the current
 Vision fit/cursor container and UIKit key map; Metal presentation itself compiles
 from its original shared source. These extractions are temporary pending the
 agreed upstream shared-directory move, not new wire or decoder implementations.
@@ -379,9 +379,9 @@ target and a fresh work directory for each. Run the standalone input checks
 below from `apps/apple-client`.
 
 ```sh
-xcrun swiftc -Onone shared/Models/HostBookmark.swift \
+xcrun swiftc -Onone shared/Bookmarks/HostBookmark.swift \
   ios-native/Sources/PlankIPadDisplayOptions.swift \
-  ios-native/Sources/PlankIPadKeys.swift \
+  shared/Input/PlankKeyboardMapping.swift \
   ios-native/Sources/PlankIPadInputPolicy.swift \
   ios-native/Tests/InputPolicyChecks.swift -o "$PLANK_IPAD_CHECKS"
 "$PLANK_IPAD_CHECKS"
@@ -394,9 +394,9 @@ probe acceptance as a remote desktop pass.
 ## Pencil checks
 
 ```sh
-xcrun swiftc -Onone shared/Services/PlankInputQueue.swift \
-  shared/Models/HostBookmark.swift \
-  ios-native/Sources/PlankIPadKeys.swift \
+xcrun swiftc -Onone shared/Input/PlankInputQueue.swift \
+  shared/Bookmarks/HostBookmark.swift \
+  shared/Input/PlankKeyboardMapping.swift \
   ios-native/Sources/PlankIPadInputPolicy.swift \
   ios-native/Sources/PlankIPadPencilPolicy.swift \
   ios-native/Tests/PencilPolicyChecks.swift -o "$PLANK_PENCIL_CHECKS"

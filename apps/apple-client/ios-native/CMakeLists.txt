@@ -22,22 +22,13 @@ add_executable(PlankIPad MACOSX_BUNDLE
     Sources/PlankIPadApp.swift Sources/PlankIPadInput.swift
     Sources/PlankIPadInputPolicy.swift Sources/PlankIPadVideo.swift
     Sources/PlankIPadKeyboardViewport.swift ${VISION}/PrivacyInfo.xcprivacy)
-set_source_files_properties(${PLANK_APPLE_SHARED}/Bridge/PlankPencilImageConversion.c PROPERTIES
-    COMPILE_OPTIONS "-O2;-fno-fast-math;-ffp-contract=off")
 target_sources(PlankIPad PRIVATE Sources/PlankIPadDisplayOptions.swift Sources/PlankIPadPencilPolicy.swift
     Sources/PlankIPadPencilRelay.swift Sources/PlankIPadPencilPadSettings.swift Sources/PlankIPadPencilImage.swift
     Sources/PlankIPadCustomControls.swift Sources/PlankIPadCustomControlModel.swift
     Sources/PlankIPadControlContactPolicy.swift Sources/PlankIPadControlAppearance.swift
     Sources/PlankIPadWorkingSurface.swift Sources/PlankIPadZoom.swift Sources/PlankIPadZoomControls.swift
     Sources/PlankIPadZoomNavigatorPlacement.swift
-    ../shared/Input/PlankControlKeyOwnership.swift ../shared/Input/PlankPencilModifiers.swift
-    ../shared/Input/PlankPencilRelayWire.swift
-    ../shared/Input/PlankPencilRelayKeys.swift
-    ../shared/Input/PlankPencilRelayPeer.swift
-    ../shared/Input/PlankPencilCrypto.c
-    ../shared/Input/PlankPencilImageCrypto.c
-    ../shared/Input/PlankPencilImageWire.swift
-    ../shared/Input/PlankPencilImagePeer.swift)
+    ${PLANK_APPLE_PENCIL_SOURCES})
 target_include_directories(PlankIPad PRIVATE ../shared/Input)
 target_compile_definitions(PlankIPad PRIVATE PLANK_PENCIL_RELAY=1)
 set_source_files_properties(${VISION}/PrivacyInfo.xcprivacy PROPERTIES MACOSX_PACKAGE_LOCATION Resources)

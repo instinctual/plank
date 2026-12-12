@@ -78,6 +78,9 @@ struct PlankSessionRecovery {
     /// A suspended app can learn about a lost connection either before the
     /// expiry timer fires or after waking up with the deadline already past.
     func signInMessage(now: Instant) -> String {
+        if setupReady, let deadline, now >= deadline {
+            return "Your reconnect approval expired. Sign in again to reconnect."
+        }
         if interruption == .network, let deadline, now >= deadline {
             return "PLANK couldn’t reconnect within five minutes. Sign in again to continue."
         }

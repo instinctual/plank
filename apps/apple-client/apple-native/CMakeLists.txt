@@ -36,20 +36,8 @@ add_executable(PlankMac MACOSX_BUNDLE
     Sources/PlankMacRelayHost.swift
     Sources/PlankMacRelayUSBInventory.swift
     ../../client/app/streaming/input/macrawwacom.cpp
-    ${PLANK_APPLE_SHARED}/Input/PlankPencilCrypto.c
-    ${PLANK_APPLE_SHARED}/Input/PlankPencilImageCrypto.c
-    ${PLANK_APPLE_SHARED}/Input/PlankPencilImageWire.swift
-    ${PLANK_APPLE_SHARED}/Input/PlankPencilImagePeer.swift
-    ${PLANK_APPLE_SHARED}/Input/PlankPencilImageSession.swift
-    ${PLANK_APPLE_SHARED}/Input/PlankPencilRelayWire.swift
-    ${PLANK_APPLE_SHARED}/Input/PlankPencilModifiers.swift
-    ${PLANK_APPLE_SHARED}/Input/PlankControlKeyOwnership.swift
-    ${PLANK_APPLE_SHARED}/Input/PlankPencilRelayKeys.swift
-    ${PLANK_APPLE_SHARED}/Input/PlankPencilRelayPeer.swift
-    ${PLANK_APPLE_SHARED}/Views/PlankPencilRelaySettings.swift
+    ${PLANK_APPLE_PENCIL_SOURCES} ${PLANK_APPLE_PENCIL_RECEIVER_SOURCES}
     ${VISION}/PrivacyInfo.xcprivacy)
-set_source_files_properties(${PLANK_APPLE_SHARED}/Bridge/PlankPencilImageConversion.c PROPERTIES
-    COMPILE_OPTIONS "-O2;-fno-fast-math;-ffp-contract=off")
 set_source_files_properties(${VISION}/PrivacyInfo.xcprivacy PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
 set(mac_icon "${CMAKE_CURRENT_BINARY_DIR}/branding/PlankMac.icns")
 execute_process(COMMAND xcrun --sdk macosx swift

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """GitHub-hosted orchestration of the Client's pinned, unsigned native recipe."""
 from concurrent.futures import ThreadPoolExecutor
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -15,7 +14,7 @@ sys.path.insert(0, str(ROOT / "apps/apple-client/scripts/apple-native"))
 from source_inputs import CLIENT, bundle_identifier, manifest_digest, native_version, settings
 
 sys.path.insert(0, str(ROOT / "scripts/build"))
-from apple_archive import package_archive, record_artifact
+from apple_archive import output, package_archive, record_artifact, require, sha
 
 RECIPE = CLIENT / "scripts/apple-native/build.py"
 TARGETS = {
@@ -88,22 +87,8 @@ def build_platforms(scope):
     raise ValueError("Unknown native build scope")
 
 
-def require(ok, message):
-    if not ok:
-        raise RuntimeError(message)
-
-
 def run(args, **kwargs):
     subprocess.run([str(x) for x in args], check=True, **kwargs)
-
-
-def output(args):
-    return subprocess.check_output([str(x) for x in args], text=True).strip()
-
-
-def sha(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
 def branch_name(value):

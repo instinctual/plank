@@ -3,13 +3,7 @@
 // legacy and malformed bookmark decoding, persistence through HostStore, and
 // the value that reaches video.encoder_target_kbps in the launch request.
 //
-// Build/run (precondition survives -O; build -Onone to match the other suites):
-//   swiftc -Onone -parse-as-library \
-//     ../shared/Models/HostBookmark.swift \
-//     ../shared/Models/PlankStreamRequest.swift \
-//     ../shared/Services/HostDiscovery.swift \
-//     ../shared/Services/HostStore.swift \
-//     Tests/PlankStreamBitrateTests.swift -o out && out
+// Run with scripts/apple-native/test.sh alongside the other shared policy checks.
 import Foundation
 
 @main
