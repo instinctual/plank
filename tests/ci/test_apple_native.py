@@ -424,6 +424,24 @@ class NativePolicyTests(unittest.TestCase):
         self.assertEqual([c.args for c in store.request.call_args_list],
                          [(group + "?limit=200",), (group + "?cursor=next",), ("/builds/new/buildBetaDetail",)])
 
+    def test_automatic_group_waits_without_assigning_and_checks_state(self):
+        store = Mock()
+        store.request.side_effect = [
+            {"data": [{"type": "builds", "id": "prior"}]},
+            {"data": [{"type": "builds", "id": "new"}]},
+            {"data": {"attributes": {"internalBuildState": "IN_BETA_TESTING"}}},
+        ]
+        with patch.object(delivery.time, "sleep"):
+            state = delivery.ensure_internal_testing(store, "group", "new", float("inf"), automatic=True)
+        self.assertEqual(state, "IN_BETA_TESTING")
+        self.assertEqual([c.args for c in store.request.call_args_list],
+                         [("/betaGroups/group/relationships/builds?limit=200",)] * 2
+                         + [("/builds/new/buildBetaDetail",)])
+        store.request.side_effect = [{"data": []}]
+        with patch.object(delivery.time, "monotonic", side_effect=[0, 2]), patch.object(delivery.time, "sleep"):
+            with self.assertRaises(delivery.DeliveryError):
+                delivery.ensure_internal_testing(store, "group", "new", 1, automatic=True)
+
     def test_group_assignment_waits_for_apple_to_publish_membership_and_details(self):
         entry = {"type": "builds", "id": "new"}
         member = {"data": [entry]}

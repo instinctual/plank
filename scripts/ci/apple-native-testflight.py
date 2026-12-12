@@ -252,13 +252,15 @@ def group_contains_build(store, group_id, build_id):
     raise DeliveryError("Apple repeated an internal-group pagination link")
 
 
-def ensure_internal_testing(store, group_id, build_id, deadline):
+def ensure_internal_testing(store, group_id, build_id, deadline, *, automatic=False):
     requested = False
     while time.monotonic() < deadline:
         try:
             if group_contains_build(store, group_id, build_id):
                 return poll_internal_testing(store, build_id, deadline)
-            if not requested:
+            # Automatic groups reject manual assignment while Apple is still
+            # propagating the build. Both modes require exact membership and state.
+            if not automatic and not requested:
                 try:
                     store.request(f"/betaGroups/{group_id}/relationships/builds",
                                   {"data": [{"type": "builds", "id": build_id}]})
@@ -372,7 +374,9 @@ def main():
         print(f"{app_name} archive uploaded; waiting for Apple processing", flush=True)
         item = poll_build(store, app_id, build, version, time.monotonic() + 25 * 60)
         item = ensure_export_compliance(store, item, export_policy)
-        internal_state = ensure_internal_testing(store, group_id, item["id"], time.monotonic() + 5 * 60)
+        internal_state = ensure_internal_testing(
+            store, group_id, item["id"], time.monotonic() + 5 * 60,
+            automatic=group["attributes"].get("hasAccessToAllBuilds") is True)
         delivery = scratch / "plank-apple-delivery"
         delivery.mkdir()
         receipt.update(testflight_build_id=item["id"], processing_state="VALID", internal_group_assigned=True,
