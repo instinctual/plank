@@ -6,6 +6,9 @@ import statistics
 from pathlib import Path
 
 
+SOURCE_FIELDS = {"source_submit_ns", "source_datagrams", "source_quinn_ns"}
+
+
 def read_trace(text):
     complete = None
     current = None
@@ -39,17 +42,58 @@ def distribution(values):
             "max": round(values[-1], 4)}
 
 
+def has_originals(r):
+    if r["failed"] or not r["source_datagrams"]:
+        return False
+    if not (0 < r["source_datagrams"] <= r["datagrams"]
+            and 0 <= r["source_quinn_ns"] <= r["source_submit_ns"] <= r["send_ns"]
+            and 0 <= r["quinn_ns"] - r["source_quinn_ns"] <= r["send_ns"] - r["source_submit_ns"]):
+        raise ValueError("Invalid original datagram timing")
+    return True
+
+
+def source_submission(completed):
+    """Compare intervals between the same adjacent frames at three sender stages."""
+    pairs = [(a, b) for a, b in zip(completed, completed[1:])
+             if b["frame"] == a["frame"] + 1]
+    result = {}
+    for name, key in (("key", 1), ("delta", 0)):
+        selected = [r for r in completed if r["key"] == key]
+        adjacent = [(a, b) for a, b in pairs if b["key"] == key]
+        result[name] = {
+            "frames": len(selected),
+            "post_source_ms": distribution(
+                [(r["send_ns"] - r["source_submit_ns"]) / 1e6 for r in selected]),
+            "adjacent_pairs": len(adjacent),
+            "interval_ms": {
+                stage: distribution([(stamp(b) - stamp(a)) / 1e6 for a, b in adjacent])
+                for stage, stamp in (
+                    ("enqueue", lambda r: r["dequeue_ns"] - r["queue_ns"]),
+                    ("originals", lambda r: r["dequeue_ns"] + r["source_submit_ns"]),
+                    ("finish", lambda r: r["dequeue_ns"] + r["send_ns"]),
+                )
+            },
+        }
+    return result
+
+
 def summarize(trace):
     rows = trace["rows"]
+    split = SOURCE_FIELDS.intersection(trace["columns"])
+    if split and split != SOURCE_FIELDS:
+        raise ValueError("Incomplete original datagram timing columns")
+    completed = [r for r in rows if has_originals(r)] if split else []
     groups = {}
-    for name, selected in (("all", rows), ("key", [r for r in rows if r["key"]]),
-                           ("delta", [r for r in rows if not r["key"]])):
+    for name, key_flag in (("all", None), ("key", 1), ("delta", 0)):
+        selected = rows if key_flag is None else [r for r in rows if r["key"] == key_flag]
         groups[name] = {"frames": len(selected)}
         if not selected:
             continue
+        originals = completed if key_flag is None else [
+            r for r in completed if r["key"] == key_flag]
         groups[name]["bytes"] = distribution([r["bytes"] for r in selected])
         groups[name]["milliseconds"] = {
-            key: distribution([r[key] / 1e6 for r in selected])
+            key: distribution([r[key] / 1e6 for r in (originals if key in split else selected)])
             for key in trace["columns"] if key.endswith("_ns") and key != "dequeue_ns"
         }
         groups[name]["totals_ms"] = {
@@ -57,7 +101,10 @@ def summarize(trace):
             for key in ("send_ns", "fec_copy_ns", "fec_encoder_ns", "fec_repair_ns",
                         "quinn_ns")
         }
-    return {"header": trace["header"], "groups": groups,
+    extra = {}
+    if split:
+        extra["source_submission"] = source_submission(completed)
+    return {"header": trace["header"], "groups": groups, **extra,
             "wire_bps_values": sorted({r["wire_bps"] for r in rows}),
             "queue_drops_at_last_dequeue": rows[-1]["queue_drops"] if rows else 0,
             "failed_submissions": sum(r["failed"] for r in rows),

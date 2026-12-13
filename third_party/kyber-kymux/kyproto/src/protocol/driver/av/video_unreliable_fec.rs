@@ -369,7 +369,12 @@ impl VideoUnreliableFecProtocolSendDriver {
         #[cfg(feature = "sender-timing")]
         if let Some(start) = prepare {
             kynet::sender_timing::update(|m| {
-                m.fec_encoder_ns += kynet::sender_timing::ns(start.elapsed())
+                m.fec_encoder_ns += kynet::sender_timing::ns(start.elapsed());
+                // The encoder start is the end of original submission. No
+                // repair datagram has entered Quinn yet.
+                m.sources_submitted_at = Some(start);
+                m.source_datagrams = m.datagrams;
+                m.source_quinn_ns = m.quinn_ns;
             });
         }
         for block in encoder.get_block_encoders() {
