@@ -11,8 +11,17 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 ## Build status and next work
 
 The 1.7.6 candidate on `relay-automatic-drawing` includes automatic Wacom
-registration. See the [relay handoff](apps/avp-relay/HANDOFF.md). The 1.7.5
-TestFlight and main build records below refer to the previous version.
+registration. All six workflows passed at
+[`6aecf64374a973b0b817dcdd69c9062931c5cc9e`](https://github.com/instinctual/plank/commit/6aecf64374a973b0b817dcdd69c9062931c5cc9e).
+The 13 external revisions below are unchanged. The
+[desktop checks](https://github.com/instinctual/plank/actions/runs/49145460137)
+produced a Rocky RPM and Ubuntu DEB. Both macOS desktop products passed
+unsigned compilation and tests. The two Linux relay packages, desktop
+Linux packages and native Mac pilot ZIP are verified in
+`artifacts/packages/candidates/1.7.6-relay-automatic-drawing/`.
+The ARM64 relay passed a reboot check. See the
+[relay handoff](apps/avp-relay/HANDOFF.md) for Apple builds and remaining
+hardware tests. TestFlight and main remain at 1.7.5.
 
 ### Earlier 1.7.5 builds
 

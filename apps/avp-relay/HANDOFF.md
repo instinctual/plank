@@ -2,20 +2,18 @@
 
 ## Automatic drawing candidate 1.7.6
 
-Use the 1.7.6 candidate for new tests. The earlier branch build shared the
-1.7.5 version number with the previous main build. Keep their records separate.
+Use `6aecf64374a973b0b817dcdd69c9062931c5cc9e` on `relay-automatic-drawing`
+for the 1.7.6 candidate. [Both Linux packages and clean install checks](https://github.com/instinctual/plank/actions/runs/49145460257)
+passed. The ARM64 package was installed over the earlier 1.7.5 candidate.
+After reboot all four services were active and the USB Wacom was detected.
+Service identities, tablet bonds, drawing approvals and configuration matched
+the pre-upgrade state. Keep the main and candidate 1.7.5 packages separate.
 
-### Earlier branch checks
-
-On `relay-automatic-drawing` the tested source is
-`a8ba4eb3fa738d0f0a7e08b1d782a4a8d0cf5174`. All 34 management and 27 drawing
-suites passed locally. Hosted [Linux builds and installs](https://github.com/instinctual/plank/actions/runs/49142916077),
-[Relay Setup](https://github.com/instinctual/plank/actions/runs/49142916071) and
-[all native clients](https://github.com/instinctual/plank/actions/runs/49142916154) passed.
-Both Debian installers are in the 1.7.5 candidate catalog. The ARM64 upgrade
-from 1.7.3 preserved the service identities, approvals, tablet state and
-configuration. Existing TestFlight builds can see the USB tablet and test
-input on this candidate. They may still require **Finish Setup** on the PLANK tab.
+[Relay Setup 78.1](https://github.com/instinctual/plank/actions/runs/49145460185) and
+[Vision and the native pilots 117.1](https://github.com/instinctual/plank/actions/runs/49145460228)
+passed unsigned checks. The archived apps and both relay packages report 1.7.6.
+Existing TestFlight apps remain at 1.7.5 and may still require **Finish Setup**
+on the PLANK tab.
 
 The Apple changes have only been built. Test the new apps on a fresh
 headset with one USB Wacom, a direct USB link and no Ethernet. Test automatic
