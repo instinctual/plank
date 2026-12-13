@@ -34,7 +34,7 @@ static inline uint16_t plank_vision_quic_payload(int32_t configured, PlankVision
 // Resolve a selected Bonjour service, without making a connection to the Host.
 int plank_vision_resolve_service(const char *name, const char *type, const char *domain,
                                  uint32_t interface_index, char *target, size_t capacity,
-                                 uint16_t *port);
+                                 uint16_t *port, int timeout_ms);
 #endif
 
 // Return the numeric host without brackets or port. The transport port is

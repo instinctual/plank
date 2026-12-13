@@ -242,10 +242,11 @@ extension PlankRelayKeys {
     /// True when a desktop session should wait for and start a Relay link.
     /// Off never does, so no preflight or legacy fallback runs.
     static func sessionRelayConfigured() -> Bool {
-        switch relayRegistry().selection {
-        case .off: false
-        case .relay: savedDrawingConnection(attempt: 0) != nil
-        case .earlierPairing: hasSavedPairing()
+        let registry = relayRegistry()
+        switch registry.selection {
+        case .off: return false
+        case .relay: return registry.activeRelay.flatMap(pinnedKey) != nil
+        case .earlierPairing: return hasSavedPairing()
         }
     }
 
@@ -291,21 +292,11 @@ extension PlankRelayKeys {
         )
     }
 
-    /// The identity-indexed selection point. The route is only a hint: the
-    /// caller still completes the authenticated drawing handshake against this
-    /// pin before reporting a connection or forwarding any input.
-    static func savedDrawingConnection(attempt: Int) ->
-        (endpoint: NWEndpoint?, account: String, routeLabel: String, bluetoothIdentifier: UUID?)? {
-        guard let relay = relayRegistry().activeRelay,
-              let route = relay.connectionRoute(attempt: attempt) else { return nil }
+    static func pinnedKey(for relay: PlankRegisteredRelay) -> Data? {
         let account = PlankDrawingIdentityAccounts.identityAccount(relay.drawingIdentity)
-        guard (try? read(account))?.count == 32 else { return nil }
-        switch route {
-        case let .bluetooth(identifier): return (nil, account, route.label, identifier)
-        case let .network(network):
-            guard let port = NWEndpoint.Port(rawValue: network.port) else { return nil }
-            return (.hostPort(host: NWEndpoint.Host(network.address), port: port), account, route.label, nil)
-        }
+        guard let key = try? read(account), key.count == 32,
+              key.hexadecimalText == relay.drawingIdentity else { return nil }
+        return key
     }
 
 }

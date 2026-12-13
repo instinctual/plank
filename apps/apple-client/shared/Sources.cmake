@@ -85,6 +85,7 @@ set(PLANK_APPLE_DRAWING_SOURCES
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayBluetoothTransport.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayByteTransport.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayConnectionTiming.swift"
+    "${PLANK_APPLE_SHARED}/Relay/PlankRelayDiscovery.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayEnrollment.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayLiveLink.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayPairing.swift"

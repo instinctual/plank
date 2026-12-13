@@ -69,7 +69,7 @@ final class HostDiscovery: ObservableObject {
             var address = [CChar](repeating: 0, count: 1024)
             var port: UInt16 = 0
             guard plank_vision_resolve_service(service.serviceName, service.type, service.domain,
-                    service.interfaceIndex, &address, address.count, &port) == 0,
+                    service.interfaceIndex, &address, address.count, &port, 3000) == 0,
                   let host = address.withUnsafeBufferPointer({ String(validatingCString: $0.baseAddress!) })
             else { return nil }
             return HostBookmark(name: service.serviceName, address: host, port: port)

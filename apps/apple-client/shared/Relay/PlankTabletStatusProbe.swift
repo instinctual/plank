@@ -14,23 +14,21 @@ enum PlankTabletStatusProbe {
     }
 
     static func check(_ relay: PlankRegisteredRelay) async -> PlankTabletAvailability {
-        // Honor the user's transport choice. Only use saved endpoints, never
-        // discover another relay or consume its one-time registration ticket.
-        for route in relay.connectionRoutes {
+        guard let pin = PlankRelayKeys.pinnedKey(for: relay) else { return .unreachable }
+        for route in await PlankRelayDiscovery.destinations(for: relay, pin: pin) {
             guard !Task.isCancelled else { break }
             do { return try await status(route) } catch { continue }
         }
         return .unreachable
     }
 
-    private static func status(_ route: PlankRelayDrawingRoute) async throws -> PlankTabletAvailability {
+    private static func status(_ route: PlankRelayDestination) async throws -> PlankTabletAvailability {
         var request = Data()
         let transport: any PlankRelayByteTransport
         let deadline: ContinuousClock.Instant
         switch route {
-        case let .network(network):
+        case let .network(host, _, _):
             // Setup has a separate listener from raw drawing (28990).
-            let host = NWEndpoint.Host(network.address)
             transport = PlankRelayTCPTransport(endpoint: .hostPort(host: host, port: 28991))
             request.append(contentsOf: "PLTRTCP1".utf8)
             request.append(1)

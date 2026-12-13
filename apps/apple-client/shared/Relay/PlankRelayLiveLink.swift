@@ -470,6 +470,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
     // A pause releases the tablet only. A desktop close is final. Invalidate
     // both outstanding route lookups and sleeping backoff callbacks on pause.
     private var attemptID = UUID()
+    private var lookup: Task<Void, Never>?
     private var paused = false
     private var ended = false
     private var active = false
@@ -489,14 +490,22 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
     func startIfPaired(hostFeatures: UInt32, retry: UUID? = nil) {
         lock.lock()
         let epoch = attemptID
-        let canStart = !ended && !paused && link == nil && (retry == nil || retry == epoch)
+        guard !ended, !paused, link == nil, lookup == nil, retry == nil || retry == epoch else {
+            lock.unlock()
+            return
+        }
         let attempt = retryCount
-        let preferManualFallback = attempt % 2 == 1
+        lookup = Task { [weak self] in
+            await self?.connect(hostFeatures: hostFeatures, epoch: epoch, attempt: attempt)
+        }
         lock.unlock()
-        guard canStart else { return }
-        // The picker's selection decides, before anything else runs. Off
-        // starts no preflight, no connection and no legacy fallback.
-        let selection = PlankRelayKeys.relayRegistry().selection
+    }
+
+    private func connect(hostFeatures: UInt32, epoch: UUID, attempt: Int) async {
+        defer { lock.withLock { if attemptID == epoch { lookup = nil } } }
+        guard !Task.isCancelled else { return }
+        let registry = PlankRelayKeys.relayRegistry()
+        let selection = registry.selection
         if selection == .off {
             reportState("Tablet Relay is off. Choose a Relay in Settings to draw with a tablet.")
             return
@@ -510,30 +519,35 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         // candidate is a hint that must still pass the authenticated drawing
         // handshake. Only an install still on its earlier address/service
         // pairing uses that legacy lookup.
-        let resolved: (endpoint: NWEndpoint?, account: String, routeLabel: String?, bluetoothIdentifier: UUID?)
+        let resolved: (endpoint: NWEndpoint?, routeLabel: String?, bluetoothIdentifier: UUID?)
+        let relayKey: Data
         switch selection {
         case .off:
             return
         case .relay:
-            guard let drawing = PlankRelayKeys.savedDrawingConnection(attempt: attempt) else {
+            guard let relay = registry.activeRelay, let pin = PlankRelayKeys.pinnedKey(for: relay) else {
                 reportState("This relay needs approval. Check the PLANK tab in AVP Relay.")
                 reportLink(.failed)
                 return
             }
-            resolved = (drawing.endpoint, drawing.account, drawing.routeLabel, drawing.bluetoothIdentifier)
+            let routes = await PlankRelayDiscovery.destinations(for: relay, pin: pin)
+            guard !Task.isCancelled, !routes.isEmpty else { return }
+            let route = routes[attempt % routes.count]
+            relayKey = pin
+            switch route {
+            case let .network(host, port, label): resolved = (.hostPort(host: host, port: port), label, nil)
+            case let .bluetooth(id): resolved = (nil, route.label, id)
+            }
         case .earlierPairing:
-            guard let saved = PlankRelayKeys.savedConnection(
-                preferManualFallback: preferManualFallback
-            ) else {
+            guard let saved = PlankRelayKeys.savedConnection(preferManualFallback: attempt % 2 == 1),
+                  let pin = try? PlankRelayKeys.read(saved.account), pin.count == 32 else {
                 reportState("Choose a Tablet Relay in Settings before connecting.")
-                reportLink(.failed)
                 return
             }
-            resolved = (saved.endpoint, saved.account, nil, nil)
+            relayKey = pin
+            resolved = (saved.endpoint, nil, nil)
         }
-        guard let privateKey = try? PlankRelayKeys.clientPrivateKey(),
-              let relayKey = try? PlankRelayKeys.read(resolved.account),
-              relayKey.count == 32 else {
+        guard let privateKey = try? PlankRelayKeys.clientPrivateKey() else {
             reportState("The selected Relay's approval could not be loaded. Choose it again in Settings.")
             reportLink(.failed)
             return
@@ -561,15 +575,13 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
             reportLink(.failed)
             return
         }
-        lock.lock()
-        let shouldStart = !ended && !paused && attemptID == epoch && link == nil
-        if shouldStart {
+        let initialActive: Bool? = lock.withLock {
+            guard !ended, !paused, attemptID == epoch, link == nil else { return nil }
             link = candidate
             linkID = identifier
+            return active
         }
-        let initialActive = active
-        lock.unlock()
-        if shouldStart {
+        if let initialActive {
             preflight.beginRelayConnection()
             if bluetooth {
                 reportState("Finding the approved Relay for Bluetooth drawing…")
@@ -649,6 +661,8 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         if permanent { ended = true }
         paused = true
         attemptID = UUID()
+        let pending = lookup
+        lookup = nil
         let current = link
         link = nil
         linkID = nil
@@ -659,6 +673,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
             lastCloseTime = DispatchTime.now().uptimeNanoseconds
         }
         lock.unlock()
+        pending?.cancel()
         if firstClose {
             NSLog("PLANK Relay close requested: reason=%@ link=%d",
                   reason.rawValue, current == nil ? 0 : 1)

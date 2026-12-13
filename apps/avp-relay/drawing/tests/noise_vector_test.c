@@ -26,6 +26,13 @@ static void equal_hex(const uint8_t *actual, size_t size, const char *expected) 
     assert(size == n && memcmp(actual, bytes, size) == 0);
 }
 int main(void) {
+    uint8_t public_key[32], rid[8];
+    for (unsigned i = 0; i < sizeof(public_key); ++i) public_key[i] = (uint8_t)i;
+    assert(pltr_discovery_id(public_key, rid) == 0);
+    equal_hex(rid, sizeof(rid), "cb2f5160fc1f7e05");
+    assert(pltr_discovery_id(NULL, rid) != 0);
+    assert(pltr_discovery_id(public_key, NULL) != 0);
+
     uint8_t initiator_private[32], responder_private[32], responder_public[32];
     uint8_t initiator_ephemeral[32], responder_ephemeral[32], prologue[64];
     size_t prologue_size = hex(init_prologue, prologue, sizeof(prologue));

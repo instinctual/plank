@@ -1,7 +1,7 @@
 #include "dnssd.hpp"
+#include "noise.h"
 
 #include <cstdio>
-#include <sodium.h>
 
 #ifdef PLTR_HAS_AVAHI
 #include <avahi-common/alternative.h>
@@ -11,9 +11,8 @@
 
 PltrDnsSd::PltrDnsSd(const std::uint8_t public_key[32], std::uint16_t port)
     : port_(port) {
-    std::uint8_t fingerprint[32]{};
-    if (crypto_generichash(fingerprint, sizeof(fingerprint), public_key, 32,
-                           nullptr, 0) != 0) return;
+    std::uint8_t fingerprint[8]{};
+    if (pltr_discovery_id(public_key, fingerprint) != 0) return;
     char rid[17]{};
     for (unsigned index = 0; index < 8; ++index)
         std::snprintf(rid + index * 2, 3, "%02x", fingerprint[index]);

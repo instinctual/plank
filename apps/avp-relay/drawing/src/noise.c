@@ -147,6 +147,14 @@ int pltr_noise_public_key(const uint8_t private_key[32], uint8_t public_key[32])
     return crypto_scalarmult_curve25519_base(public_key, private_key);
 }
 
+int pltr_discovery_id(const uint8_t public_key[32], uint8_t rid[8]) {
+    uint8_t hash[32];
+    if (!public_key || !rid || sodium_init() < 0 ||
+        crypto_generichash(hash, sizeof(hash), public_key, 32, NULL, 0) != 0) return -1;
+    memcpy(rid, hash, 8);
+    return 0;
+}
+
 static int init_with_prologue(PltrNoise *s, PltrNoiseRole role,
                               const uint8_t private_key[32],
                               const uint8_t remote_static_key[32],

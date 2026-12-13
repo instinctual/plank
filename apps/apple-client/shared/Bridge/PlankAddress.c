@@ -36,13 +36,13 @@ static void resolved(DNSServiceRef ref, DNSServiceFlags flags, uint32_t interfac
 
 int plank_vision_resolve_service(const char *name, const char *type, const char *domain,
                                  uint32_t interface_index, char *target, size_t capacity,
-                                 uint16_t *port) {
-    if (!name || !type || !domain || !target || !capacity || !port) return -1;
+                                 uint16_t *port, int timeout_ms) {
+    if (!name || !type || !domain || !target || !capacity || !port || timeout_ms <= 0) return -1;
     struct resolved_service service = {target, capacity, 0};
     DNSServiceRef ref = NULL;
     if (DNSServiceResolve(&ref, 0, interface_index, name, type, domain, resolved, &service)) return -1;
     struct pollfd fd = {.fd = DNSServiceRefSockFD(ref), .events = POLLIN};
-    if (fd.fd >= 0 && poll(&fd, 1, 3000) == 1 && (fd.revents & POLLIN)) {
+    if (fd.fd >= 0 && poll(&fd, 1, timeout_ms) == 1 && (fd.revents & POLLIN)) {
         DNSServiceProcessResult(ref);
     }
     DNSServiceRefDeallocate(ref);

@@ -44,6 +44,7 @@
 #define pltr_link_restrict_tablet_setup pm_setup_pltr_link_restrict_tablet_setup
 #define pltr_link_send pm_setup_pltr_link_send
 #define pltr_link_start pm_setup_pltr_link_start
+#define pltr_discovery_id pm_setup_pltr_discovery_id
 #define pltr_noise_clear pm_setup_pltr_noise_clear
 #define pltr_noise_decrypt pm_setup_pltr_noise_decrypt
 #define pltr_noise_encrypt pm_setup_pltr_noise_encrypt
