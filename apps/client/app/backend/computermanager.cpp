@@ -5,11 +5,13 @@
 #endif
 #include "clientdisplays.h"
 #include "nvhttp.h"
+#include "macdisplayretry.h"
 #include "settings/plankclientpolicy.h"
 
 #include <plank_client_stream.h>
 #include <QtEndian>
 
+#include <QElapsedTimer>
 #include <QThread>
 #include <QThreadPool>
 #include <QCoreApplication>
@@ -729,6 +731,27 @@ signals:
     void authenticationCancelled(NvComputer* computer);
 
 private:
+    // Same token and same NvHTTP for every attempt. See macdisplayretry.h.
+    NvOutputTopology prepareMacDisplay(NvHTTP& http, const QString& desktopMode,
+                                       const QString& appleEncodingMode,
+                                       const QString& takeoverSessionId = QString())
+    {
+        QElapsedTimer clock;
+        clock.start();
+        return PlankMacDisplayRetry::prepare<GfeHttpResponseException>(
+            [&] { return http.prepareMacDisplay(desktopMode, appleEncodingMode,
+                                                m_MatchedDesktopScale, takeoverSessionId); },
+            [&] { return clock.elapsed(); },
+            [](int delayMs) {
+                qInfo() << "PLANK Mac desktop is not ready; retrying with the same sign-in";
+                for (int waited = 0; waited < delayMs; waited += 50) {
+                    if (QCoreApplication::closingDown()) return false;
+                    QThread::msleep(50);
+                }
+                return !QCoreApplication::closingDown();
+            });
+    }
+
     void run()
     {
         try {
@@ -774,7 +797,7 @@ private:
             }
             if (topologySupported) {
                 try {
-                    topology = macDesktop ? http.prepareMacDisplay(desktopMode, appleEncodingMode, m_MatchedDesktopScale) : http.getOutputTopology();
+                    topology = macDesktop ? prepareMacDisplay(http, desktopMode, appleEncodingMode) : http.getOutputTopology();
                 } catch (const MacSessionActiveException& conflict) {
                     // Only a fresh user-initiated GUI connection may request
                     // consent. CLI and automatic reconnect never evict a peer.
@@ -785,8 +808,7 @@ private:
                         emit authenticationCancelled(m_Computer);
                         return;
                     }
-                    topology = http.prepareMacDisplay(desktopMode, appleEncodingMode,
-                                                      m_MatchedDesktopScale, conflict.sessionId());
+                    topology = prepareMacDisplay(http, desktopMode, appleEncodingMode, conflict.sessionId());
                 }
             }
             const QVector<NvApp> apps = http.getAppList();

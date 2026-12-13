@@ -165,7 +165,7 @@ make -j"${PLANK_BUILD_JOBS:-8}" release
 # Run shared topology and toolbar geometry on every Mac Client candidate.
 suites=(bookmarks pollingthread outputtopology hostchoices plankdisplaymode desktopstage
         macquitshortcut macapplication mackeyboardcapture plankpresentation macrawwacom
-        macclipboardsync changelog authenticationtakeover hosttruststore hosttlsguard)
+        macclipboardsync changelog authenticationtakeover hosttruststore hosttlsguard macdisplayretry)
 if [[ $development == true ]]; then
     suites=(bookmarks outputtopology desktopstage macquitshortcut macapplication
             mackeyboardcapture plankpresentation hosttlsguard)
