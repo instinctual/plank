@@ -455,35 +455,36 @@ class NativePolicyTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "UUID mismatch"):
                     apple_archive.collect_symbols(archive, generated)
 
-    def test_external_eligibility_is_explicit_and_vision_only(self):
+    def test_external_eligibility_is_explicit_for_each_headset_app(self):
         for product in ("vision", "avp-relay"):
             options = delivery.export_options(product, "false")
             self.assertIs(options["testFlightInternalTestingOnly"], True)
             delivery.validate_audience({"attributes": {"buildAudienceType": "INTERNAL_ONLY"}}, options)
             with self.assertRaises(delivery.DeliveryError):
                 delivery.validate_audience({"attributes": {"buildAudienceType": "APP_STORE_ELIGIBLE"}}, options)
-        external = delivery.export_options("vision", "true")
-        self.assertIs(external["testFlightInternalTestingOnly"], False)
-        self.assertFalse(external["manageAppVersionAndBuildNumber"])
-        self.assertEqual(external["destination"], "upload")
-        delivery.validate_audience({"attributes": {"buildAudienceType": "APP_STORE_ELIGIBLE"}}, external)
-        for attrs in ({}, {"buildAudienceType": "INTERNAL_ONLY"}):
-            with self.assertRaises(delivery.DeliveryError):
-                delivery.validate_audience({"attributes": attrs}, external)
-        for product, flag in (("avp-relay", "true"), ("vision", "yes"), ("vision", "")):
+            external = delivery.export_options(product, "true")
+            self.assertIs(external["testFlightInternalTestingOnly"], False)
+            self.assertFalse(external["manageAppVersionAndBuildNumber"])
+            self.assertEqual(external["destination"], "upload")
+            delivery.validate_audience({"attributes": {"buildAudienceType": "APP_STORE_ELIGIBLE"}}, external)
+            for attrs in ({}, {"buildAudienceType": "INTERNAL_ONLY"}):
+                with self.assertRaises(delivery.DeliveryError):
+                    delivery.validate_audience({"attributes": attrs}, external)
+        for product, flag in (("other", "true"), ("vision", "yes"), ("avp-relay", "")):
             with self.assertRaises(delivery.DeliveryError):
                 delivery.export_options(product, flag)
-        workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
-        self.assertIn("inputs.external_eligible && !inputs.testflight", workflow)
-        self.assertIn("PLANK_VISION_EXTERNAL_ELIGIBLE: ${{ inputs.external_eligible }}", workflow)
-        self.assertIn("default: false", workflow.split("      external_eligible:", 1)[1].split("permissions:", 1)[0])
-        self.assertNotIn("external_eligible", (ROOT / ".github/workflows/avp-relay-setup.yml").read_text())
+        for product, path in (("vision", "apple-native.yml"), ("avp-relay", "avp-relay-setup.yml")):
+            workflow = (ROOT / ".github/workflows" / path).read_text()
+            self.assertIn("inputs.external_eligible && !inputs.testflight", workflow)
+            key = delivery.PRODUCTS[product][3] + "_EXTERNAL_ELIGIBLE"
+            self.assertIn(key + ": ${{ inputs.external_eligible }}", workflow.split("\n  testflight:\n")[1])
+            self.assertIn("default: false", workflow.split("      external_eligible:", 1)[1].split("permissions:", 1)[0])
 
     def test_export_policy_is_protected_and_not_a_fork_default(self):
         text = (ROOT / "scripts/ci/apple-native-testflight.py").read_text()
         self.assertNotIn('"ITSAppUsesNonExemptEncryption": False', text)
         self.assertIn('os.environ.get(config_key + "_EXPORT_POLICY", "")', text)
-        self.assertIn('os.environ.get("PLANK_VISION_EXTERNAL_ELIGIBLE", "false")', text)
+        self.assertIn('os.environ.get(config_key + "_EXTERNAL_ELIGIBLE", "false")', text)
         self.assertIn('"isInternalGroup") is True', text)
         workflow = (ROOT / ".github/workflows/apple-native.yml").read_text()
         setup = (ROOT / ".github/workflows/avp-relay-setup.yml").read_text()

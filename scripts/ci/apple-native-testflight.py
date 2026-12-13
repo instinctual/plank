@@ -154,9 +154,8 @@ class Store:
 
 
 def export_options(product, external_eligible):
+    require(product in PRODUCTS, "Unknown TestFlight product")
     require(external_eligible in ("true", "false"), "Invalid TestFlight audience")
-    require(external_eligible == "false" or product == "vision",
-            "Only Vision supports external beta review")
     return {"method": "app-store-connect", "destination": "upload",
             "signingStyle": "automatic", "manageAppVersionAndBuildNumber": False,
             "uploadSymbols": True, "testFlightInternalTestingOnly": external_eligible == "false"}
@@ -335,7 +334,7 @@ def main():
     product = os.environ["PLANK_TESTFLIGHT_PRODUCT"]
     require(product in PRODUCTS, "Unknown TestFlight product")
     project, app_name, bundle, config_key = PRODUCTS[product]
-    options = export_options(product, os.environ.get("PLANK_VISION_EXTERNAL_ELIGIBLE", "false"))
+    options = export_options(product, os.environ.get(config_key + "_EXTERNAL_ELIGIBLE", "false"))
     app_id = os.environ.get(config_key + "_APP_ID", "")
     group_id = os.environ.get(config_key + "_GROUP_ID", "")
     require(re.fullmatch(r"[A-Z0-9]{10}", team) and app_id.isdecimal() and re.fullmatch(r"[A-Za-z0-9-]+", group_id),

@@ -221,19 +221,20 @@ device archive with matching dSYMs. The public steps use no distribution
 credentials. By default, both uploads are internal-only.
 The iPad and Mac pilots produce unsigned test artifacts.
 
-### External Vision testers
+### External headset testers
 
 Apple limits an internal-only archive to internal groups. For an authorized
-external Vision test, build a fresh upload from the exact main revision.
+external test, run the command for each requested app on the exact main revision.
 
 ```bash
 gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f testflight=true -f external_eligible=true
+gh workflow run avp-relay-setup.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f testflight=true -f external_eligible=true
 ```
 
 The protected job verifies Apple's build audience and the internal group.
 The optional flag only makes the build eligible for external review.
 It never assigns an external group or submits a production release.
-Relay Setup remains internal-only.
+Both workflows default to internal-only. Each reads its own audience flag.
 
 For the separate [external testing step](https://developer.apple.com/help/app-store-connect/test-a-beta-version/invite-external-testers),
 verify the intended group, release version, Apple build number and export

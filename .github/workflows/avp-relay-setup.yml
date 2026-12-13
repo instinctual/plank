@@ -34,7 +34,11 @@ on:
         required: true
         type: string
       testflight:
-        description: Deliver Setup to its internal TestFlight group
+        description: Verify and upload Setup to TestFlight
+        type: boolean
+        default: false
+      external_eligible:
+        description: Allow a later external beta review for this Setup upload (requires TestFlight)
         type: boolean
         default: false
 
@@ -61,6 +65,11 @@ jobs:
       version: ${{ steps.metadata.outputs.version }}
       build_number: ${{ steps.metadata.outputs.build_number }}
     steps:
+      - name: Require an upload for external eligibility
+        if: ${{ inputs.external_eligible && !inputs.testflight }}
+        run: |
+          echo 'External eligibility requires TestFlight delivery.' >&2
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -102,6 +111,7 @@ jobs:
     timeout-minutes: 60
     env:
       PLANK_TESTFLIGHT_PRODUCT: avp-relay
+      PLANK_AVP_RELAY_EXTERNAL_ELIGIBLE: ${{ inputs.external_eligible }}
       PLANK_NATIVE_VERSION: ${{ needs.build.outputs.version }}
       PLANK_NATIVE_BUILD: ${{ needs.build.outputs.build_number }}
       PLANK_APPLE_TEAM_ID: ${{ vars.PLANK_APPLE_TEAM_ID }}
