@@ -17,8 +17,8 @@ changelog entry in its temporary source tree and verifies the installed
 version. PLTR stays at v1. Wire compatibility is independent of the product
 release. All 13 external revisions below are unchanged.
 
-**Development pair** · PLANK Vision Dev and PLANK AVP Relay Dev 1.7.2 (11)
-from `d45340fe5b5508360115a7f001ad287d19bd174d` were signed and verified on
+**Development pair** · PLANK Vision Dev and PLANK AVP Relay Dev 1.7.2 (14)
+from `15a6d262e78f9c86e66eda6bfefdf9bed4231b6c` were signed and verified on
 the headset. Both TestFlight builds below are unchanged. The [paired Xcode
 configuration](docs/development/build/apple-native-builds.md#incremental-vision-development)
 keeps the development links and registration receipts separate. Registration
@@ -64,16 +64,21 @@ Use the [verified catalog](#shared-build-catalog) to select this pair.
 
 **Headset check** — The operator confirmed that **Settings → Tablet Relay →
 Open PLANK AVP Relay** in Vision Dev opens Relay Dev with the new fourth
-**PLANK** tab. The signed app includes the figurine asset.
+**PLANK** tab. In build 13, after fresh setup, the relay recorded a saved
+tablet, a management approval and a drawing approval. Build 14 shows Wacom
+pairing instructions ahead of discovery. It was installed for another
+fresh setup test. Setup now keeps a failed verification message beside
+**Try Again** and reuses the selected route’s public status for enrollment.
 
-**Next headset test** — Pair a tablet on a test relay and check for a
-single **Allow PLANK Vision** prompt without
-starting a tablet test. Check **PLANK** for registration after verification.
+**Next headset test** — Follow the instructions above **Find Tablets**.
+Check for a single **Allow PLANK Vision** prompt without starting a tablet
+test. Check **PLANK** for registration after verification.
 Reopen both apps and confirm the existing relay works without another prompt.
 Check cancellation, a second relay, Off, repair and a live desktop separately.
 Verify pressure and reconnection over Bluetooth and the network.
-Use an unclaimed test relay or a relay already owned by Relay Dev. Keep
-existing TestFlight pairing and approvals. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
+Use an unclaimed test relay or a relay already owned by Relay Dev.
+Returning a test relay to TestFlight requires approval by the production
+pair. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
 
 On the headset, check the fitted Settings and bookmark sheets, the bottom
 window bar during streaming, **Show Desktop** and **FPS → Open in Window**.
