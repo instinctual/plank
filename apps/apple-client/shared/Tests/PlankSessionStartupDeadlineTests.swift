@@ -2,7 +2,43 @@ import Foundation
 
 @main @MainActor
 struct PlankSessionStartupDeadlineTests {
+    nonisolated static func macDisplayRetry() async throws {
+        let start = ContinuousClock.now
+        var instant = start
+        var attempts = 0
+        for delay in [1, 40] {
+            instant = start
+            attempts = 0
+            do {
+                try await PlankSessionStartupDeadline.prepareMacDisplay(
+                    now: { instant },
+                    pause: { instant = instant.advanced(by: .seconds(delay)) },
+                    waiting: {}) { () -> Void in
+                        attempts += 1
+                        instant = instant.advanced(by: .seconds(10))
+                        throw PlankHTTPError.rejected(503, "busy")
+                    }
+                fatalError("persistent 503 accepted")
+            } catch PlankHTTPError.rejected(503, _) {
+                precondition(attempts == (delay == 1 ? 3 : 1))
+            }
+        }
+        var cancelledAttempts = 0
+        do {
+            try await PlankSessionStartupDeadline.prepareMacDisplay(
+                pause: { throw CancellationError() }, waiting: {}) { () -> Void in
+                    cancelledAttempts += 1
+                    throw PlankHTTPError.rejected(503, "busy")
+                }
+            fatalError("cancelled display continued")
+        } catch is CancellationError {
+            precondition(cancelledAttempts == 1)
+        }
+        print("PASS: Mac display preparation deadline, late wake and cancellation")
+    }
+
     static func main() async throws {
+        try await macDisplayRetry()
         let start = ContinuousClock.now
 
         // A lingering previous session gets a short wait, not an indefinite

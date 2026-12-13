@@ -530,14 +530,15 @@ final class PlankHTTPClient: @unchecked Sendable {
 
     /// Mac launch uses a distinct HTTPS media agreement. In particular, the
     /// QUIC connection is already negotiated when the Host returns its token.
-    func launchMac(_ host: HostBookmark, mtu: UInt32) async throws -> (PlankTopology, PlankLaunchCredentials) {
+    func launchMac(_ host: HostBookmark, mtu: UInt32,
+                   onDisplayWait: @MainActor @Sendable () -> Void = {}) async throws -> (PlankTopology, PlankLaunchCredentials) {
         let video = host.videoSelection(mac: true)
         if let problem = host.videoProblem(mac: true) { throw PlankHTTPError.invalidResponse(problem) }
         let (width, height) = host.spatialDisplaySize.pixelSize
         let agreement = try await macRequest("negotiate", body: PlankMacHost.offer(video.profile))
         try PlankMacHost.validate(agreement, encoding: video.profile)
         let display = try await macRequest("display", body: PlankMacHost.display(
-            width: width, height: height, encoding: video.profile))
+            width: width, height: height, encoding: video.profile), onDisplayWait: onDisplayWait)
         let desktop = try PlankMacHost(display, width: width, height: height,
                                           bitrate: host.videoBitrateKbps, mtu: mtu, encoding: video.profile)
         let proof = supportsSessionRecovery ? PlankWakeProof() : nil
@@ -549,7 +550,8 @@ final class PlankHTTPClient: @unchecked Sendable {
             wake: proof?.grant(ticket: reply["wake_ticket"] as? String)))
     }
 
-    private func macRequest(_ operation: String, body: [String: Any]) async throws -> [String: Any] {
+    private func macRequest(_ operation: String, body: [String: Any],
+                            onDisplayWait: @MainActor @Sendable () -> Void = {}) async throws -> [String: Any] {
         guard let sessionToken else { throw PlankHTTPError.signInRequired }
         var request = URLRequest(url: baseURL.appending(path: "plank/\(operation)"))
         request.httpMethod = "POST"
@@ -557,11 +559,21 @@ final class PlankHTTPClient: @unchecked Sendable {
         request.setValue("Bearer \(sessionToken)", forHTTPHeaderField: "Authorization")
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         if operation == "display" { request.timeoutInterval = 10 }
-        let (data, response) = try await session.data(for: request)
-        if (response as? HTTPURLResponse)?.statusCode == 409 {
-            throw PlankHTTPError.rejected(409, "The workstation is in use by another session.")
+        func send() async throws -> Data {
+            try Task.checkCancellation()
+            let (data, response) = try await session.data(for: request)
+            if (response as? HTTPURLResponse)?.statusCode == 409 {
+                throw PlankHTTPError.rejected(409, "The workstation is in use by another session.")
+            }
+            try validateHTTP(response)
+            return data
         }
-        try validateHTTP(response)
+        let data: Data
+        if operation == "display" {
+            data = try await PlankSessionStartupDeadline.prepareMacDisplay(waiting: onDisplayWait, request: send)
+        } else {
+            data = try await send()
+        }
         guard data.count <= 1_048_576,
               let reply = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw PlankHTTPError.invalidResponse("The Mac Host sent an invalid response.")

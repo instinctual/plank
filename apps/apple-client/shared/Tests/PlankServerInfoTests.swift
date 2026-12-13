@@ -84,11 +84,31 @@ struct PlankServerInfoTests {
         precondition(mac.macHost)
         var destination = bookmark("handoff")
         destination.spatialDisplaySize = .fullHD
-        let (topology, launch) = try await mac.launchMac(destination, mtu: 1344)
+        var waits = 0
+        let (topology, launch) = try await mac.launchMac(destination, mtu: 1344) { waits += 1 }
+        precondition(waits == 1)
         precondition(topology.outputs.count == 1 && topology.desktopWidth == 1920 && topology.desktopHeight == 1080)
         precondition(launch.video.profile == .apple444 && launch.macDesktop && launch.udpPayloadMTU == 1344)
         precondition(launch.certificateSHA256 == arguments[4] && launch.wake != nil)
         print("Mac Host HTTPS negotiation, full-range BT.709, leaf pin, MTU and recovery grant passed.")
+
+        for (scenario, status) in [("negotiate-busy", 503), ("display-expired", 401),
+                                   ("display-conflict", 409), ("launch-busy", 503)] {
+            let session = try makeClient(scenario)
+            defer { session.cancel() }
+            _ = try await session.fetchServerInfo()
+            try session.prepareSignIn()
+            _ = try await session.authenticate(username: UUID().uuidString, password: UUID().uuidString)
+            var host = bookmark(scenario)
+            host.spatialDisplaySize = .fullHD
+            do {
+                _ = try await session.launchMac(host, mtu: 1344) { fatalError("unexpected display retry") }
+                fatalError("accepted rejected Mac request")
+            } catch let PlankHTTPError.rejected(code, _) {
+                precondition(code == status)
+            }
+        }
+        print("Mac display retry with one sign-in, conflicts, expiry and single launch passed.")
 
         let launchMac = launch
         for scenario in ["greeter-ok", "greeter-rotated"] {

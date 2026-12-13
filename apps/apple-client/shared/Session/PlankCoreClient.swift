@@ -260,8 +260,12 @@ final class PlankCoreClient: ObservableObject {
     private var reconnectTask: Task<Void, Never>?
     private var reconnectExpiry: Task<Void, Never>?
     @Published private var openingDesktop = false
-    var waitingForWorkstation: Bool { recovery.waiting || openingDesktop }
-    var workstationStatus: String { openingDesktop ? "Opening your desktop…" : "Waiting for Workstation…" }
+    @Published private(set) var preparingMacDisplay = false
+    var waitingForWorkstation: Bool { recovery.waiting || openingDesktop || preparingMacDisplay }
+    var workstationStatus: String {
+        if preparingMacDisplay { return "Preparing workstation display…" }
+        return openingDesktop ? "Opening your desktop…" : "Waiting for Workstation…"
+    }
 #if !os(visionOS)
     private let videoDiagnostics = PlankVideoDiagnosticsGate()
     @Published private(set) var videoDiagnosticsEnabled = false
@@ -1053,7 +1057,14 @@ final class PlankCoreClient: ObservableObject {
             throw PlankHTTPError.invalidResponse(problem)
         }
         if httpClient.macHost {
-            let (topology, credentials) = try await httpClient.launchMac(connectedHost, mtu: udpPayloadMTU)
+            let generation = streamGeneration
+            defer {
+                if streamGeneration == generation && preparingMacDisplay { preparingMacDisplay = false }
+            }
+            let (topology, credentials) = try await httpClient.launchMac(connectedHost, mtu: udpPayloadMTU) { [weak self] in
+                guard let self, !Task.isCancelled, self.streamGeneration == generation else { return }
+                self.preparingMacDisplay = true
+            }
             return (authentication, topology, credentials)
         }
         let (readyAuthentication, hostTopology, applications) =
@@ -1299,6 +1310,7 @@ final class PlankCoreClient: ObservableObject {
 
     private func cancelRecovery() {
         openingDesktop = false
+        preparingMacDisplay = false
         reconnectExpiry?.cancel()
         reconnectExpiry = nil
         reconnectTask?.cancel()

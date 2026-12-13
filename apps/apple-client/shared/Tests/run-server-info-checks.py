@@ -14,6 +14,12 @@ from urllib.parse import urlsplit
 
 GREETER = "e43a94bd-52c4-4f83-b416-000000000001"
 DESKTOP = "e43a94bd-52c4-4f83-b416-000000000002"
+MAC_FAILURES = {
+    "negotiate-busy": ("negotiate", 503),
+    "display-expired": ("display", 401),
+    "display-conflict": ("display", 409),
+    "launch-busy": ("launch", 503),
+}
 
 
 def openssl(*args):
@@ -100,9 +106,9 @@ class Handler(BaseHTTPRequestHandler):
         # No Content-Length. Enforce the limit during transfer, before XML parsing.
         padding = b" " * 65536 if self.server.mode == "large" else b""
         features = b""
-        if self.server.mode in ("handoff", "mac-resume"):
+        if self.server.mode in ("handoff", "mac-resume") or self.server.mode in MAC_FAILURES:
             features += b"<PlankFeatureFlags>7897201</PlankFeatureFlags>"
-        if self.server.mode in ("handoff", "mac-resume", "linux-resume"):
+        if self.server.mode in ("handoff", "mac-resume", "linux-resume") or self.server.mode in MAC_FAILURES:
             features += b"<PlankSleepResume>1</PlankSleepResume>"
         self.wfile.write(b'<root status_code="200"><PlankAuth>1</PlankAuth>' + features + padding + b'</root>')
 
@@ -144,6 +150,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.server.received.append((self.path, "Authorization" in self.headers))
         body = self.rfile.read(int(self.headers["Content-Length"]))
+        if self.path in ("/plank/negotiate", "/plank/display", "/plank/launch"):
+            if self.headers.get("Authorization") != "Bearer fixture":
+                self.send_error(403)
+                return
+            failure = MAC_FAILURES.get(self.server.mode)
+            if failure and self.path == "/plank/" + failure[0]:
+                self.send_error(failure[1])
+                return
         if self.path == "/plank/auth/wake":
             fields = json.loads(body)
             if (set(fields) != {"version", "ticket", "verifier"} or fields["version"] != 1 or
@@ -166,6 +180,9 @@ class Handler(BaseHTTPRequestHandler):
             display = json.loads(body)
             if display["width"] != 1920 or display["height"] != 1080:
                 self.send_error(400)
+                return
+            if self.server.mode == "handoff" and sum(p == self.path for p, _ in self.server.received) == 1:
+                self.send_error(503)
                 return
             self.server.capture = {
                 "id": "screen", "width": 1920, "height": 1080,
@@ -217,6 +234,7 @@ def main(executable):
             ("redirect", valid, None, None, [info]),
             ("large", valid, None, None, [info]),
             ("handoff", machine, first, second, [info, start, answer]),
+            *((mode, machine, first, second, [info, start, answer]) for mode in MAC_FAILURES),
             ("missing", missing, None, None, []),
             ("wrong", wrong, None, None, []),
             ("swapped", valid, valid, machine, [info, start]),
@@ -234,7 +252,13 @@ def main(executable):
             server.digest = first_leaf
             server.expected = [(path, path in ("/plank/topology", "/launch")) for path in paths]
             if mode == "handoff":
-                server.expected += [("/plank/" + operation, True) for operation in ("negotiate", "display", "launch")]
+                server.expected += [("/plank/" + operation, True)
+                                    for operation in ("negotiate", "display", "display", "launch")]
+            if mode in MAC_FAILURES:
+                for operation in ("negotiate", "display", "launch"):
+                    server.expected.append(("/plank/" + operation, True))
+                    if operation == MAC_FAILURES[mode][0]:
+                        break
             Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
             stack.callback(server.shutdown)
             servers.append(server)

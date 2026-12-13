@@ -75,6 +75,34 @@ struct PlankSessionStartupDeadline {
 
     static func handles(_ status: Int) -> Bool { [401, 409, 425, 503].contains(status) }
 
+    // A Mac can keep the original setup token while restoring the screen.
+    // Only display preparation can repeat. Negotiation and launch stay one-shot.
+    static func prepareMacDisplay<T>(
+        now: () -> ContinuousClock.Instant = { .now },
+        pause: () async throws -> Void = { try await Task.sleep(for: .seconds(1)) },
+        waiting: @MainActor @Sendable () -> Void,
+        request: () async throws -> T
+    ) async throws -> T {
+        let deadline = now().advanced(by: .seconds(30))
+        var notified = false
+        while true {
+            try Task.checkCancellation()
+            do {
+                return try await request()
+            } catch let error as PlankHTTPError {
+                guard case .rejected(503, _) = error,
+                      now().advanced(by: .seconds(1)) < deadline else { throw error }
+                if !notified {
+                    await waiting()
+                    notified = true
+                }
+                try await pause()
+                try Task.checkCancellation()
+                guard now() < deadline else { throw error }
+            }
+        }
+    }
+
     // Only credential-free readiness probes can repeat. The elapsed time
     // spent at the login screen counts against the original startup budget.
     func waitForReplacement(pause: Duration = .milliseconds(350),
