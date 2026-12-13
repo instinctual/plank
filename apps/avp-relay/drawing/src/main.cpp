@@ -337,12 +337,16 @@ int main(int argc, char **argv) {
                 pltr_pad_close(&pad);
                 pairing_lease.release();
                 std::fputs("Bluetooth raw drawing session starting\n", stderr);
-                std::uint8_t mode = 0;
-                if (inspect_open(bluetooth_client, mode)) {
-                    if (mode == 3)
-                        (void)pltr_run_enrollment(bluetooth_client, store, drawing_enrollment, signal_pipe[0]);
-                    else if (mode == 1)
-                        draw(bluetooth_client, 1);
+                switch (PltrBluetoothDrawingServer::waitForStream(bluetooth_client, signal_pipe[0])) {
+                case PltrBluetoothDrawingServer::Stream::enrollment:
+                    (void)pltr_run_enrollment(bluetooth_client, store, drawing_enrollment, signal_pipe[0]);
+                    break;
+                case PltrBluetoothDrawingServer::Stream::drawing:
+                    draw(bluetooth_client, 1);
+                    break;
+                case PltrBluetoothDrawingServer::Stream::unavailable:
+                    if (!stopping) std::fputs("Bluetooth drawing stream did not supply a valid opening byte\n", stderr);
+                    break;
                 }
                 close(bluetooth_client);
                 std::fputs("Bluetooth raw drawing session ended\n", stderr);

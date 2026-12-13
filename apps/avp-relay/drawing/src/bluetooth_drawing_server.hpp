@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "protocol.h"
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <poll.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -22,6 +24,27 @@ public:
     PltrBluetoothDrawingServer(const PltrBluetoothDrawingServer &) = delete;
     PltrBluetoothDrawingServer &operator=(const PltrBluetoothDrawingServer &) = delete;
     int fd() const { return fd_; }
+    enum class Stream { unavailable, drawing, enrollment };
+
+    // The local bridge connects as soon as L2CAP channel 3 opens, often
+    // before any payload arrives. It never carries physical pairing.
+    // Peek only the discriminator: PLEN starts with 'P', while a drawing
+    // OPEN starts with its little-endian record length. Each existing
+    // parser reads and verifies the entire message, including split writes.
+    static Stream waitForStream(int peer, int stop_fd, int timeout_ms = 5000) {
+        static_assert(PLTR_HEADER_SIZE + 1 < 256 && PLTR_HEADER_SIZE + 1 != 'P');
+        if (peer < 0 || timeout_ms <= 0) return Stream::unavailable;
+        pollfd fds[] = {{peer, POLLIN, 0}, {stop_fd, POLLIN, 0}};
+        if (poll(fds, 2, timeout_ms) <= 0 || fds[1].revents ||
+            !(fds[0].revents & POLLIN)) return Stream::unavailable;
+        std::uint8_t first{};
+        if (recv(peer, &first, 1, MSG_PEEK | MSG_DONTWAIT) != 1)
+            return Stream::unavailable;
+        if (first == 'P') return Stream::enrollment;
+        if (first == PLTR_HEADER_SIZE + 1) return Stream::drawing;
+        return Stream::unavailable;
+    }
+
     bool bind() {
         sockaddr_un address{};
         if (fd_ >= 0 || name_.empty() || name_.size() >= sizeof(address.sun_path)) return false;

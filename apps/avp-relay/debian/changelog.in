@@ -3,6 +3,8 @@ plank-avp-relay (@VERSION@) experimental; urgency=medium
   * Build the Linux tablet relay with the shared PLANK release version.
   * Keep the USB link to the headset available when Ethernet is unplugged.
   * Avoid waiting for Bluetooth services when the relay has no adapter.
+  * Let a Bluetooth drawing connection start even when its first message
+    arrives late or in fragments.
 
  -- PLANK contributors <625982+alatteri@users.noreply.github.com>  @DATE@
 

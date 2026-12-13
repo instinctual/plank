@@ -1,9 +1,11 @@
 #include "tcp_session.hpp"
+#include "bluetooth_drawing_server.hpp"
 #include "drawing_setup.hpp"
 #include "link.h"
 
 #include <array>
 #include <cassert>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -69,6 +71,10 @@ int main(int argc, char **) {
     assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
     int server_result = -2;
     std::thread server([&] {
+        if (link_type == 1) {
+            using Server = PltrBluetoothDrawingServer;
+            assert(Server::waitForStream(sockets[1], -1) == Server::Stream::drawing);
+        }
         PltrSetupDuringDrawing setup(status, grants);
         server_result = pltr_run_stream_session(sockets[1], store, -1, link_type, lease_name);
         close(sockets[1]);
@@ -79,7 +85,16 @@ int main(int argc, char **) {
     std::array<std::uint8_t, 2 + PLTR_MAX_RECORD_BODY_SIZE> output{}, reply{};
     std::size_t size = 0, reply_size = 0;
     assert(pltr_link_start(&client, output.data(), output.size(), &size) == 0);
-    send_bytes(sockets[0], output.data(), size);
+    if (link_type == 1) {
+        // L2CAP may deliver the channel header, the first few OPEN bytes
+        // and the rest of the handshake in three distinct packets.
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        send_bytes(sockets[0], output.data(), 4);
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        send_bytes(sockets[0], output.data() + 4, size - 4);
+    } else {
+        send_bytes(sockets[0], output.data(), size);
+    }
     assert(receive_link(sockets[0], client, reply.data(), reply.size(),
                         reply_size).type == 0);
     assert(reply_size != 0); // Client HELLO, encrypted after Noise reply
