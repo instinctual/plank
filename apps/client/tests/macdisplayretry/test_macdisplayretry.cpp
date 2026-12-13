@@ -1,5 +1,6 @@
 #include <QtTest>
 
+#include <future>
 #include <stdexcept>
 
 #include "macdisplayretry.h"
@@ -29,7 +30,7 @@ struct Run
     int requests = 0;
     QVector<int> sleeps;
     qint64 requestCostMs = 0;
-    bool cancelled = false;
+    qint64 oversleepMs = 0;
 
     template <typename Request>
     int prepare(Request request)
@@ -37,7 +38,7 @@ struct Run
         return PlankMacDisplayRetry::prepare<StatusError>(
             [&] { ++requests; clock += requestCostMs; return request(requests); },
             [&] { return clock; },
-            [&](int delayMs) { sleeps.append(delayMs); clock += delayMs; return !cancelled; });
+            [&](int delayMs) { sleeps.append(delayMs); clock += delayMs + oversleepMs; return true; });
     }
 };
 }
@@ -47,8 +48,7 @@ class TestMacDisplayRetry : public QObject
     Q_OBJECT
 
 private slots:
-    // Alan's case 4: a preparation that fails once and then succeeds finishes
-    // with the same NvHTTP session. Nothing in the policy re-authenticates.
+    // Only the display operation may repeat during a successful sign-in.
     void temporaryFailureRecoversWithoutSecondSignIn()
     {
         Run run;
@@ -108,9 +108,27 @@ private slots:
     {
         Run run;
         QVERIFY_THROWS_EXCEPTION(StatusError, run.prepare([](int) -> int { throw StatusError(503); }));
-        // The first request plus one per retry interval in the 30-second window.
-        QCOMPARE(run.requests, PlankMacDisplayRetry::MaximumWaitMs / PlankMacDisplayRetry::RetryIntervalMs + 1);
-        QVERIFY(run.clock <= PlankMacDisplayRetry::MaximumWaitMs);
+        // The first attempt is immediate. No request starts at the deadline.
+        QCOMPARE(run.requests, PlankMacDisplayRetry::MaximumWaitMs / PlankMacDisplayRetry::RetryIntervalMs);
+        QVERIFY(run.clock < PlankMacDisplayRetry::MaximumWaitMs);
+    }
+
+    void wakeAfterDeadlineDoesNotRetry()
+    {
+        Run run;
+        run.oversleepMs = PlankMacDisplayRetry::MaximumWaitMs;
+        QVERIFY_THROWS_EXCEPTION(StatusError, run.prepare([](int) -> int { throw StatusError(503); }));
+        QCOMPARE(run.requests, 1);
+        QCOMPARE(run.sleeps.size(), 1);
+    }
+
+    void displayUsesRemainingTopologyBudget()
+    {
+        Run run;
+        run.clock = PlankMacDisplayRetry::MaximumWaitMs - PlankMacDisplayRetry::RetryIntervalMs;
+        QVERIFY_THROWS_EXCEPTION(StatusError, run.prepare([](int) -> int { throw StatusError(503); }));
+        QCOMPARE(run.requests, 1);
+        QVERIFY(run.sleeps.isEmpty());
     }
 
     // Each real /plank/display request can take up to its 10-second timeout.
@@ -123,15 +141,46 @@ private slots:
         QCOMPARE(run.sleeps.size(), 2);
     }
 
+    void cancelIsLatched()
+    {
+        auto wait = PlankMacDisplayRetry::Wait::create();
+        QSignalSpy interrupted(wait.data(), &PlankMacDisplayRetry::Wait::interrupted);
+        wait->cancel();
+        wait->cancel();
+        QVERIFY(!wait->pause(5000));
+        QVERIFY(!wait->finish());
+        QCOMPARE(interrupted.count(), 1);
+        auto next = PlankMacDisplayRetry::Wait::create();
+        QVERIFY(next->finish());
+        next->cancel();
+        QVERIFY(!next->cancelled());
+    }
+
     void shutdownStopsWaiting()
     {
-        Run run;
-        run.cancelled = true;
-        QVERIFY_THROWS_EXCEPTION(StatusError, run.prepare([](int) -> int { throw StatusError(503); }));
-        QCOMPARE(run.requests, 1);
-        QCOMPARE(run.sleeps.size(), 1);
+        const auto wait = PlankMacDisplayRetry::Wait::create();
+        QSemaphore entered;
+        auto worker = std::async(std::launch::async, [&] {
+            int requests = 0;
+            try {
+                PlankMacDisplayRetry::prepare<StatusError>(
+                    [&]() -> int {
+                        if (++requests == 1) throw StatusError(503);
+                        return 42;
+                    },
+                    [] { return 0; },
+                    [&](int) { entered.release(); return wait->pause(5000); });
+            } catch (const StatusError&) {}
+            return requests;
+        });
+        QVERIFY(entered.tryAcquire(1, 2000));
+        QTimer::singleShot(0, qApp, &QCoreApplication::quit);
+        QCoreApplication::exec();
+        QVERIFY(!QCoreApplication::closingDown());
+        QVERIFY(worker.wait_for(std::chrono::seconds(1)) == std::future_status::ready);
+        QCOMPARE(worker.get(), 1);
     }
 };
 
-QTEST_APPLESS_MAIN(TestMacDisplayRetry)
+QTEST_GUILESS_MAIN(TestMacDisplayRetry)
 #include "test_macdisplayretry.moc"

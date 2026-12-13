@@ -18,7 +18,7 @@ SOURCES += test_bookmarks.cpp \
     ../../app/backend/hosttlsguard.cpp \
     ../../app/settings/plankclientpolicy.cpp
 HEADERS += ../../app/backend/computermanager.h ../../app/backend/pollingthread.h \
-    ../../app/backend/nvhttp.h
+    ../../app/backend/nvhttp.h ../../app/backend/macdisplayretry.h
 # Link the real discovery implementation; the fixture never starts network
 # polling, authenticates or opens a session/device.
 SOURCES += $$files($$PWD/../../qmdnsengine/qmdnsengine/src/src/*.cpp)

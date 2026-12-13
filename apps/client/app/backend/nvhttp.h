@@ -187,8 +187,8 @@ public:
         m_TrustPrompt = std::move(prompt);
     }
 
-    // Used only by the session recovery worker; ordinary discovery/login has
-    // no gate. False cancels, while the callback may wait for a local decision.
+    // Recovery can pause requests. The Mac sign-in worker installs a cancellation
+    // gate only after authentication, so it cannot affect first-use trust.
     void setRequestGate(std::function<bool(bool)> gate) { m_RequestGate = std::move(gate); }
 
     // Automatic handoff/reconnect is never first use, even if local trust was
@@ -200,7 +200,8 @@ public:
     QString workerInstance() const { return m_WorkerInstance; }
     NvOutputTopology getOutputTopology(QString* certificateSha256 = nullptr);
     NvOutputTopology prepareMacDisplay(const QString& mode, const QString& encodingMode, int scale = 1,
-                                      const QString& takeoverSessionId = QString());
+                                      const QString& takeoverSessionId = QString(),
+                                      const std::function<bool(int)>& waitForDisplay = {});
     MacPreviewLaunch::Reply startMacPreview(const NvOutputTopology& topology,
                                            const QString& certificateSha256,
                                            int bitrateKbps, int udpPayloadSize);
@@ -246,6 +247,9 @@ public:
     getDisplayModeList(QString serverInfo);
 
     QUrl m_BaseUrlHttps;
+signals:
+    void cancelPendingRequest();
+
 private:
     void waitForRequestPermission(bool authenticating = false);
     void establishHostTrust(AuthenticationIntent intent);

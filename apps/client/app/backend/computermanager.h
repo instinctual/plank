@@ -4,6 +4,7 @@
 
 #include "nvcomputer.h"
 #include "authenticationtakeover.h"
+#include "macdisplayretry.h"
 #include "settings/streamingpreferences.h"
 
 #include <qmdnsengine/server.h>
@@ -253,7 +254,8 @@ public:
     void addNewHost(NvAddress address, bool mdns, QString name = QString(), NvAddress mdnsIpv6Address = NvAddress());
 
     void authenticateHost(NvComputer* computer, QString username, QString password,
-                          bool allowTakeoverPrompt = false);
+                          bool allowTakeoverPrompt = false,
+                          QSharedPointer<PlankMacDisplayRetry::Wait> displayWait = {});
 
     bool takePlankReconnectCredentials(NvComputer* computer,
                                                 QString& username,

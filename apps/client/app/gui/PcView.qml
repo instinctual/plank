@@ -52,6 +52,7 @@ GridView {
 
     function authenticationComplete(error, pcIndex, signInDenied)
     {
+        displayWaitDialog.close()
         authenticationTakeoverDialog.close()
         hostTrustDialog.close()
         loginDialog.pending = false
@@ -106,7 +107,11 @@ GridView {
         var model = Qt.createQmlObject('import ComputerModel 1.0; ComputerModel {}', parent, '')
         model.initialize(ComputerManager)
         model.authenticationCompleted.connect(authenticationComplete)
+        model.displayPreparationPending.connect(function() {
+            if (loginDialog.pending) displayWaitDialog.open()
+        })
         model.authenticationTakeoverRequested.connect(function(user) {
+            displayWaitDialog.close()
             authenticationTakeoverDialog.sessionUser = user
             authenticationTakeoverDialog.open()
         })
@@ -117,6 +122,7 @@ GridView {
             hostTrustDialog.open()
         })
         model.authenticationCancelled.connect(function() {
+            displayWaitDialog.close()
             loginDialog.pending = false
             loginDialog.retryUsername = ""
             authenticationTakeoverDialog.close()
@@ -421,6 +427,11 @@ GridView {
 
     ErrorMessageDialog {
         id: errorDialog
+    }
+
+    MacDisplayWaitDialog {
+        id: displayWaitDialog
+        onRejected: computerModel.cancelDisplayPreparation()
     }
 
     SessionTakeoverDialog {

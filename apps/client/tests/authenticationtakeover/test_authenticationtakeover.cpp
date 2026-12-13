@@ -80,6 +80,8 @@ private slots:
         QTest::newRow("trust-replacement") << trust << QString("Trust Replacement Host") << click << true;
         QTest::newRow("trust-cancel") << trust << cancel << click << false;
         QTest::newRow("trust-escape") << trust << QString() << QList<int>{Qt::Key_Escape} << false;
+        QTest::newRow("display-wait-cancel") << QString("MacDisplayWaitDialog") << cancel << click << false;
+        QTest::newRow("display-wait-escape") << QString("MacDisplayWaitDialog") << QString() << QList<int>{Qt::Key_Escape} << false;
         QTest::newRow("trust-default-return") << trust << cancel << QList<int>{Qt::Key_Return} << false;
         QTest::newRow("trust-default-enter") << trust << cancel << QList<int>{Qt::Key_Enter} << false;
     }

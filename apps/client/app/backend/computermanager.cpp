@@ -5,13 +5,11 @@
 #endif
 #include "clientdisplays.h"
 #include "nvhttp.h"
-#include "macdisplayretry.h"
 #include "settings/plankclientpolicy.h"
 
 #include <plank_client_stream.h>
 #include <QtEndian>
 
-#include <QElapsedTimer>
 #include <QThread>
 #include <QThreadPool>
 #include <QCoreApplication>
@@ -688,13 +686,14 @@ class PendingAuthenticationTask : public QObject, public QRunnable
 public:
     PendingAuthenticationTask(ComputerManager* computerManager, NvComputer* computer,
                               QString username, QString password, QString matchedDesktopMode, int matchedDesktopScale,
-                              bool allowTakeoverPrompt)
+                              bool allowTakeoverPrompt, QSharedPointer<PlankMacDisplayRetry::Wait> displayWait)
         : m_ComputerManager(computerManager),
           m_Computer(computer),
           m_Username(std::move(username)),
           m_Password(std::move(password)),
           m_MatchedDesktopMode(std::move(matchedDesktopMode)),
           m_MatchedDesktopScale(matchedDesktopScale),
+          m_DisplayWait(displayWait ? std::move(displayWait) : PlankMacDisplayRetry::Wait::create()),
           m_TakeoverDecision(allowTakeoverPrompt ? AuthenticationTakeover::create() : AuthenticationTakeover()),
           m_TrustDecision(allowTakeoverPrompt ? AuthenticationTakeover::create() : AuthenticationTakeover())
     {
@@ -710,9 +709,9 @@ public:
         // Register before starting the worker. Shutdown may occur while TLS
         // authentication is still in progress, before a conflict is received.
         if (m_TakeoverDecision) {
-            connect(qApp, &QCoreApplication::aboutToQuit, this,
+            connect(m_DisplayWait.data(), &PlankMacDisplayRetry::Wait::interrupted, this,
                     [decision = m_TakeoverDecision] { decision->respond(false); }, Qt::DirectConnection);
-            connect(qApp, &QCoreApplication::aboutToQuit, this,
+            connect(m_DisplayWait.data(), &PlankMacDisplayRetry::Wait::interrupted, this,
                     [decision = m_TrustDecision] { decision->respond(false); }, Qt::DirectConnection);
         }
     }
@@ -736,19 +735,14 @@ private:
                                        const QString& appleEncodingMode,
                                        const QString& takeoverSessionId = QString())
     {
-        QElapsedTimer clock;
-        clock.start();
-        return PlankMacDisplayRetry::prepare<GfeHttpResponseException>(
-            [&] { return http.prepareMacDisplay(desktopMode, appleEncodingMode,
-                                                m_MatchedDesktopScale, takeoverSessionId); },
-            [&] { return clock.elapsed(); },
-            [](int delayMs) {
-                qInfo() << "PLANK Mac desktop is not ready; retrying with the same sign-in";
-                for (int waited = 0; waited < delayMs; waited += 50) {
-                    if (QCoreApplication::closingDown()) return false;
-                    QThread::msleep(50);
+        return http.prepareMacDisplay(desktopMode, appleEncodingMode, m_MatchedDesktopScale, takeoverSessionId,
+            [this, notified = false](int delayMs) mutable {
+                if (!notified) {
+                    notified = true;
+                    qInfo() << "PLANK Mac desktop is not ready; retrying with the same sign-in";
+                    emit m_DisplayWait->waiting();
                 }
-                return !QCoreApplication::closingDown();
+                return m_DisplayWait->pause(delayMs);
             });
     }
 
@@ -796,15 +790,22 @@ private:
                 appleEncodingMode = StreamingPreferences::plankAppleEncodingMode(m_Computer->plankVideoProfile);
             }
             if (topologySupported) {
+                if (macDesktop) {
+                    // A queued interrupt wakes a request already in its network
+                    // loop. The gate also covers cancellation between requests.
+                    connect(m_DisplayWait.data(), &PlankMacDisplayRetry::Wait::interrupted,
+                            &http, &NvHTTP::cancelPendingRequest, Qt::QueuedConnection);
+                    http.setRequestGate([this](bool) { return !m_DisplayWait->cancelled(); });
+                }
                 try {
                     topology = macDesktop ? prepareMacDisplay(http, desktopMode, appleEncodingMode) : http.getOutputTopology();
                 } catch (const MacSessionActiveException& conflict) {
                     // Only a fresh user-initiated GUI connection may request
                     // consent. CLI and automatic reconnect never evict a peer.
-                    if (!m_TakeoverDecision) throw;
+                    if (!m_TakeoverDecision || m_DisplayWait->cancelled()) throw;
                     emit authenticationTakeoverRequested(m_Computer, m_TakeoverDecision);
                     const bool accepted = m_TakeoverDecision->wait();
-                    if (!accepted) {
+                    if (!accepted || m_DisplayWait->cancelled()) {
                         emit authenticationCancelled(m_Computer);
                         return;
                     }
@@ -812,6 +813,10 @@ private:
                 }
             }
             const QVector<NvApp> apps = http.getAppList();
+            if (!m_DisplayWait->finish()) {
+                emit authenticationCancelled(m_Computer);
+                return;
+            }
             m_ComputerManager->rememberPlankReconnectCredentials(
                         m_Computer, m_Username, std::move(m_Password));
             m_Password.fill(QChar('\0'));
@@ -839,11 +844,12 @@ private:
         } catch (const GfeHttpResponseException& error) {
             m_Password.fill(QChar('\0'));
             m_Password.clear();
-            emit authenticationCompleted(m_Computer, error.toQString());
+            if (m_DisplayWait->cancelled()) emit authenticationCancelled(m_Computer);
+            else emit authenticationCompleted(m_Computer, error.toQString());
         } catch (const QtNetworkReplyException& error) {
             m_Password.fill(QChar('\0'));
             m_Password.clear();
-            if (error.getError() == QNetworkReply::OperationCanceledError)
+            if (error.getError() == QNetworkReply::OperationCanceledError || m_DisplayWait->cancelled())
                 emit authenticationCancelled(m_Computer);
             else emit authenticationCompleted(m_Computer, error.toQString());
         }
@@ -855,12 +861,14 @@ private:
     QString m_Password;
     QString m_MatchedDesktopMode;
     int m_MatchedDesktopScale;
+    QSharedPointer<PlankMacDisplayRetry::Wait> m_DisplayWait;
     AuthenticationTakeover m_TakeoverDecision;
     AuthenticationTakeover m_TrustDecision;
 };
 
 void ComputerManager::authenticateHost(NvComputer* computer, QString username,
-                                       QString password, bool allowTakeoverPrompt)
+                                       QString password, bool allowTakeoverPrompt,
+                                       QSharedPointer<PlankMacDisplayRetry::Wait> displayWait)
 {
     QString matchedMode;
     int matchedScale = 1;
@@ -908,7 +916,8 @@ void ComputerManager::authenticateHost(NvComputer* computer, QString username,
         }
     }
     PendingAuthenticationTask* authentication = new PendingAuthenticationTask(
-        this, computer, std::move(username), std::move(password), matchedMode, matchedScale, allowTakeoverPrompt);
+        this, computer, std::move(username), std::move(password), matchedMode, matchedScale,
+        allowTakeoverPrompt, std::move(displayWait));
     QThreadPool::globalInstance()->start(authentication);
 }
 

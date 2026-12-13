@@ -27,6 +27,7 @@ ComputerModel::ComputerModel(QObject* object)
 
 ComputerModel::~ComputerModel()
 {
+    cancelDisplayPreparation();
     if (m_AuthenticationTakeover) m_AuthenticationTakeover->respond(false);
     if (m_HostTrustDecision) m_HostTrustDecision->respond(false);
 }
@@ -40,7 +41,7 @@ void ComputerModel::initialize(ComputerManager* computerManager)
             this, &ComputerModel::handleAuthenticationCompleted);
     connect(m_ComputerManager, &ComputerManager::authenticationTakeoverRequested,
             this, [this](NvComputer* computer, AuthenticationTakeover decision) {
-        if (computer != m_AuthenticatingComputer) return;
+        if (computer != m_AuthenticatingComputer || !m_DisplayWait || m_DisplayWait->cancelled()) return;
         if (m_AuthenticationTakeover) m_AuthenticationTakeover->respond(false);
         m_AuthenticationTakeover = decision;
         emit authenticationTakeoverRequested(data(index(m_Computers.indexOf(computer), 0), SessionUserRole).toString());
@@ -49,6 +50,7 @@ void ComputerModel::initialize(ComputerManager* computerManager)
             this, [this](NvComputer* computer) {
         if (computer != m_AuthenticatingComputer) return;
         m_AuthenticatingComputer = nullptr;
+        m_DisplayWait.clear();
         m_AuthenticationTakeover.clear();
         m_HostTrustDecision.clear();
         emit authenticationCancelled();
@@ -397,14 +399,25 @@ void ComputerModel::authenticateComputer(int computerIndex, QString username,
     Q_ASSERT(computerIndex < m_Computers.count());
     if (m_AuthenticatingComputer) return;
     m_AuthenticatingComputer = m_Computers[computerIndex];
+    m_DisplayWait = PlankMacDisplayRetry::Wait::create();
+    connect(m_DisplayWait.data(), &PlankMacDisplayRetry::Wait::waiting, this,
+            [this, wait = m_DisplayWait.data()] {
+        if (m_DisplayWait.data() == wait && !wait->cancelled()) emit displayPreparationPending();
+    }, Qt::QueuedConnection);
     m_ComputerManager->authenticateHost(m_Computers[computerIndex],
-                                        std::move(username), std::move(password), true);
+                                        std::move(username), std::move(password), true, m_DisplayWait);
+}
+
+void ComputerModel::cancelDisplayPreparation()
+{
+    if (m_DisplayWait) m_DisplayWait->cancel();
 }
 
 void ComputerModel::handleAuthenticationCompleted(NvComputer* computer, QString error, bool signInDenied)
 {
     if (computer != m_AuthenticatingComputer) return;
     m_AuthenticatingComputer = nullptr;
+    m_DisplayWait.clear();
     m_AuthenticationTakeover.clear();
     m_HostTrustDecision.clear();
     const int index = m_Computers.indexOf(computer);

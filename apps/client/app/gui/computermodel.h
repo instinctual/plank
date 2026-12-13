@@ -38,6 +38,7 @@ public:
     Q_INVOKABLE void authenticateComputer(int computerIndex, QString username, QString password);
     Q_INVOKABLE QString rememberedUsername(int computerIndex) const;
     Q_INVOKABLE void respondToAuthenticationTakeover(bool accepted);
+    Q_INVOKABLE void cancelDisplayPreparation();
     Q_INVOKABLE void respondToHostTrust(bool accepted);
     ~ComputerModel() override;
 
@@ -85,6 +86,7 @@ public:
 signals:
     void authenticationCompleted(QVariant error, int computerIndex, bool signInDenied);
     void authenticationTakeoverRequested(QString publishedSessionUser);
+    void displayPreparationPending();
     void authenticationTrustRequested(QString endpoint, QString previousKey, QString replacementKey);
     void authenticationCancelled();
 
@@ -99,6 +101,7 @@ private:
     QVector<NvComputer*> m_Computers;
     ComputerManager* m_ComputerManager;
     NvComputer* m_AuthenticatingComputer = nullptr;
+    QSharedPointer<PlankMacDisplayRetry::Wait> m_DisplayWait;
     AuthenticationTakeover m_AuthenticationTakeover;
     AuthenticationTakeover m_HostTrustDecision;
 };

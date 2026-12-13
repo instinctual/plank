@@ -2,6 +2,8 @@
 #include "desktopstage.h"
 #include "hostrecovery.h"
 #include "authenticationtakeover.h"
+#include "macdisplayretry.h"
+#include <QElapsedTimer>
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QScopedPointer>
@@ -734,7 +736,8 @@ MacPreviewLaunch::Reply NvHTTP::startMacPreview(const NvOutputTopology& topology
 }
 
 NvOutputTopology NvHTTP::prepareMacDisplay(const QString& mode, const QString& encodingMode, int scale,
-                                         const QString& takeoverSessionId)
+                                         const QString& takeoverSessionId,
+                                         const std::function<bool(int)>& waitForDisplay)
 {
     const QSize size = NvOutputTopology::macDisplayModeSize(mode);
     auto request = NvOutputTopology::macDisplayRequest(mode, encodingMode, scale);
@@ -742,13 +745,25 @@ NvOutputTopology NvHTTP::prepareMacDisplay(const QString& mode, const QString& e
         throw GfeHttpResponseException(400, "Unsupported Mac desktop resolution");
     }
     if (!takeoverSessionId.isEmpty()) request.insert(QStringLiteral("takeover_session_id"), takeoverSessionId);
+    // Only topology and display readiness preserve the setup token on 503.
+    // Keep negotiation and one-shot launch outside the retry loop. Established
+    // sessions already have their own reconnect policy.
+    QElapsedTimer clock;
+    clock.start();
+    const auto ready = [&](auto operation) {
+        if (!waitForDisplay) return operation();
+        return PlankMacDisplayRetry::prepare<GfeHttpResponseException>(
+            operation, [&] { return clock.elapsed(); }, waitForDisplay);
+    };
     QString pin;
-    const auto current = getOutputTopology(&pin);
+    const auto current = ready([&] { return getOutputTopology(&pin); });
     if (current.featureFlags != NvOutputTopology::FixedCaptureFlags) {
         throw GfeHttpResponseException(400, "Host does not support Mac desktop preparation");
     }
     negotiateMacMedia(encodingMode, pin);
-    const auto object = requestPinnedMacJson(QStringLiteral("/plank/display"), request, pin);
+    const auto object = ready([&] {
+        return requestPinnedMacJson(QStringLiteral("/plank/display"), request, pin);
+    });
     NvOutputTopology result;
     if (!NvOutputTopology::fromJson(object, result) ||
             result.featureFlags != NvOutputTopology::FixedCaptureFlags ||
@@ -817,6 +832,7 @@ QJsonObject NvHTTP::requestPinnedMacJson(const QString& path, const QJsonObject&
     QEventLoop loop;
     connect(reply.data(), &QNetworkReply::readyRead, &loop, drain);
     connect(reply.data(), &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    connect(this, &NvHTTP::cancelPendingRequest, &loop, &QEventLoop::quit);
     connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, &loop, &QEventLoop::quit);
     QTimer::singleShot(path == QLatin1String("/plank/display") ? 10000 : REQUEST_TIMEOUT_MS,
                       &loop, &QEventLoop::quit);
@@ -879,7 +895,7 @@ QJsonObject NvHTTP::requestPinnedMacJson(const QString& path, const QJsonObject&
 void NvHTTP::waitForRequestPermission(bool authenticating)
 {
     if (m_RequestGate && !m_RequestGate(authenticating)) {
-        throw QtNetworkReplyException(QNetworkReply::OperationCanceledError, "PLANK reconnect cancelled");
+        throw QtNetworkReplyException(QNetworkReply::OperationCanceledError, "PLANK request cancelled");
     }
 }
 
@@ -933,6 +949,7 @@ NvHTTP::openConnection(QUrl baseUrl,
     // Run the request with a timeout if requested
     QEventLoop loop;
     connect(reply.get(), &QNetworkReply::finished, &loop, &QEventLoop::quit);
+    connect(this, &NvHTTP::cancelPendingRequest, &loop, &QEventLoop::quit);
     connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, &loop, &QEventLoop::quit);
     if (timeoutMs) {
         QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
