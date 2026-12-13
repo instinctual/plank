@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All PLANK applications share **1.7.6** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications share **1.7.7** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -9,6 +9,43 @@ The protected `macos-signing` and `vision-testflight` environments allow only
 workflow. [Signing instructions](docs/development/build/github-builds.md#macos-distribution-credentials)
 
 ## Build status and next work
+
+### Mac display readiness in 1.7.7
+
+The `mac-display-retry` candidate includes [PR #49](https://github.com/instinctual/plank/pull/49)
+at `ac87fe771a67b7575bc9fd1ff2d620ce0d28144b` and follow-up changes at
+[`23aa13ec54d8baffc8449ba1bbe83696b49f0307`](https://github.com/instinctual/plank/commit/23aa13ec54d8baffc8449ba1bbe83696b49f0307).
+The 13 external revisions below are unchanged.
+
+The desktop and native Apple clients show **Preparing workstation display…**
+after a Mac Host returns a temporary 503. They reuse the same setup token
+with a one-second pause and a 30-second retry budget. The Qt clients also
+cover the initial topology read. A request in progress can finish later.
+Media negotiation and stream launch remain outside this loop. A replacement
+worker can still require a fresh sign-in.
+
+All six workflows passed. The [desktop checks](https://github.com/instinctual/plank/actions/runs/49154558047)
+covered the Cancel button, Escape, shutdown, time limits and takeover conflicts
+in both Qt clients. The Mac Host passed restoration and headless reconnect
+tests with a simulated display. Both desktop Mac builds were unsigned.
+The [native Apple checks](https://github.com/instinctual/plank/actions/runs/49154558042)
+passed for Vision, iPad and native Mac build 120.1. The HTTPS fixture checked
+one sign-in, two display requests and one launch. It also checked that
+expired tokens, session conflicts and failures at negotiation or launch stop
+the attempt. [Relay Setup 80.1](https://github.com/instinctual/plank/actions/runs/49154558094)
+and [both Linux relay installers](https://github.com/instinctual/plank/actions/runs/49154558194)
+passed. TestFlight remains on 1.7.6.
+
+The Linux installers and native Mac pilot are in
+`artifacts/packages/candidates/1.7.7-mac-display-retry/`. All five package
+checksums and source commits matched. Device archive receipts and the Qt
+test report are in `artifacts/qualification/1.7.7-mac-display-retry/`.
+No Host or wire protocol changes are required.
+
+On a Mac with physical screen mirroring enabled, reconnect during display
+restoration. Check that a transient 503 on the same worker needs only one
+sign-in. Test Cancel and Quit during the wait, then confirm that another
+active session still requires explicit takeover. Repeat a headless reconnect.
 
 ### Internal TestFlight 1.7.6
 
