@@ -1,17 +1,39 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import SwiftUI
 import RelaySetupKit
+#if os(visionOS)
+import UIKit
+#endif
 
 struct RelayPicker: View {
     @ObservedObject var scanner: RelayScanner
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
     let selected: (AvailableRelay) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Find a relay on your network or nearby over Bluetooth.")
+            switch scanner.bluetoothAccess {
+            case .ask:
+                Text("Bluetooth can find a nearby relay even when it’s on another network.")
+                Button("Enable Bluetooth Discovery") { scanner.enableBluetoothDiscovery() }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(!scanner.scanning)
+                    .accessibilityIdentifier("enable-bluetooth-discovery")
+            case .denied:
+                Label("Bluetooth access is off. Enable it in Settings to find nearby relays.", systemImage: "exclamationmark.triangle")
+                #if os(visionOS)
+                Button("Open Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                }
+                #endif
+            case .restricted:
+                Text("Bluetooth access is restricted on this device.")
+            case .allowed:
+                Text("Find a relay on your network or nearby over Bluetooth.")
+            }
             Button(scanner.scanning ? "Scan again" : "Scan for relays") { scanner.start() }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.bordered)
             Text(scanner.message).font(.callout).foregroundStyle(.secondary)
             ForEach(scanner.relays) { relay in
                 Button { selected(relay) } label: {

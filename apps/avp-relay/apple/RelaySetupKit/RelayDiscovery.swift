@@ -1,5 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+import CoreBluetooth
+
+/// Starting a central manager can itself show the system prompt. Scans also
+/// run on foregrounding and network refresh, without a button press.
+public enum RelayBluetoothAccess: Equatable, Sendable {
+    case ask, allowed, denied, restricted
+
+    init(_ authorization: CBManagerAuthorization) {
+        switch authorization {
+        case .notDetermined: self = .ask
+        case .allowedAlways: self = .allowed
+        case .denied: self = .denied
+        case .restricted: self = .restricted
+        @unknown default: self = .restricted
+        }
+    }
+
+    func canStart(userRequested: Bool) -> Bool {
+        self == .allowed || (self == .ask && userRequested)
+    }
+}
 
 public struct BluetoothRelay: Identifiable, Equatable, Sendable {
     public let id: UUID

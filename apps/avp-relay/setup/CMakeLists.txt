@@ -156,7 +156,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     add_executable(relay-discovery-tests
         "${RELAY_ROOT}/apple/RelaySetupKit/RelayDiscovery.swift"
         "${RELAY_ROOT}/apple/Tests/RelayDiscoveryTests.swift")
-    target_link_libraries(relay-discovery-tests PRIVATE "-framework Foundation")
+    target_link_libraries(relay-discovery-tests PRIVATE "-framework Foundation" "-framework CoreBluetooth")
     add_test(NAME relay-discovery-tests COMMAND relay-discovery-tests)
     add_executable(relay-connection-tests "${RELAY_ROOT}/apple/Tests/RelayConnectionTests.swift")
     target_include_directories(relay-connection-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

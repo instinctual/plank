@@ -7,8 +7,13 @@ A standalone SwiftUI visionOS app for reviewing tablet-relay onboarding. Also
 builds as a macOS UI preview. No workstation, remote desktop, Qt, SDL, FFmpeg or
 Rust media transport is required. The app is **not** a full PLANK Client.
 
-The app opens directly to concurrent Bonjour and Bluetooth discovery. Network
-services appear after a read-only identity check. Setup checks up to four
+On first launch, Setup searches the local network. Choose **Enable Bluetooth
+Discovery** to search for nearby relays too. This lets you answer each system
+permission prompt separately. If Bluetooth access was denied, choose **Open
+Settings** in Select Relay to turn it back on. Once approved, Bluetooth
+discovery runs automatically alongside network discovery.
+
+Network services appear after a read-only identity check. Setup checks up to four
 services at once, rotating through up to 32 discovered services. It refreshes
 the list every three seconds and expires unreachable entries after eight
 seconds. Replaced services must pass a fresh check. Bluetooth entries expire five seconds after the last advertisement.
