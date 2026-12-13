@@ -32,13 +32,14 @@ display layout, then switched to the user desktop. The same window continued
 automatically about three seconds after the switch notice. Check **Close Window**
 with the browser open and the system close button with just the desktop visible.
 
-[Native build 105.1](https://github.com/instinctual/plank/actions/runs/49048940112)
-passed for Vision, iPad and the Mac pilot, including the Linux login,
-certificate rotation and QUIC loopback tests. The [Mac pilot ZIP](https://github.com/instinctual/plank/actions/runs/49048940112/artifacts/16648279407)
-has SHA-256 `aad4867fc4d3f1cb89ab6a8f4d8fc3ce0845268802577c86159333a56194073e`.
-[Relay Setup 71.1](https://github.com/instinctual/plank/actions/runs/49046900395)
-passed at `d79bb4de0cad3604b3583d023aa56b8f2bd4a7c0`.
-Neither run uploaded to TestFlight.
+[Native build 110.1](https://github.com/instinctual/plank/actions/runs/49074343278)
+passed for Vision, iPad and the Mac pilot at
+`d4d08c564d358f6c7ef1fba0824c07d02244001a`. The [unsigned Mac pilot](https://github.com/instinctual/plank/actions/runs/49074343278/artifacts/16660100082)
+has SHA-256 `2fd97931c3e187f8a5dc7ca4af11ae4386c71cdd9ffa411a4f81446c2ae11431`.
+[Relay Setup](https://github.com/instinctual/plank/actions/runs/49073834505)
+and [all four desktop builds](https://github.com/instinctual/plank/actions/runs/49073834236)
+passed at the application merge `57b28d590cf66b00911e71dbfaab30e5314f837b`.
+No TestFlight upload or public release was requested.
 
 The installed TestFlight builds below predate the candidate. The headset apps
 and Linux relay packages were built from
@@ -57,10 +58,16 @@ for beta review on 2026-12-12. Its last recorded state was
 `WAITING_FOR_BETA_REVIEW`. Vision 76.1 is eligible for a later review.
 Keep the pending submission in place and verify external access separately.
 
-The [Linux relay packages](https://github.com/instinctual/plank/actions/runs/49043243855)
-passed 34 management and 27 drawing tests per architecture plus clean install,
-upgrade and removal checks. The installer names match previous 1.7.2 builds.
-Use the [verified catalog](#shared-build-catalog) to select this pair.
+[Linux relay 1.7.3](https://github.com/instinctual/plank/actions/runs/49074343287)
+at `d4d08c564d358f6c7ef1fba0824c07d02244001a` passed package and clean
+installation checks on both architectures. The ARM64 upgrade retained both
+service identities, approvals and network settings. Both packages and the
+Mac pilot are in `artifacts/packages/releases/1.7.3/`.
+
+| Relay package | SHA-256 |
+| --- | --- |
+| [Debian ARM64](https://github.com/instinctual/plank/actions/runs/49074343287/artifacts/16658834487) | `34decdd966230ff43cddc4e992502210c1ffeda47605223de806ef15d56ce8c3` |
+| [Ubuntu AMD64](https://github.com/instinctual/plank/actions/runs/49074343287/artifacts/16659711193) | `ccb5f7203a8dbf310599a7910ace904761f5e15e9a4cbca6eef32a03503c978c` |
 
 **Tablet checks** · With the Wacom on USB, no Bluetooth adapter and no
 Ethernet, Dev 19 found the approved relay over the local USB link. Both

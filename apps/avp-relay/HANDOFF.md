@@ -28,8 +28,17 @@ passed through step 5 with Dev pair 1.7.2 (19) at
 overrides. The relay had neither Ethernet nor a Bluetooth adapter. Setup
 discovered the USB tablet, then stayed closed. With the original LAN hints
 unchanged, both manual and automatic attachment delivered movement, balanced
-tip events and pressure. The Linux installer, cold boot and both saved wired
-modes still need qualification. Keep existing approvals for those checks.
+tip events and pressure. Repeat after a cold boot with both saved wired modes.
+
+[Linux relay 1.7.3](https://github.com/instinctual/plank/actions/runs/49074343287)
+at `d4d08c564d358f6c7ef1fba0824c07d02244001a` passed both installation
+jobs and the ARM64 hardware upgrade. All 50 deployed program files and units
+checked against the package matched. Both service identities and approval
+stores survived. The Bluetooth bridge now waits up to five seconds for the
+opening byte. The drawing and enrollment parsers handle the full record.
+Tests cover delayed and split input, cancellation, timeout and peer closure.
+Retest with the [Bluetooth drawing procedure](docs/plank-drawing-handoff.md#test-a-usb-wacom-with-bluetooth-drawing)
+using Dev 21. Keep the original approval.
 
 On paired hardware, upgrade without resetting either service identity.
 Verify Setup sees the existing enrollment, pen and pressure work through
