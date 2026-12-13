@@ -1,41 +1,39 @@
 # Setup-mediated drawing enrollment v1
 
-This candidate replaces the Client's tablet-specific ExpressKey ceremony with
-explicit approval in authenticated Relay Setup. Private app identities remain
-separate. Existing drawing approvals and the drawing wire protocol are retained.
-The frozen `plank-drawing-handoff-v1+r3` contract and fixtures are unchanged.
+The user chooses **Pair** or **Finish Setup** in PLANK AVP Relay.
+The action authorizes drawing setup for PLANK Vision on the same headset.
+Existing approvals, the drawing wire protocol and the frozen
+`plank-drawing-handoff-v1+r3` fixtures are unchanged.
 
 ## Journey and trust
 
-1. After pairing, Setup releases management, checks the tablet as its
-   authenticated owner and opens Vision with the public drawing descriptor.
-   A protected, single-use digest of the exact link allows Vision to return
-   the request automatically within 120 seconds. It grants no drawing access.
-   A saved registration skips the request unless the user requests repair.
-2. For a new identity, PLANK creates a random 128-bit enrollment request and a
-   pending public receipt in the dedicated shared Keychain group. It sends the
-   request, its public key and the unchanged descriptor to Setup by app link.
-3. Setup requires that exact pending receipt. The user chooses **Allow PLANK Vision**.
-   Setup verifies its selected management identity with its existing pin and
-   obtains fresh authenticated status showing the requested drawing identity.
-   Setup then prepares one enrollment grant through that authenticated session.
-4. The root managed service submits a bounded mutation to the raw daemon. Only
-   the currently authenticated owner can do this; enrollment/bootstrap sessions
-   cannot delegate drawing approval. The raw daemon checks the requested drawing
-   identity against its own identity and retains the exact Client key and nonce.
-5. Setup marks the protected public receipt approved and opens PLANK. PLANK
-   requires that exact approved receipt before connecting. App links alone are
-   not approval: another app cannot write the shared Keychain group without an
-   appropriate signing entitlement. Only the two apps are configured for it.
-6. PLANK proves possession of its private key using a separate Noise IK domain,
-   verifies the drawing identity, and confirms enrollment. The raw daemon adds
-   that proven Client to its existing allowlist and acknowledges under Noise.
-   Only then does PLANK save its drawing pin and register/select the Relay.
+1. Vision publishes its public drawing key to the shared, device-local
+   Keychain group when it opens. If Setup runs first, it waits for that key
+   after pairing. The user can open Vision once without closing Setup.
+2. After tablet verification, Setup releases management and reconnects as
+   the authenticated owner. It checks the management pin, tablet availability,
+   drawing identity and current routes. Browsing, discovery and passive status
+   checks never request a grant. Existing registrations skip this step unless
+   the user chooses **Verify Again**.
+3. Setup creates a fresh UUID for the descriptor and uses its 16 bytes as
+   the enrollment request id. It prepares a single grant for the matching
+   public drawing key. Only the authenticated owner can prepare a grant.
+   The raw daemon checks the target drawing identity against its own.
+4. Setup writes the exact descriptor, request id, target identity, Client
+   identity and deadline to the shared group. The grant lasts up to 120 seconds.
+   A notification carries no data and only prompts a reread. The apps also
+   reread on activation. Neither app needs an approval callback URL.
+5. Vision validates the descriptor, both identities, request id, expiry and
+   existing pins. Only the task that removes this request may start the proof.
+   A live desktop defers changes. An expired request requires a new user action.
+6. Vision proves possession of its private key using the dedicated Noise IK
+   exchange. Only after the raw daemon acknowledges the committed approval
+   does Vision save the pin and report the matching result to Setup. A saved
+   status cannot approve another client or prove an active drawing connection.
 
-Both apps must be signed for the same shared Keychain access group. Its signing
-prefix comes from the build, not a hardcoded team identifier. The original
-app-local group is first in each entitlement list, preserving existing private
-identity storage. The shared group contains public registration receipts only.
+Both apps sign with the same shared Keychain access group. Each app lists
+its private group first and keeps its private keys there. Production and Dev
+use separate access groups and launch schemes.
 
 ## Root-only local mutation
 
@@ -71,9 +69,8 @@ a fresh random id. Restart loses all provisional grants, not prior approvals.
 
 ## Dedicated network proof
 
-This enrollment slice uses an advertised TCP route on the existing raw listener.
-It does not change drawing transport selection or advertise Bluetooth in the
-frozen handoff. Final registered-Relay Bluetooth selection is a separate slice.
+Vision tries advertised network routes and then a verified Bluetooth route
+when available. Drawing transport selection remains independent of this proof.
 
 The dedicated prefix is `PLEN` plus version byte 1. Noise uses prologue
 `PLANK-DRAWING-ENROLLMENT/1`, distinct from drawing, with the drawing identity as
@@ -98,8 +95,8 @@ Cancel before confirmation, wrong identity, expiry or replay never creates an
 allowlist entry. A cancel after the server's durable commit cannot undo that
 approval; a lost acknowledgment is an ambiguous commit, not proof of rollback.
 PLANK still saves no local pin on a canceled or incomplete exchange. Previously
-saved pins and selection are retained. Pending receipts are removed on cancel,
-completion or the Client's deadline; expired receipts cannot authorize enrollment.
+saved pins and selection are retained. Vision consumes the ticket before the
+proof. Expired tickets are discarded on the next read.
 
 Focused checks exercise the real Linux socket/Noise exchange, authorization
 binding, cancellation, replay, wrong target and explicit test-peer refusal. The
@@ -108,7 +105,6 @@ and one absolute deadline. Shared app checks cover exact links, receipt state,
 expiry and binding; original handoff and picker checks remain active.
 
 Signed builds and source checks do not establish live Keychain sharing or user
-acceptance. Qualification needs first-time **Allow PLANK Vision**,
-drawing and reconnect without ExpressKeys, plus cancel
-without changing the existing selection. Preserve existing pairing and pins;
+acceptance. Check first-time pairing in both launch orders, drawing and
+reconnect without ExpressKeys, cancellation, and an existing **Off** selection. Preserve existing pairing and pins;
 do not reset the working installation to manufacture a first-time test.

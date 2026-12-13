@@ -160,8 +160,8 @@ libsodium prefix for `PLANK_RELAY_SODIUM_PREFIX` in Vision and
 
 **PLANK Vision Dev** and **PLANK AVP Relay Dev** install alongside TestFlight.
 Their links use `plank-vision-dev` and `plank-relay-setup-dev`. They share a
-development Keychain group for registration receipts. Each keeps its private
-keys in its own group. Updating Vision Dev in place preserves its bookmarks.
+development Keychain group for Vision’s public key, one-use drawing requests
+and status. Each keeps its private keys in its own group. Updating Vision Dev in place preserves its bookmarks.
 The first Relay Dev install has a new management identity. Use an unclaimed
 test relay or one already authorized for Relay Dev. Leave a relay owned by
 the TestFlight app paired to that app.

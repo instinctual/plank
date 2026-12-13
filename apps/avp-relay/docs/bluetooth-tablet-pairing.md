@@ -13,10 +13,12 @@ ownership → Vision approval**. No separate tablet-button confirmation is neede
 3. The relay verifies a persistent Bluetooth bond, Wacom vendor identity, HID
    service and matching pen/pad input capabilities. Names are selection hints,
    not verification. A retained saved tablet can instead be selected with
-   **Connect** or **Use this tablet**.
+   **Finish Setup**.
 4. Successful verification saves the headset that initiated this encrypted
    setup session. The app saves the relay identity.
-5. Choose **Allow PLANK Vision** on first use. **Test Tablet** remains optional.
+5. Pairing sets up PLANK Vision automatically. If it is closed, choose
+   **Open PLANK Vision** once and leave Relay open. Check the **PLANK** tab for
+   **Ready in PLANK Vision**. **Test Tablet** remains optional.
 
 | Tablet controls | How to enter Bluetooth pairing mode |
 | --- | --- |

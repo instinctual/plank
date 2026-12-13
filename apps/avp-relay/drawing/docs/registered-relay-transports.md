@@ -51,7 +51,7 @@ Bluetooth uses Noise link type 1, network uses link type 2.
 
 ## First-time approval
 
-The existing Setup approval receipt and single-use PLEN/1 grant remain unchanged.
+Setup delivers the request in the shared Keychain. The single-use PLEN/1 grant is unchanged.
 Client proof can run over either drawing byte transport, including Bluetooth
 without network routes. Connection attempts share a 40-second deadline, with a
 six-second network attempt bound. Once proof bytes are sent no alternate route

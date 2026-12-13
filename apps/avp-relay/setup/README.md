@@ -28,7 +28,7 @@ The app has four tabs.
 - **Network** manages USB networking and Wi-Fi after headset authorization.
 - **PLANK** shows the saved Vision registration, drawing preference and
   available routes. Expand **Connection Details** to inspect addresses,
-  refresh routes or repair registration.
+  then choose **Verify Again** to refresh routes or repair registration.
 
 Unknown Wi-Fi status is never rendered as an off switch, and an unknown USB
 mode is not presented as a selected configuration.
@@ -391,8 +391,8 @@ covers the independent PLANK Vision workflow and protected distribution settings
 
 Setup retains the `la.instinctual.PLANK.AVPrelay` app record and its private
 pairing namespace. Both signed headset apps use the
-`la.instinctual.PLANK.DrawingRegistration` Keychain group for public registration
-receipts. Existing testers install Setup and PLANK Vision separately in TestFlight.
+`la.instinctual.PLANK.DrawingRegistration` Keychain group for a public drawing key,
+one-use requests and registration status. Existing testers install Setup and PLANK Vision separately in TestFlight.
 
 The [previous Setup delivery](https://github.com/instinctual/plank-avp-relay/commit/b31584c)
 records standalone build 41. The [release notes](TestFlight/) retain its
@@ -428,10 +428,12 @@ in [the tablet enrollment guide](../docs/bluetooth-tablet-pairing.md).
 
 ## Register a drawing relay with PLANK
 
-After pairing, choose **Allow PLANK Vision** once. Vision verifies the
-drawing connection and saves the approval. Open the PLANK tab to check
-registration or retry if Vision was unavailable. A paired tablet can
-reconnect without repeating setup.
+Tap **Pair** beside your Wacom. Setup prepares drawing access for PLANK Vision
+on this headset. If Vision is closed, tap **Open PLANK Vision** once and leave
+Setup open. Vision verifies the drawing connection and saves the approval.
+Check the **PLANK** tab for **Ready in PLANK Vision**. The two labels here
+distinguish your Wacom’s connection to the relay from the routes the relay
+can use to send pen data to Vision.
 
 See the [handoff guide](../docs/plank-drawing-handoff.md) for registration
 checks and how to refresh a connection.

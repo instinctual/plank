@@ -2,22 +2,28 @@
 
 ## Operator flow
 
-1. In PLANK AVP Relay, select a relay and pair a tablet. Testing the pen is optional.
-2. When prompted, choose **Allow PLANK Vision**. Vision verifies the relay and
-   saves its drawing approval. The first registered relay is selected automatically.
-3. Open a PLANK desktop. Future sessions use the saved registration.
+1. Open PLANK AVP Relay and select your relay. For Bluetooth, put your
+   Wacom in pairing mode, tap **Find Tablets**, then **Pair** beside its name.
+   For an attached USB tablet, choose **Finish Setup**.
+2. Stay in Relay. Pairing also starts drawing setup for PLANK Vision on
+   this headset. If Vision is closed, choose **Open PLANK Vision** once
+   and keep Relay open while the apps verify the connection.
+3. Check the **PLANK** tab for **Ready in PLANK Vision**. Open a desktop
+   and try the pen. **Test Tablet** is optional.
 
-The PLANK tab shows the registration saved by Vision. If Vision was unavailable,
-choose **Register PLANK Vision** there. Use **Connection Details → Register Again**
-only to renew a lost approval. A failed attempt leaves existing approvals intact.
-Registering another relay keeps the current selection, including **Off**.
-An active desktop defers changes until disconnect.
+If you have a paired tablet from an earlier version, choose **Finish Setup**
+on the PLANK tab. If the two-minute request expires, open Vision and choose
+**Try Again** in Relay. The tablet stays paired. To renew a lost approval
+or update routes, use **Connection Details → Verify Again**.
+The first registered relay is selected automatically. Registering another
+relay keeps the current selection, including **Off**. Finish any active
+desktop session before changing the drawing setup.
 
 PLANK Vision offers Automatic, Bluetooth or Network for each registered relay.
 Automatic tries saved network routes and then Bluetooth. Explicit Bluetooth
 and Network selections do not fall back to the other transport. To add a
 Bluetooth route, open the relay over Bluetooth in Setup and choose
-**PLANK → Connection Details → Refresh Connection**.
+**PLANK → Connection Details → Verify Again**.
 A Bluetooth-only handoff can work without a relay network address.
 
 The labels distinguish three links:
@@ -46,17 +52,16 @@ the desktop. Verify the installed Client on the headset after each migration.
 Both signed apps need the same permitted
 `la.instinctual.PLANK.DrawingRegistration` Keychain access group. Setup retains
 `la.instinctual.PLANK.AVPrelay` and its existing private pairing namespace.
-The shared group carries a short-lived offer digest, approval receipts and
-display-only registration status. Private keys
-remain in the original app-local groups. Updates do not reset current approvals.
+The shared group carries Vision’s public identity, a one-use drawing request
+and display-only registration status. Private keys stay in each app’s own group. Updates do not reset current approvals.
 
 ## Trust and transport boundaries
 
 Public identities, radio identifiers and addresses are route hints, not approval.
 Setup verifies its saved management identity and fresh drawing status before
 preparing a short-lived grant bound to the intended Client key and drawing
-identity. PLANK requires the exact approved receipt and proves possession of its
-private key before the raw service commits enrollment. Only then does PLANK
+identity. Vision consumes the matching request once and proves possession of
+its private key before the raw service commits enrollment. Only then does PLANK
 store the verified drawing pin. Canceled, expired, replayed or mismatched grants
 are refused; an ambiguous proof is not automatically replayed. Cancellation
 cannot undo a grant already durably committed by the raw service.

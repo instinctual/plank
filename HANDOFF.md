@@ -17,13 +17,15 @@ changelog entry in its temporary source tree and verifies the installed
 version. PLTR stays at v1. Wire compatibility is independent of the product
 release. All 13 external revisions below are unchanged.
 
-**Development pair** · PLANK Vision Dev and PLANK AVP Relay Dev 1.7.2 (14)
-from `15a6d262e78f9c86e66eda6bfefdf9bed4231b6c` were signed and verified on
-the headset. Both TestFlight builds below are unchanged. The [paired Xcode
-configuration](docs/development/build/apple-native-builds.md#incremental-vision-development)
-keeps the development links and registration receipts separate. Registration
-tests passed for both namespaces. SDK type checks passed for Vision, Setup
-and both native pilots. The Linux relay and all 13 external pins are unchanged.
+**Development pair** · PLANK Vision Dev and PLANK AVP Relay Dev 1.7.2 (16)
+from `b0e19ffa8c10e23c64847a68c2c7f9a176b4ef40` on `avp-relay-setup`
+were signed and verified on the headset. Pairing prepares drawing access
+without switching apps. The [paired Xcode configuration](docs/development/build/apple-native-builds.md#incremental-vision-development)
+keeps each app’s private keys separate and isolates Dev registration from
+TestFlight. Swift SDK checks passed for Vision, Setup and both native pilots.
+Registration, trust, tablet selection and route checks passed. Both startup
+orders and deferral during a desktop passed with simulated storage and relay
+responses. Linux packages, all 13 external pins and TestFlight remain unchanged.
 
 Vision Dev 1.7.2 (10) from
 [`f1776a10b5766ced83256bbdcf1cc8ad700b7e56`](https://github.com/instinctual/plank/commit/f1776a10b5766ced83256bbdcf1cc8ad700b7e56)
@@ -62,23 +64,17 @@ passed 34 management and 27 drawing tests per architecture plus clean install,
 upgrade and removal checks. The installer names match previous 1.7.2 builds.
 Use the [verified catalog](#shared-build-catalog) to select this pair.
 
-**Headset check** — The operator confirmed that **Settings → Tablet Relay →
-Open PLANK AVP Relay** in Vision Dev opens Relay Dev with the new fourth
-**PLANK** tab. In build 13, after fresh setup, the relay recorded a saved
-tablet, a management approval and a drawing approval. Build 14 shows Wacom
-pairing instructions ahead of discovery. It was installed for another
-fresh setup test. Setup now keeps a failed verification message beside
-**Try Again** and reuses the selected route’s public status for enrollment.
+**Headset check** — The operator requested a fresh start. Verified zero
+management and drawing approvals, an empty tablet list, and first-time setup
+with Bluetooth available before testing. After pairing, the relay reported
+one selected tablet, one management approval and one drawing approval.
+The headset showed **Ready in PLANK Vision** without a second approval
+or automatic app switches. Keep this pairing intact.
 
-**Next headset test** — Follow the instructions above **Find Tablets**.
-Check for a single **Allow PLANK Vision** prompt without starting a tablet
-test. Check **PLANK** for registration after verification.
-Reopen both apps and confirm the existing relay works without another prompt.
-Check cancellation, a second relay, Off, repair and a live desktop separately.
-Verify pressure and reconnection over Bluetooth and the network.
-Use an unclaimed test relay or a relay already owned by Relay Dev.
-Returning a test relay to TestFlight requires approval by the production
-pair. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
+**Next headset test** — Check the first launch permission flow and verify
+pen motion, pressure and reconnection over Bluetooth and the network. Check **Verify Again**, expiry, a second relay, **Off** and a
+live desktop separately. Returning the test relay to TestFlight requires
+approval by the production pair. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
 
 On the headset, check the fitted Settings and bookmark sheets, the bottom
 window bar during streaming, **Show Desktop** and **FPS → Open in Window**.
