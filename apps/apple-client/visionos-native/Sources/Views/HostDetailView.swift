@@ -116,7 +116,7 @@ struct HostDetailView: View {
             case .idle:
                 readyToConnect
             case .probing:
-                ProgressView("Contacting workstation…")
+                PlankConnectionProgress(client: client)
             case let .needsCredentials(identity):
                 Label("Connected securely to \(identity.name)", systemImage: "lock.shield.fill")
                     .foregroundStyle(.green)

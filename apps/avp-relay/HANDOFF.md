@@ -22,6 +22,15 @@ unchanged. Setup checks up to four network relays concurrently. Reading
 status or canceling a pending registration remains possible while drawing.
 New registrations must wait until drawing has stopped.
 
+The [USB-only check](docs/complete-relay-installation.md#check-a-usb-tablet-with-the-headset-on-wi-fi)
+passed through step 5 with Dev pair 1.7.2 (19) at
+`bcb09946eac0f20b64829f28426d241556d968eb` and temporary Linux service
+overrides. The relay had neither Ethernet nor a Bluetooth adapter. Setup
+discovered the USB tablet, then stayed closed. With the original LAN hints
+unchanged, both manual and automatic attachment delivered movement, balanced
+tip events and pressure. The Linux installer, cold boot and both saved wired
+modes still need qualification. Keep existing approvals for those checks.
+
 On paired hardware, upgrade without resetting either service identity.
 Verify Setup sees the existing enrollment, pen and pressure work through
 Bluetooth and the network, and drawing recovers after reconnecting the tablet.

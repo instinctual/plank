@@ -6,17 +6,24 @@ it never transfers Setup's connection or grants approval.
 
 ## User boundary
 
-Setup discovers and authorizes the Relay, manages tablets and offers **Use in
-PLANK**. PLANK lists registered Relays and offers Automatic, Bluetooth and
+Setup discovers and authorizes the Relay, manages tablets and starts Vision
+registration after tablet setup. PLANK lists registered Relays and offers Automatic, Bluetooth and
 Network when those routes are known. Off opens no tablet link. Transport choices
 belong to a drawing identity, persist across reconnects and change only after a
 live desktop session disconnects. The former global development switch is ignored.
 
-Automatic tries network routes in descriptor order, then Bluetooth. Bluetooth
-never falls back to Network; Network never falls back to Bluetooth. Existing
-network-only entries retain their approvals and routes. A fresh Bluetooth Setup
-handoff adds that route to the same entry. Connection status names the route that
-completed the authenticated drawing handshake, not the saved preference.
+Automatic checks the selected drawing identity's current Bonjour announcements,
+then tries saved addresses in descriptor order and finally Bluetooth. Explicit
+Bluetooth and Network selections each use only that transport. Existing
+network-only entries retain their approvals and routes. Connection status
+names the route that completed the authenticated drawing handshake.
+
+After an authenticated Bluetooth status check, Setup can share the current
+peripheral identifier for a previously registered relay. The device-local
+Keychain record matches the client, drawing identity and registration request.
+Vision requires its own existing drawing pin and waits until any live desktop
+ends before updating that entry. This leaves the selected relay and transport
+unchanged. Discovery and route updates cannot authorize drawing.
 
 ## Versioned metadata
 
@@ -51,7 +58,7 @@ Bluetooth uses Noise link type 1, network uses link type 2.
 
 ## First-time approval
 
-The existing Setup approval receipt and single-use PLEN/1 grant remain unchanged.
+Setup delivers the request in the shared Keychain. The single-use PLEN/1 grant is unchanged.
 Client proof can run over either drawing byte transport, including Bluetooth
 without network routes. Connection attempts share a 40-second deadline, with a
 six-second network attempt bound. Once proof bytes are sent no alternate route
@@ -62,7 +69,7 @@ capture worker. Raw HID and reverse workstation control semantics are unchanged.
 ## Candidate qualification
 
 Source checks and signed app builds precede one live pass: Setup over Bluetooth,
-Use in PLANK, Bluetooth drawing and reconnect, Network drawing, then Automatic
+one-time Vision approval, Bluetooth drawing and reconnect, Network drawing, then Automatic
 with an unavailable network route. No new Host package is required. Complete
 package rebuilding with the final published raw pin and live migration remain
 separate from the development file installation. Existing package CI results do

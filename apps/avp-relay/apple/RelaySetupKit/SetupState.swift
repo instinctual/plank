@@ -78,6 +78,13 @@ public struct SetupState: Equatable, Sendable {
     public var busy: Bool { operation != nil }
     public var canObserve: Bool { !busy && hasTrust && hasTablet && address != nil }
 
+    /// A quick failure can take the user back to the same button before the
+    /// progress view is visible. Keep the reason with the retry action.
+    public var tabletSetupFailure: String? {
+        guard step == .tablet, case .failed(let reason) = activity else { return nil }
+        return reason
+    }
+
     @discardableResult
     public mutating func selectRelay(_ address: RelayAddress, trusted: Bool = false) -> Bool {
         guard !busy else { return false }

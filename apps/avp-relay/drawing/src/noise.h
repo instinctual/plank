@@ -41,6 +41,8 @@ void pltr_noise_clear(PltrNoise *state);
 int pltr_noise_init_enrollment(PltrNoise *state, PltrNoiseRole role,
     const uint8_t private_key[32], const uint8_t relay_public_key[32]);
 int pltr_noise_public_key(const uint8_t private_key[32], uint8_t public_key[32]);
+// DNS-SD rid hint only. The drawing handshake still verifies the full key.
+int pltr_discovery_id(const uint8_t public_key[32], uint8_t rid[8]);
 int pltr_noise_write_first(PltrNoise *state, const uint8_t *payload, size_t size,
                            uint8_t *out, size_t capacity, size_t *written);
 int pltr_noise_read_first(PltrNoise *state, const uint8_t *message, size_t size,

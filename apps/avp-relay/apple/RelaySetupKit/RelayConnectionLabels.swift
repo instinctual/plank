@@ -12,21 +12,17 @@ public struct RelayVerifiedConnection: Equatable, Sendable {
     }
 }
 
-/// Labels for the four distinct connections Setup shows. Each is derived from
+/// Labels for the three Setup and testing connections. Each is derived from
 /// what actually happened, never from what was requested or last selected:
 ///
 /// - Setup connection: this app's management link to the Relay.
 /// - Tablet → Relay: how the Wacom is attached to the Relay.
 /// - Preview transport: the link that delivered the tablet test's samples.
-/// - PLANK drawing connection: PLANK's own authenticated link for the selected Relay.
 public enum RelayConnectionLabels {
     public static let setupConnectionTitle = "Setup connection"
     public static let tabletToRelayTitle = "Tablet → Relay"
     public static let previewTransportTitle = "Preview transport"
     public static let requestedPreviewTitle = "Requested preview transport"
-    public static let drawingConnectionTitle = "PLANK drawing connection"
-    public static let drawingConnectionExplanation =
-        "PLANK uses the drawing connection selected for this Relay. Setup hands over the Relay’s identity and connection details."
 
     static func time(_ date: Date) -> String {
         date.formatted(date: .omitted, time: .shortened)
@@ -53,6 +49,16 @@ public enum RelayConnectionLabels {
         if usb { return "USB" }
         if bluetoothSelected { return "Bluetooth" }
         return "No tablet selected"
+    }
+
+    /// Available drawing routes, independent of how the tablet was paired.
+    public static func drawingOptions(bluetooth: Bool, network: Bool) -> String {
+        switch (bluetooth, network) {
+        case (true, true): "Bluetooth or network"
+        case (false, true): "Network"
+        case (true, false): "Bluetooth"
+        case (false, false): "No drawing route"
+        }
     }
 
     /// The transport of the connection that supplied the samples on screen.

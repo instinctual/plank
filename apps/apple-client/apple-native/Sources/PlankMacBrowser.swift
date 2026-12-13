@@ -52,7 +52,7 @@ struct PlankMacBrowser: View {
                         case let .failed(message):
                             Text(message).foregroundStyle(.orange).textSelection(.enabled)
                             connect(host, title: "Reconnect")
-                        case .probing: ProgressView("Connecting…")
+                        case .probing: PlankConnectionProgress(client: client)
                         case .idle: connect(host)
                         }
                     } else { connect(host) }

@@ -2,6 +2,7 @@
 """BlueZ enrollment adapter and a temporary, selected-device-only agent."""
 import dbus
 from functools import wraps
+from pathlib import Path
 import dbus.service
 
 from .capture import candidates
@@ -94,8 +95,17 @@ class TabletBlueZ:
     @bluez_errors
     def devices(self):
         self.available = False
+        # Discovery and USB setup run on the same event loop. A BlueZ proxy
+        # can synchronously request daemon activation before the method's
+        # timeout starts. No radio is a normal, working USB configuration.
+        if not (Path('/sys/class/bluetooth') / self.adapter.rsplit('/', 1)[1]).exists():
+            return {}
         try:
-            objects = self.interface('/', 'org.freedesktop.DBus.ObjectManager').GetManagedObjects(timeout=2)
+            # Pin this read to the running owner. If it goes away between
+            # checks, never trigger a new activation just to list devices.
+            owner = self.bus.get_name_owner('org.bluez')
+            proxy = self.bus.get_object(owner, '/', introspect=False)
+            objects = dbus.Interface(proxy, 'org.freedesktop.DBus.ObjectManager').GetManagedObjects(timeout=2)
         except dbus.exceptions.DBusException as error:
             if error.get_dbus_name() in ('org.freedesktop.DBus.Error.ServiceUnknown',
                     'org.freedesktop.DBus.Error.NameHasNoOwner', 'org.freedesktop.DBus.Error.UnknownObject',

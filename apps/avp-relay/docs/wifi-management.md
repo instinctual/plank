@@ -21,8 +21,8 @@ the Bluetooth switch. Hardware radio blocks are respected.
 The relay may use joined Wi-Fi for its TCP service. DHCP/RA routes installed
 by this controller have metric 32760, below ordinary wired routes in routing
 preference. Bluetooth management remains available when IP connectivity
-changes. **USB Ethernet still uses only the wired Ethernet port** in both
-Bridge and Router modes and is withdrawn when that port loses carrier. Wi-Fi
+changes. **Only wired Ethernet can provide an uplink over USB**. Without
+carrier the headset and relay use a local USB connection. Wi-Fi
 management adds no forwarding, bridge membership, NAT or DHCP server.
 
 ## Appliance installation
@@ -118,7 +118,8 @@ do not exercise a real RF association or DHCP lease. When the relay is back:
    survive, including while Ethernet is unplugged/reconnected.
 5. Confirm TCP discovery over joined Wi-Fi and management recovery over BLE.
 6. In Bridge and Router, remove wired Ethernet while Wi-Fi remains joined.
-   USB must withdraw; it must never forward traffic through Wi-Fi.
+   Verify that Setup still responds over USB, that the headset retains its
+   own default route and that the relay never forwards USB traffic through Wi-Fi.
 
 Network status refreshes use a separate read-only background task. They never
 mark the foreground workflow busy. Opening Wi-Fi entry, leaving Network,
@@ -152,4 +153,4 @@ report reconnection instead of implying that Wi-Fi has been disabled.
 
 No command is replayed because of this route fallback. Read-only preflight may
 try another route; after an ambiguous mutation reply, only its existing request
-UUID is checked. USB remains Ethernet-only in both Bridge and Router modes.
+UUID is checked. The local USB link is independent of the relay's Wi-Fi.

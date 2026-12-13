@@ -14,16 +14,18 @@ the relay, headset Setup app and clients on `instinctual/plank` main.
 The Linux installer and both native app builds use the sources in this checkout.
 [Source attribution](ORIGINS.md) records the standalone releases and original commits.
 
-The current managed Linux relay reads USB or Bluetooth Wacom tablets and
-provides encrypted tablet setup and readings to the PLANK AVP Relay app.
-Release 0.4.0 also manages USB Ethernet on a supported dedicated relay box,
-with Bridge/Router selection and separate connection statuses in the app's
-Network tab. Physical Ethernet carrier gates USB attachment; relay Wi-Fi is
-never an uplink for the headset. Automatic LAN discovery and TCP communication
-run alongside Bluetooth LE with shared identity and headset authorization.
-Release 0.5.0 adds [Wi-Fi enable/disable, join and saved-network controls](docs/wifi-management.md)
-in the Network tab. Wi-Fi may carry relay TCP traffic; USB continues to use
-only wired Ethernet. Secured Wi-Fi rows show a lock and open rows no security label.
+Connect the Wacom to the Linux relay by USB or Bluetooth. Use PLANK AVP Relay
+on the headset to approve it, then close Setup and draw in PLANK Vision.
+Turn on **Use Wacom tablet** in a bookmark or choose **Pen → Connect Wacom**
+for just one session.
+
+On a supported appliance you can plug the Wacom into the USB host port and the
+headset into the USB device port. With Ethernet unplugged the two use a private
+USB connection. The headset keeps its own Wi-Fi connection to the workstation.
+No Bluetooth adapter is needed for this arrangement. Plugging in Ethernet
+restores the saved Bridge or Router mode. The relay can also be reached over
+[its own Wi-Fi](docs/wifi-management.md), which it never shares with the headset.
+
 The Ubuntu 26.04 amd64 and Debian 13 arm64 `plank-avp-relay` packages install dependencies,
 configure startup, and migrate saved state from the previous package name.
 Installers are named `plank-avp-relay_<version>_<architecture>.deb` and live in

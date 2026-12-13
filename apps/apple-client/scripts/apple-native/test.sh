@@ -24,10 +24,15 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$vision/Sources/PlankWindowSize.swift" "$vision/Tests/PlankWindowSizeTests.swift" \
     -o "$output/window-size"
 "$output/window-size"
-xcrun --sdk macosx swiftc -Onone -parse-as-library \
-    "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
-    "$shared/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration"
-PLANK_HANDOFF_FIXTURES="$repo/../avp-relay/tests/fixtures/plank-drawing-handoff-v1" "$output/drawing-registration"
+for pair in standard development; do
+    compiler=(xcrun --sdk macosx swiftc -Onone -parse-as-library)
+    if [[ "$pair" == development ]]; then compiler+=(-DPLANK_DEVELOPMENT_PAIR); fi
+    "${compiler[@]}" \
+        "$registration/DrawingHandoffContract.swift" \
+        "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
+        "$shared/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration-$pair"
+    "$output/drawing-registration-$pair"
+done
 xcrun --sdk macosx clang++ -std=c++17 -Wall -Wextra -Werror \
     -I"$repo/../../protocol/plank-transport/include" -I"$repo/../client/app/streaming/video" \
     -c "$shared/Bridge/PlankVideoSamples.cpp" -o "$output/video-samples.o"
@@ -83,12 +88,13 @@ xcrun --sdk macosx swiftc -Onone -parse-as-library -DPLANK_TABLET_RELAY \
 "$output/drawing"
 for suite in Video/Presentation Input/MouseCapture Session/ControlReceiver Session/SessionStartupDeadline \
              Input/WacomPreflight Input/TabletInputPolicy Session/SessionFocus Video/VideoDecoderRecovery \
-             Relay/RelayApprovalRoutes Relay/RelayWriteQueue Audio/AudioFormat Audio/AudioLevel; do
+             Relay/RelayApprovalRoutes Relay/RelayWriteQueue Relay/TabletAvailability Audio/AudioFormat Audio/AudioLevel; do
     name=${suite#*/}
     command=(xcrun --sdk macosx swiftc -Onone -parse-as-library "$shared/${suite%/*}/Plank${name}.swift")
     case "$name" in
         SessionStartupDeadline) command+=(-swift-version 6 "$shared/Networking/PlankHTTPError.swift") ;;
         VideoDecoderRecovery) command+=(-swift-version 6 "$shared/Video/PlankHardwareVideoDecoder.swift") ;;
+        TabletAvailability) command+=(-swift-version 6 "$registration/DrawingHandoffContract.swift") ;;
         RelayWriteQueue) command+=(-swift-version 6 "$shared/Relay/PlankRelayConnectionTiming.swift") ;;
         WacomPreflight|TabletInputPolicy) command+=(-swift-version 6) ;;
     esac

@@ -234,20 +234,43 @@ an allowed size is not a hardware performance guarantee.
 
 Choose **Settings → Tablet Relay → Open PLANK AVP Relay**. If the other
 window is out of view, open PLANK AVP Relay from Home View. Select your
-relay and choose **Use in PLANK**. On first use, choose **Continue in
-Relay Setup** and **Allow PLANK**. Vision verifies the relay before saving it.
+relay and pair your tablet. Vision verifies the relay automatically. If you
+started in Relay with Vision closed, choose **Open PLANK Vision** once.
+The **PLANK** tab in Relay shows **Selected in PLANK Vision** when verification
+succeeds. Pen testing is optional.
 
 The picker lists saved drawing relays and **Off**. It appears once there is
 a relay to select. Changing the selection during a session takes effect
 after disconnect.
 
-Once a tablet has passed attachment checks in a desktop session, a later
-tablet outage retains Relay recovery even after the availability grace
-expires. Mouse and keyboard input become available during that wait. When
-tablet ownership returns, input is guarded until fresh descriptors and the
-Host acknowledgement pass. An explicit choice to continue without the tablet
-still disables it for that session; the initial absent-tablet startup policy
-is unchanged.
+Turn on **Use Wacom tablet** in a bookmark's **Connection** tab to have Vision
+check the selected relay before sign-in. It starts off for both existing and
+new bookmarks. With it off, the desktop opens without a relay check. Choose
+**Pen → Connect Wacom** to attach the selected relay just for that session.
+Closing the desktop leaves the bookmark unchanged. Relay Setup can stay closed
+after approval. The Linux relay must be running.
+
+If the bookmark requests Wacom and the paired tablet is asleep, wake it
+and sign-in will open automatically. If the tablet
+is in use, stop Test Tablet or end the other drawing session. Choose **Continue
+without Wacom** to skip the tablet for this desktop, or **Cancel** to stop
+connecting. **Off** skips the check entirely.
+
+For Automatic or Network, Vision looks up the approved relay's current
+Bonjour service before the check, attachment and retries. It also keeps the
+saved addresses for networks where Bonjour is unavailable. The drawing key
+is verified on every connection. Bluetooth-only selection skips Bonjour.
+The check reads status on TCP 28991 or over Bluetooth. It never reserves the tablet. The Mac
+relay keeps its USB inventory private until authentication, so its tablet is
+checked during attachment instead. A status reply cannot authorize drawing.
+
+During startup, Vision shows progress until the authenticated relay owns
+the Wacom and the Host confirms attachment. Only then does the Pen indicator
+turn green. If the Wacom sleeps during sign-in, the countdown releases mouse
+and keyboard input while the authenticated link waits for the tablet to wake.
+After a timeout or a skipped check, use **Pen → Check Again** to retry without
+closing the desktop. Mouse and keyboard remain available during the search.
+PLANK guards input during attachment until the new Host confirmation arrives.
 
 The first raw tablet attachment on a new desktop transport queues DEVICE,
 DETACH, and the identical DEVICE on the ordered input lane, before forwarding

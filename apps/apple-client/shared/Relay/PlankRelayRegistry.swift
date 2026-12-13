@@ -26,7 +26,12 @@ enum PlankRelayTransportPreference: String, CaseIterable, Equatable {
 enum PlankRelayDrawingRoute: Equatable {
     case bluetooth(UUID)
     case network(PlankDrawingRoute)
-    var label: String { switch self { case .bluetooth: "Bluetooth"; case let .network(route): "Network · " + route.displayLabel } }
+    var label: String {
+        switch self {
+        case .bluetooth: "Bluetooth"
+        case let .network(route): route.displayLabel == "Network" ? "Network" : "Network · " + route.displayLabel
+        }
+    }
 }
 
 struct PlankRegisteredRelay: Equatable {
@@ -73,6 +78,17 @@ struct PlankRelayRegistry: Equatable {
         case unknownRelay
     }
 
+    /// An adapter can arrive after approval. Keep the registered name,
+    /// network routes and manual transport preference, even when switched off.
+    mutating func learnBluetooth(_ peripheral: UUID, for identity: String, desktopSessionActive: Bool) -> Bool {
+        guard !desktopSessionActive,
+              peripheral.uuidString != "00000000-0000-0000-0000-000000000000",
+              let index = relays.firstIndex(where: { $0.drawingIdentity == identity }),
+              relays[index].bluetoothIdentifier != peripheral else { return false }
+        relays[index].bluetoothIdentifier = peripheral
+        return true
+    }
+
     init(relays: [PlankRegisteredRelay] = [], selection: PlankRelaySelection = .off,
          pendingSelection: PlankRelaySelection? = nil) {
         self.relays = relays
@@ -99,6 +115,14 @@ struct PlankRelayRegistry: Equatable {
             relays.append(PlankRegisteredRelay(drawingIdentity: route.drawingIdentity,
                                                name: route.displayName, routes: route.routes, bluetoothIdentifier: route.bluetoothIdentifier))
         }
+    }
+
+    // The first paired tablet is ready to use. An automatic registration
+    // must not replace an existing selection or undo an explicit Off.
+    mutating func addFromSetup(_ route: PlankDrawingRouteSelection) {
+        let first = !hasPickerChoices
+        register(route)
+        if first { _ = request(.relay(route.drawingIdentity), desktopSessionActive: false) }
     }
 
     /// Never switches the Relay of a live session. The latest request wins and
@@ -345,8 +369,8 @@ struct PlankRelayStatus: Equatable {
                      approvalPending: Bool, link: PlankRelayLinkObservation,
                      deferredName: String?) -> PlankRelayStatus {
         if approvalPending {
-            return PlankRelayStatus(title: "Approval required",
-                detail: "Finish the one-time drawing approval to register this Relay.")
+            return PlankRelayStatus(title: "Verifying",
+                detail: "Checking the drawing connection to your relay…")
         }
         let deferred = deferredName.map { " \($0) will be used after you disconnect." } ?? ""
         switch selection {
@@ -373,7 +397,7 @@ struct PlankRelayStatus: Equatable {
     }
 }
 
-// MARK: - First-time drawing approval (transient registration sheet)
+// MARK: - One-time drawing proof
 
 /// Keep one validated descriptor while Relay Setup grants drawing access.
 /// The caller verifies the proof and saves the pin in the Keychain.
@@ -394,9 +418,7 @@ struct PlankRelayRegistration: Equatable {
         case abandoned
     }
 
-    /// Returns true when a registration sheet should be shown. A repeated link
-    /// for the pending request, or any link while an approval is running,
-    /// never opens a second sheet or a second approval connection.
+    /// Repeated offers cannot open a second approval connection.
     mutating func offer(_ descriptor: PlankDrawingHandoffDescriptor) -> Bool {
         if approving { return false }
         if pending?.requestID == descriptor.requestID { return false }
@@ -423,7 +445,7 @@ struct PlankRelayRegistration: Equatable {
         return .approved(descriptor)
     }
 
-    /// Dismissing the sheet. A running approval cannot be abandoned silently:
+    /// A running approval cannot be abandoned silently:
     /// it is marked canceled and its eventual result is discarded.
     mutating func cancel() {
         if approving {

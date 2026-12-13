@@ -1,3 +1,11 @@
+## 1.7.3 — Wacom setup in PLANK Vision
+
+### Client
+
+- Choose **Use Wacom tablet** in a bookmark or connect it from the Pen menu for one session.
+- Connect the headset and Wacom directly to a supported USB relay while using Wi-Fi for the desktop.
+- Vision can find an approved relay after its network address changes and learn a Bluetooth adapter through Relay Setup.
+
 ## 1.7.2 — Shared PLANK version
 
 ### Client

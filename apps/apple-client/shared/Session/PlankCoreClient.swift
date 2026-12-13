@@ -193,10 +193,24 @@ final class PlankCoreClient: ObservableObject {
         httpClient != nil && lastIdentity != nil && lastAuthentication != nil
     }
 #if PLANK_TABLET_RELAY
+    @Published private(set) var tabletConnectionCheck: PlankTabletAvailability?
+    private var tabletCheckTask: Task<Void, Never>?
+    private var skipRelayForDesktop = false
+    @Published private(set) var checkingTabletAgain = false
     @Published private(set) var tabletRelayStatus = "Choose a Tablet Relay in Settings."
     @Published private(set) var tabletPreflightSummary = "No active Wacom preflight."
     @Published private(set) var waitingForTablet = false
     @Published private(set) var showingTabletWaitScreen = false
+    @Published private(set) var tabletSetupStage = PlankTabletSetupStage.checkingHost
+    @Published private(set) var tabletWaitWindow: ClosedRange<Date>?
+    @Published private(set) var tabletTimeoutNotice: String?
+    var tabletReady: Bool { tabletRelayLink == .connected && tabletInputPolicy.forwardsTabletReports }
+    var tabletStatusTitle: String {
+        if tabletReady { return "Ready" }
+        if tabletRelayLink == .unavailable && !waitingForTablet { return "Unavailable" }
+        if waitingForTablet || tabletRelayLink == .connected { return "Waiting" }
+        return tabletRelayLink == .connecting ? "Connecting" : "Inactive"
+    }
     /// What the last or current session observed about the drawing link.
     /// Settings derives Connected/Unavailable from this, never from intent.
     @Published private(set) var tabletRelayLink: PlankRelayLinkObservation = .none
@@ -256,14 +270,20 @@ final class PlankCoreClient: ObservableObject {
 #endif
     private var liveBitrateController: PlankLiveBitrate?
     @Published private(set) var hostSupportsNormalizedPen = false
-    private var hostSupportsTabletRelay = false
+    private var tabletHostFeatures: UInt32 = 0
+    private var hostSupportsTabletRelay: Bool {
+        tabletHostFeatures & PlankHostFeature.tabletRelayRequired == PlankHostFeature.tabletRelayRequired
+    }
 #if PLANK_TABLET_RELAY
     private var tabletBridge: PlankRelaySessionBridge?
     private var stoppingTabletBridge: PlankRelaySessionBridge?
     private var tabletSceneActive = false
     private var tabletPreflightSequence: UInt64 = 0
     private var tabletInputPolicy = PlankTabletInputPolicy()
-    private var tabletWaitTimeoutID = UUID()
+    // The countdown and the timeout always describe the same wait.
+    private var tabletWaitTimeoutID = UUID() {
+        didSet { tabletWaitWindow = nil }
+    }
 #endif
 
     var hasActiveDesktopSession: Bool {
@@ -297,6 +317,7 @@ final class PlankCoreClient: ObservableObject {
                                       generation: UUID) {
         // A Relay can disappear while a drag or key is held. Release what the
         // Host has already seen before blocking new user input.
+        tabletSetupStage = snapshot.stage
         let wasWaiting = tabletInputPolicy.waitsForTablet
         let wasUnavailable = tabletInputPolicy.shouldContinueWhenUnavailable
         for release in tabletInputPolicy.updatePreflight(
@@ -312,16 +333,50 @@ final class PlankCoreClient: ObservableObject {
         }
         waitingForTablet = tabletInputPolicy.waitsForTablet
         showingTabletWaitScreen = tabletInputPolicy.showsBlockingOverlay
-        if !waitingForTablet {
+        if !tabletInputPolicy.shouldContinueWhenUnavailable {
             tabletWaitTimeoutID = UUID()
-        } else if (!wasWaiting || !wasUnavailable) &&
-                    tabletInputPolicy.shouldContinueWhenUnavailable &&
-                    hostSupportsTabletRelay && tabletSceneActive {
+        } else if (!wasWaiting || !wasUnavailable) && hostSupportsTabletRelay && tabletSceneActive {
             scheduleTabletAvailabilityGrace(generation: generation)
         }
     }
 
+    func skipTabletCheck() {
+        guard case .probing = phase, tabletConnectionCheck != nil else { return }
+        skipRelayForDesktop = true
+        tabletCheckTask?.cancel()
+    }
+
+    var canCheckTabletAgain: Bool {
+        guard case .streaming = phase, !isClosingSession, hostSupportsTabletRelay,
+              !checkingTabletAgain, tabletBridge != nil, tabletInputPolicy.canRetry else { return false }
+        return true
+    }
+
+    var tabletConnectAction: String {
+        skipRelayForDesktop && connectedHost?.useWacomRelay == false ? "Connect Wacom" : "Check Again"
+    }
+
+    func checkTabletAgain() {
+        guard canCheckTabletAgain, let bridge = tabletBridge else { return }
+        let generation = streamGeneration
+        checkingTabletAgain = true
+        skipRelayForDesktop = false
+        tabletTimeoutNotice = nil
+        tabletRelayStatus = "Checking the Wacom connection…"
+        tabletInputPolicy.retry()
+        applyRelayLink(.sessionStarted(configured: true))
+        bridge.pause()
+        Task { [weak self] in
+            await bridge.waitForClose()
+            guard let self, generation == self.streamGeneration, self.tabletBridge === bridge,
+                  self.checkingTabletAgain, !self.isClosingSession else { return }
+            bridge.resume(hostFeatures: self.tabletHostFeatures)
+        }
+    }
+
     func continueWithoutTablet() {
+        guard tabletInputPolicy.waitsForTablet else { return }
+        skipRelayForDesktop = true
         continueWithoutTablet(status: "Continuing this session without Wacom.")
     }
 
@@ -349,14 +404,17 @@ final class PlankCoreClient: ObservableObject {
         finishContinuingWithoutTablet(status: status)
     }
 
-    private func finishContinuingWithoutTablet(status: String) {
+    private func finishContinuingWithoutTablet(status: String, timedOut: Bool = false) {
         tabletWaitTimeoutID = UUID()
 #if PLANK_NATIVE_MAC_WACOM
         PlankMacWacomSession.retireForSession(&nativeWacom)
 #endif
-        tabletBridge?.close(reason: .continueWithoutTablet)
-        stoppingTabletBridge = tabletBridge
-        tabletBridge = nil
+        // Retain the desktop's bridge and Host callbacks for an explicit retry.
+        checkingTabletAgain = false
+        tabletBridge?.pause()
+        // This end is deliberate. Drop the authenticated route immediately
+        // and ignore late callbacks from the bridge being torn down.
+        applyRelayLink(timedOut ? .failed : .sessionEnded)
         tabletRelayStatus = status
         waitingForTablet = false
         showingTabletWaitScreen = false
@@ -370,6 +428,8 @@ final class PlankCoreClient: ObservableObject {
             if case .bluetooth = $0 { return true }; return false
         } ?? false
         let grace = PlankRelayConnectionTiming.availabilityGraceSeconds(bluetooth: bluetooth)
+        let now = Date()
+        tabletWaitWindow = now...now.addingTimeInterval(TimeInterval(grace))
         NSLog("PLANK tablet availability grace: transport=%@ seconds=%d", bluetooth ? "Bluetooth" : "network", grace)
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(grace))
@@ -379,22 +439,22 @@ final class PlankCoreClient: ObservableObject {
                   self.waitingForTablet,
                   self.tabletSceneActive,
                   self.tabletInputPolicy.shouldContinueWhenUnavailable else { return }
-            switch self.tabletInputPolicy.expireAvailabilityGrace() {
+            switch self.tabletInputPolicy.expireAvailabilityGrace(relayConnected: self.tabletRelayLink == .connected) {
             case .none:
                 return
             case .continueWithoutTablet:
-                self.finishContinuingWithoutTablet(
-                    status: "Wacom Relay unavailable; continuing this session without the tablet."
-                )
-                if self.tabletRelayLink != .connected { self.applyRelayLink(.failed) }
+                let status = "Relay unavailable. Wake your Wacom and choose Check Again in the Pen menu."
+                self.finishContinuingWithoutTablet(status: status, timedOut: true)
+                self.tabletTimeoutNotice = status
+                try? await Task.sleep(for: .seconds(5))
+                if self.streamGeneration == generation { self.tabletTimeoutNotice = nil }
             case .keepRecovering:
-                // A tablet that worked earlier may be powered off for longer
-                // than the startup grace. Release the desktop input barrier,
-                // but retain the bridge, heartbeats and reconnect attempts.
+                // The Wacom can sleep during sign-in, before its first Host
+                // acknowledgement. Keep the authenticated link alive for wake.
                 self.tabletWaitTimeoutID = UUID()
                 self.waitingForTablet = false
                 self.showingTabletWaitScreen = false
-                self.tabletRelayStatus = "Waiting for Wacom to reconnect; mouse and keyboard remain available."
+                self.tabletRelayStatus = "Wake your Wacom to reconnect. Mouse and keyboard remain available."
                 NSLog("PLANK tablet recovery: availability grace expired; keeping Relay recovery active")
             }
         }
@@ -412,6 +472,7 @@ final class PlankCoreClient: ObservableObject {
 #if PLANK_NATIVE_MAC_WACOM
         if hostSupportsTabletRelay { nativeWacom?.setActive(active) }
 #endif
+        if !active { tabletWaitTimeoutID = UUID() }
         if active && !wasActive && hostSupportsTabletRelay && waitingForTablet {
             scheduleTabletAvailabilityGrace(generation: streamGeneration)
         }
@@ -431,6 +492,11 @@ final class PlankCoreClient: ObservableObject {
         }
         clearSignIn()
         connectedHost = host
+#if PLANK_TABLET_RELAY
+        // The bookmark sets the initial choice. Pen can override it until
+        // disconnect, including during a reconnect or greeter handoff.
+        skipRelayForDesktop = !host.useWacomRelay
+#endif
         activeHostID = host.id
         phase = .probing
         do {
@@ -459,6 +525,25 @@ final class PlankCoreClient: ObservableObject {
                 throw PlankHTTPError.invalidResponse(
                     "This device could not decode \(video.profile.title) in hardware. Choose another encoding profile in Video.")
             }
+#if PLANK_TABLET_RELAY
+            // Do not collect a password or spend the greeter handoff budget
+            // while a paired Wacom sleeps. Reconnects do not repeat this gate.
+            if !skipRelayForDesktop, PlankTabletStatusProbe.selectedRelay() != nil {
+                let check = Task { [weak self] in
+                    await PlankTabletAvailability.wait(
+                        selected: PlankTabletStatusProbe.selectedRelay, check: PlankTabletStatusProbe.check
+                    ) { status in
+                        if self?.tabletConnectionCheck != status { self?.tabletConnectionCheck = status }
+                    }
+                }
+                tabletCheckTask = check
+                await withTaskCancellationHandler { await check.value } onCancel: { check.cancel() }
+                guard client === httpClient else { return }
+                tabletCheckTask = nil
+                tabletConnectionCheck = nil
+                try Task.checkCancellation()
+            }
+#endif
             lastIdentity = identity
             phase = .needsCredentials(identity)
         } catch {
@@ -473,6 +558,12 @@ final class PlankCoreClient: ObservableObject {
     }
 
     private func clearSignIn() {
+#if PLANK_TABLET_RELAY
+        tabletCheckTask?.cancel()
+        tabletCheckTask = nil
+        tabletConnectionCheck = nil
+        skipRelayForDesktop = false
+#endif
         cancelRecovery()
         httpClient?.cancel()
         httpClient = nil
@@ -484,7 +575,8 @@ final class PlankCoreClient: ObservableObject {
 
     func invalidateBookmark(_ old: HostBookmark, replacingWith edited: HostBookmark? = nil) {
         guard activeHostID == old.id, !hasActiveDesktopSession,
-              edited?.sameDestination(as: connectedHost) != true || edited?.video != connectedHost?.video else { return }
+              edited?.sameDestination(as: connectedHost) != true || edited?.video != connectedHost?.video ||
+              edited?.useWacomRelay != connectedHost?.useWacomRelay else { return }
         reset()
     }
 
@@ -548,11 +640,13 @@ final class PlankCoreClient: ObservableObject {
         remoteCursor = nil
         remoteCursorShape = nil
         hostSupportsNormalizedPen = false
-        hostSupportsTabletRelay = false
+        tabletHostFeatures = 0
 #if PLANK_TABLET_RELAY
-        tabletRelayStatus = "Waiting for Host tablet support…"
+        checkingTabletAgain = false
         tabletPreflightSummary = "Waiting for Host and Relay checks…"
         tabletPreflightSequence = 0
+        tabletSetupStage = .checkingHost
+        tabletTimeoutNotice = nil
         tabletWaitTimeoutID = UUID()
         showingTabletWaitScreen = false
 #endif
@@ -565,14 +659,23 @@ final class PlankCoreClient: ObservableObject {
         // attach before forwarding mouse input into that desktop session.
 #if PLANK_NATIVE_MAC_WACOM
         sessionNativeSource = PlankMacTabletSource.saved
+        // A directly connected USB tablet has its own input path.
+        if sessionNativeSource.usesUSB { skipRelayForDesktop = false }
         let relayConfigured = sessionNativeSource.usesUSB ||
             (sessionNativeSource.usesRegisteredRelay && PlankRelayKeys.sessionRelayConfigured())
 #else
         let relayConfigured = PlankRelayKeys.sessionRelayConfigured()
 #endif
-        tabletInputPolicy.begin(hasPairedTablet: relayConfigured)
+        tabletInputPolicy.begin(hasPairedTablet: relayConfigured, connectAtStart: !skipRelayForDesktop)
+        if !relayConfigured {
+            tabletRelayStatus = "Choose a Tablet Relay in Settings to use a Wacom."
+        } else if skipRelayForDesktop {
+            tabletRelayStatus = "Wacom is off for this session."
+        } else {
+            tabletRelayStatus = "Waiting for Host tablet support…"
+        }
         waitingForTablet = tabletInputPolicy.waitsForTablet
-        applyRelayLink(.sessionStarted(configured: relayConfigured))
+        applyRelayLink(.sessionStarted(configured: relayConfigured && !skipRelayForDesktop))
 #endif
 #if PLANK_PENCIL_RELAY_RECEIVER && !PLANK_NATIVE_MAC_WACOM
         runningPencilAllowed = PlankRelayKeys.relayRegistry().selection == .off
@@ -638,19 +741,25 @@ final class PlankCoreClient: ObservableObject {
                 }
             }
         )
+        let startRelay = tabletInputPolicy.waitsForTablet
         let sessionTabletBridge = PlankRelaySessionBridge(
             inputQueue: inputQueue, preflight: preflight,
             reportLink: { [weak self] event in
                 Task { @MainActor [weak self] in
-                    guard let self, self.streamGeneration == generation else { return }
+                    guard let self, self.streamGeneration == generation, self.tabletBridge != nil else { return }
+                    guard !self.tabletInputPolicy.bypassed else { return }
                     self.applyRelayLink(event)
+                    switch event {
+                    case .failed, .closed, .ready: self.checkingTabletAgain = false
+                    default: break
+                    }
                 }
             }
         ) {
             [weak self] status in
             Task { @MainActor [weak self] in
-                guard let self, self.streamGeneration == generation else { return }
-                self.tabletRelayStatus = status
+                guard let self, self.streamGeneration == generation, self.tabletBridge != nil else { return }
+                if !self.tabletInputPolicy.bypassed { self.tabletRelayStatus = status }
             }
         }
 #if PLANK_NATIVE_MAC_WACOM
@@ -831,9 +940,9 @@ final class PlankCoreClient: ObservableObject {
                     focusSuspend: flags & PlankHostFeature.rawHidFocusSuspend != 0
                 )
 #if PLANK_NATIVE_MAC_WACOM
-                if localSource.usesRegisteredRelay { sessionTabletBridge.startIfPaired(hostFeatures: flags) }
+                if localSource.usesRegisteredRelay && startRelay { sessionTabletBridge.startIfPaired(hostFeatures: flags) }
 #else
-                sessionTabletBridge.startIfPaired(hostFeatures: flags)
+                if startRelay { sessionTabletBridge.startIfPaired(hostFeatures: flags) }
 #endif
 #endif
                 Task { @MainActor [weak self] in
@@ -842,9 +951,7 @@ final class PlankCoreClient: ObservableObject {
 #if PLANK_PENCIL_RELAY_RECEIVER
                     self.pencilRelay.sync()
 #endif
-                    self.hostSupportsTabletRelay =
-                        flags & PlankHostFeature.tabletRelayRequired ==
-                        PlankHostFeature.tabletRelayRequired
+                    self.tabletHostFeatures = flags
 #if PLANK_NATIVE_MAC_WACOM
                     localWacom?.hostFeatures(flags, active: self.tabletSceneActive)
 #endif
@@ -893,12 +1000,13 @@ final class PlankCoreClient: ObservableObject {
             tabletRelayStatus = "Tablet link idle; start a desktop session to connect."
             applyRelayLink(.sessionEnded)
             tabletPreflightSummary = "No active Wacom preflight."
+            tabletTimeoutNotice = nil
             waitingForTablet = false
             showingTabletWaitScreen = false
             tabletWaitTimeoutID = UUID()
 #endif
             hostSupportsNormalizedPen = false
-            hostSupportsTabletRelay = false
+            tabletHostFeatures = 0
             clearPresentation()
             let now = ContinuousClock.now
             if case PlankSessionError.desktopHandoff = error {
@@ -1235,12 +1343,14 @@ final class PlankCoreClient: ObservableObject {
         applyRelayLink(.sessionEnded)
         tabletPreflightSummary = "No active Wacom preflight."
         tabletInputPolicy.begin(hasPairedTablet: false)
+        checkingTabletAgain = false
+        tabletTimeoutNotice = nil
         waitingForTablet = false
         showingTabletWaitScreen = false
         tabletWaitTimeoutID = UUID()
 #endif
         hostSupportsNormalizedPen = false
-        hostSupportsTabletRelay = false
+        tabletHostFeatures = 0
         streamGeneration = UUID()
         let closingGeneration = streamGeneration
 #if PLANK_PENCIL_RELAY_RECEIVER

@@ -22,7 +22,7 @@ struct PlankSessionControls: View {
     private var reading: PlankToolbarReadings { metrics.readings }
     private var relayConnected: Bool {
 #if PLANK_TABLET_RELAY
-        if client.tabletRelayLink == .connected { return true }
+        if client.tabletReady { return true }
 #endif
 #if PLANK_PENCIL_RELAY_RECEIVER
         return client.pencilRelay.connected
@@ -252,11 +252,15 @@ struct PlankSessionControls: View {
 
     @ViewBuilder private var tablet: some View {
 #if PLANK_TABLET_RELAY
-        LabeledContent("Wacom Relay", value: client.tabletRelayLink == .connected ? "Connected" : "Inactive")
+        LabeledContent("Wacom tablet", value: client.tabletStatusTitle)
         if let transport = client.tabletRelayTransport {
             LabeledContent("Connection", value: transport)
         }
-        Text(client.tabletRelayStatus).font(.footnote).foregroundStyle(.secondary)
+        if !client.tabletReady {
+            Text(client.waitingForTablet ? client.tabletSetupStage.title : client.tabletRelayStatus)
+                .font(.footnote).foregroundStyle(.secondary)
+            PlankTabletRetryButton(client: client)
+        }
 #endif
 #if PLANK_PENCIL_RELAY_RECEIVER
         Divider()

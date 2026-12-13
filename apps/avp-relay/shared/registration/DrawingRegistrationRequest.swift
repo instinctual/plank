@@ -3,12 +3,12 @@ import Foundation
 
 /// Opens the existing Setup window. This carries no enrollment or drawing authority.
 public enum RelaySetupLink {
-    public static let open = URL(string: "plank-relay-setup://open")!
+    public static let vision = URL(string: "\(DrawingAppLinks.vision)://open")!
+    public static let open = URL(string: "\(DrawingAppLinks.setup)://open")!
 }
 
-// Shared byte-for-byte with PLANK Client. These app links contain only public
-// keys, a request identifier and the unchanged v1 handoff. No URL grants trust.
-public struct DrawingRegistrationRequest: Equatable, Sendable {
+// Public request data travels only through the protected registration group.
+public struct DrawingRegistrationRequest: Codable, Equatable, Sendable {
     public let requestID: String
     public let clientIdentity: String
     public let handoff: String
@@ -23,21 +23,12 @@ public struct DrawingRegistrationRequest: Equatable, Sendable {
         }
         self.requestID = requestID; self.clientIdentity = clientIdentity; self.handoff = handoff
     }
-    public static func parse(_ url: URL, reply: Bool = false) throws -> Self {
-        let text = url.absoluteString
-        let prefix = reply ? "plank-vision://enrollment/v1?" : "plank-relay-setup://enroll/v1?"
-        guard text.utf8.count <= 6000, text.hasPrefix(prefix) else { throw DrawingRegistrationError.invalidRequest }
-        let fields = text.dropFirst(prefix.count).split(separator: "&", omittingEmptySubsequences: false)
-        guard fields.count == 3 else { throw DrawingRegistrationError.invalidRequest }
-        var values: [String:String] = [:]
-        for field in fields {
-            let pair = field.split(separator: "=", omittingEmptySubsequences: false)
-            guard pair.count == 2, values[String(pair[0])] == nil else { throw DrawingRegistrationError.invalidRequest }
-            values[String(pair[0])] = String(pair[1])
-        }
-        guard let id = values["requestID"], let identity = values["clientIdentity"],
-              let handoff = values["handoff"] else { throw DrawingRegistrationError.invalidRequest }
-        return try Self(requestID: id, clientIdentity: identity, handoff: handoff)
+    private enum CodingKeys: String, CodingKey { case requestID, clientIdentity, handoff }
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(requestID: fields.decode(String.self, forKey: .requestID),
+                      clientIdentity: fields.decode(String.self, forKey: .clientIdentity),
+                      handoff: fields.decode(String.self, forKey: .handoff))
     }
     public var handoffURL: URL {
         var text = handoff.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
@@ -46,11 +37,7 @@ public struct DrawingRegistrationRequest: Equatable, Sendable {
         let version = (object?["version"] as? Int) == 2 ? 2 : 1
         // This only selects a URL path; the original bytes still undergo strict
         // version, duplicate-member, identity and route validation afterwards.
-        return URL(string: "plank-vision://handoff/v\(version)?d=\(handoff)")!
-    }
-    public func url(reply: Bool = false) -> URL {
-        let prefix = reply ? "plank-vision://enrollment/v1" : "plank-relay-setup://enroll/v1"
-        return URL(string: "\(prefix)?requestID=\(requestID)&clientIdentity=\(clientIdentity)&handoff=\(handoff)")!
+        return URL(string: "\(DrawingAppLinks.vision)://handoff/v\(version)?d=\(handoff)")!
     }
     private static func hex(_ value: String, count: Int) -> Bool {
         value.utf8.count == count && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
@@ -62,7 +49,7 @@ public enum DrawingRegistrationError: Error, LocalizedError {
         switch self {
         case .invalidRequest: "The PLANK registration request is invalid. Nothing was approved."
         case .wrongRelay: "Select and authorize the requested Relay in Setup before registering it with PLANK."
-        case .expired: "Registration expired or was canceled. Start again from Use in PLANK."
+        case .expired: "Registration expired or was canceled. Try again in the PLANK tab of AVP Relay."
         }
     }
 }

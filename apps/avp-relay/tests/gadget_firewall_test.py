@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Ask the real kernel to load/reload both policies in an isolated net namespace."""
+"""Ask the real kernel to load each USB policy in an isolated net namespace."""
 from pathlib import Path
 import shutil
 import subprocess
@@ -16,11 +16,14 @@ def inside():
         assert result.returncode == 0, result.stderr
         return result.stdout
     nft('add', 'table', 'inet', 'unrelated')
-    for mode in ('router', 'bridge', 'router'):
+    for mode in ('router', 'usb-only', 'bridge', 'usb-only', 'router'):
         nft('-f', '-', input=firewall(mode, 'end0', 'usb0'))
         rules = nft('list', 'table', 'inet', 'plank_usb')
         assert ('meta nfproto ipv6 drop' in rules) == (mode == 'router')
         assert ('oifname != "end0" drop' in rules) == (mode == 'router')
+        if mode == 'usb-only':
+            assert 'iifname "usb0" drop' in rules and 'oifname "usb0" drop' in rules
+            assert 'end0' not in rules and 'plankbr0' not in rules
         nat = nft('list', 'table', 'ip', 'plank_usb')
         assert ('ip saddr 10.20.30.0/24' in nat) == (mode == 'router')
         assert 'unrelated' in nft('list', 'tables')

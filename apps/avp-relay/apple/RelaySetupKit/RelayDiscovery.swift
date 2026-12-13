@@ -1,5 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+import CoreBluetooth
+
+/// Core Bluetooth reports the user's decision. Start it first so the two
+/// system dialogs are requested in sequence, without an extra app button.
+public enum RelayBluetoothAccess: Equatable, Sendable {
+    case ask, allowed, denied, restricted
+
+    init(_ authorization: CBManagerAuthorization) {
+        switch authorization {
+        case .notDetermined: self = .ask
+        case .allowedAlways: self = .allowed
+        case .denied: self = .denied
+        case .restricted: self = .restricted
+        @unknown default: self = .restricted
+        }
+    }
+
+    var startsBluetooth: Bool { self == .allowed || self == .ask }
+
+    func startsNetwork(bluetoothScanning: Bool) -> Bool {
+        // A powered-off or unsupported radio must not block Bonjour.
+        self != .ask || !bluetoothScanning
+    }
+}
 
 public struct BluetoothRelay: Identifiable, Equatable, Sendable {
     public let id: UUID

@@ -3,6 +3,20 @@ struct PlankTabletInputPolicyTests {
     static func main() {
         var policy = PlankTabletInputPolicy()
 
+        policy.begin(hasPairedTablet: true, connectAtStart: false)
+        assert(policy.canRetry && policy.bypassed && !policy.waitsForTablet)
+        assert(policy.allowsMouseButton(1, pressed: true))
+        assert(policy.allowsKey(0x41, pressed: true, modifiers: 0))
+        assert(policy.updatePreflight(ready: true).isEmpty && !policy.forwardsTabletReports)
+        policy.retry()
+        assert(!policy.waitsForTablet && !policy.forwardsTabletReports)
+        assert(policy.updatePreflight(ready: false, relayAttached: true) == [.mouse(1), .key(0x41, modifiers: 0)])
+        assert(policy.updatePreflight(ready: true).isEmpty && policy.forwardsTabletReports)
+        policy.begin(hasPairedTablet: true, connectAtStart: false)
+        assert(policy.canRetry && !policy.forwardsTabletReports && !policy.waitsForTablet)
+        policy.begin(hasPairedTablet: false, connectAtStart: false)
+        assert(!policy.canRetry && !policy.waitsForTablet)
+
         policy.begin(hasPairedTablet: false)
         assert(!policy.waitsForTablet)
         assert(!policy.showsBlockingOverlay)
@@ -81,6 +95,36 @@ struct PlankTabletInputPolicyTests {
         assert(absent.updatePreflight(ready: true, relayAttached: true).isEmpty)
         assert(!absent.forwardsTabletReports)
         assert(!absent.waitsForTablet)
+
+        // A sleeping tablet can reconnect after the first timeout when
+        // the authenticated relay stayed online. No manual restart needed.
+        var sleepy = PlankTabletInputPolicy()
+        sleepy.begin(hasPairedTablet: true)
+        assert(!sleepy.canRetry)
+        assert(sleepy.expireAvailabilityGrace(relayConnected: true) == .keepRecovering)
+        assert(sleepy.canRetry && !sleepy.waitsForTablet)
+        assert(sleepy.allowsKey(0x41, pressed: true, modifiers: 0))
+        assert(sleepy.updatePreflight(ready: false, relayAttached: true) == [.key(0x41, modifiers: 0)])
+        assert(sleepy.showsBlockingOverlay && !sleepy.forwardsTabletReports && !sleepy.canRetry)
+        assert(sleepy.updatePreflight(ready: true, relayAttached: true).isEmpty)
+        assert(sleepy.forwardsTabletReports && !sleepy.canRetry)
+
+        // An explicit recheck after bypass retains pressed inputs, guards
+        // fresh attachment and only forwards reports after the new ACK.
+        assert(absent.bypassed && absent.canRetry)
+        absent.retry()
+        assert(!absent.bypassed && !absent.waitsForTablet)
+        assert(absent.updatePreflight(ready: false).isEmpty)
+        assert(absent.allowsKey(0x42, pressed: true, modifiers: 0))
+        assert(absent.updatePreflight(ready: false, relayAttached: true) == [.mouse(1), .key(0x42, modifiers: 0)])
+        assert(!absent.forwardsTabletReports)
+        assert(absent.updatePreflight(ready: true, relayAttached: true).isEmpty)
+        assert(absent.forwardsTabletReports)
+        absent.retry()
+        assert(absent.forwardsTabletReports && !absent.canRetry)
+        absent.begin(hasPairedTablet: false)
+        absent.retry()
+        assert(!absent.canRetry && !absent.forwardsTabletReports)
 
         // A Relay that actually owns the tablet must retain the input guard
         // until the Host ACK or the user explicitly chooses to continue.

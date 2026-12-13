@@ -31,7 +31,9 @@ enum SetupStateTests {
         let failed = state.beginTabletSetup()!
         state.fail(failed, message: "Tablet failed verification")
         expect(!state.hasTrust && state.beginObservation() == nil, "Failed tablet setup cannot enable readings")
+        expect(state.tabletSetupFailure == "Tablet failed verification", "Explain immediate failures beside the retry action")
         let enrollment = state.beginTabletSetup()!
+        expect(state.tabletSetupFailure == nil, "Retry replaces the failure with progress")
         expect(!state.authorizeTabletSetup(failed), "Earlier session cannot approve new session")
         expect(!state.selectRelay(renamed), "Cannot switch relay during setup")
         expect(state.authorizeTabletSetup(enrollment), "Verified relay approval grants trust in the same setup")
@@ -92,6 +94,7 @@ enum SetupStateTests {
         let check = state.beginCheck()!
         state.fail(check, message: "Offline")
         expect(state.hasTrust, "Radio outage preserves ownership")
+        expect(state.tabletSetupFailure == nil, "A trusted connection timeout is not a new setup failure")
         let nextCheck = state.beginCheck()!
         expect(state.succeed(nextCheck), "Check verifies saved identity")
         expect(!state.canObserve, "Verifying authorization still does not imply a paired tablet")

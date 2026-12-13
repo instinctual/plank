@@ -27,15 +27,15 @@ class RouteTests(unittest.TestCase):
             if operation == 0x8913:
                 result[16:18] = (0 if name == b'down0' else 1).to_bytes(2, sys.byteorder)
             else:
-                result[20:24] = socket.inet_pton(socket.AF_INET,
-                    '127.0.0.1' if name == b'lo' else '192.0.2.2')
+                address = {b'lo': '127.0.0.1', b'plankusb0': '10.20.31.1'}.get(name, '192.0.2.2')
+                result[20:24] = socket.inet_pton(socket.AF_INET, address)
             return bytes(result)
         with patch('avp_relay.network_routes.socket.if_nameindex', side_effect=OSError('AF_NETLINK is restricted')), \
-             patch('avp_relay.network_routes.Path.iterdir', return_value=[Path(name) for name in ('lo', 'lan0', 'down0')]), \
+             patch('avp_relay.network_routes.Path.iterdir', return_value=[Path(name) for name in ('lo', 'lan0', 'down0', 'plankusb0')]), \
              patch('avp_relay.network_routes.fcntl.ioctl', side_effect=ioctl), \
              patch('avp_relay.network_routes.Path.read_text', return_value='20010db8000000000000000000000002 02 40 00 80 lan0\n'):
             self.assertEqual(local_addresses({socket.AF_INET, socket.AF_INET6}),
-                             ['192.0.2.2', '2001:db8::2'])
+                             ['10.20.31.1', '192.0.2.2', '2001:db8::2'])
 
     def test_unavailable_route_hints_do_not_break_authenticated_status(self):
         with patch('avp_relay.network_routes.Path.iterdir', side_effect=PermissionError()):

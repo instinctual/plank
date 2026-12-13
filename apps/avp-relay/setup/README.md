@@ -7,31 +7,33 @@ A standalone SwiftUI visionOS app for reviewing tablet-relay onboarding. Also
 builds as a macOS UI preview. No workstation, remote desktop, Qt, SDL, FFmpeg or
 Rust media transport is required. The app is **not** a full PLANK Client.
 
-The app opens directly to concurrent Bonjour and Bluetooth discovery. Network
-services appear after a read-only identity check. Setup checks up to four
+On first launch, Setup requests Bluetooth access automatically, then starts
+local network discovery after you answer. You can still find network relays
+if Bluetooth is unavailable. If you denied Bluetooth, choose **Open Settings**
+in Select Relay to turn it back on. The system controls the permission dialogs.
+
+Network services appear after a read-only identity check. Setup checks up to four
 services at once, rotating through up to 32 discovered services. It refreshes
 the list every three seconds and expires unreachable entries after eight
 seconds. Replaced services must pass a fresh check. Bluetooth entries expire five seconds after the last advertisement.
 These are expiry bounds, not a fixed startup delay. Saved credentials are retained for reconnection, but offline
 saved relays are not listed. There are no Local or Simulation tabs.
-Connection Diagnostics is a permanent section on the main Tablet page; it is
-not repeated inside Manage Tablets. Test progress,
-success and failure stay beside their buttons; running a test does not replace
-the page or hide its result. Check Headset Authorization reads the relay's
-explicit saved approval over the authenticated connection. It never treats a
-successful handshake alone as approval. Recovery instructions are in the same
-section; there is no separate Headset Authorization section.
-Synthetic readout fixtures exist only in the separate offscreen preview executable.
-The shipping app supports encrypted TCP and Bluetooth connections.
 
-The tab order is **Select Relay → Tablet → Network**. Select Relay opens
-first with its own antenna icon; Tablet and Network are disabled until a relay
-is selected. Switching tabs retains the selection. Network identifies the
-selected relay and requires tablet setup authorization before showing controls.
+The app has four tabs.
+
+- **Select Relay** finds a nearby relay over Bluetooth or the network.
+- **Tablet** pairs and manages tablets. **Test Tablet** is optional.
+  Expand **Tests and Diagnostics** for connection tests and headset authorization.
+- **Network** manages USB networking and Wi-Fi after headset authorization.
+- **PLANK** shows the saved Vision registration, drawing preference and
+  available routes. Expand **Connection Details** to inspect addresses,
+  then choose **Verify Again** to repair registration if needed. Vision
+  follows the approved relay's Bonjour announcements across address changes.
+
 Unknown Wi-Fi status is never rendered as an off switch, and an unknown USB
 mode is not presented as a selected configuration.
 
-Leaving Tablet for Select Relay or Network automatically stops an active or
+Leaving Tablet automatically stops an active or
 connecting tablet test. The destination waits for its connection to close
 before relay selection or network refresh becomes available. The same path handles
 **Stop Testing**, including a test still connecting. Returning to Tablet does
@@ -52,7 +54,9 @@ the durable request UUID and saved mode on the same authenticated relay,
 rediscovering changed network endpoints as needed. It never blindly retries a
 mode mutation after a lost connection. Stop waiting only stops monitoring:
 accepted changes finish on the relay and can be checked with Refresh status.
-USB is withdrawn when Ethernet link disappears; Internet access is irrelevant.
+With Ethernet unplugged, supported relay appliances keep a local USB link to
+the headset. Wi-Fi can carry the desktop session independently. Reconnecting
+Ethernet restores the saved mode. The Setup app can stay closed while drawing.
 See [USB appliance configuration](../docs/linux-ble-package.md#usb-ethernet-appliance-040).
 
 Wi-Fi has one **Join Network…** action alongside its enable toggle. It opens
@@ -197,11 +201,11 @@ protocol failures are not replayed. Live readings expose the same progress
 messages, and connection-stage logs contain no identifiers, keys or input.
 
 With [relay package revision 14 or newer](../docs/linux-ble-package.md),
-select the relay, choose **Add Tablet → Find Tablets**, put the tablet into pairing
-mode, and select it. Successful bond/vendor/HID/input verification automatically
-saves the headset that initiated setup. The app proceeds to live readings with
-no three-circle or tablet-button confirmation. Existing owners use **Manage
-tablets** to replace a tablet without losing headset authorization.
+select the relay and follow the [Wacom pairing instructions](../docs/bluetooth-tablet-pairing.md#pair-using-the-headset-app)
+under **Add Tablet**. When the blue light blinks, choose **Find Tablets**,
+then **Pair**. The relay verifies the tablet and saves the headset approval.
+Setup then starts Vision registration. **Test Tablet** is optional. Existing
+owners use **Manage Tablets** to replace a tablet without losing headset authorization.
 Discovery and saved tablet rows show the Bluetooth MAC address below the name,
 including when a saved tablet is offline. Manage Tablets uses aligned saved
 rows with a three-dot menu, matching saved Wi-Fi networks. The selected tablet
@@ -257,19 +261,15 @@ path. Its source remains in Git history at `606d5bd`.
 
 ## PLANK boundary and connection labels
 
-Setup owns discovery, tablet setup, authorization, network configuration and
-testing; PLANK only selects a registered Relay. **Use in PLANK** registers this
-Relay in PLANK; a failed launch never suggests adding it by address in PLANK.
-Vision's **Open PLANK AVP Relay** button sends `plank-relay-setup://open`.
-This link only opens the setup screen. It keeps the current selection,
-never approves a relay and leaves active tests alone.
-Four connections are labelled separately and from
-evidence: **Setup connection** (last verified management exchange; Connected
-only while an operation runs on it), **Tablet → Relay** (USB or Bluetooth),
-**Preview transport** (the link that delivered the samples; the requested
-transport is shown separately) and **PLANK drawing connection** (PLANK's own
-network link). Completed diagnostics read **Last connection test** or **Last
-authorization check** with their transport and time.
+Setup manages the tablet. PLANK Vision owns the drawing connection.
+**Open PLANK AVP Relay** in Vision opens the PLANK tab for a configured
+relay, or the appropriate selection or pairing page for a new one. Opening
+Setup alone never grants access or interrupts a test.
+
+**Tablet → Relay** shows the tablet’s USB or Bluetooth link. **Setup
+connection** shows the last verified management exchange. The test sheet
+reports the transport that actually delivered pen samples. The PLANK tab
+shows Vision’s saved preference. Only Vision reports a live drawing connection.
 
 ## Saved pairing
 
@@ -337,8 +337,8 @@ not evidence about gaze/pinch, headset behavior or Bluetooth hardware.
 
 ## Direct headset testing
 
-During transport qualification the Tablet page has a **Relay → Headset
-connection** selector: Automatic or Bluetooth only. It applies to tablet test
+Under **Tablet → Tests and Diagnostics**, set **Test connection** to
+Automatic or Bluetooth only. It applies to tablet test
 preflight/readings/retries, Test Relay Connection and Check Headset Authorization.
 Bluetooth-only fails if the selected relay has no Bluetooth route; it never
 falls back to TCP. Selection is saved locally and locked while an operation is
@@ -358,7 +358,14 @@ use the socket stream. There is no automatic GATT fallback. Update both app and
 relay together. The test sheet identifies the active path as Bluetooth · L2CAP
 only after a sample arrives. Physical throughput acceptance is still pending.
 
-Development builds are installed directly through the Mac paired with the AVP.
+## Direct development installs
+
+For side-by-side testing with TestFlight, use the
+[Vision and Relay Dev pair](../../../docs/development/build/apple-native-builds.md#incremental-vision-development).
+Both development apps have independent identities and can register a test
+relay together. The first Relay Dev install has no TestFlight pairing keys.
+
+For an in-place update of a development archive, install directly through the Mac paired with the AVP.
 Build/signing can run on another authorized Mac, then transfer the signed app
 to the paired Mac. The headset must be reachable, have Developer Mode enabled,
 and be included in the development provisioning profile. Keep the same bundle
@@ -386,8 +393,8 @@ covers the independent PLANK Vision workflow and protected distribution settings
 
 Setup retains the `la.instinctual.PLANK.AVPrelay` app record and its private
 pairing namespace. Both signed headset apps use the
-`la.instinctual.PLANK.DrawingRegistration` Keychain group for public registration
-receipts. Existing testers install Setup and PLANK Vision separately in TestFlight.
+`la.instinctual.PLANK.DrawingRegistration` Keychain group for a public drawing key,
+one-use requests and registration status. Existing testers install Setup and PLANK Vision separately in TestFlight.
 
 The [previous Setup delivery](https://github.com/instinctual/plank-avp-relay/commit/b31584c)
 records standalone build 41. The [release notes](TestFlight/) retain its
@@ -410,9 +417,9 @@ See `docs/visionos-tablet-setup.plan` for the subsequent daemon/Bluetooth work.
 ## Headless tablet enrollment
 
 Select the relay hostname to view its tablet setup status. On an unconfigured
-relay, **Find tablets to pair** starts bounded discovery; select the intended
+relay, **Find Tablets** starts bounded discovery. Select the intended
 tablet in pairing mode. Linux verifies the bond and input capabilities, saves
-the initiating headset and allows the app to start readings. An approved
+the initiating headset and starts Vision registration. An approved
 headset can stop readings and use **Manage tablets** to reconnect, select or
 remove saved tablets. Sleeping tablets remain saved.
 
@@ -423,9 +430,12 @@ in [the tablet enrollment guide](../docs/bluetooth-tablet-pairing.md).
 
 ## Register a drawing relay with PLANK
 
-After authorization and a tablet test, stop the test and select **Use in PLANK**.
-Setup shows its verified control connection separately from the tablet link
-and PLANK drawing connection. The matching Client offers Automatic, Bluetooth,
-or Network for each registered relay. For first-time registration, continue in
-Setup and choose **Allow PLANK**; no tablet button sequence is required. See [the handoff guide](../docs/plank-drawing-handoff.md)
-for the required raw service and Client versions, trust boundary and acceptance pass.
+Tap **Pair** beside your Wacom. Setup prepares drawing access for PLANK Vision
+on this headset. If Vision is closed, tap **Open PLANK Vision** once and leave
+Setup open. Vision verifies the drawing connection and saves the approval.
+Check the **PLANK** tab for **Selected in PLANK Vision**. The two labels here
+distinguish your Wacom’s connection to the relay from the routes the relay
+can use to send pen data to Vision.
+
+See the [handoff guide](../docs/plank-drawing-handoff.md) for registration
+checks and how to refresh a connection.

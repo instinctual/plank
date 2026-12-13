@@ -74,8 +74,7 @@ if(PLANK_RELAY_SODIUM_PREFIX)
     target_include_directories(PlankVision PRIVATE ../shared/Input)
     target_sources(PlankVision PRIVATE
         ${PLANK_APPLE_DRAWING_SOURCES}
-        ${PLANK_APPLE_PENCIL_SOURCES} ${PLANK_APPLE_PENCIL_RECEIVER_SOURCES}
-        Sources/Views/PlankRelayRegistrationSheet.swift)
+        ${PLANK_APPLE_PENCIL_SOURCES} ${PLANK_APPLE_PENCIL_RECEIVER_SOURCES})
 endif()
 
 # Host audio is decoded with xiph libopus, matching the desktop Client's
@@ -119,3 +118,10 @@ set_target_properties(PlankVision PROPERTIES
     XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
     XCODE_GENERATE_SCHEME TRUE
 )
+if(PLANK_DEVELOPMENT_PAIR)
+    if(NOT PLANK_RELAY_SODIUM_PREFIX)
+        message(FATAL_ERROR "The development pair requires Tablet Relay support")
+    endif()
+    plank_development_app(PlankVision PlankVision "la.instinctual.PLANK.Client.Vision.Dev"
+                          "PLANK Vision Dev" "plank-vision-dev")
+endif()

@@ -8,7 +8,7 @@ struct SettingsView: View {
 #if PLANK_TABLET_RELAY
     @ObservedObject private var relayHandoff = PlankRelayHandoffInbox.shared
     @Environment(\.openURL) private var openURL
-    private enum SetupLaunch { case idle, opening, requested, failed }
+    private enum SetupLaunch { case idle, opening, failed }
     @State private var setupLaunch = SetupLaunch.idle
 #endif
 
@@ -116,7 +116,7 @@ struct SettingsView: View {
             Button("Open PLANK AVP Relay", systemImage: "arrow.up.forward.app") {
                 setupLaunch = .opening
                 openURL(RelaySetupLink.open) { accepted in
-                    setupLaunch = accepted ? .requested : .failed
+                    setupLaunch = accepted ? .idle : .failed
                 }
             }
             .disabled(setupLaunch == .opening)
@@ -124,13 +124,11 @@ struct SettingsView: View {
             switch setupLaunch {
             case .idle:
                 if !relayHandoff.registry.hasPickerChoices {
-                    Text("Select your relay in PLANK AVP Relay, then choose Use in PLANK.")
+                    Text("Pair your tablet in PLANK AVP Relay. It will appear here automatically.")
                         .foregroundStyle(.secondary)
                 }
             case .opening:
                 ProgressView("Opening PLANK AVP Relay…")
-            case .requested:
-                Text("Continue in PLANK AVP Relay and choose Use in PLANK. If you can’t see its window, open it from Home View.")
             case .failed:
                 Label("Couldn’t open PLANK AVP Relay. Check that it’s installed, then open it from Home View.",
                       systemImage: "exclamationmark.triangle")
@@ -170,7 +168,7 @@ struct SettingsView: View {
                         Text(client.tabletPreflightSummary)
                     }
                     if let relay = relayHandoff.registry.activeRelay, relay.bluetoothIdentifier == nil {
-                        Text("To add Bluetooth drawing, open this Relay over Bluetooth in Relay Setup and choose Use in PLANK.")
+                        Text("To add Bluetooth drawing, select this relay over Bluetooth in PLANK AVP Relay.")
                     }
                     Text("The workstation connection still uses the headset’s network. Discovery, tablet setup and connection tests are in Relay Setup.")
                 }
@@ -212,7 +210,7 @@ struct SettingsView: View {
 
     private var showsHandoffBanner: Bool {
         switch relayHandoff.state {
-        case .idle, .needsApproval: false
+        case .idle: false
         default: true
         }
     }
@@ -222,7 +220,9 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(relayHandoff.state.message)
                 .font(.footnote)
-            if case .migrationConflict = relayHandoff.state {
+            if case .ready = relayHandoff.state {
+                EmptyView()
+            } else if case .migrationConflict = relayHandoff.state {
                 EmptyView()
             } else {
                 Button("Dismiss") { relayHandoff.dismiss() }

@@ -5,6 +5,7 @@ extension SetupCoordinator {
     public func manageTablets() {
         guard let address = state.address, let id = state.beginTabletSetup() else { return }
         clearTabletStatus()
+        finishingTabletSetup = nil
         tabletCommand = nil
         tabletCommandPending = false
         message = "Checking the relay’s saved tablets…"
@@ -15,13 +16,13 @@ extension SetupCoordinator {
                 try Task.checkCancellation()
                 // Commissioning may use any reachable route; this is not the
                 // transport-restricted test path.
-                let address = try await self.availableAddress(address, testTransport: .automatic)
+                let (address, bootstrap) = try await self.availableRelay(address, testTransport: .automatic)
+                guard self.state.operation == id else { return }
                 self.state.useAddress(address, operation: id)
                 let relayKey = try self.keys.relayKey(address)
                 let privateKey = try self.keys.clientKey()
                 let completedEnrollment = try await self.client.manageTablets(address: address, privateKey: privateKey, relayKey: relayKey,
-                    onIdentity: { key in try self.keys.rememberSetupRelay(key, address: address) },
-                    expectedIdentity: try self.keys.setupRelayKey(address),
+                    bootstrap: bootstrap, onIdentity: { key in try self.keys.rememberSetupRelay(key, address: address) },
                     onAuthorized: { [weak self] key in
                         guard let self, self.state.operation == id, !Task.isCancelled else { throw CancellationError() }
                         try self.keys.saveRelay(key, address: address)
@@ -34,7 +35,7 @@ extension SetupCoordinator {
                     }, onStatus: { [weak self] status in
                         guard let self, self.state.operation == id else { return }
                         let saved = try? self.keys.relayKey(address)
-                        self.acceptTabletStatus(status, relayKey: saved)
+                        self.acceptTabletStatus(status, relayKey: saved, via: address)
                         self.recordSetupConnection(address)
                         if let saved {
                             self.rememberNetworkRoutes(status, address: address, relayKey: saved)
@@ -51,11 +52,24 @@ extension SetupCoordinator {
                 guard self.state.finishTabletSetup(id) else { return }
                 self.task = nil
                 self.tabletCommandPending = false
-                if completedEnrollment { self.startReadings() }
+                if completedEnrollment {
+                    // The bootstrap session can pair a tablet but cannot
+                    // supply drawing routes. Reopen as the verified owner.
+                    self.refreshTabletStatus(reportAuthorization: false, afterPairing: true)
+                }
                 return
             } catch is CancellationError {
                 guard self.state.operation == id else { return }
                 _ = self.state.finishTabletSetup(id)
+                if self.finishingTabletSetup == id && self.state.hasTrust {
+                    self.finishingTabletSetup = nil
+                    self.task = nil
+                    self.tabletCommandPending = false
+                    // Done on a previously authorized headset may follow adding
+                    // its first tablet. Fetch fresh routes after releasing it.
+                    self.refreshTabletStatus()
+                    return
+                }
                 self.message = "Tablet setup closed. Saved pairings are retained."
             } catch {
                 guard self.state.operation == id else { return }
@@ -83,6 +97,7 @@ extension SetupCoordinator {
 
     public func finishTabletSetup() {
         guard state.activity == .managingTablets else { return }
+        finishingTabletSetup = state.operation
         message = "Closing tablet setup…"
         task?.cancel()
     }
@@ -95,7 +110,7 @@ extension SetupCoordinator {
         refreshTabletStatus(reportAuthorization: true)
     }
 
-    private func refreshTabletStatus(reportAuthorization: Bool) {
+    private func refreshTabletStatus(reportAuthorization: Bool, afterPairing: Bool = false) {
         guard let address = state.address, let id = state.beginCheck() else { return }
         let transport = reportAuthorization ? testTransport : .automatic
         if !reportAuthorization {
@@ -110,14 +125,14 @@ extension SetupCoordinator {
             await self.networkRefresh.cancelAndWait()
             do {
                 try Task.checkCancellation()
-                let address = try await self.availableAddress(address, testTransport: transport)
+                let address = try await self.availableRelay(address, testTransport: transport).address
                 guard let relayKey = try self.keys.relayKey(address) else { throw RelaySetupError.invalidStoredKey }
                 let status = try await self.client.tabletStatus(address: address,
                     privateKey: self.keys.clientKey(), relayKey: relayKey)
                 try Task.checkCancellation()
                 guard self.state.operation == id else { return }
                 self.state.useAddress(address, operation: id)
-                self.acceptTabletStatus(status, relayKey: relayKey)
+                self.acceptTabletStatus(status, relayKey: relayKey, via: address)
                 self.recordSetupConnection(address)
                 self.rememberNetworkRoutes(status, address: address, relayKey: relayKey)
                 if status.headsetAuthorized != true {
@@ -132,9 +147,8 @@ extension SetupCoordinator {
                         self.message = "The relay confirms this headset is authorized over \(address.transportName)."
                         self.authorizationDiagnostic = .passed(self.message)
                     } else {
-                        self.message = status.captureBusy == true ? TabletSetupStatus.captureBusyGuidance :
-                            status.canStartReadings ? "Tablet found. Choose Test Tablet to check its input." :
-                                "Connect a USB tablet, or pair and select a Bluetooth tablet before testing."
+                        self.message = ""
+                        if afterPairing { self.offerVisionRegistration() }
                     }
                 }
             } catch {
@@ -180,7 +194,7 @@ extension SetupCoordinator {
                     privateKey: self.keys.clientKey(), relayKey: relayKey,
                     onStatus: { [weak self] candidate, status in
                         guard let self, self.state.operation == id else { throw CancellationError() }
-                        self.acceptTabletStatus(status, relayKey: relayKey)
+                        self.acceptTabletStatus(status, relayKey: relayKey, via: candidate)
                         self.recordSetupConnection(candidate)
                         self.rememberNetworkRoutes(status, address: candidate, relayKey: relayKey)
                         self.state.updateTabletAvailability(status.canStartReadings, operation: id)

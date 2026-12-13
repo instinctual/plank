@@ -12,8 +12,9 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from avp_relay.gadget import GadgetController
-from avp_relay.gadget_config import GadgetSettings, read_settings
-from avp_relay.gadget_system import LinuxGadget, firewall, network_files, install_network_files
+from avp_relay.gadget_config import GadgetSettings, read_settings, USB_ONLY_NETWORK
+from avp_relay.gadget_system import (LinuxGadget, firewall, network_files, install_network_files,
+                                     usb_only_network, USB_ONLY_FILE)
 from avp_relay.host_setup import configure_usb_subnet
 from avp_relay.core import RelayCore
 
@@ -116,17 +117,141 @@ class GadgetTests(unittest.TestCase):
         self.assertTrue(json.loads(core.request(command, 'approved', True))['ok'])
         core.gadget.request.assert_called_once()
 
-    def test_ethernet_loss_detaches_even_with_usb_configured(self):
+    def test_usb_only_has_one_local_lease_and_no_forwarding(self):
+        contents = usb_only_network('0a:00:00:00:00:01')
+        expected = {'MACAddress=0a:00:00:00:00:01', 'DHCPServer=yes', 'Address=10.20.31.1/30',
+                    'ConfigureWithoutCarrier=yes', 'PoolOffset=2', 'PoolSize=1', 'EmitRouter=no',
+                    'EmitDNS=no', 'EmitNTP=no', 'UplinkInterface=:none', 'IPv6AcceptRA=no',
+                    'LinkLocalAddressing=no'}
+        self.assertTrue(expected.issubset(contents.splitlines()))
+        self.assertNotIn('Bridge=', contents)
+        self.assertNotIn('Gateway=', contents)
+        guard = firewall('usb-only', 'end0', 'plankusb0')
+        self.assertIn('iifname "plankusb0" drop', guard)
+        self.assertIn('oifname "plankusb0" drop', guard)
+        self.assertNotIn('masquerade', guard)
+        self.assertNotIn('end0', guard)
+
+    def cable_fixture(self, mode, carrier):
         backend = LinuxGadget(GadgetSettings())
-        backend.current = 'router'
-        backend.wired = 'end0'
-        backend.controller = 'udc0'
-        with patch('avp_relay.gadget_system.read', side_effect=lambda p, *a: '0' if str(p).endswith('carrier') else 'udc0'), \
-             patch('avp_relay.gadget_system.write') as write, patch('avp_relay.gadget_system.run') as run:
+        backend.wired, backend.controller, backend.current = 'end0', 'udc0', mode
+        backend.baseline = {'forwarding': '0'}
+        events = []
+        state = {'carrier': carrier, 'UDC': '', 'state': 'configured', 'addresses': '[]'}
+        def read(path, *args):
+            return state.get(Path(path).name, '')
+        def write(path, value):
+            state[Path(path).name] = value
+            events.append((Path(path).name, value))
+        def run(*args, **kwargs):
+            events.append(args)
+            if args[:4] == ('ip', '-j', 'address', 'show'):
+                return state['addresses']
+            if args[:5] == ('ip', '-4', '-j', 'route', 'show'):
+                return '[]'
+            if args[:2] == ('nft', '-f'):
+                events.append(('rules', kwargs['input']))
+            return 'configured'
+        def teardown():
+            backend.unbind()
+            events.append(('teardown',))
+        def start_mock(name, **kw):
+            m = patch('avp_relay.gadget_system.' + name, **kw)
+            self.addCleanup(m.stop)
+            return m.start()
+        start_mock('read', side_effect=read)
+        start_mock('write', side_effect=write)
+        start_mock('run', side_effect=run)
+        backend.usb_interface = Mock(return_value='plankusb0')
+        backend.setup = Mock(side_effect=lambda local: events.append(('setup', local)))
+        backend.teardown = Mock(side_effect=teardown)
+        backend.verify_network_files = Mock(side_effect=lambda files: events.append(('verify', files)))
+        return backend, state, events
+
+    def test_both_modes_switch_to_usb_only_and_back_without_wired_reconfiguration(self):
+        for mode in ('bridge', 'router'):
+            with self.subTest(mode=mode):
+                backend, state, events = self.cable_fixture(mode, '1')
+                backend.sync()
+                self.assertEqual(backend.usb_profile, mode)
+                self.assertEqual(state['UDC'], 'udc0')
+                events.clear()
+                state['carrier'] = '0'
+                backend.sync()
+                self.assertEqual(backend.current, mode)
+                self.assertEqual(backend.usb_profile, 'usb-only')
+                self.assertEqual(backend.status()['ethernet'], 'disconnected')
+                self.assertEqual(backend.status()['usb'], 'connected')
+                self.assertEqual(events[:2], [('UDC', ''), ('teardown',)])
+                self.assertIn(('setup', True), events)
+                self.assertIn(('verify', {'plankusb0': USB_ONLY_FILE}), events)
+                rules = ('rules', firewall('usb-only', 'end0', 'plankusb0'))
+                self.assertLess(events.index(rules), events.index(('UDC', 'udc0')))
+                self.assertFalse(any(event[0] == 'ip' and 'add' in event for event in events))
+                events.clear()
+                backend.sync()
+                self.assertFalse(any(event[0] in ('UDC', 'setup', 'teardown') for event in events))
+                state['carrier'] = '1'
+                backend.sync()
+                self.assertIn(('setup', False), events)
+                self.assertIn(('rules', firewall(mode, 'end0', 'plankusb0')), events)
+                self.assertIn(('verify', {'plankusb0': '04-plank-usb-device.network'}), events)
+                self.assertNotIn(('networkctl', 'reconfigure', 'end0'), events)
+                self.assertEqual(backend.usb_profile, mode)
+                self.assertEqual(state['UDC'], 'udc0')
+
+    def test_cold_boot_usb_only_and_suspension_preserve_saved_mode(self):
+        backend, state, events = self.cable_fixture('bridge', '0')
+        backend.sync()
+        self.assertEqual(backend.usb_profile, 'usb-only')
+        self.assertNotEqual(backend.local_mac, backend.device_mac)
+        state['state'] = 'suspended'
+        self.assertEqual(backend.status()['usb'], 'suspended')
+        state['state'] = 'not attached'
+        self.assertEqual(backend.status()['usb'], 'disconnected')
+        state['carrier'] = ''
+        backend.sync()
+        self.assertEqual(state['UDC'], '')
+        state['carrier'] = '0'
+        backend.sync()
+        self.assertEqual(state['UDC'], 'udc0')
+        self.assertEqual(backend.current, 'bridge')
+        self.assertEqual(backend.setup.call_count, 1)
+
+    def test_local_conflict_leaves_usb_unbound_and_wired_mode_recoverable(self):
+        backend, state, events = self.cable_fixture('bridge', '0')
+        state['addresses'] = json.dumps([{'ifname': 'wlan0', 'addr_info': [
+            {'family': 'inet', 'scope': 'global', 'local': '10.20.31.5', 'prefixlen': 24}]}])
+        with self.assertRaisesRegex(RuntimeError, str(USB_ONLY_NETWORK)):
             backend.sync()
-            write.assert_called_once()
-            self.assertEqual(write.call_args.args[1], '')
-            run.assert_not_called()  # No Internet or address probe gates disconnection.
+        self.assertEqual(state['UDC'], '')
+        backend.setup.assert_not_called()
+        state['carrier'] = '1'
+        backend.sync()
+        self.assertEqual(state['UDC'], 'udc0')
+        self.assertEqual(backend.usb_profile, 'bridge')
+
+    def test_failed_switch_retries_without_exposing_stale_profile(self):
+        backend, state, events = self.cable_fixture('bridge', '1')
+        backend.sync()
+        state['carrier'] = '0'
+        with patch('avp_relay.gadget_system.firewall', side_effect=RuntimeError('failed')):
+            with self.assertRaisesRegex(RuntimeError, 'failed'):
+                backend.sync()
+        self.assertEqual(state['UDC'], '')
+        self.assertIsNone(backend.usb_profile)
+        backend.sync()
+        self.assertEqual(backend.usb_profile, 'usb-only')
+        self.assertEqual(state['UDC'], 'udc0')
+
+    def test_carrier_flip_during_setup_does_not_bind_the_wrong_profile(self):
+        backend, state, events = self.cable_fixture('bridge', '0')
+        backend.setup.side_effect = lambda local: state.update(carrier='1')
+        backend.sync()
+        self.assertEqual(state['UDC'], '')
+        backend.sync()
+        self.assertEqual(backend.usb_profile, 'bridge')
+        self.assertEqual(state['UDC'], 'udc0')
 
     def test_binding_is_not_reported_as_connected_host(self):
         backend = LinuxGadget(GadgetSettings())
@@ -176,7 +301,7 @@ class GadgetTests(unittest.TestCase):
     def test_usb_bind_happens_only_after_wired_guard_and_config(self):
         backend = LinuxGadget(GadgetSettings())
         backend.wired = 'end0'; backend.controller = 'udc0'; backend.current = 'bridge'
-        backend.guard_ready = True
+        backend.usb_profile = "bridge"
         backend.usb_interface = Mock(return_value='plankusb0')
         events = []
         with patch('avp_relay.gadget_system.read', side_effect=lambda path, *a: '1' if str(path).endswith('carrier') else ''), \
@@ -187,8 +312,7 @@ class GadgetTests(unittest.TestCase):
         self.assertIn(('bind', 'udc0'), events)
         self.assertLess(events.index(('bind', 'udc0')), events.index(('networkctl', 'reconfigure', 'plankusb0')))
         self.assertIn(('verify', {'plankusb0': '04-plank-usb-device.network'}), events)
-        backend.guard_ready = False
-        with patch('avp_relay.gadget_system.read', return_value='0'), \
+        with patch('avp_relay.gadget_system.read', return_value=''), \
              patch('avp_relay.gadget_system.write') as write, patch('avp_relay.gadget_system.run') as run:
             backend.sync()
             run.assert_not_called()
@@ -218,6 +342,9 @@ class GadgetTests(unittest.TestCase):
             (port / 'device').mkdir(parents=True)
             (port / 'device/subsystem').symlink_to(platform)
             (port / 'address').write_text(mac)
+        backend.select_wired(required=True, net=net)
+        self.assertEqual(backend.wired, 'end0')
+        (net / 'plankusb0/address').write_text(backend.local_mac)
         backend.select_wired(required=True, net=net)
         self.assertEqual(backend.wired, 'end0')
         # A genuinely second physical Ethernet port must still require config.

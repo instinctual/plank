@@ -113,6 +113,7 @@ struct PlankMacDesktop: View {
             Divider()
             if PlankMacTabletSource.saved != .pencil {
                 Text(client.tabletPreflightSummary).font(.caption)
+                PlankTabletRetryButton(client: client)
             }
             Text("Tablet: \(PlankMacTabletSource.saved.title)").font(.caption).foregroundStyle(.secondary)
             if PlankMacTabletSource.saved == .pencil {

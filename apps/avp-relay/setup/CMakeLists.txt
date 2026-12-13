@@ -116,6 +116,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "visionOS")
     # Export the approved PNG artwork over an opaque background as 1024px
     # visionOS layers using the build Mac's native AppKit.
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets/PlankFigurine.imageset/Contents.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets/PlankFigurine.imageset/PlankFigurine.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/Artwork/plank-avp-relay-icon.png"
         "${CMAKE_CURRENT_SOURCE_DIR}/Artwork/back.svg"
         "${RELAY_ROOT}/scripts/render-avp-relay-icon.swift")
@@ -136,6 +138,11 @@ if(PLANK_DEVELOPMENT_TEAM)
         XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "YES")
 endif()
 
+if(PLANK_DEVELOPMENT_PAIR)
+    plank_development_app(PlankAVPRelay RelaySetupKit "la.instinctual.PLANK.AVPrelay.Dev"
+                          "PLANK AVP Relay Dev" "plank-relay-setup-dev")
+endif()
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     enable_testing()
     add_executable(setup-preview Sources/PreviewMain.swift Sources/AVPRelayView.swift Sources/TabletReadingsView.swift Sources/RelayNetworkSettingsView.swift Sources/RelayWifiView.swift Sources/RelayTestTransportView.swift)
@@ -149,7 +156,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     add_executable(relay-discovery-tests
         "${RELAY_ROOT}/apple/RelaySetupKit/RelayDiscovery.swift"
         "${RELAY_ROOT}/apple/Tests/RelayDiscoveryTests.swift")
-    target_link_libraries(relay-discovery-tests PRIVATE "-framework Foundation")
+    target_link_libraries(relay-discovery-tests PRIVATE "-framework Foundation" "-framework CoreBluetooth")
     add_test(NAME relay-discovery-tests COMMAND relay-discovery-tests)
     add_executable(relay-connection-tests "${RELAY_ROOT}/apple/Tests/RelayConnectionTests.swift")
     target_include_directories(relay-connection-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

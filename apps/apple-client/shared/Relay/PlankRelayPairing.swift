@@ -231,22 +231,22 @@ extension PlankRelayKeys {
         }
     }
 
-    /// Upserts and selects a Relay whose drawing approval PLANK already holds.
+    /// Update a Relay whose drawing approval PLANK already holds.
     /// Callers only reach this when no desktop session is live.
     static func storeDrawingSelection(_ selection: PlankDrawingRouteSelection) {
         var registry = relayRegistry()
-        registry.register(selection)
-        _ = registry.request(.relay(selection.drawingIdentity), desktopSessionActive: false)
+        registry.addFromSetup(selection)
         saveRelayRegistry(registry)
     }
 
     /// True when a desktop session should wait for and start a Relay link.
     /// Off never does, so no preflight or legacy fallback runs.
     static func sessionRelayConfigured() -> Bool {
-        switch relayRegistry().selection {
-        case .off: false
-        case .relay: savedDrawingConnection(attempt: 0) != nil
-        case .earlierPairing: hasSavedPairing()
+        let registry = relayRegistry()
+        switch registry.selection {
+        case .off: return false
+        case .relay: return registry.activeRelay.flatMap(pinnedKey) != nil
+        case .earlierPairing: return hasSavedPairing()
         }
     }
 
@@ -292,21 +292,11 @@ extension PlankRelayKeys {
         )
     }
 
-    /// The identity-indexed selection point. The route is only a hint: the
-    /// caller still completes the authenticated drawing handshake against this
-    /// pin before reporting a connection or forwarding any input.
-    static func savedDrawingConnection(attempt: Int) ->
-        (endpoint: NWEndpoint?, account: String, routeLabel: String, bluetoothIdentifier: UUID?)? {
-        guard let relay = relayRegistry().activeRelay,
-              let route = relay.connectionRoute(attempt: attempt) else { return nil }
+    static func pinnedKey(for relay: PlankRegisteredRelay) -> Data? {
         let account = PlankDrawingIdentityAccounts.identityAccount(relay.drawingIdentity)
-        guard (try? read(account))?.count == 32 else { return nil }
-        switch route {
-        case let .bluetooth(identifier): return (nil, account, route.label, identifier)
-        case let .network(network):
-            guard let port = NWEndpoint.Port(rawValue: network.port) else { return nil }
-            return (.hostPort(host: NWEndpoint.Host(network.address), port: port), account, route.label, nil)
-        }
+        guard let key = try? read(account), key.count == 32,
+              key.hexadecimalText == relay.drawingIdentity else { return nil }
+        return key
     }
 
 }
@@ -315,12 +305,10 @@ extension PlankRelayKeys {
 
 enum PlankDrawingHandoffState: Equatable {
     case idle
-    /// The pin is approved; the next desktop session verifies it and connects.
-    case ready(name: String, routeLabel: String)
-    /// Declined during an active desktop session, offered after disconnect.
+    case ready(name: String, selected: Bool)
+    /// An active desktop must release the tablet before the selection can change.
     case deferredUntilDisconnect(name: String)
-    /// Routed to PLANK's existing explicit physical approval flow.
-    case needsApproval(name: String)
+    case registrationFailed
     case identityChanged(name: String)
     case migrationConflict(accounts: [String])
     /// A validation or trust refusal, carrying the contract identifier.
@@ -330,16 +318,16 @@ enum PlankDrawingHandoffState: Equatable {
         switch self {
         case .idle:
             ""
-        case let .ready(name, routeLabel):
-            "\(name) is registered and selected (\(routeLabel)). Start a desktop session to connect."
+        case let .ready(name, selected):
+            selected ? "\(name) is ready for your next session." : "\(name) is registered. Select it under Tablet Relay to use it."
         case let .deferredUntilDisconnect(name):
-            "A desktop session is active, so \(name) was not switched in. It will be used after you disconnect."
-        case let .needsApproval(name):
-            "\(name) needs a one-time drawing approval on this headset before PLANK can use it."
+            "Finish your desktop session to continue setting up \(name)."
+        case .registrationFailed:
+            "Couldn’t finish tablet setup. Open the PLANK tab in PLANK AVP Relay and try again."
         case let .identityChanged(name):
             "\(name) presented a different drawing identity. Nothing was saved and existing approvals were kept. Check the Relay in Relay Setup."
         case .migrationConflict:
-            "Two saved Relay approvals hold different identities. Nothing was changed. Use Relay Setup's Use in PLANK for the Relay this headset should draw with."
+            "Two saved approvals have different identities. Check the selected relay in PLANK AVP Relay."
         case let .refused(reason):
             "The Relay handoff link was refused (\(reason))."
         }
@@ -355,42 +343,52 @@ final class PlankRelayHandoffInbox: ObservableObject {
     static let shared = PlankRelayHandoffInbox()
 
     @Published private(set) var state: PlankDrawingHandoffState = .idle
-    /// The validated descriptor awaiting the one-time drawing approval. The
-    /// registration sheet is shown exactly while this is pending.
+    /// A single challenge may be in flight while the relay proves its identity.
     @Published private(set) var registration = PlankRelayRegistration()
     /// A picker change waiting for the live desktop session to end.
-    @Published private(set) var registry = PlankRelayKeys.relayRegistry()
+    @Published private(set) var registry = PlankRelayKeys.relayRegistry() {
+        didSet { if oldValue != registry { reportSavedRegistrations() } }
+    }
 
     private var gate = PlankDrawingHandoffGate()
     private var deferredDescriptor: PlankDrawingHandoffDescriptor?
-    @Published private(set) var enrollmentStatus = ""
-    private var pendingHandoffURL: URL?
-    private var setupRequest: DrawingRegistrationRequest?
-    private var setupDeadline: ContinuousClock.Instant?
+    private var deferredTicket: DrawingRegistrationReceipt.Ticket?
+    private var publishedClient: String?
     private var enrollmentTask: Task<Void, Never>?
     private var currentDesktopSessionActive = false
+    private var successExpiry: Task<Void, Never>?
 
     init() {
         let conflicts = PlankRelayKeys.migrationConflictAccounts()
         if !conflicts.isEmpty { state = .migrationConflict(accounts: conflicts) }
     }
 
+    private func reportSavedRegistrations(completed: DrawingRegistrationReceipt.Ticket? = nil) {
+        guard let client = publishedClient else { return }
+        for relay in registry.relays {
+            let identity = relay.drawingIdentity
+            let account = PlankDrawingIdentityAccounts.identityAccount(identity)
+            guard let pin = try? PlankRelayKeys.read(account), pin.hexadecimalText == identity,
+                  let transport = DrawingRegistrationReceipt.Saved.Transport(rawValue: relay.transport.rawValue)
+            else { continue }
+            let requestID = completed?.drawingIdentity == identity ? completed?.request.requestID :
+                DrawingRegistrationReceipt.saved(for: identity)?.requestID
+            try? DrawingRegistrationReceipt.report(.init(identity: identity, transport: transport,
+                selected: registry.selection == .relay(identity), client: client, requestID: requestID))
+        }
+    }
+
     func receive(_ url: URL, desktopSessionActive: Bool) {
-        currentDesktopSessionActive = desktopSessionActive
-        if url.host == "enrollment" {
-            finishSetupRegistration(url)
+        if url == RelaySetupLink.vision {
+            synchronizeRegistration(desktopSessionActive: desktopSessionActive)
             return
         }
-        // Validation is pure: no Keychain, socket, Bonjour or DNS work happens
-        // before the descriptor is accepted.
-        let parse = PlankDrawingHandoffValidator.validateAppLink(url.absoluteString)
-        switch parse {
-        case let .rejected(reason):
-            state = .refused(reason: reason)
-        case let .accepted(descriptor):
-            if setupRequest != nil || registration.approving { return }
-            pendingHandoffURL = url
-            evaluate(descriptor, desktopSessionActive: desktopSessionActive)
+        // A public handoff can update an already pinned route only. It cannot
+        // produce or consume a drawing authorization.
+        guard !registration.approving, deferredTicket == nil else { return }
+        switch PlankDrawingHandoffValidator.validateAppLink(url.absoluteString) {
+        case let .rejected(reason): state = .refused(reason: reason)
+        case let .accepted(descriptor): evaluate(descriptor, desktopSessionActive: desktopSessionActive)
         }
     }
 
@@ -398,7 +396,10 @@ final class PlankRelayHandoffInbox: ObservableObject {
     /// `deferredUntilDisconnect` without replaying anything.
     func desktopSessionChanged(_ active: Bool) {
         currentDesktopSessionActive = active
-        if !active { desktopSessionEnded() }
+        if !active {
+            desktopSessionEnded()
+            synchronizeRegistration(desktopSessionActive: false)
+        }
     }
 
     func desktopSessionEnded() {
@@ -406,9 +407,16 @@ final class PlankRelayHandoffInbox: ObservableObject {
         var current = PlankRelayKeys.relayRegistry()
         if current.desktopSessionEnded() { PlankRelayKeys.saveRelayRegistry(current) }
         registry = current
-        guard let descriptor = deferredDescriptor else { return }
+        guard let descriptor = deferredDescriptor else {
+            if case .deferredUntilDisconnect = state { state = .idle }
+            return
+        }
         deferredDescriptor = nil
         evaluate(descriptor, desktopSessionActive: false)
+        if let deferredTicket {
+            reportSavedRegistrations(completed: deferredTicket)
+            self.deferredTicket = nil
+        }
     }
 
     /// The picker. A change during a desktop session waits for disconnect.
@@ -429,124 +437,107 @@ final class PlankRelayHandoffInbox: ObservableObject {
 
     func reloadRegistry() { registry = PlankRelayKeys.relayRegistry() }
 
-    // MARK: One-time registration approval
+    // MARK: Device-local Setup authorizations
 
-    func requestSetupRegistration(open: @MainActor (URL) async -> Bool) async {
-        if let request = setupRequest, let deadline = setupDeadline, ContinuousClock.now < deadline {
-            // Reopen the same outstanding approval rather than manufacturing
-            // another grant when the user returns to PLANK before finishing.
-            _ = await open(request.url())
-            return
-        }
-        guard !registration.approving, setupRequest == nil,
-              let descriptor = registration.pending, let url = pendingHandoffURL,
-              case let .accepted(parsed) = PlankDrawingHandoffValidator.validateAppLink(url.absoluteString),
-              parsed == descriptor,
-              let handoff = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value else { return }
-        var created: DrawingRegistrationRequest?
+    // Keep verification independent of transient scene changes such as a
+    // system permission prompt. Only one proof may run in this process.
+    func synchronizeRegistration(desktopSessionActive: Bool) {
+        currentDesktopSessionActive = desktopSessionActive
+        guard enrollmentTask == nil,
+              Bundle.main.object(forInfoDictionaryKey: "PLANKRegistrationAccessGroup") != nil else { return }
         do {
-            let privateKey = try PlankRelayKeys.clientPrivateKey()
-            var publicKey = [UInt8](repeating: 0, count: 32)
-            guard privateKey.withUnsafeBytes({ bytes in
-                pltr_noise_public_key(bytes.bindMemory(to: UInt8.self).baseAddress, &publicKey)
-            }) == 0 else { throw PlankRelayError.crypto }
-            let request = try DrawingRegistrationRequest(
-                requestID: UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased(),
-                clientIdentity: Data(publicKey).hexadecimalText, handoff: handoff)
-            try DrawingRegistrationReceipt.create(request)
-            created = request
-            setupRequest = request; setupDeadline = .now + .seconds(120)
-            enrollmentStatus = "Complete Allow PLANK in Relay Setup."
-            guard await open(request.url()) else {
-                throw DrawingRegistrationError.invalidRequest
+            let client = try PlankRelayEnrollmentProof.publicIdentity(for: PlankRelayKeys.clientPrivateKey())
+            try DrawingRegistrationReceipt.publishClient(client)
+            if publishedClient != client {
+                publishedClient = client
+                reportSavedRegistrations()
             }
-            // A receipt/callback arriving after this deadline cannot create a
-            // pin. This task owns no socket and no tablet capture.
-            guard setupRequest == request, !registration.approving else { return }
-            enrollmentTask = Task { [weak self] in
-                try? await Task.sleep(for: .seconds(120))
-                guard !Task.isCancelled, let self, self.setupRequest == request else { return }
-                DrawingRegistrationReceipt.remove(request)
-                self.setupRequest = nil; self.setupDeadline = nil
-                self.enrollmentStatus = "Registration expired. Continue in Relay Setup to start again."
+            if !desktopSessionActive {
+                var current = PlankRelayKeys.relayRegistry()
+                var updated = false
+                for relay in current.relays {
+                    guard let id = DrawingRegistrationReceipt.bluetoothIdentifier(
+                        for: relay.drawingIdentity, client: client),
+                          PlankRelayKeys.pinnedKey(for: relay) != nil else { continue }
+                    if current.learnBluetooth(id, for: relay.drawingIdentity, desktopSessionActive: desktopSessionActive) {
+                        updated = true
+                    }
+                }
+                if updated {
+                    PlankRelayKeys.saveRelayRegistry(current)
+                    registry = current
+                }
             }
-        } catch {
-            if let request = created {
-                DrawingRegistrationReceipt.remove(request)
-                guard setupRequest == request else { return }
-                enrollmentTask?.cancel()
-                setupRequest = nil; setupDeadline = nil
+            guard let ticket = try DrawingRegistrationReceipt.pending(for: client).first else { return }
+            guard case let .accepted(descriptor) = PlankDrawingHandoffValidator.validateAppLink(
+                    ticket.request.handoffURL.absoluteString),
+                  ticket.matches(requestID: descriptor.requestID, identity: descriptor.drawingIdentity) else {
+                reject(ticket, as: .registrationFailed)
+                return
             }
-            enrollmentStatus = error.localizedDescription
-        }
-    }
-
-    private func finishSetupRegistration(_ url: URL) {
-        do {
-            let reply = try DrawingRegistrationRequest.parse(url, reply: true)
-            guard let pending = setupRequest, reply == pending,
-                  let deadline = setupDeadline, ContinuousClock.now < deadline,
-                  !registration.approving, let descriptor = registration.beginApproval() else {
-                throw DrawingRegistrationError.expired
+            guard !desktopSessionActive else {
+                state = .deferredUntilDisconnect(name: descriptor.displayName)
+                return
             }
-            // URLs cannot vouch for Setup approval. The protected receipt
-            // must match the exact outstanding Client request first.
-            do { try DrawingRegistrationReceipt.requireApproved(reply) }
-            catch {
-                _ = registration.finish(relayKey: nil)
-                _ = registration.offer(descriptor)
-                throw error
+            if case let .blockedByConflict(accounts) = PlankRelayKeys.migrateDrawingIdentityIndex() {
+                reject(ticket, as: .migrationConflict(accounts: accounts))
+                return
             }
-            enrollmentTask?.cancel()
-            enrollmentStatus = "Verifying the Relay’s drawing connection…"
+            let environment = PlankRelayKeys.drawingTrustEnvironment(desktopSessionActive: false)
+            // Require a fresh proof for repairs too. A saved status, URL or
+            // notification is never evidence that the relay accepted this key.
+            guard case .needsExplicitApproval = gate.evaluate(descriptor, environment: environment, repair: true) else {
+                reject(ticket, as: .identityChanged(name: descriptor.displayName))
+                return
+            }
+            guard DrawingRegistrationReceipt.consume(ticket) else { return }
+            guard registration.offer(descriptor), registration.beginApproval() == descriptor else {
+                DrawingRegistrationReceipt.reportFailure(ticket)
+                return
+            }
+            state = .idle
             enrollmentTask = Task { [weak self] in
                 guard let self else { return }
-                defer {
-                    DrawingRegistrationReceipt.remove(reply)
-                    self.setupRequest = nil; self.setupDeadline = nil
-                    self.enrollmentTask = nil
-                }
-                do {
-                    let verified = try await PlankRelayEnrollmentProof.prove(reply, descriptor: descriptor)
-                    try Task.checkCancellation()
-                    guard !self.registration.cancelRequested, self.setupRequest == reply,
-                          ContinuousClock.now < deadline,
-                          let pin = Data(hexadecimal: verified), pin.count == 32 else {
-                        throw DrawingRegistrationError.expired
-                    }
-                    let account = PlankDrawingIdentityAccounts.identityAccount(verified)
-                    if let previous = try PlankRelayKeys.read(account), previous != pin {
-                        throw DrawingRegistrationError.invalidRequest
-                    }
-                    try PlankRelayKeys.write(pin, account: account)
-                    guard case let .approved(approved) = self.registration.finish(relayKey: verified) else {
-                        throw DrawingRegistrationError.expired
-                    }
-                    self.enrollmentStatus = ""
-                    // Selection still honors the desktop-session boundary.
-                    self.evaluate(approved, desktopSessionActive: self.currentDesktopSessionActive)
-                } catch {
-                    let canceled = self.registration.cancelRequested || Task.isCancelled
-                    _ = self.registration.finish(relayKey: nil)
-                    if !canceled { _ = self.registration.offer(descriptor) }
-                    self.enrollmentStatus = error.localizedDescription + " Existing approvals were kept."
-                    if canceled { self.state = .idle }
-                }
+                await self.complete(ticket, descriptor: descriptor, client: client)
+                self.enrollmentTask = nil
+                self.synchronizeRegistration(desktopSessionActive: self.currentDesktopSessionActive)
             }
         } catch {
-            enrollmentStatus = error.localizedDescription
+            state = .registrationFailed
         }
     }
 
-    /// Closes the registration sheet. A running approval is canceled first;
-    /// the prior selection and every approval are left exactly as they were.
-    func cancelRegistration() {
-        enrollmentTask?.cancel()
-        if let request = setupRequest { DrawingRegistrationReceipt.remove(request) }
-        setupRequest = nil; setupDeadline = nil; enrollmentStatus = ""
-        registration.cancel()
-        if registration.approving { return }
-        if case .needsApproval = state { state = .idle }
+    private func reject(_ ticket: DrawingRegistrationReceipt.Ticket, as error: PlankDrawingHandoffState) {
+        if DrawingRegistrationReceipt.consume(ticket) { DrawingRegistrationReceipt.reportFailure(ticket) }
+        state = error
+    }
+
+    private func complete(_ ticket: DrawingRegistrationReceipt.Ticket, descriptor: PlankDrawingHandoffDescriptor,
+                          client: String) async {
+        do {
+            guard ticket.valid(for: client) else { throw DrawingRegistrationError.expired }
+            let verified = try await PlankRelayEnrollmentProof.prove(ticket.request, descriptor: descriptor)
+            try Task.checkCancellation()
+            guard ticket.valid(for: client), DrawingRegistrationReceipt.clientIdentity == client,
+                  case let .approved(approved) = registration.finish(relayKey: verified),
+                  let pin = Data(hexadecimal: verified), pin.count == 32 else {
+                throw DrawingRegistrationError.expired
+            }
+            let account = PlankDrawingIdentityAccounts.identityAccount(verified)
+            if let previous = try PlankRelayKeys.read(account), previous != pin {
+                throw DrawingRegistrationError.invalidRequest
+            }
+            try PlankRelayKeys.write(pin, account: account)
+            // A desktop may have started during the proof. Keep its current
+            // selection untouched until the session has ended.
+            if currentDesktopSessionActive { deferredTicket = ticket }
+            evaluate(approved, desktopSessionActive: currentDesktopSessionActive)
+            if !currentDesktopSessionActive { reportSavedRegistrations(completed: ticket) }
+        } catch {
+            _ = registration.finish(relayKey: nil)
+            DrawingRegistrationReceipt.reportFailure(ticket)
+            state = .registrationFailed
+        }
     }
 
     func dismiss() {
@@ -566,12 +557,16 @@ final class PlankRelayHandoffInbox: ObservableObject {
         )
         switch gate.evaluate(descriptor, environment: environment) {
         case let .verifyThenConnect(selection):
-            // Register (upsert by identity) and select this exact Relay.
             PlankRelayKeys.storeDrawingSelection(selection)
             registry = PlankRelayKeys.relayRegistry()
             state = .ready(name: registry.displayName(for: selection.drawingIdentity)
                                ?? selection.displayName,
-                           routeLabel: selection.routeLabel)
+                           selected: registry.selection == .relay(selection.drawingIdentity))
+            successExpiry?.cancel()
+            successExpiry = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                if let self, case .ready = self.state { self.dismiss() }
+            }
         case .duplicateRequest:
             // Raise the existing presentation; no second confirmation and no
             // second connection attempt. A repeat is never proof of trust.
@@ -582,11 +577,7 @@ final class PlankRelayHandoffInbox: ObservableObject {
         case .drawingIdentityMismatch:
             state = .identityChanged(name: descriptor.displayName)
         case .needsExplicitApproval:
-            // One transient registration sheet per link; a duplicate link or a
-            // link during a running approval never opens a second one.
-            if registration.offer(descriptor) {
-                state = .needsApproval(name: descriptor.displayName)
-            }
+            state = .registrationFailed
         }
     }
 }

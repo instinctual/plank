@@ -192,6 +192,7 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
     var port: UInt16
     // Older saved bookmarks predate tracking the origin of the address.
     var isDiscovered = false
+    var useWacomRelay = false
     var lastConnectedAt: Date?
 
     var endpoint: String {
@@ -249,7 +250,7 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, address, port, isDiscovered, lastConnectedAt, spatialDisplaySize, streamFrameRate
-        case videoBitrateKbps, secondDisplaySize, video, profileTargets
+        case videoBitrateKbps, secondDisplaySize, video, profileTargets, useWacomRelay
     }
 
     init(from decoder: Decoder) throws {
@@ -259,6 +260,7 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
         address = try values.decode(String.self, forKey: .address)
         port = try values.decode(UInt16.self, forKey: .port)
         isDiscovered = try values.decodeIfPresent(Bool.self, forKey: .isDiscovered) ?? false
+        useWacomRelay = try values.decodeIfPresent(Bool.self, forKey: .useWacomRelay) ?? false
         lastConnectedAt = try values.decodeIfPresent(Date.self, forKey: .lastConnectedAt)
         spatialDisplaySize = try values.decodeIfPresent(
             SpatialDisplaySize.self,
@@ -325,6 +327,7 @@ enum PlankBookmarkSessionPolicy: Equatable {
             StreamFrameRate.normalized(edited.streamFrameRate) !=
                 StreamFrameRate.normalized(connected.streamFrameRate) ||
             edited.video != connected.video ||
+            edited.useWacomRelay != connected.useWacomRelay ||
             edited.endpoint != connected.endpoint
     }
 }

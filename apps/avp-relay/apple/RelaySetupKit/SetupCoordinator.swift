@@ -27,9 +27,10 @@ public final class SetupCoordinator: ObservableObject {
     /// The last Setup → Relay management exchange that actually completed.
     @Published public private(set) var setupConnectionVerified: RelayVerifiedConnection?
     @Published public private(set) var tabletStatus: TabletSetupStatus?
-    /// Shown only after a PLANK launch could not be completed. Public
-    /// endpoint metadata the user can act on; never a credential.
-    @Published public internal(set) var handoffFallback: String?
+    /// The current setup attempt and the last verified result are distinct.
+    @Published public internal(set) var visionSetup: VisionSetupPhase = .idle
+    @Published public internal(set) var visionRegistration: DrawingRegistrationReceipt.Saved?
+    @Published public internal(set) var automaticRegistration: UUID?
     @Published public internal(set) var tabletCommandPending = false
     @Published public internal(set) var relayIdentityChanged = false
     @Published public internal(set) var networkStatus: RelayNetworkStatus?
@@ -53,6 +54,7 @@ public final class SetupCoordinator: ObservableObject {
     var networkRoutes = RelayControlRoutes()
     var wifiListsNeedRefresh = true
     var tabletCommand: (String, String?)?
+    var finishingTabletSetup: UUID?
     var handoffManagementIdentity: Data?
 
     public init() {}
@@ -80,20 +82,38 @@ public final class SetupCoordinator: ObservableObject {
     /// can never come from a status the rest of the UI is not showing.
     ///
     /// Only a status that proves the relay's saved identity may supply the
-    /// `managementIdentity` the app link carries. Identities never substitute
+    /// `managementIdentity` the drawing descriptor carries. Identities never substitute
     /// for one another, so this is kept separate from the drawing identity the
     /// descriptor names (contract §10.3).
-    func acceptTabletStatus(_ status: TabletSetupStatus, relayKey: Data? = nil) {
+    func acceptTabletStatus(_ status: TabletSetupStatus, relayKey: Data?, via address: RelayAddress) {
+        let previous = drawingIdentity
         tabletStatus = status
         handoffManagementIdentity = status.headsetAuthorized == true && status.enrollmentIdentity != nil
             && status.enrollmentIdentity == relayKey ? relayKey : nil
-        handoffFallback = nil
+        if previous != drawingIdentity {
+            visionSetup = .idle
+            automaticRegistration = nil
+            refreshVisionRegistration()
+        }
+        // Only a verified management exchange on this peripheral can supply
+        // a hint. A matching name or a nearby advertisement proves nothing.
+        if address.linkType == 1, let identity = drawingIdentity,
+           case let .handoffReady(descriptor) = status.drawingHandoff,
+           descriptor.bluetoothAvailable {
+            do {
+                try DrawingRegistrationReceipt.shareBluetooth(address.bluetoothIdentifier, for: identity)
+            } catch {
+                visionSetup = .failed("Couldn’t share the Bluetooth connection. Open PLANK Vision and try again.")
+            }
+        }
     }
 
     func clearTabletStatus() {
         tabletStatus = nil
         handoffManagementIdentity = nil
-        handoffFallback = nil
+        visionSetup = .idle
+        automaticRegistration = nil
+        visionRegistration = nil
     }
 
     public func setTestTransport(_ value: RelayTestTransport) {
@@ -137,8 +157,8 @@ public final class SetupCoordinator: ObservableObject {
     // tablet mutation when a setup session is interrupted.
     // No default: Bluetooth-only testing must not silently fall back to
     // automatic when a caller forgets to pass its captured preference.
-    func availableAddress(_ selected: RelayAddress, testTransport: RelayTestTransport,
-                                  onProgress: ((String) -> Void)? = nil) async throws -> RelayAddress {
+    func availableRelay(_ selected: RelayAddress, testTransport: RelayTestTransport)
+        async throws -> (address: RelayAddress, status: TabletSetupStatus) {
         let expected = try keys.setupRelayKey(selected) ?? selected.advertisedKey
         var failure: any Error = RelaySetupError.timedOut
         let candidates = try testTransport.candidates(networkRoutes.ordered(
@@ -147,13 +167,13 @@ public final class SetupCoordinator: ObservableObject {
             do {
                 let status = try await client.setupStatus(address) { [weak self] in
                     self?.message = $0
-                    onProgress?($0)
                 }
+                try Task.checkCancellation()
                 guard let key = status.enrollmentIdentity else { throw RelaySetupError.protocolError }
                 if let advertised = address.advertisedKey, key != advertised { throw RelaySetupError.identityChanged }
                 if let expected, key != expected { throw RelaySetupError.identityChanged }
                 if let saved = try keys.setupRelayKey(address), key != saved { throw RelaySetupError.identityChanged }
-                return address
+                return (address, status)
             } catch {
                 try Task.checkCancellation()
                 guard Self.transportFailure(error) else { throw error }
@@ -256,7 +276,9 @@ public final class SetupCoordinator: ObservableObject {
             return
         }
         if state.activity == .managingTablets {
-            finishTabletSetup()
+            // Losing focus or cancelling is not a completed setup.
+            finishingTabletSetup = nil
+            task?.cancel()
             return
         }
         if state.activity == .managingNetwork {
@@ -266,6 +288,7 @@ public final class SetupCoordinator: ObservableObject {
             task?.cancel()
             return
         }
+        if visionSetup == .preparing { visionSetup = .idle }
         scanner.stop()
         task?.cancel()
         task = nil
@@ -279,7 +302,7 @@ public final class SetupCoordinator: ObservableObject {
     public func pauseForInactivity() {
         networkRefresh.cancel()
         scanner.stop()
-        if state.busy {
+        if state.busy && visionSetup != .preparing {
             cancel()
             message = "Setup paused while the app is inactive. Retry when you return."
         }

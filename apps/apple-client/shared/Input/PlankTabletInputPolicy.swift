@@ -33,8 +33,8 @@ struct PlankTabletInputPolicy {
     var shouldContinueWhenUnavailable: Bool { waitsForTablet && !relayAttached }
     var forwardsTabletReports: Bool { state == .ready }
 
-    mutating func begin(hasPairedTablet: Bool) {
-        state = hasPairedTablet ? .waiting : .noTablet
+    mutating func begin(hasPairedTablet: Bool, connectAtStart: Bool = true) {
+        state = hasPairedTablet ? (connectAtStart ? .waiting : .withoutTablet) : .noTablet
         relayAttached = false
         hasBeenReady = false
         suppressedMouseButtons.removeAll()
@@ -74,9 +74,19 @@ struct PlankTabletInputPolicy {
         relayAttached = false
     }
 
-    mutating func expireAvailabilityGrace() -> AvailabilityExpiry {
+    var bypassed: Bool { state == .withoutTablet }
+    var canRetry: Bool { state == .withoutTablet || state == .recovering }
+
+    // Unlike the initial startup, a manual retry runs alongside an active
+    // desktop. Preserve pressed keys and buttons until a device is claimed.
+    mutating func retry() {
+        guard canRetry else { return }
+        state = .recovering
+    }
+
+    mutating func expireAvailabilityGrace(relayConnected: Bool = false) -> AvailabilityExpiry {
         guard shouldContinueWhenUnavailable else { return .none }
-        if hasBeenReady {
+        if hasBeenReady || relayConnected {
             state = .recovering
             return .keepRecovering
         }

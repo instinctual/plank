@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
+import CoreBluetooth
 
 @main
 enum RelayDiscoveryTests {
     static func main() {
+        let firstUse = RelayBluetoothAccess(.notDetermined)
+        precondition(firstUse.startsBluetooth, "first launch requests Bluetooth automatically")
+        precondition(!firstUse.startsNetwork(bluetoothScanning: true), "wait for the first permission decision")
+        precondition(firstUse.startsNetwork(bluetoothScanning: false), "an unavailable radio cannot block the network")
+        let allowed = RelayBluetoothAccess(.allowedAlways)
+        precondition(allowed.startsBluetooth && allowed.startsNetwork(bluetoothScanning: true))
+        for authorization in [CBManagerAuthorization.denied, .restricted] {
+            let access = RelayBluetoothAccess(authorization)
+            precondition(!access.startsBluetooth && access.startsNetwork(bluetoothScanning: false))
+        }
+        precondition(RelayBluetoothAccess(.denied) == .denied && RelayBluetoothAccess(.restricted) == .restricted)
         var queue = RelayProbeQueue<String>()
         let found = Dictionary(uniqueKeysWithValues: (0..<32).map { ("service-\($0)", "relay-\($0)") })
         precondition(queue.update(found).isEmpty)

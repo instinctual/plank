@@ -29,13 +29,46 @@ enum TabletManagementTests {
         let status = try TabletSetupStatus.decode(data, request: 3)
         precondition(status.tablets.count == 1 && !status.tablets[0].connected)
         precondition(!status.initialSetup && !status.canManage && status.hostname == "studio-relay")
+        precondition(status.needsHeadsetRecovery)
+        let unclaimed = fields.merging(["initialSetup": true]) { _, new in new }
+        let fresh = try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: unclaimed), request: 3)
+        precondition(!fresh.needsHeadsetRecovery && fresh.headsetAuthorized != true)
         precondition(status.enrollmentIdentity == nil && status.headsetAuthorized != true)
         precondition(status.captureActive == nil && status.captureBusy == nil)
         precondition(status.tcpPort == nil && status.networkAddresses == nil)
         precondition(!status.canStartReadings) // Saved rows need a selected tablet.
         let selected = fields.merging(["selected": "AA:BB:CC:DD:EE:01"]) { _, new in new }
         let sleepingTablet = try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: selected), request: 3)
-        precondition(sleepingTablet.canStartReadings)
+        precondition(sleepingTablet.canStartReadings && sleepingTablet.selectedTabletOffline)
+        precondition(!status.selectedTabletOffline)
+        func result(_ phase: String, authorized: Bool = true) throws -> TabletSetupStatus {
+            let ready = selected.merging(["headsetAuthorized": authorized, "phase": phase]) { _, next in next }
+            return try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: ready), request: 3)
+        }
+        var intent = TabletSetupIntent()
+        let confirmed = try result("ready")
+        let found = confirmed.tablets[0].id
+        for operation in ["scan", "status", "remove", "cancel"] {
+            intent.sent(operation, tablet: found)
+            precondition(!intent.completed(by: confirmed))
+        }
+        let pending = try result("pairing")
+        let failed = try result("failed")
+        let unverified = try result("ready", authorized: false)
+        intent.sent("pair", tablet: found)
+        precondition(!intent.completed(by: pending))
+        intent.sent("status", tablet: nil)
+        precondition(!intent.completed(by: unverified))
+        precondition(intent.completed(by: confirmed))
+        precondition(!intent.completed(by: confirmed), "a completed pair is used once")
+        intent.sent("pair", tablet: found)
+        precondition(!intent.completed(by: failed) && !intent.completed(by: confirmed))
+        intent.sent("connect", tablet: "another", restoring: true)
+        precondition(!intent.completed(by: confirmed))
+        intent.sent("connect", tablet: found)
+        precondition(!intent.completed(by: confirmed), "normal reconnect grants no drawing access")
+        intent.sent("connect", tablet: found, restoring: true)
+        precondition(intent.completed(by: confirmed))
         for changes: [String: Any] in [["selected": "AA:BB:CC:DD:EE:02"],
             ["selected": "AA:BB:CC:DD:EE:01", "phase": "pairing"],
             ["selected": "AA:BB:CC:DD:EE:01", "tablets": [["id": "AA:BB:CC:DD:EE:01", "name": "Tablet", "paired": false, "connected": true]]]] {

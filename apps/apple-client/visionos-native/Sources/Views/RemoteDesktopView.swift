@@ -169,57 +169,57 @@ struct RemoteDesktopView: View {
 
 #if PLANK_TABLET_RELAY
     @ViewBuilder private var tabletWaitOverlay: some View {
-            if client.waitingForTablet {
-                if client.showingTabletWaitScreen {
-                    Color.black
-                        .ignoresSafeArea()
-                    VStack(spacing: 18) {
-                        ProgressView()
-                        Text("Connecting Wacom tablet…")
-                            .font(.title2.weight(.semibold))
-                        Text(client.tabletRelayStatus)
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        Text("Mouse, keyboard, and pen input will start when the workstation confirms the tablet is ready.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                        HStack(spacing: 14) {
-                            Button("Continue without Wacom") {
-                                client.continueWithoutTablet()
-                            }
-                            Button("Disconnect", role: .cancel) {
-                                client.disconnectSession()
-                            }
-                        }
-                        .buttonStyle(.bordered)
+        if client.waitingForTablet {
+            if client.showingTabletWaitScreen {
+                Color.black.ignoresSafeArea()
+                VStack(spacing: 18) {
+                    ProgressView()
+                    Text(client.tabletSetupStage.title).font(.title2.weight(.semibold))
+                    Text("Input will start when the workstation confirms the tablet is ready.")
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 14) {
+                        Button("Continue without Wacom") { client.continueWithoutTablet() }
+                        Button("Disconnect", role: .cancel) { client.disconnectSession() }
                     }
-                    .padding(32)
-                    .frame(maxWidth: 580)
-                } else {
-                    VStack {
-                        HStack {
-                            Spacer()
-                            VStack(alignment: .leading, spacing: 8) {
-                                ProgressView("Checking Wacom Relay…")
-                                Text(client.tabletRelayStatus)
-                                    .font(.footnote)
-                                    .foregroundStyle(.secondary)
-                                Button("Continue without Wacom") {
-                                    client.continueWithoutTablet()
-                                }
-                                .buttonStyle(.bordered)
-                            }
-                            .padding(14)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
-                            .frame(maxWidth: 380)
-                        }
-                        Spacer()
-                    }
-                    .padding(20)
+                    .buttonStyle(.bordered)
                 }
+                .multilineTextAlignment(.center)
+                .padding(32)
+                .frame(maxWidth: 580)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(client.tabletSetupStage.title).font(.headline)
+                    if client.tabletSetupStage == .waitingForTablet {
+                        Text("Make sure the tablet is on and move the pen.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
+                    if let window = client.tabletWaitWindow {
+                        ProgressView(timerInterval: window, countsDown: false) {
+                            HStack(spacing: 5) {
+                                Text("Mouse and keyboard available in")
+                                Text(timerInterval: window, countsDown: true).monospacedDigit().fixedSize()
+                            }.font(.footnote)
+                        } currentValueLabel: { EmptyView() }
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                    Button("Continue without Wacom") { client.continueWithoutTablet() }
+                        .buttonStyle(.bordered)
+                }
+                .padding(18)
+                .frame(width: 390, alignment: .leading)
+                .glassBackgroundEffect()
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
             }
+        } else if let notice = client.tabletTimeoutNotice {
+            Text(notice)
+                .padding(16)
+                .glassBackgroundEffect()
+                .padding(20)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                .allowsHitTesting(false)
+        }
     }
 #endif
 

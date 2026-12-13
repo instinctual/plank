@@ -216,7 +216,7 @@ worker. The first tablet is the selected USB candidate; presence does not prove
 that capture or raw forwarding has succeeded.
 
 Setup decoded preview remains unsupported: `attached` and `captureActive` stay
-false in this management status. Use in PLANK remains the drawing acceptance
+false in this management status. PLANK Vision remains the drawing acceptance
 path. Focused checks cover authenticated presence, no unauthenticated inventory,
 multiple interfaces, empty inventory and bounded names/list size. A passive live
 probe detects one Wacom Intuos Pro M; end-to-end raw drawing is still pending.

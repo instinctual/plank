@@ -2,36 +2,61 @@
 
 ## Operator flow
 
-Use PLANK AVP Relay to discover, authorize and configure a relay. Test the
-pen, stop the test, then choose **Use in PLANK**. Setup stops and awaits any
-remaining preview before opening PLANK, releasing the shared capture lease.
+1. Open PLANK AVP Relay and select your relay. For Bluetooth, put your
+   Wacom in pairing mode, tap **Find Tablets**, then **Pair** beside its name.
+   For an attached USB tablet, choose **Finish Setup**.
+2. Stay in Relay. Pairing also starts drawing setup for PLANK Vision on
+   this headset. If Vision is closed, choose **Open PLANK Vision** once
+   and keep Relay open while the apps verify the connection.
+3. Check the **PLANK** tab for **Selected in PLANK Vision**. You can now close
+   Relay Setup. Open the desktop and choose **Pen → Connect Wacom**. For
+   automatic attachment, enable **Use Wacom tablet** in the bookmark's
+   **Connection** tab. **Test Tablet** is optional.
 
-For a new drawing identity, PLANK offers **Continue in Relay Setup**. Choose
-**Allow PLANK** in Setup; PLANK then verifies the drawing connection and saves
-its own approval. This requires no tablet-specific ExpressKey gesture. An
-already approved relay can be selected without repeating registration.
+If you have a paired tablet from an earlier version, choose **Finish Setup**
+on the PLANK tab. If the two-minute request expires, open Vision and choose
+**Try Again** in Relay. The tablet stays paired. To renew a lost approval,
+use **Connection Details → Verify Again**.
+The first registered relay is selected automatically. Registering another
+relay keeps the current selection, including **Off**. Finish any active
+desktop session before changing the drawing setup.
 
 PLANK Vision offers Automatic, Bluetooth or Network for each registered relay.
-Automatic tries saved network routes and then Bluetooth. Explicit Bluetooth
+Automatic looks up the selected relay with Bonjour, then tries saved network
+addresses and finally Bluetooth. Explicit Bluetooth
 and Network selections do not fall back to the other transport. To add a
-Bluetooth route, open the relay over Bluetooth in Setup and choose Use in PLANK.
+Bluetooth route, select the approved relay over Bluetooth in Setup. When
+Setup verifies it, Vision learns the adapter automatically. If a desktop is
+already open, the update waits until you disconnect.
 A Bluetooth-only handoff can work without a relay network address.
 
-The labels distinguish three links:
+The **Tablet** tab shows how the Wacom connects to the Linux relay.
+**Tests and Diagnostics** checks Setup's own connection and headset authorization.
+The **PLANK** tab shows available drawing connections. During a session the
+Vision **Pen** menu shows which connection actually authenticated.
 
-- Setup connection: the verified Bluetooth or network management connection.
-- Tablet connection: USB or Bluetooth between the Wacom and Linux.
-- Drawing connection: authenticated Bluetooth or network between the relay and
-  PLANK Vision, carrying raw HID and reverse workstation controls.
+### Test a USB Wacom with Bluetooth drawing
+
+1. If the relay has one USB host port, connect a powered USB data hub to it.
+   Plug the Wacom and the Bluetooth adapter into the hub. Keep the headset on
+   Wi-Fi for the desktop. The Wacom does not need Bluetooth pairing.
+2. With the desktop disconnected, select the relay over Bluetooth in Setup.
+   Verify that **Tablet** shows USB. Stop **Test Tablet** if it is running.
+3. Check that **PLANK** lists Bluetooth under **Relay → PLANK Vision**.
+   Keep the existing pairing.
+4. In Vision choose **Settings → Tablet Relay → Drawing connection → Bluetooth**.
+   Close Setup. Connect to the desktop with Wacom enabled and check that
+   **Pen** shows **Bluetooth**. Try hover, pressure and tip clicks. Disconnect
+   and repeat to verify that the saved choice works without reopening Setup.
 
 ## Matching components and installation
 
-PLANK AVP Relay 0.6.8 installs both services in one `.deb`; see
-[complete installation](complete-relay-installation.md). The managed service
+PLANK AVP Relay installs both services in [one Debian package](complete-relay-installation.md).
+The managed service
 bridges opaque L2CAP channel 3 traffic to the raw daemon, which owns drawing
 authentication, tablet capture and reverse controls. Both services use the
-shared exclusive capture lease. Setup and PLANK cannot capture the tablet
-simultaneously; stop drawing before changing tablet configuration.
+shared exclusive capture lease. Stop drawing before testing or changing the
+tablet in Setup.
 
 The [drawing service](../drawing/) and the Apple clients build the same drawing
 code. The [PLANK Vision client](../../apple-client/visionos-native/) consumes the
@@ -43,16 +68,16 @@ the desktop. Verify the installed Client on the headset after each migration.
 Both signed apps need the same permitted
 `la.instinctual.PLANK.DrawingRegistration` Keychain access group. Setup retains
 `la.instinctual.PLANK.AVPrelay` and its existing private pairing namespace.
-The shared group contains public registration receipts only. Private keys
-remain in the original app-local groups. Updates do not reset current approvals.
+The shared group carries Vision’s public identity, a one-use drawing request
+and display-only registration status. Private keys stay in each app’s own group. Updates do not reset current approvals.
 
 ## Trust and transport boundaries
 
 Public identities, radio identifiers and addresses are route hints, not approval.
 Setup verifies its saved management identity and fresh drawing status before
 preparing a short-lived grant bound to the intended Client key and drawing
-identity. PLANK requires the exact approved receipt and proves possession of its
-private key before the raw service commits enrollment. Only then does PLANK
+identity. Vision consumes the matching request once and proves possession of
+its private key before the raw service commits enrollment. Only then does PLANK
 store the verified drawing pin. Canceled, expired, replayed or mismatched grants
 are refused; an ambiguous proof is not automatically replayed. Cancellation
 cannot undo a grant already durably committed by the raw service.

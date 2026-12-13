@@ -20,11 +20,17 @@ public struct ButtonApproval: Equatable, Sendable {
 public enum RelaySetupError: LocalizedError, Sendable {
     case invalidState, storage(OSStatus), invalidStoredKey, random, protocolError
     case network(String), timedOut, identityChanged, unexpectedMessage
-    case approvalFailed, rejected(String)
+    case approvalFailed, setupNotAuthorized, rejected(String)
 
     public var errorDescription: String? {
         switch self {
         case .invalidState: "Choose an available relay first."
+        case .setupNotAuthorized:
+#if PLANK_DEVELOPMENT_PAIR
+            "This relay is already set up. Relay Dev couldn’t verify access. If you paired it in TestFlight, open that copy of PLANK AVP Relay."
+#else
+            "This relay is already set up. We couldn’t verify access. Retry the connection or use the app that paired the relay."
+#endif
         case .storage: "The app could not access its pairing keys in Keychain."
         case .invalidStoredKey: "The saved identity is invalid. It was not replaced."
         case .random: "The system could not generate secure random data."

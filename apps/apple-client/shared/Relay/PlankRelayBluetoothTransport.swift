@@ -22,12 +22,17 @@ final class PlankRelayBluetoothTransport: PlankRelayByteTransport, @unchecked Se
     @MainActor private var session: PlankDrawingBluetoothSession?
     private let outbox = PlankRelayWriteQueue()
     private let identifier: UUID
-    init(identifier: UUID) { self.identifier = identifier }
+    enum Channel: UInt8 { case status = 1, drawing = 3 }
+    private let channel: Channel
+    init(identifier: UUID, channel: Channel = .drawing) {
+        self.identifier = identifier
+        self.channel = channel
+    }
     func start(queue: DispatchQueue, ready: @escaping @Sendable () -> Void,
                failed: @escaping @Sendable (any Error) -> Void) {
         Task { @MainActor in
             guard !outbox.isCancelled else { return }
-            let candidate = PlankDrawingBluetoothSession(identifier: identifier,
+            let candidate = PlankDrawingBluetoothSession(identifier: identifier, purpose: channel,
                 ready: { queue.async(execute: ready) },
                 failed: { error in queue.async { failed(error) } })
             session = candidate
@@ -68,6 +73,7 @@ private final class PlankDrawingBluetoothSession: NSObject,
     private static let service = CBUUID(string: "462F3A10-7A31-4AB3-9E7F-C36AF495ECF0")
     private static let psm = CBUUID(string: "462F3A17-7A31-4AB3-9E7F-C36AF495ECF0")
     private let identifier: UUID
+    private let purpose: PlankRelayBluetoothTransport.Channel
     private let ready: @Sendable () -> Void
     private let failed: @Sendable (any Error) -> Void
     private var central: CBCentralManager!
@@ -83,7 +89,9 @@ private final class PlankDrawingBluetoothSession: NSObject,
     private var channel: CBL2CAPChannel?
     fileprivate var stream: RelayL2CAPStream?
 
-    init(identifier: UUID, ready: @escaping @Sendable () -> Void, failed: @escaping @Sendable (any Error) -> Void) {
+    init(identifier: UUID, purpose: PlankRelayBluetoothTransport.Channel,
+         ready: @escaping @Sendable () -> Void, failed: @escaping @Sendable (any Error) -> Void) {
+        self.purpose = purpose
         self.identifier = identifier; self.ready = ready; self.failed = failed
     }
     func start() {
@@ -122,7 +130,9 @@ private final class PlankDrawingBluetoothSession: NSObject,
     private func scheduleCandidateSelection() {
         if scanDeadline == nil {
             scanDeadline = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                if self?.purpose == .drawing {
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                }
                 guard let self, !closed else { return }
                 self.central.stopScan(); scanning = false
                 guard let found = candidates[identifier] else {
@@ -179,10 +189,13 @@ private final class PlankDrawingBluetoothSession: NSObject,
         Task { [weak self] in
             do {
                 try await stream.open()
-                try await stream.send(Data("PLTRLEC1".utf8) + Data([3]))
                 guard let self, !closed else { return }
+                try await stream.send(Data("PLTRLEC1".utf8) + Data([purpose.rawValue]))
+                guard !closed else { return }
                 deadline?.cancel(); deadline = nil
-                NSLog("PLANK Bluetooth raw drawing channel open; authenticating selected Relay identity")
+                if purpose == .drawing {
+                    NSLog("PLANK Bluetooth raw drawing channel open; authenticating selected Relay identity")
+                }
                 ready()
             } catch { self?.close(error) }
         }

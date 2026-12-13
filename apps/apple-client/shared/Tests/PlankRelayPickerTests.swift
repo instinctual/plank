@@ -34,6 +34,7 @@ enum PlankRelayPickerTests {
 
     static func main() {
         registrationUpsertsWithoutDuplicates()
+        automaticRegistrationPreservesSelection()
         offKeepsRelaysAndSelectsNothing()
         selectionIsDeferredDuringASession()
         firstTimeApprovalCompletesOrCancelsSafely()
@@ -44,6 +45,31 @@ enum PlankRelayPickerTests {
         lateApprovalAfterCancelIsDiscarded()
         earlierPairingIsTransitional()
         print("PlankRelayPickerTests: \(checks) checks passed")
+    }
+
+    static func automaticRegistrationPreservesSelection() {
+        var registry = PlankRelayRegistry()
+        let first = selection(studio, "Studio", [route("192.0.2.10")])
+        let second = selection(other, "Other", [route("192.0.2.20")])
+        registry.addFromSetup(first)
+        check(registry.selection == .relay(studio), "first approval is ready to draw")
+        registry.addFromSetup(second)
+        check(registry.selection == .relay(studio) && registry.relays.count == 2, "second relay keeps active selection")
+        _ = registry.request(.off, desktopSessionActive: false)
+        registry.addFromSetup(first)
+        check(registry.selection == .off, "refresh does not undo Off")
+        var gate = PlankDrawingHandoffGate()
+        let offer = descriptor(studio, request: "11111111-1111-4111-8111-111111111111")
+        var environment = PlankDrawingTrustEnvironment(approvedDrawingIdentities: [studio])
+        environment.desktopSessionActive = true
+        check(gate.evaluate(offer, environment: environment, repair: true) == .desktopSessionActive,
+              "repair waits for active drawing to end")
+        environment.desktopSessionActive = false
+        check(gate.evaluate(offer, environment: environment, repair: true) == .needsExplicitApproval(drawingIdentity: studio),
+              "repair still requires approval")
+        guard case .verifyThenConnect = gate.evaluate(offer, environment: environment)
+        else { preconditionFailure("verified repair was deduplicated too early") }
+        check(gate.evaluate(offer, environment: environment, repair: true) == .duplicateRequest, "repair replay refused")
     }
 
     static func registrationUpsertsWithoutDuplicates() {
@@ -110,8 +136,8 @@ enum PlankRelayPickerTests {
     static func firstTimeApprovalCompletesOrCancelsSafely() {
         let first = descriptor(studio, request: "11111111-1111-4111-8111-111111111111")
         var registration = PlankRelayRegistration()
-        check(registration.offer(first), "first link opens the sheet")
-        check(!registration.offer(first), "duplicate link opens no second sheet")
+        check(registration.offer(first), "first offer is accepted")
+        check(!registration.offer(first), "duplicate cannot start a second proof")
         check(registration.beginApproval() == first, "approval starts for pending")
         check(registration.beginApproval() == nil, "no second approval connection")
         check(!registration.offer(descriptor(other, request: "22222222-2222-4222-8222-222222222222")),
@@ -128,7 +154,7 @@ enum PlankRelayPickerTests {
         var gate = PlankDrawingHandoffGate()
         let before = gate.evaluate(first, environment: PlankDrawingTrustEnvironment())
         check(before == .needsExplicitApproval(drawingIdentity: studio), "unknown needs approval")
-        check(registration.offer(first) && registration.beginApproval() != nil, "retry sheet")
+        check(registration.offer(first) && registration.beginApproval() != nil, "retry proof")
         guard case let .approved(approved) = registration.finish(relayKey: studio) else {
             preconditionFailure("exact identity must approve")
         }
@@ -211,7 +237,7 @@ enum PlankRelayPickerTests {
         let unavailable = status(.relay(studio), link: .unavailable)
         check(unavailable.title == "Unavailable" && unavailable.detail.contains("Relay Setup"),
               "failure explains the next action")
-        check(status(.relay(studio), pending: true, link: .connected).title == "Approval required",
+        check(status(.relay(studio), pending: true, link: .connected).title == "Verifying",
               "pending registration wins")
         check(status(.relay(studio), deferred: "Desk Relay").detail.contains("after you disconnect"),
               "deferred change is stated")

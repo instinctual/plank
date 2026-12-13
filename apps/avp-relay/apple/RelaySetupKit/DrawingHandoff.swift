@@ -171,8 +171,6 @@ public enum DrawingHandoffReason {
 /// activity. Deliberately independent of RelayTestTransport: that selector is a
 /// management-side qualification control, not the PLANK drawing transport.
 public struct DrawingHandoffAction: Equatable, Sendable {
-    public static let title = "Use in PLANK"
-
     public let available: Bool
     public let reason: String?
     public let message: String
@@ -192,8 +190,8 @@ public struct DrawingHandoffAction: Equatable, Sendable {
             routes = descriptor.routes
             bluetoothAvailable = descriptor.bluetoothIdentifier != nil
             message = available
-                ? "PLANK will open already knowing this relay. Its drawing connection is proved separately in PLANK."
-                : "Stop the current relay operation to hand this relay off to PLANK."
+                ? "Ready to register with PLANK Vision."
+                : "Finish the current relay operation before registering."
         case let .drawingUnavailable(value), let .handoffUnsupported(value):
             available = false
             reason = value
@@ -304,8 +302,8 @@ public enum DrawingHandoff {
             descriptor: try descriptor(descriptorValue!, allowV2: allowV2), reason: nil)
     }
 
-    // Validate the unchanged handoff when it is returned by PLANK for an
-    // explicit registration. Keep duplicates visible and reuse the frozen
+    // Revalidate the exact handoff before sending an authorization to Vision.
+    // Keep duplicates visible and reuse the frozen
     // descriptor/identity/route validators instead of a permissive decoder.
     static func registrationTarget(_ request: DrawingRegistrationRequest) throws -> DrawingRegistrationTarget {
         var base64 = request.handoff.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Combine
+import CoreBluetooth
 import Foundation
 @preconcurrency import Network
 
@@ -37,6 +38,7 @@ public final class RelayScanner: ObservableObject {
     @Published public private(set) var relays: [AvailableRelay] = []
     @Published public private(set) var message = "Looking for relays on your network and nearby…"
     @Published public private(set) var scanning = false
+    @Published public private(set) var bluetoothAccess = RelayBluetoothAccess(CBManager.authorization)
     private let bluetooth = RelayBLEScanner()
     private let client = RelayPairingClient()
     private let keys = RelayKeyStore()
@@ -51,6 +53,7 @@ public final class RelayScanner: ObservableObject {
     private var networkMessage: String?
 
     public init() {
+        bluetooth.stateChanged = { [weak self] in self?.updateDiscovery() }
         bluetooth.$relays.sink { [weak self] _ in
             Task { @MainActor in self?.publish() }
         }.store(in: &subscriptions)
@@ -62,8 +65,16 @@ public final class RelayScanner: ObservableObject {
     public func start() {
         stop()
         scanning = true
+        let access = RelayBluetoothAccess(CBManager.authorization)
+        if access.startsBluetooth { bluetooth.start() }
+        updateDiscovery()
+    }
+
+    private func updateDiscovery() {
+        guard scanning else { return }
+        publish()
+        guard browser == nil, bluetoothAccess.startsNetwork(bluetoothScanning: bluetooth.scanning) else { return }
         let current = generation
-        bluetooth.start()
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_plank-avp-relay._tcp", domain: "local."), using: .tcp)
         self.browser = browser
         browser.stateUpdateHandler = { [weak self] state in
@@ -74,7 +85,7 @@ public final class RelayScanner: ObservableObject {
                 case .waiting(let error), .failed(let error):
                     if case .dns(let code) = error, code == -65570 {
                         self.networkMessage = "Allow Local Network access in Settings to find network relays."
-                    } else { self.networkMessage = "Network discovery unavailable. Bluetooth discovery is still available." }
+                    } else { self.networkMessage = "Network discovery is unavailable." }
                 default: break
                 }
                 self.publish()
@@ -162,14 +173,18 @@ public final class RelayScanner: ObservableObject {
 
     private func publish() {
         guard scanning else { return }
+        let access = RelayBluetoothAccess(CBManager.authorization)
+        if access != bluetoothAccess { bluetoothAccess = access }
         var known: [UUID: Data] = [:]
         for relay in bluetooth.relays {
             if let key = try? keys.relayKey(RelayAddress(bluetoothIdentifier: relay.id, name: relay.name)) { known[relay.id] = key }
         }
         let visible = RelayListings.combine(network: Array(reachable.values), bluetooth: bluetooth.relays, known: known)
         if visible != relays { relays = visible }
-        var text = networkMessage ?? (visible.isEmpty ? "Looking for relays on your network and nearby…" : "Choose an available relay.")
-        if !bluetooth.scanning { text += " " + bluetooth.message }
+        let searching = access == .ask && bluetooth.scanning ? "Waiting for Bluetooth permission…" :
+            (bluetooth.scanning ? "Looking for relays on your network and nearby…" : "Looking for relays on your network…")
+        var text = networkMessage ?? (visible.isEmpty ? searching : "Choose an available relay.")
+        if !bluetooth.scanning && access == .allowed { text += " " + bluetooth.message }
         if text != message { message = text }
     }
 

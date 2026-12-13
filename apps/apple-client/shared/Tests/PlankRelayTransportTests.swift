@@ -7,6 +7,9 @@ enum PlankRelayTransportTests {
         let management = "6f830f05473e3b6d4654cce8a68af4a0d9c1f01e4701529d5f94eb4532f86b07"
         let uuid = UUID(uuidString: "12345678-1234-1234-1234-123456789abc")!
         let route = PlankDrawingRoute(address: "192.0.2.20", port: 28990, interface: nil, kind: nil)
+        precondition(PlankRelayDrawingRoute.network(route).label == "Network")
+        let wired = PlankDrawingRoute(address: "192.0.2.21", port: 28990, interface: nil, kind: .wired)
+        precondition(PlankRelayDrawingRoute.network(wired).label == "Network · Wired")
         var body: [String: Any] = ["version": 2, "requestID": uuid.uuidString.lowercased(), "displayName": "Studio Relay",
             "managementIdentity": management, "drawingIdentity": identity,
             "drawingProtocol": ["name": "pltr-raw-hid", "version": 1, "rawHID": 1, "linkType": 2],
@@ -27,6 +30,16 @@ enum PlankRelayTransportTests {
         body["bluetooth"] = ["linkType": 1, "peripheralIdentifier": "00000000-0000-0000-0000-000000000000"]
         precondition((try? parse(body)) == .rejected("bluetooth.invalid"))
         var registry = PlankRelayRegistry()
+        precondition(!registry.learnBluetooth(uuid, for: identity, desktopSessionActive: false))
+        registry.register(PlankDrawingRouteSelection(drawingIdentity: identity, displayName: "Studio Relay", routes: [route]))
+        precondition(!registry.learnBluetooth(uuid, for: identity, desktopSessionActive: true))
+        precondition(!registry.learnBluetooth(uuid, for: management, desktopSessionActive: false))
+        precondition(registry.relays[0].bluetoothIdentifier == nil)
+        precondition(registry.learnBluetooth(uuid, for: identity, desktopSessionActive: false))
+        precondition(!registry.learnBluetooth(uuid, for: identity, desktopSessionActive: false))
+        precondition(registry.isOff && registry.relays.count == 1 && registry.relays[0].routes == [route])
+        precondition(registry.relays[0].availableTransports == [.automatic, .bluetooth, .network])
+        precondition(PlankRelayRegistryCodec.decode(PlankRelayRegistryCodec.encode(registry)) == registry)
         registry.register(PlankDrawingRouteSelection(drawingIdentity: identity, displayName: "Studio Relay", routes: [route], bluetoothIdentifier: uuid))
         _ = registry.request(.relay(identity), desktopSessionActive: false)
         precondition(registry.activeRelay?.connectionRoutes == [.network(route), .bluetooth(uuid)])
@@ -53,6 +66,12 @@ enum PlankRelayTransportTests {
         precondition(tracker.authenticatedRoute == nil)
         tracker.apply(.authenticatedRoute("Bluetooth")); tracker.apply(.ready)
         precondition(tracker.observation == .connected && tracker.authenticatedRoute == "Bluetooth")
+        // A relay handshake can succeed without a tablet ever attaching.
+        tracker.apply(.failed)
+        precondition(tracker.authenticatedRoute == nil && tracker.observation == .unavailable)
+        tracker.apply(.sessionStarted(configured: true))
+        tracker.apply(.authenticatedRoute("Network"))
+        tracker.apply(.ready)
         tracker.apply(.closed(wasReady: true))
         precondition(tracker.authenticatedRoute == nil)
         if let path = ProcessInfo.processInfo.environment["PLANK_V2_HANDOFF_OUTPUT"] {

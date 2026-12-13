@@ -30,6 +30,7 @@ public final class RelayBLEScanner: NSObject, ObservableObject, @preconcurrency 
     private var central: CBCentralManager?
     private var expiryTask: Task<Void, Never>?
     private var discovery = RelayDiscovery()
+    var stateChanged: (() -> Void)?
 
     public func start() {
         stop()
@@ -58,6 +59,7 @@ public final class RelayBLEScanner: NSObject, ObservableObject, @preconcurrency 
 
     public func centralManagerDidUpdateState(_ central: CBCentralManager) {
         guard scanning else { return }
+        defer { stateChanged?() }
         if central.state == .poweredOn {
             central.scanForPeripherals(withServices: [relayService],
                 options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
