@@ -141,11 +141,30 @@ compilation does not claim a simulator runtime or headset was exercised.
 
 ## Incremental Vision development
 
-For direct testing on an authorized development Mac, use a separate Debug
-project with a distinct development bundle ID, display name and Keychain
-group. Leave the production Relay Setup URL scheme to the TestFlight app.
-The two copies can keep independent bookmarks and sign-in state. Use
-TestFlight for the end-to-end registration check.
+For direct headset testing, configure [Vision](../../../apps/apple-client/visionos-native/)
+and [Relay Setup](../../../apps/avp-relay/setup/) in separate Xcode build
+directories on the paired Mac. Add the following CMake options to both
+device configurations.
+
+```sh
+-G Xcode -DCMAKE_SYSTEM_NAME=visionOS -DCMAKE_OSX_SYSROOT=xros \
+  -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_CONFIGURATION_TYPES=Debug \
+  -DPLANK_DEVELOPMENT_PAIR=ON
+```
+
+Use the same signing team for both targets. Set `PLANK_VISION_TEAM_ID`
+for Vision and `PLANK_DEVELOPMENT_TEAM` for Setup. Use the pinned device
+libsodium prefix for `PLANK_RELAY_SODIUM_PREFIX` in Vision and
+`PLANK_SODIUM_PREFIX` in Setup. Setup also needs the upstream license at
+`share/licenses/libsodium/LICENSE` under that prefix.
+
+**PLANK Vision Dev** and **PLANK AVP Relay Dev** install alongside TestFlight.
+Their links use `plank-vision-dev` and `plank-relay-setup-dev`. They share a
+development Keychain group for registration receipts. Each keeps its private
+keys in its own group. Updating Vision Dev in place preserves its bookmarks.
+The first Relay Dev install has a new management identity. Use an unclaimed
+test relay or one already authorized for Relay Dev. Leave a relay owned by
+the TestFlight app paired to that app.
 
 Use the pinned device libraries and Rust toolchain from the
 [build recipe](../../../apps/apple-client/scripts/apple-native/README.md).
@@ -154,8 +173,10 @@ Cargo installation. Xcode then uses that executable and its matching compiler
 even when launched from Finder. Keep the local Xcode build directory across
 edits. Set the project’s Rust and Cargo home paths to those used for setup.
 
-Choose the physical headset and the **PlankVision** scheme in Xcode.
-Use **Run** to test an edit. Keep development provisioning and device
+Choose the physical headset and the **PlankVision** or **PlankAVPRelay**
+scheme in Xcode. Run both once, then rebuild just the edited app unless
+the shared contract changes. In Vision Dev, use **Settings → Tablet Relay →
+Open PLANK AVP Relay** to check the link. Keep development provisioning and device
 identifiers outside Git. Candidate and TestFlight builds still start from
 clean checkouts on the hosted runners.
 

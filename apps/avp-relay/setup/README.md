@@ -351,7 +351,14 @@ use the socket stream. There is no automatic GATT fallback. Update both app and
 relay together. The test sheet identifies the active path as Bluetooth · L2CAP
 only after a sample arrives. Physical throughput acceptance is still pending.
 
-Development builds are installed directly through the Mac paired with the AVP.
+## Direct development installs
+
+For side-by-side testing with TestFlight, use the
+[Vision and Relay Dev pair](../../../docs/development/build/apple-native-builds.md#incremental-vision-development).
+Both development apps have independent identities and can register a test
+relay together. The first Relay Dev install has no TestFlight pairing keys.
+
+For an in-place update of a development archive, install directly through the Mac paired with the AVP.
 Build/signing can run on another authorized Mac, then transfer the signed app
 to the paired Mac. The headset must be reachable, have Developer Mode enabled,
 and be included in the development provisioning profile. Keep the same bundle
