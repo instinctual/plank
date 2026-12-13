@@ -90,6 +90,38 @@ struct PlankServerInfoTests {
         precondition(launch.certificateSHA256 == arguments[4] && launch.wake != nil)
         print("Mac Host HTTPS negotiation, full-range BT.709, leaf pin, MTU and recovery grant passed.")
 
+        let launchMac = launch
+        for scenario in ["greeter-ok", "greeter-rotated"] {
+            let session = try makeClient(scenario)
+            defer { session.cancel() }
+            _ = try await session.fetchServerInfo()
+            try session.prepareSignIn()
+            let username = UUID().uuidString, password = UUID().uuidString
+            let login = try await session.authenticate(username: username, password: password)
+            let topology = PlankTopology(schemaVersion: 13, featureFlags: 0x70000, generation: "fixture",
+                desktopWidth: 1920, desktopHeight: 1080, layout: .init(kind: "single", virtualModes: []))
+            let launch = try await session.launchDesktop(topology: topology, applicationID: 1,
+                frameRate: 60, presentation: .combinedWindow, udpPayloadMTU: 1344,
+                playAudioOnHost: false, video: .standard(mac: false))
+            guard let greeter = PlankLinuxGreeter(authentication: login, features: topology.featureFlags,
+                                                  launch: launch) else { fatalError("Missing greeter identity") }
+            precondition(PlankLinuxGreeter(authentication: login, features: 0x10000, launch: launch) == nil)
+            precondition(PlankLinuxGreeter(authentication: login, features: 0x70000, launch: launchMac) == nil)
+            let budget = PlankSessionStartupDeadline(now: .now, waitingForRelease: false)
+            // Original worker, a 503, then a new UUID. No auth during any probe.
+            try await budget.waitForReplacement(pause: .zero) {
+                try await session.desktopWorkerReady(after: greeter)
+            }
+            do {
+                let user = try await session.refreshAuthentication(username: username, password: password)
+                precondition(scenario == "greeter-ok" && user.desktopStage == "user")
+                precondition(PlankLinuxGreeter(authentication: user, features: 0x70000, launch: launch) == nil)
+            } catch PlankHTTPError.invalidCertificate {
+                precondition(scenario == "greeter-rotated" && session.sessionToken == nil)
+            }
+        }
+        print("Linux greeter replacement, credential-free polling and strict leaf binding passed.")
+
         let swapped = try makeClient("swapped")
         defer { swapped.cancel() }
         _ = try await swapped.fetchServerInfo()

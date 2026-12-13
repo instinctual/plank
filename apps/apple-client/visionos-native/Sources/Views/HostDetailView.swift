@@ -81,7 +81,7 @@ struct HostDetailView: View {
                 .foregroundStyle(.secondary)
         case .currentDesktop:
             if client.waitingForWorkstation {
-                ProgressView("Waiting for Workstation")
+                ProgressView(client.workstationStatus)
             } else if case let .streaming(identity, _, _) = client.phase {
                 Label("Live video from \(identity.name)", systemImage: "dot.radiowaves.left.and.right")
                     .foregroundStyle(.green)

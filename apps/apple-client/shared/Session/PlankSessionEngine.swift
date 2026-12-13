@@ -131,6 +131,8 @@ private final class PlankInputSenderState: @unchecked Sendable {
 enum PlankSessionError: LocalizedError, Sendable {
     case transport(String)
     case lostTransport
+    case desktopHandoff
+    case sessionTakenOver
     case invalidNegotiation
     case noVideo
 
@@ -138,6 +140,8 @@ enum PlankSessionError: LocalizedError, Sendable {
         switch self {
         case let .transport(message): return message
         case .lostTransport: return "The connection to your workstation was lost. Reconnect to continue."
+        case .desktopHandoff: return "Sign in to PLANK again to open your Linux desktop."
+        case .sessionTakenOver: return "This PLANK session was transferred to another Client."
         case .invalidNegotiation: return "The Host returned invalid native session values."
         case .noVideo: return "The Host started the session but sent no video frame."
         }
@@ -206,6 +210,7 @@ private struct CursorShapeAssembly {
 
 
 private final class PlankControlBuffer: @unchecked Sendable {
+    private(set) var close = PlankControlClose()
     private var chunk = [UInt8](repeating: 0, count: Int(PLANK_VISION_CURSOR_MAX_CHUNK_SIZE))
     private var assembly = CursorShapeAssembly()
 
@@ -233,6 +238,12 @@ private final class PlankControlBuffer: @unchecked Sendable {
                            PlankSessionEngine.failureSuffix(transport))
         }
         switch event.type {
+        case UInt16(PLANK_VISION_DESKTOP_HANDOFF):
+            close.announcedDesktop(at: .now)
+            return .packet(.ignored)
+        case UInt16(PLANK_VISION_HOST_CLOSED), UInt16(PLANK_VISION_SESSION_TAKEN_OVER):
+            close.hostClosed(takenOver: event.type == UInt16(PLANK_VISION_SESSION_TAKEN_OVER))
+            return .failed("The Host closed this session.")
         case UInt16(PLANK_VISION_CURSOR_POSITION):
             onCursor(.position(PlankRemoteCursor(
                 x: Int(event.x), y: Int(event.y),
@@ -297,6 +308,7 @@ struct PlankSessionEngine: Sendable {
                             certificatePointer,
                             tokenPointer,
                             launch.udpPayloadMTU,
+                            !launch.macDesktop && topology.supportsDesktopHandoff ? 1 : 0,
                             { Task.isCancelled ? 1 : 0 },
                             &error,
                             error.count
@@ -595,16 +607,20 @@ struct PlankSessionEngine: Sendable {
                     ))
                 }
                 controls.stop()
+                let endedAt = ContinuousClock.now
                 inputQueue.stop()
                 plank_vision_transport_stop_input(transport)
                 await sender.value
                 var failure = PlankVisionTransportFailure()
                 _ = plank_vision_transport_first_failure(transport, &failure, nil, 0)
-                if failure.kind == UInt32(PLANK_VISION_FAILURE_TERMINATED) {
-                    // The failure snapshot already recorded the lane, state and reason.
-                    throw PlankSessionError.lostTransport
+                let terminated = failure.kind == UInt32(PLANK_VISION_FAILURE_TERMINATED)
+                switch controlBuffer.close.reason(transportEnded: terminated, at: endedAt) {
+                case .handoff: throw PlankSessionError.desktopHandoff
+                case .takenOver: throw PlankSessionError.sessionTakenOver
+                case .interrupted: throw PlankSessionError.lostTransport
+                case .closed: throw PlankSessionError.transport("The Host ended this session.")
+                case nil: throw error
                 }
-                throw error
             }
             NSLog("PLANK video summary: session=%@ elapsed=%.1fs decoder=[%@] received=%llu decoded=%llu",
                   sessionLabel,

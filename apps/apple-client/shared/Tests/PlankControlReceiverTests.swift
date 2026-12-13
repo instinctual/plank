@@ -47,6 +47,19 @@ private func waitUntil(seconds: Double = 5, _ condition: () -> Bool) -> Bool {
 
 @main struct Tests {
     static func main() {
+        let now = ContinuousClock.now
+        var close = PlankControlClose()
+        precondition(close.reason(transportEnded: true, at: now) == .interrupted)
+        close.announcedDesktop(at: now)
+        precondition(close.reason(transportEnded: false, at: now) == nil)
+        precondition(close.reason(transportEnded: true, at: now.advanced(by: .seconds(4))) == .handoff)
+        precondition(close.reason(transportEnded: true, at: now.advanced(by: .seconds(5))) == .interrupted)
+        close.hostClosed(takenOver: false)
+        precondition(close.reason(transportEnded: false, at: now) == .handoff)
+        precondition(close.reason(transportEnded: false, at: now.advanced(by: .seconds(6))) == .closed)
+        close.hostClosed(takenOver: true)
+        precondition(close.reason(transportEnded: true, at: now) == .takenOver)
+
         let source = Source()
         let receiver = PlankControlReceiver(receive: { source.receive() })
         receiver.start()

@@ -338,6 +338,10 @@ struct PlankTopology: Equatable, Sendable {
 
     let schemaVersion: Int
     let featureFlags: Int
+    static let desktopHandoff = 0x10000
+    static let authenticatedStage = 0x20000
+    static let workerInstance = 0x40000
+    var supportsDesktopHandoff: Bool { featureFlags & Self.desktopHandoff != 0 }
     let generation: String
     let desktopWidth: Int
     let desktopHeight: Int
@@ -470,6 +474,7 @@ struct PlankLaunchCredentials: Equatable, Sendable {
     let udpPayloadMTU: UInt32
     let video: PlankVideoSelection
     var wake: PlankWakeGrant? = nil
+    var workerInstance: UUID? = nil
     var macDesktop: Bool { video.profile.apple }
 }
 

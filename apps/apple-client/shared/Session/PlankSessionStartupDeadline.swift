@@ -50,6 +50,28 @@ struct PlankSessionStartupDeadline {
 
     static func handles(_ status: Int) -> Bool { [401, 409, 425, 503].contains(status) }
 
+    // Only credential-free readiness probes can repeat. The elapsed time
+    // spent at the login screen counts against the original startup budget.
+    func waitForReplacement(pause: Duration = .milliseconds(350),
+                            probe: @escaping @Sendable () async throws -> Bool) async throws {
+        while canRetry(at: .now) {
+            do {
+                if try await bounded(probe) {
+                    try Task.checkCancellation()
+                    guard canRetry(at: .now) else { break }
+                    return
+                }
+            } catch PlankHTTPError.rejected(503, _) {
+                // The new worker can start listening before it is ready.
+            } catch where Self.transient(error) {
+                // The address may temporarily have no listener.
+            }
+            try await Task.sleep(until: min(deadline, ContinuousClock.now.advanced(by: pause)),
+                                 clock: .continuous)
+        }
+        throw Expired()
+    }
+
     /// Establishing a fresh login is a separate operation. Its rejection must
     /// never be caught by the retry loop for an expired launch token.
     @MainActor

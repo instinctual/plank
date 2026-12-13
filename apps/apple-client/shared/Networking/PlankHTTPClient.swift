@@ -6,6 +6,7 @@ private final class PlankTrustDelegate: NSObject, URLSessionTaskDelegate, @unche
     private let lock = NSLock()
     private var pinnedKey: Data?
     private var leafHash: String?
+    private var requiredLeaf: String?
     private var refusedTrust = false
     var certificateSHA256: String? { lock.withLock { leafHash } }
     var rejectedCertificate: Bool { lock.withLock { refusedTrust } }
@@ -19,6 +20,15 @@ private final class PlankTrustDelegate: NSObject, URLSessionTaskDelegate, @unche
 
     var identity: Data? {
         lock.withLock { pinnedKey }
+    }
+
+    // Linux uses the same leaf for HTTPS and QUIC. Enforce it on every new
+    // handshake, including a fresh connection between the probe and PAM.
+    func bindLinuxLeaf(_ hash: String) throws {
+        try lock.withLock {
+            guard !refusedTrust, leafHash == hash else { throw PlankHTTPError.invalidCertificate }
+            requiredLeaf = hash
+        }
     }
 
     // Never forward an authentication body or bearer token to a redirect.
@@ -53,6 +63,10 @@ private final class PlankTrustDelegate: NSObject, URLSessionTaskDelegate, @unche
         }
 
         let accepted = lock.withLock {
+            if let requiredLeaf, requiredLeaf != peer.leafHash {
+                refusedTrust = true
+                return false
+            }
             if let pinnedKey, pinnedKey != peer.machineKey {
                 refusedTrust = true
                 return false
@@ -342,6 +356,15 @@ final class PlankHTTPClient: @unchecked Sendable {
         return hostIdentity
     }
 
+    /// Check the replacement without presenting a password, ticket or token.
+    func desktopWorkerReady(after greeter: PlankLinuxGreeter) async throws -> Bool {
+        guard !macHost, let identity, let key = serverKey else { throw PlankHTTPError.signInRequired }
+        try trustStore.requireKnown(endpoint: endpoint, key: key)
+        try trust.bindLinuxLeaf(greeter.certificate)
+        let fields = try await serverInfoFields()
+        return try greeter.replaced(by: fields, hostID: identity.uniqueID)
+    }
+
     // Only the selected bookmark's explicit, still-current connection may
     // enroll or replace a machine key. Discovery never calls this method.
     @MainActor
@@ -497,7 +520,8 @@ final class PlankHTTPClient: @unchecked Sendable {
             transportToken: token,
             udpPayloadMTU: udpPayloadMTU,
             video: video,
-            wake: proof?.grant(ticket: values["PlankWakeTicket"])
+            wake: proof?.grant(ticket: values["PlankWakeTicket"]),
+            workerInstance: PlankLinuxGreeter.workerID(values["PlankWorkerInstance"])
         )
     }
 

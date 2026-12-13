@@ -56,6 +56,26 @@ An explicit disconnect, window close or app relaunch discards the proof.
 Another stream taking ownership invalidates any previous ticket and pending
 setup token. Session recovery never submits a password.
 
+## Linux login screen
+
+Opening the Linux user desktop is a separate step during initial sign-in.
+The greeter revokes its ticket when it exits. The native Apple clients accept
+the [desktop handoff notice](output-topology.md#expected-desktop-handoff-status)
+only on a negotiated Linux connection. A valid notice leaves the stream
+running. A close within five seconds allows the Client to show **Opening
+your desktop…**. Takeover ends the session.
+
+Only an authenticated greeter launch with a worker UUID can carry the
+original startup sign-in across this step. The Client checks for a different
+nonzero worker UUID using credential-free HTTPS on the same workstation.
+It requires the existing machine pin, the original QUIC certificate and
+the same workstation ID. Readiness checks can repeat. A single fresh PAM
+exchange must confirm the user desktop before the Client requests a new
+topology and launch. The original 45-second startup limit includes time
+at the Linux login screen. Discard the in-memory sign-in on use, expiry,
+backgrounding, disconnect or failure. An ordinary desktop interruption
+or wake uses only the ticket described above.
+
 ## Interoperability checks
 
 For a verifier of 64 ASCII zeroes the challenge is

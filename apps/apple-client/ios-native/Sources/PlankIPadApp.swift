@@ -212,7 +212,7 @@ struct PlankIPadRoot: View {
                 VStack(spacing:0) {
                     if client.waitingForWorkstation {
                         HStack {
-                            ProgressView("Waiting for Workstation…")
+                            ProgressView(client.workstationStatus)
                             Button("Disconnect", role: .destructive, action: disconnect)
                         }.padding()
                     } else if client.frameDimensions == nil { ProgressView("Starting desktop…").padding() }

@@ -220,10 +220,10 @@ final class PlankCoreClient: ObservableObject {
     // The first display-worker transition can reuse credentials during
     // startup only. An established stream never recovers with a password.
     private var transitionExpiry: Task<Void, Never>?
-    private var transitionCredentials: (username: String, password: String, deadline: ContinuousClock.Instant)? {
+    private var transitionCredentials: (username: String, password: String, budget: PlankSessionStartupDeadline)? {
         didSet {
             transitionExpiry?.cancel()
-            guard let deadline = transitionCredentials?.deadline else { transitionExpiry = nil; return }
+            guard let deadline = transitionCredentials?.budget.deadline else { transitionExpiry = nil; return }
             transitionExpiry = Task { [weak self] in
                 do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
                 guard !Task.isCancelled else { return }
@@ -245,7 +245,9 @@ final class PlankCoreClient: ObservableObject {
     @Published private var recovery = PlankSessionRecovery()
     private var reconnectTask: Task<Void, Never>?
     private var reconnectExpiry: Task<Void, Never>?
-    var waitingForWorkstation: Bool { recovery.waiting }
+    @Published private var openingDesktop = false
+    var waitingForWorkstation: Bool { recovery.waiting || openingDesktop }
+    var workstationStatus: String { openingDesktop ? "Opening your desktop…" : "Waiting for Workstation…" }
 #if !os(visionOS)
     private let videoDiagnostics = PlankVideoDiagnosticsGate()
     @Published private(set) var videoDiagnosticsEnabled = false
@@ -678,6 +680,7 @@ final class PlankCoreClient: ObservableObject {
 #else
         let closePhysicalCapture: @Sendable () -> Void = {}
 #endif
+        var greeter: PlankLinuxGreeter?
         do {
             let frameMailbox = PlankFrameMailbox()
             let cursorMailbox = PlankCursorMailbox()
@@ -692,7 +695,9 @@ final class PlankCoreClient: ObservableObject {
                 client: httpClient, authentication: authentication, host: connectedHost,
                 presentation: presentation, localDisplayLayout: localDisplayLayout, mtu: udpPayloadMTU)
             if self.streamGeneration == generation {
-                self.transitionCredentials = nil
+                greeter = PlankLinuxGreeter(authentication: activeAuthentication,
+                                            features: topology.featureFlags, launch: launch)
+                if greeter == nil { self.transitionCredentials = nil }
                 self.lastAuthentication = activeAuthentication
                 self.activeVideo = launch.video
                 self.activePayload = launch.udpPayloadMTU
@@ -873,7 +878,6 @@ final class PlankCoreClient: ObservableObject {
             // Invalidate queued frame, cursor and Relay callbacks before showing
             // retry controls. A late frame must never revive a failed session.
             streamGeneration = UUID()
-            transitionCredentials = nil
             if case PlankHTTPError.signInRequired = error { lastAuthentication = nil }
             if case PlankHTTPError.rejected(401, _) = error { lastAuthentication = nil }
             inputQueue.stop()
@@ -893,6 +897,22 @@ final class PlankCoreClient: ObservableObject {
             hostSupportsTabletRelay = false
             clearPresentation()
             let now = ContinuousClock.now
+            if case PlankSessionError.desktopHandoff = error {
+                guard case .streaming(_, let active, _) = phase, recovery.active,
+                      let greeter, let budget = transitionCredentials?.budget, budget.canRetry(at: now) else {
+                    endRecovery(error)
+                    return
+                }
+                phase = .startingSession(identity, active)
+                continueLinuxSignIn(after: greeter, budget: budget, client: httpClient,
+                                    host: connectedHost, identity: identity)
+                return
+            }
+            transitionCredentials = nil
+            if case PlankSessionError.sessionTakenOver = error {
+                endRecovery(error)
+                return
+            }
             if case .streaming(let identity, let active, _) = phase,
                case PlankSessionError.lostTransport = error, recovery.lost(now: now) {
                 phase = .startingSession(identity, active)
@@ -978,12 +998,13 @@ final class PlankCoreClient: ObservableObject {
     private func renewForTransition(_ client: PlankHTTPClient,
                                     deadline: PlankSessionStartupDeadline) async throws -> PlankAuthentication {
         guard client === httpClient, let credentials = transitionCredentials,
-              ContinuousClock.now < credentials.deadline else { throw PlankHTTPError.signInRequired }
+              credentials.budget.canRetry(at: .now) else { throw PlankHTTPError.signInRequired }
         // A password is available for one automatic renewal during startup.
         // A denial is terminal, even though the Host uses 401 for expired tokens too.
         transitionCredentials = nil
         lastAuthentication = nil
-        let authentication = try await deadline.bounded {
+        let budget = deadline.deadline < credentials.budget.deadline ? deadline : credentials.budget
+        let authentication = try await budget.bounded {
             try await client.refreshAuthentication(username: credentials.username,
                                                    password: credentials.password)
         }
@@ -991,6 +1012,39 @@ final class PlankCoreClient: ObservableObject {
         guard client === httpClient else { throw CancellationError() }
         lastAuthentication = authentication
         return authentication
+    }
+
+    // A greeter's wake ticket dies with it. Complete this one in-progress
+    // login only after the pinned Host proves a different worker is ready.
+    private func continueLinuxSignIn(after greeter: PlankLinuxGreeter, budget: PlankSessionStartupDeadline,
+                                     client: PlankHTTPClient, host: HostBookmark, identity: PlankHostIdentity) {
+        let generation = streamGeneration
+        openingDesktop = true
+        recovery = PlankSessionRecovery()
+        reconnectTask = Task { [weak self] in
+            do {
+                try await budget.waitForReplacement { try await client.desktopWorkerReady(after: greeter) }
+                guard let self, !Task.isCancelled, streamGeneration == generation,
+                      client === httpClient, matchesDestination(host) else { return }
+                guard recovery.active else { throw PlankHTTPError.signInRequired }
+                let authentication = try await renewForTransition(client, deadline: budget)
+                guard !Task.isCancelled, generation == streamGeneration, client === httpClient else { return }
+                guard recovery.active, authentication.desktopStage == "user", budget.canRetry(at: .now) else {
+                    throw PlankHTTPError.signInRequired
+                }
+                reconnectTask = nil
+                reopenDesktop(host, identity: identity, authentication: authentication)
+            } catch {
+                guard let self, !Task.isCancelled, generation == streamGeneration, client === httpClient else { return }
+                if case PlankHTTPError.signInRequired = error {
+                    endRecovery(PlankSessionError.desktopHandoff)
+                } else if error is PlankSessionStartupDeadline.Expired {
+                    endRecovery(PlankSessionError.desktopHandoff)
+                } else {
+                    endRecovery(error)
+                }
+            }
+        }
     }
 
     private func launchDesktop(
@@ -1045,6 +1099,13 @@ final class PlankCoreClient: ObservableObject {
     func desktopActivity(active: Bool, background: Bool) {
         guard hasActiveDesktopSession else { return }
         if !active {
+            if background {
+                transitionCredentials = nil
+                if openingDesktop {
+                    endRecovery(PlankSessionError.desktopHandoff)
+                    return
+                }
+            }
             recovery.away(background: background, now: .now)
             return
         }
@@ -1052,7 +1113,7 @@ final class PlankCoreClient: ObservableObject {
             NSLog("PLANK recovery: requesting a fresh picture")
             inputQueue.requestPicture()
         }
-        if waitingForWorkstation { resumeWhenReady() }
+        if recovery.waiting { resumeWhenReady() }
     }
 
     private func waitForWorkstation() {
@@ -1076,11 +1137,7 @@ final class PlankCoreClient: ObservableObject {
                 return
             }
             NSLog("PLANK recovery: verified the previous session, reopening the desktop")
-            lastAuthentication = authentication
-            phase = .authenticated(identity, authentication)
-            startSession(displaySize: host.spatialDisplaySize, frameRate: host.streamFrameRate,
-                         videoBitrateKbps: host.videoBitrateKbps, secondDisplaySize: host.secondDisplaySize,
-                         presentation: resumePresentation, localDisplayLayout: resumeLayout)
+            reopenDesktop(host, identity: identity, authentication: authentication)
             return
         }
         guard let grant = recovery.take(now: .now) else {
@@ -1109,6 +1166,14 @@ final class PlankCoreClient: ObservableObject {
         }
     }
 
+    private func reopenDesktop(_ host: HostBookmark, identity: PlankHostIdentity, authentication: PlankAuthentication) {
+        lastAuthentication = authentication
+        phase = .authenticated(identity, authentication)
+        startSession(displaySize: host.spatialDisplaySize, frameRate: host.streamFrameRate,
+                     videoBitrateKbps: host.videoBitrateKbps, secondDisplaySize: host.secondDisplaySize,
+                     presentation: resumePresentation, localDisplayLayout: resumeLayout)
+    }
+
     private func endRecovery(_ error: Error) {
         let message: String
         if case PlankHTTPError.signInRequired = error {
@@ -1121,6 +1186,7 @@ final class PlankCoreClient: ObservableObject {
     }
 
     private func cancelRecovery() {
+        openingDesktop = false
         reconnectExpiry?.cancel()
         reconnectExpiry = nil
         reconnectTask?.cancel()
@@ -1374,7 +1440,7 @@ final class PlankCoreClient: ObservableObject {
             )
             guard self.httpClient === httpClient else { return }
             if !httpClient.macHost {
-                transitionCredentials = (username, password, PlankSessionStartupDeadline(now: .now, waitingForRelease: false).deadline)
+                transitionCredentials = (username, password, PlankSessionStartupDeadline(now: .now, waitingForRelease: false))
             }
             lastAuthentication = authentication
             phase = .authenticated(identity, authentication)

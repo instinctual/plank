@@ -9,6 +9,11 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
+from urllib.parse import urlsplit
+
+
+GREETER = "e43a94bd-52c4-4f83-b416-000000000001"
+DESKTOP = "e43a94bd-52c4-4f83-b416-000000000002"
 
 
 def openssl(*args):
@@ -74,7 +79,11 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        self.server.received.append((self.path, "Authorization" in self.headers))
+        path = urlsplit(self.path).path
+        self.server.received.append((path, "Authorization" in self.headers))
+        if self.server.mode.startswith("greeter-"):
+            self.serve_greeter(path)
+            return
         if self.server.next_context is not None:
             self.server.context = self.server.next_context
         if self.path != "/serverinfo":
@@ -96,6 +105,33 @@ class Handler(BaseHTTPRequestHandler):
         if self.server.mode in ("handoff", "mac-resume", "linux-resume"):
             features += b"<PlankSleepResume>1</PlankSleepResume>"
         self.wfile.write(b'<root status_code="200"><PlankAuth>1</PlankAuth>' + features + padding + b'</root>')
+
+    def serve_greeter(self, path):
+        # Only record request paths and the presence of an authorization header.
+        if path == "/launch":
+            fields = dict(PlankTransportPort=1234, PlankTransportToken="a" * 64,
+                          PlankTransportCertificateSha256=self.server.digest.upper(),
+                          PlankWorkerInstance=GREETER, PlankQuicUdpPayloadMtu=1344,
+                          PlankEncodingMode="hevc-10-444-nvenc", PlankCaptureSource="nvfbc",
+                          PlankEncoderBackend="nvenc-direct")
+        elif path == "/serverinfo":
+            count = sum(p == path for p, _ in self.server.received)
+            if count == 3:
+                self.send_error(503)
+                return
+            fields = dict(uniqueid="fixture", PlankAuth=1, PlankFeatureFlags=0x70000,
+                          PlankWorkerInstance=GREETER if count < 4 else DESKTOP)
+            if count == 4 and self.server.mode == "greeter-rotated":
+                # Same trusted machine key, new leaf between the probe and PAM.
+                self.server.context = self.server.next_context
+        else:
+            self.send_error(404)
+            return
+        self.send_response(200)
+        self.send_header("Content-Type", "application/xml")
+        self.end_headers()
+        elements = "".join(f"<{k}>{v}</{k}>" for k, v in fields.items())
+        self.wfile.write(f'<root status_code="200">{elements}</root>'.encode())
 
     def do_POST(self):
         self.server.received.append((self.path, "Authorization" in self.headers))
@@ -144,6 +180,8 @@ class Handler(BaseHTTPRequestHandler):
             self.server.context = self.server.after_username
         else:
             reply = {"state": "authenticated", "session_token": "fixture"}
+            if self.server.mode.startswith("greeter-"):
+                reply["desktop_stage"] = "user" if len(self.server.received) > 4 else "greeter"
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -156,11 +194,12 @@ def main(executable):
         valid, pin = identity(directory, "linux")
         weak, _ = identity(directory, "weak", bits=2048)
         machine, machine_pin = identity(directory, "machine")
-        first, _, missing = worker(directory, 1)
+        first, first_leaf, missing = worker(directory, 1)
         second, leaf, _ = worker(directory, 2)
         wrong, _, _ = worker(directory, 3, dns="unrelated.example")
         info, start, answer = "/serverinfo", "/plank/auth/start", "/plank/auth/respond"
         resume = [info] + ["/plank/auth/wake"] * 3
+        login = [info, start, answer, "/launch", info, info, info]
         # Each transition uses a single bookmark and port, including the
         # change between two credentials. Record only paths, never bodies.
         scenarios = [
@@ -175,13 +214,16 @@ def main(executable):
             ("linux-resume", valid, None, None, resume),
             ("mac-resume", first, second, None, resume),
             ("changed-resume", valid, machine, None, [info]),
+            ("greeter-ok", first, None, first, login + [start, answer]),
+            ("greeter-rotated", first, second, first, login),
         ]
         servers = []
         for mode, initial, next_context, after_username, paths in scenarios:
             server = stack.enter_context(Fixture(("127.0.0.1", 0), Handler))
             server.mode, server.received = mode, []
             server.context, server.next_context, server.after_username = initial, next_context, after_username
-            server.expected = [(path, False) for path in paths]
+            server.digest = first_leaf
+            server.expected = [(path, path == "/launch") for path in paths]
             if mode == "handoff":
                 server.expected += [("/plank/" + operation, True) for operation in ("negotiate", "display", "launch")]
             Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()

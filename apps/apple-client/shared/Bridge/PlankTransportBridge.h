@@ -107,6 +107,9 @@ enum {
     PLANK_VISION_CURSOR_SHAPE = 3,
     PLANK_VISION_CURSOR_POSITION = 4,
     PLANK_VISION_BITRATE_APPLIED = 5,
+    PLANK_VISION_DESKTOP_HANDOFF = 6,
+    PLANK_VISION_HOST_CLOSED = 7,
+    PLANK_VISION_SESSION_TAKEN_OVER = 8,
     PLANK_VISION_CURSOR_VISIBLE = 1,
     PLANK_VISION_CURSOR_FIRST_CHUNK = 2,
     PLANK_VISION_CURSOR_LAST_CHUNK = 4,
@@ -135,6 +138,7 @@ PlankVisionTransport *plank_vision_transport_connect(
     const char *certificate_sha256,
     const char *session_token,
     uint32_t maximum_udp_payload,
+    int32_t accepts_desktop_handoff,
     PlankVisionCancelled cancelled,
     char *error,
     size_t error_capacity);
@@ -222,7 +226,7 @@ int32_t plank_vision_transport_send_raw_hid(
     const uint8_t *frame,
     size_t frame_size);
 
-// Receives cursor updates and Host raw-HID control frames from the data lane.
+// Receives cursor, tablet and Host control records from the data lane.
 int32_t plank_vision_transport_receive_data_event(
     PlankVisionTransport *transport,
     PlankVisionCursorEvent *cursor_event,

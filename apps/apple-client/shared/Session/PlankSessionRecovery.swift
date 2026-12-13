@@ -1,5 +1,37 @@
 import Foundation
 
+/// Evidence from this exact authenticated login-screen launch. No password or
+/// bearer token belongs here. A notice alone is never evidence of replacement.
+struct PlankLinuxGreeter: Sendable {
+    let certificate: String
+    let worker: UUID
+    private static let required = PlankTopology.desktopHandoff | PlankTopology.authenticatedStage |
+                                  PlankTopology.workerInstance
+
+    static func workerID(_ raw: String?) -> UUID? {
+        guard let raw, let id = UUID(uuidString: raw),
+              id.uuidString != "00000000-0000-0000-0000-000000000000" else { return nil }
+        return id
+    }
+
+    init?(authentication: PlankAuthentication, features: Int, launch: PlankLaunchCredentials) {
+        guard !launch.macDesktop, authentication.desktopStage == "greeter",
+              features & Self.required == Self.required, let worker = launch.workerInstance else { return nil }
+        self.worker = worker
+        certificate = launch.certificateSHA256.lowercased()
+    }
+
+    func replaced(by fields: [String: String], hostID: String) throws -> Bool {
+        guard !hostID.isEmpty, fields["uniqueid"] == hostID, fields["PlankAuth"] == "1",
+              let flags = Int(fields["PlankFeatureFlags"] ?? ""), flags >= 0,
+              flags & Self.required == Self.required,
+              let current = Self.workerID(fields["PlankWorkerInstance"]) else {
+            throw PlankHTTPError.signInRequired
+        }
+        return current != worker
+    }
+}
+
 /// Window lifecycle and network failure callbacks may arrive in either order
 /// after suspension. This state never survives a closed window or app launch.
 struct PlankSessionRecovery {

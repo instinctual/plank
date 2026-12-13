@@ -42,7 +42,7 @@ struct RemoteDesktopView: View {
 
             if client.waitingForWorkstation {
                 VStack(spacing: 12) {
-                    ProgressView("Waiting for Workstation")
+                    ProgressView(client.workstationStatus)
                     Text("PLANK will reconnect automatically.")
                         .foregroundStyle(.secondary)
                     Button("Disconnect") { client.disconnectSession() }

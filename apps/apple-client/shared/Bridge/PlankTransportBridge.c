@@ -30,6 +30,8 @@ struct PlankVisionTransport {
     // the first terminal result; later failures never replace it.
     _Atomic uint64_t first_failure;
     _Atomic int input_stopped;
+    // Negotiated HTTPS topology capability, independent of media features.
+    int32_t accepts_desktop_handoff;
     // Owned by the serial input sender: 0 = fresh endpoint, 1 = reset queued,
     // 2 = reset failed. A Relay reconnect does not create a new Host endpoint.
     uint8_t raw_hid_session_state;
@@ -166,12 +168,13 @@ PlankVisionTransport *plank_vision_transport_connect(
     const char *certificate_sha256,
     const char *session_token,
     uint32_t maximum_udp_payload,
+    int32_t accepts_desktop_handoff,
     PlankVisionCancelled cancelled,
     char *error,
     size_t error_capacity) {
 #if !PLANK_NATIVE_TRANSPORT
     (void)remote_host; (void)remote_port; (void)certificate_sha256;
-    (void)session_token; (void)maximum_udp_payload; (void)cancelled;
+    (void)session_token; (void)maximum_udp_payload; (void)accepts_desktop_handoff; (void)cancelled;
     set_error(error, error_capacity, "Native PLANK transport is not linked");
     return NULL;
 #else
@@ -196,6 +199,7 @@ PlankVisionTransport *plank_vision_transport_connect(
         return NULL;
     }
 
+    transport->accepts_desktop_handoff = accepts_desktop_handoff;
     PlankTransportConfig config = {0};
     config.struct_size = sizeof(config);
     config.abi_version = PLANK_TRANSPORT_ABI_VERSION;
@@ -761,14 +765,35 @@ int32_t plank_vision_transport_receive_data_event(
     }
 
     memset(cursor_event, 0, sizeof(*cursor_event));
-    // Native control records share the reliable data lane. Only the bitrate
-    // acknowledgement is handled here; any other control record is still
-    // rejected as before.
+    // A greeter can send a zero-length notice followed by an explicit close
+    // on this same reliable lane. The notice alone never ends a session.
     if (packet_size >= sizeof(uint32_t) &&
             plank_transport_control_read_u32(packet) == PLANK_TRANSPORT_CONTROL_MAGIC) {
         PlankTransportControlPacket control = {0};
-        if (plank_transport_control_decode(packet, packet_size, &control) != 0 ||
-                control.type != PLANK_TRANSPORT_CONTROL_VIDEO_BITRATE_APPLIED ||
+        if (plank_transport_control_decode(packet, packet_size, &control) != 0) {
+            return invalid_data_event(transport);
+        }
+        if (control.type == PLANK_TRANSPORT_CONTROL_HOST_DESKTOP_HANDOFF) {
+            if (!transport->accepts_desktop_handoff || control.payload_size != 0) {
+                return invalid_data_event(transport);
+            }
+            cursor_event->type = PLANK_VISION_DESKTOP_HANDOFF;
+            return PLANK_VISION_TRANSPORT_OK;
+        }
+        if (control.type == PLANK_TRANSPORT_CONTROL_HOST_TERMINATE) {
+            if (control.payload_size != sizeof(uint32_t)) return invalid_data_event(transport);
+            switch (plank_transport_control_read_u32(control.payload)) {
+            case PLANK_TRANSPORT_TERMINATION_GRACEFUL:
+                cursor_event->type = PLANK_VISION_HOST_CLOSED;
+                break;
+            case PLANK_TRANSPORT_TERMINATION_SESSION_TAKEN_OVER:
+                cursor_event->type = PLANK_VISION_SESSION_TAKEN_OVER;
+                break;
+            default: return invalid_data_event(transport);
+            }
+            return PLANK_VISION_TRANSPORT_OK;
+        }
+        if (control.type != PLANK_TRANSPORT_CONTROL_VIDEO_BITRATE_APPLIED ||
                 control.payload_size != 3 * sizeof(uint32_t)) {
             return invalid_data_event(transport);
         }

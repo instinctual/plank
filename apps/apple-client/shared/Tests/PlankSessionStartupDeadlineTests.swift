@@ -42,6 +42,25 @@ struct PlankSessionStartupDeadlineTests {
             try await expired.bounded { () -> Void in fatalError("expired request started") }
             fatalError("deadline ignored")
         } catch is PlankSessionStartupDeadline.Expired {}
+        do {
+            try await expired.waitForReplacement { fatalError("expired greeter probed") }
+            fatalError("login-screen time reset the deadline")
+        } catch is PlankSessionStartupDeadline.Expired {}
+        do {
+            try await display.waitForReplacement { throw PlankHTTPError.invalidCertificate }
+            fatalError("retried a changed certificate")
+        } catch PlankHTTPError.invalidCertificate {}
+        let cancelled = Task {
+            try await display.waitForReplacement {
+                try await Task.sleep(for: .seconds(3))
+                return true
+            }
+        }
+        cancelled.cancel()
+        do {
+            try await cancelled.value
+            fatalError("cancelled login continued")
+        } catch is CancellationError {}
         let value = try await retry.bounded { 123 }
         assert(value == 123)
         var renewals = 0
