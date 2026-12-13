@@ -17,8 +17,8 @@ changelog entry in its temporary source tree and verifies the installed
 version. PLTR stays at v1. Wire compatibility is independent of the product
 release. All 13 external revisions below are unchanged.
 
-**Development pair** · PLANK Vision Dev and PLANK AVP Relay Dev 1.7.2 (16)
-from `b0e19ffa8c10e23c64847a68c2c7f9a176b4ef40` on `avp-relay-setup`
+**Development pair** · PLANK Vision Dev and PLANK AVP Relay Dev 1.7.2 (17)
+from `0bdf1ea84b71c58c65c213ac30fa043870958dc2` on `avp-relay-setup`
 were signed and verified on the headset. Pairing prepares drawing access
 without switching apps. The [paired Xcode configuration](docs/development/build/apple-native-builds.md#incremental-vision-development)
 keeps each app’s private keys separate and isolates Dev registration from
@@ -64,15 +64,19 @@ passed 34 management and 27 drawing tests per architecture plus clean install,
 upgrade and removal checks. The installer names match previous 1.7.2 builds.
 Use the [verified catalog](#shared-build-catalog) to select this pair.
 
-**Headset check** — The operator requested a fresh start. Verified zero
-management and drawing approvals, an empty tablet list, and first-time setup
-with Bluetooth available before testing. After pairing, the relay reported
-one selected tablet, one management approval and one drawing approval.
-The headset showed **Ready in PLANK Vision** without a second approval
-or automatic app switches. Keep this pairing intact.
+**Headset check** — Build 16 showed **Ready in PLANK Vision** after pairing,
+with one saved tablet and both approvals. A desktop session later reported
+conflicting relay states. The Host logged no tablet attachment. Build 17
+requests Bluetooth automatically before Local Network discovery. Vision shows
+the actual setup stage, the time left to wait for a tablet, and the timeout
+outcome. The Wacom indicator requires both the relay and Host checks to pass.
 
-**Next headset test** — Check the first launch permission flow and verify
-pen motion, pressure and reconnection over Bluetooth and the network. Check **Verify Again**, expiry, a second relay, **Off** and a
+**Next headset test** — At the operator’s request the tablet-only Dev state,
+headset approvals, drawing approvals and Wacom bond were cleared for build 17.
+Verified first-time setup, both services running and both regular signed Dev
+binaries reinstalled. Check the automatic prompts, pairing, actual pen motion,
+clicks, pressure and recovery. Keep the next pairing unless the operator asks
+for another reset. Check **Verify Again**, expiry, a second relay, **Off** and a
 live desktop separately. Returning the test relay to TestFlight requires
 approval by the production pair. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
 
