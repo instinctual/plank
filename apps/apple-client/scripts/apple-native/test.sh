@@ -88,12 +88,13 @@ xcrun --sdk macosx swiftc -Onone -parse-as-library -DPLANK_TABLET_RELAY \
 "$output/drawing"
 for suite in Video/Presentation Input/MouseCapture Session/ControlReceiver Session/SessionStartupDeadline \
              Input/WacomPreflight Input/TabletInputPolicy Session/SessionFocus Video/VideoDecoderRecovery \
-             Relay/RelayApprovalRoutes Relay/RelayWriteQueue Audio/AudioFormat Audio/AudioLevel; do
+             Relay/RelayApprovalRoutes Relay/RelayWriteQueue Relay/TabletAvailability Audio/AudioFormat Audio/AudioLevel; do
     name=${suite#*/}
     command=(xcrun --sdk macosx swiftc -Onone -parse-as-library "$shared/${suite%/*}/Plank${name}.swift")
     case "$name" in
         SessionStartupDeadline) command+=(-swift-version 6 "$shared/Networking/PlankHTTPError.swift") ;;
         VideoDecoderRecovery) command+=(-swift-version 6 "$shared/Video/PlankHardwareVideoDecoder.swift") ;;
+        TabletAvailability) command+=(-swift-version 6 "$registration/DrawingHandoffContract.swift") ;;
         RelayWriteQueue) command+=(-swift-version 6 "$shared/Relay/PlankRelayConnectionTiming.swift") ;;
         WacomPreflight|TabletInputPolicy) command+=(-swift-version 6) ;;
     esac

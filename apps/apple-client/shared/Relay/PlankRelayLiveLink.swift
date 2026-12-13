@@ -467,6 +467,10 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
     private var readyLinkID: UUID?
     private var lastGeneration: UInt16?
     private var retryCount = 0
+    // A pause releases the tablet only. A desktop close is final. Invalidate
+    // both outstanding route lookups and sleeping backoff callbacks on pause.
+    private var attemptID = UUID()
+    private var paused = false
     private var ended = false
     private var active = false
     private var lastCloseReason: PlankRelayCloseReason?
@@ -482,10 +486,12 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         self.reportState = reportState
     }
 
-    func startIfPaired(hostFeatures: UInt32) {
+    func startIfPaired(hostFeatures: UInt32, retry: UUID? = nil) {
         lock.lock()
-        let canStart = !ended && link == nil
-        let preferManualFallback = retryCount % 2 == 1
+        let epoch = attemptID
+        let canStart = !ended && !paused && link == nil && (retry == nil || retry == epoch)
+        let attempt = retryCount
+        let preferManualFallback = attempt % 2 == 1
         lock.unlock()
         guard canStart else { return }
         // The picker's selection decides, before anything else runs. Off
@@ -509,7 +515,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         case .off:
             return
         case .relay:
-            guard let drawing = PlankRelayKeys.savedDrawingConnection(attempt: retryCount) else {
+            guard let drawing = PlankRelayKeys.savedDrawingConnection(attempt: attempt) else {
                 reportState("This relay needs approval. Check the PLANK tab in AVP Relay.")
                 reportLink(.failed)
                 return
@@ -556,7 +562,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
             return
         }
         lock.lock()
-        let shouldStart = !ended && link == nil
+        let shouldStart = !ended && !paused && attemptID == epoch && link == nil
         if shouldStart {
             link = candidate
             linkID = identifier
@@ -591,7 +597,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
 
     private func deliverTabletFrame(_ frame: Data) -> Bool {
         lock.lock()
-        let canDeliver = !ended
+        let canDeliver = !ended && !paused
         let canForwardReports = active
         lock.unlock()
         guard canDeliver, frame.count >= 8 else { return false }
@@ -619,12 +625,34 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         current?.setActive(next)
     }
 
+    func pause() {
+        stop(reason: .continueWithoutTablet, permanent: false)
+    }
+
+    func resume(hostFeatures: UInt32) {
+        let resume = lock.withLock {
+            guard paused, !ended, closingLink == nil else { return false }
+            paused = false
+            retryCount = 0
+            return true
+        }
+        if resume { startIfPaired(hostFeatures: hostFeatures) }
+    }
+
     func close(reason: PlankRelayCloseReason) {
+        stop(reason: reason, permanent: true)
+    }
+
+    private func stop(reason: PlankRelayCloseReason, permanent: Bool) {
         lock.lock()
-        let firstClose = !ended
-        ended = true
+        let firstClose = !ended && (permanent || !paused)
+        if permanent { ended = true }
+        paused = true
+        attemptID = UUID()
         let current = link
         link = nil
+        linkID = nil
+        readyLinkID = nil
         if let current { closingLink = current }
         if firstClose {
             lastCloseReason = reason
@@ -642,7 +670,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
     func diagnosticSummary() -> String {
         lock.lock()
         defer { lock.unlock() }
-        let state = ended ? "ended" : link == nil ? "none" :
+        let state = ended ? "ended" : paused ? "paused" : link == nil ? "none" :
             readyLinkID == linkID ? "ready" : "connecting"
         var summary = "link=\(state) active=\(active) retries=\(retryCount)"
         if let lastGeneration { summary += " generation=\(lastGeneration)" }
@@ -675,7 +703,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
     private func acceptGeneration(_ generation: UInt16) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        guard !ended, lastGeneration != generation else { return false }
+        guard !ended, !paused, lastGeneration != generation else { return false }
         lastGeneration = generation
         return true
     }
@@ -693,13 +721,14 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         linkID = nil
         let wasReady = readyLinkID == identifier
         readyLinkID = nil
+        let epoch = attemptID
         let delay = min(1 << min(retryCount, 4), 16)
         retryCount += 1
         lock.unlock()
         reportLink(.closed(wasReady: wasReady))
         reportState("Tablet Relay disconnected; reconnecting…")
         retryQueue.asyncAfter(deadline: .now() + .seconds(delay)) { [weak self] in
-            self?.startIfPaired(hostFeatures: hostFeatures)
+            self?.startIfPaired(hostFeatures: hostFeatures, retry: epoch)
         }
     }
 }

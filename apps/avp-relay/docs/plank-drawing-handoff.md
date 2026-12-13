@@ -8,7 +8,7 @@
 2. Stay in Relay. Pairing also starts drawing setup for PLANK Vision on
    this headset. If Vision is closed, choose **Open PLANK Vision** once
    and keep Relay open while the apps verify the connection.
-3. Check the **PLANK** tab for **Ready in PLANK Vision**. Open a desktop
+3. Check the **PLANK** tab for **Selected in PLANK Vision**. Open a desktop
    and try the pen. **Test Tablet** is optional.
 
 If you have a paired tablet from an earlier version, choose **Finish Setup**

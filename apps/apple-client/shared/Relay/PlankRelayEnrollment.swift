@@ -25,7 +25,7 @@ enum PlankRelayEnrollmentProof {
         let routeDeadline = ContinuousClock.now + .seconds(40)
         let routes = descriptor.routes.map(PlankRelayDrawingRoute.network) +
             (descriptor.bluetoothIdentifier.map { [PlankRelayDrawingRoute.bluetooth($0)] } ?? [])
-        let stream: PlankEnrollmentByteStream = try await PlankRelayApprovalRoutes.connect(
+        let stream: PlankRelayRequestStream = try await PlankRelayApprovalRoutes.connect(
             routes: routes, until: routeDeadline, discard: { $0.cancel() }
         ) { route in
             let transport: any PlankRelayByteTransport
@@ -39,7 +39,7 @@ enum PlankRelayEnrollmentProof {
                 transport = PlankRelayBluetoothTransport(identifier: identifier)
                 connectionDeadline = routeDeadline
             }
-            let stream = PlankEnrollmentByteStream(transport: transport)
+            let stream = PlankRelayRequestStream(transport: transport)
             do {
                 try await stream.connect(deadline: connectionDeadline)
                 return stream
@@ -53,7 +53,7 @@ enum PlankRelayEnrollmentProof {
         return descriptor.drawingIdentity
     }
 
-    private static func proveConnected(_ stream: PlankEnrollmentByteStream, privateKey: Data,
+    private static func proveConnected(_ stream: PlankRelayRequestStream, privateKey: Data,
                                       target: Data, requestID: Data) async throws {
         let codec = privateKey.withUnsafeBytes { privateBytes in
             target.withUnsafeBytes { targetBytes in
@@ -107,13 +107,13 @@ enum PlankRelayEnrollmentProof {
 }
 
 
-// The PLEN proof is identical on both byte transports and never acquires
-// capture. A transport retry is allowed only before its first proof byte.
-private final class PlankEnrollmentByteStream: @unchecked Sendable {
+// A short connection shared by read-only status and one-use enrollment.
+// Neither request takes the drawing lease.
+final class PlankRelayRequestStream: @unchecked Sendable {
     let transport: any PlankRelayByteTransport
-    private let queue = DispatchQueue(label: "la.instinctual.plank.enrollment")
+    private let queue = DispatchQueue(label: "la.instinctual.plank.relay-request")
     private let lock = NSLock()
-    private var waiter: PlankEnrollmentConnectWaiter?
+    private var waiter: PlankRelayConnectWaiter?
     init(transport: any PlankRelayByteTransport) { self.transport = transport }
     func connect(deadline: ContinuousClock.Instant) async throws {
         let timeout = Task {
@@ -123,7 +123,7 @@ private final class PlankEnrollmentByteStream: @unchecked Sendable {
         defer { timeout.cancel() }
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
-                let pending = PlankEnrollmentConnectWaiter(continuation)
+                let pending = PlankRelayConnectWaiter(continuation)
                 lock.withLock { waiter = pending }
                 if Task.isCancelled { cancel(); return }
                 transport.start(queue: queue,
@@ -154,7 +154,7 @@ private final class PlankEnrollmentByteStream: @unchecked Sendable {
     }
 }
 
-private final class PlankEnrollmentConnectWaiter: @unchecked Sendable {
+private final class PlankRelayConnectWaiter: @unchecked Sendable {
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Void, Error>?
 

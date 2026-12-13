@@ -430,7 +430,7 @@ in [the tablet enrollment guide](../docs/bluetooth-tablet-pairing.md).
 Tap **Pair** beside your Wacom. Setup prepares drawing access for PLANK Vision
 on this headset. If Vision is closed, tap **Open PLANK Vision** once and leave
 Setup open. Vision verifies the drawing connection and saves the approval.
-Check the **PLANK** tab for **Ready in PLANK Vision**. The two labels here
+Check the **PLANK** tab for **Selected in PLANK Vision**. The two labels here
 distinguish your Wacom’s connection to the relay from the routes the relay
 can use to send pen data to Vision.
 

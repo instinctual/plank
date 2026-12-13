@@ -68,6 +68,7 @@ set(PLANK_APPLE_CORE_SOURCES
     "${PLANK_APPLE_SHARED}/Views/PlankBookmarkBrowser.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankBookmarkEditor.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankBookmarkFields.swift"
+    "${PLANK_APPLE_SHARED}/Views/PlankConnectionProgress.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankCredentialAutoFill.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankHostIdentityPrompt.swift"
     "${PLANK_APPLE_SHARED}/Views/PlankNetworkFields.swift"
@@ -88,6 +89,8 @@ set(PLANK_APPLE_DRAWING_SOURCES
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayLiveLink.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayPairing.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayWriteQueue.swift"
+    "${PLANK_APPLE_SHARED}/Relay/PlankTabletAvailability.swift"
+    "${PLANK_APPLE_SHARED}/Relay/PlankTabletStatusProbe.swift"
     "${PLANK_APPLE_SHARED}/Input/PlankTabletInputPolicy.swift"
     "${PLANK_APPLE_SHARED}/Input/PlankWacomPreflight.swift"
 )

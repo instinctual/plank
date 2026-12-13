@@ -150,13 +150,18 @@ extension SetupCoordinator {
                             let status = try await self.client.tabletStatus(address: candidate, privateKey: localKey, relayKey: key)
                             try Task.checkCancellation()
                             guard self.state.operation == operation, status.headsetAuthorized == true,
-                                  status.captureBusy != true, status.canStartReadings || status.activeUSBTablet != nil,
                                   status.enrollmentIdentity == key,
                                   case let .handoffReady(current) = status.drawingHandoff,
                                   current.drawingIdentity == target.descriptor.drawingIdentity else {
                                 throw DrawingRegistrationError.wrongRelay
                             }
                             self.acceptTabletStatus(status, relayKey: key)
+                            guard status.captureBusy != true else {
+                                throw RelaySetupError.rejected(TabletSetupStatus.captureBusyGuidance)
+                            }
+                            guard status.canStartReadings || status.activeUSBTablet != nil else {
+                                throw RelaySetupError.rejected("Wake or connect your Wacom before verifying again.")
+                            }
                             guard self.drawingDescriptor == descriptor,
                                   DrawingRegistrationReceipt.clientIdentity == client else {
                                 throw DrawingRegistrationError.wrongRelay

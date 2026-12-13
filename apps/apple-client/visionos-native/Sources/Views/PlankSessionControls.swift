@@ -259,6 +259,7 @@ struct PlankSessionControls: View {
         if !client.tabletReady {
             Text(client.waitingForTablet ? client.tabletSetupStage.title : client.tabletRelayStatus)
                 .font(.footnote).foregroundStyle(.secondary)
+            PlankTabletRetryButton(client: client)
         }
 #endif
 #if PLANK_PENCIL_RELAY_RECEIVER

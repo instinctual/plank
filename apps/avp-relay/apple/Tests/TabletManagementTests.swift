@@ -39,7 +39,8 @@ enum TabletManagementTests {
         precondition(!status.canStartReadings) // Saved rows need a selected tablet.
         let selected = fields.merging(["selected": "AA:BB:CC:DD:EE:01"]) { _, new in new }
         let sleepingTablet = try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: selected), request: 3)
-        precondition(sleepingTablet.canStartReadings)
+        precondition(sleepingTablet.canStartReadings && sleepingTablet.selectedTabletOffline)
+        precondition(!status.selectedTabletOffline)
         func result(_ phase: String, authorized: Bool = true) throws -> TabletSetupStatus {
             let ready = selected.merging(["headsetAuthorized": authorized, "phase": phase]) { _, next in next }
             return try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: ready), request: 3)

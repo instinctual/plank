@@ -18,7 +18,7 @@ ownership → Vision approval**. No separate tablet-button confirmation is neede
    setup session. The app saves the relay identity.
 5. Pairing sets up PLANK Vision automatically. If it is closed, choose
    **Open PLANK Vision** once and leave Relay open. Check the **PLANK** tab for
-   **Ready in PLANK Vision**. **Test Tablet** remains optional.
+   **Selected in PLANK Vision**. **Test Tablet** remains optional.
 
 | Tablet controls | How to enter Bluetooth pairing mode |
 | --- | --- |

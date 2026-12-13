@@ -278,6 +278,9 @@ struct AVPRelayView: View {
                     .disabled(!setup.state.canObserve || setup.tabletStatus?.captureBusy == true)
                     Button("Manage Tablets") { setup.manageTablets() }.disabled(setup.state.busy)
                 }
+                if setup.state.hasTablet && setup.tabletStatus?.selectedTabletOffline == true && !setup.state.busy {
+                    Button("Check tablet status") { setup.refreshTabletStatus() }
+                }
                 if !setup.state.hasTablet {
                     if setup.tabletStatus?.captureBusy != true {
                         Text(setup.state.activity == .checking ? "Checking the relay’s tablets…" :
@@ -389,10 +392,13 @@ struct AVPRelayView: View {
                 .buttonStyle(.borderedProminent).disabled(!setup.canRegisterVision)
         case .idle:
             if let saved = setup.visionRegistration {
-                Label(saved.selected ? "Ready in PLANK Vision" : "Saved in PLANK Vision",
+                Label(saved.selected ? "Selected in PLANK Vision" : "Saved in PLANK Vision",
                       systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 LabeledContent("Drawing preference", value: saved.transport.rawValue.capitalized)
-                if !saved.selected {
+                if saved.selected {
+                    Text("Vision checks your tablet each time you connect.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else {
                     Text("To draw with this relay, select it in PLANK Vision under Settings → Tablet Relay.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
@@ -463,6 +469,9 @@ struct TabletCaptureStatusView: View {
                 Text("Stop the PLANK session, then check tablet status to test or change tablets.")
                     .font(.callout).foregroundStyle(.secondary)
             }.accessibilityIdentifier("tablet-capture-busy")
+        } else if status?.selectedTabletOffline == true && status?.operating != true {
+            Label("Paired but offline. Turn on or wake your Wacom.", systemImage: "moon.zzz")
+                .foregroundStyle(.orange)
         } else if status?.captureActive == true {
             Label("Relay service is reading tablet input", systemImage: "pencil.tip")
                 .foregroundStyle(.secondary)

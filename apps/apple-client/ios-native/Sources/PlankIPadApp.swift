@@ -369,7 +369,7 @@ struct PlankIPadRoot: View {
             case let .failed(message):
                 Text(message).foregroundStyle(.orange).textSelection(.enabled)
                 Button("Reconnect") { connect(host) }.buttonStyle(.borderedProminent).disabled(busy)
-            case .probing: ProgressView("Connecting…")
+            case .probing: PlankConnectionProgress(client: client)
             default: Button("Connect") { connect(host) }.buttonStyle(.borderedProminent).disabled(busy)
             }
         } else { Button("Connect") { connect(host) }.buttonStyle(.borderedProminent).disabled(busy) }
@@ -548,6 +548,12 @@ struct PlankIPadControls: View {
                         client.chooseLiveBitrate(Int(bitrate), final: !editing)
                     }) { Text("Bitrate") }.disabled(client.liveBitrate?.supported != true)
                     Toggle("Show statistics", isOn: Binding(get: { client.videoDiagnosticsEnabled }, set: { client.setVideoDiagnosticsEnabled($0) }))
+                }
+                if client.canCheckTabletAgain || client.checkingTabletAgain {
+                    Section("Wacom tablet") {
+                        Text(client.tabletRelayStatus)
+                        PlankTabletRetryButton(client: client)
+                    }
                 }
                 if client.videoDiagnosticsEnabled {
                     Section("Scroll diagnostics") {

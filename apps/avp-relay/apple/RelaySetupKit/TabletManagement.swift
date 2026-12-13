@@ -98,6 +98,10 @@ public struct TabletSetupStatus: Decodable, Equatable, Sendable {
             (attached || (bluetoothAvailable != false && tablets.contains { $0.paired && $0.id == selected }))
     }
     public var needsHeadsetRecovery: Bool { !canManage && !initialSetup && headsetAuthorized != true }
+    public var selectedTabletOffline: Bool {
+        activeUSBTablet == nil && tablets.contains { $0.id == selected && $0.paired && !$0.connected }
+    }
+
     public var activeUSBTablet: USBTablet? { usbTablets?.first { $0.active } }
 
     public var enrollmentIdentity: Data? {
