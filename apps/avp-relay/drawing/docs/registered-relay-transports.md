@@ -15,9 +15,15 @@ live desktop session disconnects. The former global development switch is ignore
 Automatic checks the selected drawing identity's current Bonjour announcements,
 then tries saved addresses in descriptor order and finally Bluetooth. Explicit
 Bluetooth and Network selections each use only that transport. Existing
-network-only entries retain their approvals and routes. A fresh Bluetooth Setup
-handoff adds that route to the same entry. Connection status names the route that
-completed the authenticated drawing handshake, not the saved preference.
+network-only entries retain their approvals and routes. Connection status
+names the route that completed the authenticated drawing handshake.
+
+After an authenticated Bluetooth status check, Setup can share the current
+peripheral identifier for a previously registered relay. The device-local
+Keychain record matches the client, drawing identity and registration request.
+Vision requires its own existing drawing pin and waits until any live desktop
+ends before updating that entry. This leaves the selected relay and transport
+unchanged. Discovery and route updates cannot authorize drawing.
 
 ## Versioned metadata
 

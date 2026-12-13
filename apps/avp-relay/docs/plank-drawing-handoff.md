@@ -15,8 +15,8 @@
 
 If you have a paired tablet from an earlier version, choose **Finish Setup**
 on the PLANK tab. If the two-minute request expires, open Vision and choose
-**Try Again** in Relay. The tablet stays paired. To renew a lost approval
-or update routes, use **Connection Details → Verify Again**.
+**Try Again** in Relay. The tablet stays paired. To renew a lost approval,
+use **Connection Details → Verify Again**.
 The first registered relay is selected automatically. Registering another
 relay keeps the current selection, including **Off**. Finish any active
 desktop session before changing the drawing setup.
@@ -25,8 +25,9 @@ PLANK Vision offers Automatic, Bluetooth or Network for each registered relay.
 Automatic looks up the selected relay with Bonjour, then tries saved network
 addresses and finally Bluetooth. Explicit Bluetooth
 and Network selections do not fall back to the other transport. To add a
-Bluetooth route, open the relay over Bluetooth in Setup and choose
-**PLANK → Connection Details → Verify Again**.
+Bluetooth route, select the approved relay over Bluetooth in Setup. When
+Setup verifies it, Vision learns the adapter automatically. If a desktop is
+already open, the update waits until you disconnect.
 A Bluetooth-only handoff can work without a relay network address.
 
 The **Tablet** tab shows how the Wacom connects to the Linux relay.
@@ -41,8 +42,8 @@ Vision **Pen** menu shows which connection actually authenticated.
    Wi-Fi for the desktop. The Wacom does not need Bluetooth pairing.
 2. With the desktop disconnected, select the relay over Bluetooth in Setup.
    Verify that **Tablet** shows USB. Stop **Test Tablet** if it is running.
-3. If Vision only knows the network route, use **PLANK → Connection Details
-   → Verify Again** in Setup with Vision open. Keep the existing pairing.
+3. Check that **PLANK** lists Bluetooth under **Relay → PLANK Vision**.
+   Keep the existing pairing.
 4. In Vision choose **Settings → Tablet Relay → Drawing connection → Bluetooth**.
    Close Setup. Connect to the desktop with Wacom enabled and check that
    **Pen** shows **Bluetooth**. Try hover, pressure and tip clicks. Disconnect
@@ -50,12 +51,12 @@ Vision **Pen** menu shows which connection actually authenticated.
 
 ## Matching components and installation
 
-PLANK AVP Relay 0.6.8 installs both services in one `.deb`; see
-[complete installation](complete-relay-installation.md). The managed service
+PLANK AVP Relay installs both services in [one Debian package](complete-relay-installation.md).
+The managed service
 bridges opaque L2CAP channel 3 traffic to the raw daemon, which owns drawing
 authentication, tablet capture and reverse controls. Both services use the
-shared exclusive capture lease. Setup and PLANK cannot capture the tablet
-simultaneously; stop drawing before changing tablet configuration.
+shared exclusive capture lease. Stop drawing before testing or changing the
+tablet in Setup.
 
 The [drawing service](../drawing/) and the Apple clients build the same drawing
 code. The [PLANK Vision client](../../apple-client/visionos-native/) consumes the
