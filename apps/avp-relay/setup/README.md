@@ -194,11 +194,11 @@ protocol failures are not replayed. Live readings expose the same progress
 messages, and connection-stage logs contain no identifiers, keys or input.
 
 With [relay package revision 14 or newer](../docs/linux-ble-package.md),
-select the relay, choose **Add Tablet → Find Tablets**, put the tablet into pairing
-mode, and select it. Successful bond/vendor/HID/input verification automatically
-saves the headset that initiated setup. The app proceeds to live readings with
-no three-circle or tablet-button confirmation. Existing owners use **Manage
-tablets** to replace a tablet without losing headset authorization.
+select the relay and follow the [Wacom pairing instructions](../docs/bluetooth-tablet-pairing.md#pair-using-the-headset-app)
+under **Add Tablet**. When the blue light blinks, choose **Find Tablets**,
+then **Pair**. The relay verifies the tablet and saves the headset approval.
+Setup then starts Vision registration. **Test Tablet** is optional. Existing
+owners use **Manage Tablets** to replace a tablet without losing headset authorization.
 Discovery and saved tablet rows show the Bluetooth MAC address below the name,
 including when a saved tablet is offline. Manage Tablets uses aligned saved
 rows with a three-dot menu, matching saved Wi-Fi networks. The selected tablet
@@ -410,7 +410,7 @@ See `docs/visionos-tablet-setup.plan` for the subsequent daemon/Bluetooth work.
 ## Headless tablet enrollment
 
 Select the relay hostname to view its tablet setup status. On an unconfigured
-relay, **Find tablets to pair** starts bounded discovery; select the intended
+relay, **Find Tablets** starts bounded discovery. Select the intended
 tablet in pairing mode. Linux verifies the bond and input capabilities, saves
 the initiating headset and starts Vision registration. An approved
 headset can stop readings and use **Manage tablets** to reconnect, select or

@@ -7,8 +7,9 @@ ownership → Vision approval**. No separate tablet-button confirmation is neede
 ## Pair using the headset app
 
 1. Select the relay hostname in the app.
-2. Choose **Find tablets to pair**, put the tablet into Bluetooth pairing mode,
-   and select it. Discovery is bounded to 60 seconds.
+2. Unplug USB and turn on the tablet. Put it in pairing mode using the
+   controls below. When the blue light blinks, choose **Find Tablets** in
+   Relay Setup, then **Pair** beside the tablet. Discovery lasts up to 60 seconds.
 3. The relay verifies a persistent Bluetooth bond, Wacom vendor identity, HID
    service and matching pen/pad input capabilities. Names are selection hints,
    not verification. A retained saved tablet can instead be selected with
@@ -16,6 +17,15 @@ ownership → Vision approval**. No separate tablet-button confirmation is neede
 4. Successful verification saves the headset that initiated this encrypted
    setup session. The app saves the relay identity.
 5. Choose **Allow PLANK Vision** on first use. **Test Tablet** remains optional.
+
+| Tablet controls | How to enter Bluetooth pairing mode |
+| --- | --- |
+| [Intuos Pro with Touch Ring](https://101.wacom.com/UserHelp/en/Features_IntuosPro2.htm) | Hold the center button for about three seconds. |
+| [Intuos Pro with Bluetooth selector](https://www.wacom.com/en-us/getting-started/wacom-intuos-pro) | Select Bluetooth channel 1 or 2 and hold the power button until the light blinks. |
+| [Intuos Bluetooth](https://support.wacom.com/hc/en-us/articles/8495786896791-How-can-I-diagnose-an-issue-with-my-Bluetooth-connection-on-Wacom-device) | Hold the power button until the blue light blinks. |
+
+Choose the tablet in Relay Setup so the Linux relay owns the Bluetooth
+connection. Leave visionOS Bluetooth Settings closed.
 
 On an owned relay, **Manage tablets** adds, connects, selects or removes tablets.
 Stop live readings first. Removing a tablet requires confirmation and removes

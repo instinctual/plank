@@ -594,8 +594,16 @@ struct TabletManagementView: View {
                 if status.canManage && status.bluetoothAvailable != false {
                     GroupBox {
                         VStack(alignment: .leading, spacing: 14) {
-                            Text("Connect a tablet by USB, or put it into Bluetooth pairing mode and find it below.")
-                                .font(.callout).foregroundStyle(.secondary)
+                            if status.tablets.isEmpty && (status.usbTablets ?? []).isEmpty &&
+                                status.phase != "scanning" && !status.operating {
+                                Text("For a wired connection, plug the tablet into the relay.")
+                                    .font(.callout).foregroundStyle(.secondary)
+                                bluetoothPairingHelp
+                            } else {
+                                DisclosureGroup("How to put a Wacom in pairing mode") {
+                                    bluetoothPairingHelp.padding(.top, 8)
+                                }
+                            }
                             Button(status.phase == "scanning" ? "Scan Again" : "Find Tablets") {
                                 operation("scan", nil)
                             }.buttonStyle(.borderedProminent).disabled(!status.canChangeTablet || pending)
@@ -610,7 +618,8 @@ struct TabletManagementView: View {
                                     }
                                 }
                                 if status.candidates.isEmpty {
-                                    Text("No tablets found yet.").foregroundStyle(.secondary)
+                                    Text("Waiting for a tablet. Check that the blue light is blinking.")
+                                        .foregroundStyle(.secondary)
                                 }
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
@@ -630,6 +639,19 @@ struct TabletManagementView: View {
                 ProgressView(message)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var bluetoothPairingHelp: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("For Bluetooth, unplug the USB cable and turn on the tablet.")
+            Text("**Intuos Pro with a Touch Ring** · Hold the center button for about 3 seconds.")
+            Text("**Intuos Pro with a Bluetooth switch** · Choose channel 1 or 2, then hold the power button.")
+            Text("**Intuos Bluetooth** · Hold the power button.")
+            Text("When the blue light blinks, tap **Find Tablets** here, then **Pair** beside your Wacom.")
+        }
+        .font(.callout)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("wacom-pairing-help")
     }
 
     private func tabletIdentity(_ tablet: ManagedTablet) -> some View {
