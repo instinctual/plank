@@ -217,10 +217,10 @@ final class PlankCoreClient: ObservableObject {
     private var httpClient: PlankHTTPClient?
     private var lastIdentity: PlankHostIdentity?
     private var connectedHost: HostBookmark?
-    // The first display-worker transition can reuse credentials during
-    // startup only. An established stream never recovers with a password.
+    // The display setup and greeter steps share one startup deadline.
+    // An established desktop never recovers with a password.
     private var transitionExpiry: Task<Void, Never>?
-    private var transitionCredentials: (username: String, password: String, budget: PlankSessionStartupDeadline)? {
+    private var transitionCredentials: PlankStartupSignIn? {
         didSet {
             transitionExpiry?.cancel()
             guard let deadline = transitionCredentials?.budget.deadline else { transitionExpiry = nil; return }
@@ -697,7 +697,11 @@ final class PlankCoreClient: ObservableObject {
             if self.streamGeneration == generation {
                 greeter = PlankLinuxGreeter(authentication: activeAuthentication,
                                             features: topology.featureFlags, launch: launch)
-                if greeter == nil { self.transitionCredentials = nil }
+                if greeter != nil {
+                    transitionCredentials?.reachedGreeter()
+                } else {
+                    transitionCredentials = nil
+                }
                 self.lastAuthentication = activeAuthentication
                 self.activeVideo = launch.video
                 self.activePayload = launch.udpPayloadMTU
@@ -995,13 +999,10 @@ final class PlankCoreClient: ObservableObject {
         }
     }
 
-    private func renewForTransition(_ client: PlankHTTPClient,
+    private func renewForTransition(_ client: PlankHTTPClient, for step: PlankStartupSignIn.Renewal = .displaySetup,
                                     deadline: PlankSessionStartupDeadline) async throws -> PlankAuthentication {
-        guard client === httpClient, let credentials = transitionCredentials,
-              credentials.budget.canRetry(at: .now) else { throw PlankHTTPError.signInRequired }
-        // A password is available for one automatic renewal during startup.
-        // A denial is terminal, even though the Host uses 401 for expired tokens too.
-        transitionCredentials = nil
+        guard client === httpClient else { throw CancellationError() }
+        let credentials = try PlankStartupSignIn.claim(&transitionCredentials, for: step, at: .now)
         lastAuthentication = nil
         let budget = deadline.deadline < credentials.budget.deadline ? deadline : credentials.budget
         let authentication = try await budget.bounded {
@@ -1027,7 +1028,7 @@ final class PlankCoreClient: ObservableObject {
                 guard let self, !Task.isCancelled, streamGeneration == generation,
                       client === httpClient, matchesDestination(host) else { return }
                 guard recovery.active else { throw PlankHTTPError.signInRequired }
-                let authentication = try await renewForTransition(client, deadline: budget)
+                let authentication = try await renewForTransition(client, for: .desktopHandoff, deadline: budget)
                 guard !Task.isCancelled, generation == streamGeneration, client === httpClient else { return }
                 guard recovery.active, authentication.desktopStage == "user", budget.canRetry(at: .now) else {
                     throw PlankHTTPError.signInRequired
@@ -1440,7 +1441,8 @@ final class PlankCoreClient: ObservableObject {
             )
             guard self.httpClient === httpClient else { return }
             if !httpClient.macHost {
-                transitionCredentials = (username, password, PlankSessionStartupDeadline(now: .now, waitingForRelease: false))
+                transitionCredentials = PlankStartupSignIn(username: username, password: password,
+                    budget: PlankSessionStartupDeadline(now: .now, waitingForRelease: false))
             }
             lastAuthentication = authentication
             phase = .authenticated(identity, authentication)

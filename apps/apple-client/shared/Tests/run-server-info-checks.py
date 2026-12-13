@@ -108,7 +108,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def serve_greeter(self, path):
         # Only record request paths and the presence of an authorization header.
-        if path == "/launch":
+        if path == "/plank/topology":
+            # The first worker has already applied the two-display layout.
+            # Its replacement cannot accept a token from the previous process.
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b'<root status_code="401"/>')
+            return
+        elif path == "/launch":
             fields = dict(PlankTransportPort=1234, PlankTransportToken="a" * 64,
                           PlankTransportCertificateSha256=self.server.digest.upper(),
                           PlankWorkerInstance=GREETER, PlankQuicUdpPayloadMtu=1344,
@@ -182,7 +189,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             reply = {"state": "authenticated", "session_token": "fixture"}
             if self.server.mode.startswith("greeter-"):
-                reply["desktop_stage"] = "user" if len(self.server.received) > 4 else "greeter"
+                launched = any(path == "/launch" for path, _ in self.server.received)
+                reply["desktop_stage"] = "user" if launched else "greeter"
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.end_headers()
@@ -200,7 +208,7 @@ def main(executable):
         wrong, _, _ = worker(directory, 3, dns="unrelated.example")
         info, start, answer = "/serverinfo", "/plank/auth/start", "/plank/auth/respond"
         resume = [info] + ["/plank/auth/wake"] * 3
-        login = [info, start, answer, "/launch", info, info, info, info]
+        login = [info, start, answer, "/plank/topology", start, answer, "/launch", info, info, info, info]
         # Each transition uses a single bookmark and port, including the
         # change between two credentials. Record only paths, never bodies.
         scenarios = [
@@ -224,7 +232,7 @@ def main(executable):
             server.mode, server.received = mode, []
             server.context, server.next_context, server.after_username = initial, next_context, after_username
             server.digest = first_leaf
-            server.expected = [(path, path == "/launch") for path in paths]
+            server.expected = [(path, path in ("/plank/topology", "/launch")) for path in paths]
             if mode == "handoff":
                 server.expected += [("/plank/" + operation, True) for operation in ("negotiate", "display", "launch")]
             Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()

@@ -97,7 +97,15 @@ struct PlankServerInfoTests {
             _ = try await session.fetchServerInfo()
             try session.prepareSignIn()
             let username = UUID().uuidString, password = UUID().uuidString
-            let login = try await session.authenticate(username: username, password: password)
+            _ = try await session.authenticate(username: username, password: password)
+            let budget = PlankSessionStartupDeadline(now: .now, waitingForRelease: false)
+            var pending: PlankStartupSignIn? = .init(username: username, password: password, budget: budget)
+            do {
+                _ = try await session.fetchTopology()
+                fatalError("Expected the display worker to be replaced before login")
+            } catch PlankHTTPError.rejected(401, _) {}
+            let setup = try PlankStartupSignIn.claim(&pending, for: .displaySetup, at: .now)
+            let login = try await session.refreshAuthentication(username: setup.username, password: setup.password)
             let topology = PlankTopology(schemaVersion: 13, featureFlags: 0x70000, generation: "fixture",
                 desktopWidth: 1920, desktopHeight: 1080, layout: .init(kind: "single", virtualModes: []))
             let launch = try await session.launchDesktop(topology: topology, applicationID: 1,
@@ -107,20 +115,22 @@ struct PlankServerInfoTests {
                                                   launch: launch) else { fatalError("Missing greeter identity") }
             precondition(PlankLinuxGreeter(authentication: login, features: 0x10000, launch: launch) == nil)
             precondition(PlankLinuxGreeter(authentication: login, features: 0x70000, launch: launchMac) == nil)
-            let budget = PlankSessionStartupDeadline(now: .now, waitingForRelease: false)
+            pending?.reachedGreeter()
             // Original worker, a 503, a replacement still starting video, then ready.
             try await budget.waitForReplacement(pause: .zero) {
                 try await session.desktopWorkerReady(after: greeter)
             }
             do {
-                let user = try await session.refreshAuthentication(username: username, password: password)
+                let desktop = try PlankStartupSignIn.claim(&pending, for: .desktopHandoff, at: .now)
+                precondition(pending == nil && desktop.budget.deadline == budget.deadline)
+                let user = try await session.refreshAuthentication(username: desktop.username, password: desktop.password)
                 precondition(scenario == "greeter-ok" && user.desktopStage == "user")
                 precondition(PlankLinuxGreeter(authentication: user, features: 0x70000, launch: launch) == nil)
             } catch PlankHTTPError.invalidCertificate {
                 precondition(scenario == "greeter-rotated" && session.sessionToken == nil)
             }
         }
-        print("Linux greeter replacement, credential-free polling and strict leaf binding passed.")
+        print("Linux display change followed by greeter handoff, credential-free polling and strict leaf binding passed.")
 
         let swapped = try makeClient("swapped")
         defer { swapped.cancel() }

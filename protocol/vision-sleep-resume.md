@@ -65,11 +65,14 @@ only on a negotiated Linux connection. A valid notice leaves the stream
 running. A close within five seconds allows the Client to show **Opening
 your desktop…**. Takeover ends the session.
 
-Only an authenticated greeter launch with a worker UUID can carry the
+Preparing a display layout can replace a worker before the login screen
+opens. This can renew sign-in once. A repeated challenge to renew that
+step ends startup. Only an authenticated greeter launch with a worker UUID can carry the
 original startup sign-in across this step. The Client checks for a different
 nonzero worker UUID using credential-free HTTPS on the same workstation.
 It requires the existing machine pin, the original QUIC certificate and
-the same workstation ID. Readiness checks can repeat. A single fresh PAM
+the same workstation ID. Readiness checks can repeat until the replacement
+also advertises video readiness. A single fresh PAM
 exchange must confirm the user desktop before the Client requests a new
 topology and launch. The original 45-second startup limit includes time
 at the Linux login screen. Discard the in-memory sign-in on use, expiry,

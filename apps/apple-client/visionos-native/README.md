@@ -30,8 +30,9 @@ Choose **Show Desktop** at the top right to bring the existing session
 back into view. These controls belong to the bookmark that opened it.
 
 If you see the Linux login screen, sign in as usual. **Opening your desktop…**
-appears as the Host switches to your desktop. PLANK can renew your sign-in
-once during the first 45 seconds. It never saves your password to disk.
+appears as the Host switches to your desktop. PLANK can renew sign-in once
+to set up your displays and once to open your Linux desktop. Both steps
+share the first 45 seconds. PLANK never saves your password to disk.
 If sign-in expires, close the window and connect from your bookmark again.
 
 ## Workstation bookmarks
