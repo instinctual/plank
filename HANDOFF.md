@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All PLANK applications share **1.7.2** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications share **1.7.3** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -17,15 +17,13 @@ changelog entry in its temporary source tree and verifies the installed
 version. PLTR stays at v1. Wire compatibility is independent of the product
 release. All 13 external revisions below are unchanged.
 
-**Development pair** · PLANK Vision Dev and PLANK AVP Relay Dev 1.7.2 (17)
-from `0bdf1ea84b71c58c65c213ac30fa043870958dc2` on `avp-relay-setup`
-were signed and verified on the headset. Pairing prepares drawing access
-without switching apps. The [paired Xcode configuration](docs/development/build/apple-native-builds.md#incremental-vision-development)
+**Development pair** · PLANK Vision Dev and PLANK AVP Relay Dev 1.7.2 (21)
+from `914cb0172a7a645d58691b3dfeb824ccc3f79b4b` were signed and verified
+on the headset. The [paired Xcode configuration](docs/development/build/apple-native-builds.md#incremental-vision-development)
 keeps each app’s private keys separate and isolates Dev registration from
-TestFlight. Swift SDK checks passed for Vision, Setup and both native pilots.
-Registration, trust, tablet selection and route checks passed. Both startup
-orders and deferral during a desktop passed with simulated storage and relay
-responses. Linux packages, all 13 external pins and TestFlight remain unchanged.
+TestFlight. Swift checks passed for both native pilots, both registration
+namespaces, relay trust, tablet input and network settings. The new shared
+version distinguishes the Linux installer from the previous 1.7.2 package.
 
 Vision Dev 1.7.2 (10) from
 [`f1776a10b5766ced83256bbdcf1cc8ad700b7e56`](https://github.com/instinctual/plank/commit/f1776a10b5766ced83256bbdcf1cc8ad700b7e56)
@@ -64,21 +62,17 @@ passed 34 management and 27 drawing tests per architecture plus clean install,
 upgrade and removal checks. The installer names match previous 1.7.2 builds.
 Use the [verified catalog](#shared-build-catalog) to select this pair.
 
-**Headset check** — Build 16 showed **Ready in PLANK Vision** after pairing,
-with one saved tablet and both approvals. A desktop session later reported
-conflicting relay states. The Host logged no tablet attachment. Build 17
-requests Bluetooth automatically before Local Network discovery. Vision shows
-the actual setup stage, the time left to wait for a tablet, and the timeout
-outcome. The Wacom indicator requires both the relay and Host checks to pass.
+**Tablet checks** · With the Wacom on USB, no Bluetooth adapter and no
+Ethernet, Dev 19 found the approved relay over the local USB link. Both
+**Pen → Connect Wacom** and automatic attachment from the bookmark delivered
+hover, pressure and matched tip events with Setup closed. The Linux changes
+ran temporarily. Recheck on an installed package after a cold boot.
 
-**Next headset test** — At the operator’s request the tablet-only Dev state,
-headset approvals, drawing approvals and Wacom bond were cleared for build 17.
-Verified first-time setup, both services running and both regular signed Dev
-binaries reinstalled. Check the automatic prompts, pairing, actual pen motion,
-clicks, pressure and recovery. Keep the next pairing unless the operator asks
-for another reset. Check **Verify Again**, expiry, a second relay, **Off** and a
-live desktop separately. Returning the test relay to TestFlight requires
-approval by the production pair. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
+Dev 21 learned the Bluetooth adapter for the previously registered network
+relay while keeping both saved addresses. Confirm **Bluetooth** in Vision’s
+Pen menu, pressure and clicks with the Wacom on USB, then reconnect with
+Setup closed. Test Bluetooth on both links separately. Keep the existing
+approval. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
 
 On the headset, check the fitted Settings and bookmark sheets, the bottom
 window bar during streaming, **Show Desktop** and **FPS → Open in Window**.
