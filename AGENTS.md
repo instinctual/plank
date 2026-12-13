@@ -154,8 +154,8 @@ Dispatch an authorized delivery from the exact pushed `main` commit.
 Default to internal-only TestFlight. Enable external eligibility only for
 the requested headset apps (Vision, Relay Setup or both). Confirm the exact
 group, export scope and Apple review state separately. Report availability
-only after checking group membership
-and the corresponding testing state. Relay Setup has its own delivery workflow.
+only after checking group membership and the corresponding testing state.
+Relay Setup has its own delivery workflow.
 Collect the native Mac pilot ZIP alongside the other packages with
 `scripts/package/collect-package.py` and product `native-macos`. Preserve
 its build number and distinguish it from the signed desktop Client PKG.

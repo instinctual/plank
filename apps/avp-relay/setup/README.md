@@ -1,7 +1,7 @@
 # PLANK AVP Relay app
 
 The [native build and delivery guide](../../../docs/development/build/apple-native-builds.md)
-covers unsigned GitHub builds and internal TestFlight from PLANK main.
+covers unsigned GitHub builds and TestFlight delivery from PLANK main.
 
 A standalone SwiftUI visionOS app for reviewing tablet-relay onboarding. Also
 builds as a macOS UI preview. No workstation, remote desktop, Qt, SDL, FFmpeg or
@@ -382,14 +382,15 @@ After physical testing and operator approval, distribute that approved source
 through TestFlight using the separate workflow below. Direct development builds
 still need valid Apple signing/provisioning; they bypass TestFlight processing.
 
-## Internal TestFlight delivery
+## TestFlight delivery
 
 The [AVP Relay Setup workflow](https://github.com/instinctual/plank/actions/workflows/avp-relay-setup.yml)
 builds the device archive and verifies its bundle and debug symbols. Dispatch
 the workflow on PLANK `main` with the exact source commit and
 `testflight=true` to deliver it to the Setup app's existing internal group.
-The [delivery guide](../../../docs/development/build/apple-native-builds.md)
-covers the independent PLANK Vision workflow and protected distribution settings.
+For an explicitly authorized external test, also select `external_eligible=true`.
+Follow the [external testing steps](../../../docs/development/build/apple-native-builds.md#external-headset-testers)
+to assign the build to the intended group and verify Apple review separately.
 
 Setup retains the `la.instinctual.PLANK.AVPrelay` app record and its private
 pairing namespace. Both signed headset apps use the

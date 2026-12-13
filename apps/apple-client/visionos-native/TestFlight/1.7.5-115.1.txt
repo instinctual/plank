@@ -1,0 +1,5 @@
+Connect to a saved workstation and sign in. On a Linux Host, check that the same window continues to the desktop after you sign in at the Linux login screen.
+
+With a Wacom tablet set up in PLANK AVP Relay, close Relay. Leave Use Wacom tablet off in the bookmark and check that the session starts without waiting for a tablet. Open Pen and choose Connect Wacom for this session.
+
+Turn on Use Wacom tablet for the bookmark and reconnect. Check that hover, tip clicks and pressure work automatically. If the tablet is asleep, wake it and use Check Again in the Pen menu.

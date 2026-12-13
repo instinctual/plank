@@ -14,10 +14,14 @@ The relay reads the [shared PLANK version](../../packaging/VERSION).
 The package builder generates its Debian changelog in a clean Git snapshot.
 The management and drawing handshakes report the same software version.
 
-For the 1.7.5 headset test, use [Relay Setup 74.1](https://github.com/instinctual/plank/actions/runs/49079488393)
-with [Vision 112.1](https://github.com/instinctual/plank/actions/runs/49079484947).
-Both are active in internal TestFlight. The [Linux packages](https://github.com/instinctual/plank/actions/runs/49078725300)
-passed installation and upgrade checks at the same commit,
+For 1.7.5 external testing, [Relay Setup 76.1](https://github.com/instinctual/plank/actions/runs/49081858195)
+and [Vision 115.1](https://github.com/instinctual/plank/actions/runs/49081855848)
+were assigned to their external groups and submitted to Apple. Both were
+waiting for beta review on 2026-12-12. These builds use
+`94f42fce4f7cffe1393ac3f13c22552a2e5d4128` and are available internally.
+
+The [Linux packages](https://github.com/instinctual/plank/actions/runs/49078725300)
+passed installation and upgrade checks at
 `22e08b0d08e1046ef308f6662ea301fd4338ade5`. The last hardware upgrade
 was to 1.7.3. Keep the saved pairing when testing a package upgrade.
 

@@ -1,7 +1,9 @@
 PLANK AVP Relay is a hardware setup and diagnostic utility for Apple Vision Pro running visionOS 27. It requires a separate Linux relay host. Tablet readings require a Wacom tablet connected to that host by USB or Bluetooth. There is no cloud login, paid account or demo-account password.
 
-Relay installers and setup documentation are available at https://github.com/instinctual/plank-avp-relay/releases and https://github.com/instinctual/plank-avp-relay/blob/main/docs/linux-ble-package.md. Use the relay package matching the app's software version. Ubuntu Server 26.04 amd64 and Debian 13 / Armbian arm64 packages are provided.
+Use the matching Linux relay package on Ubuntu Server 26.04 (amd64) or Debian 13 (arm64). Source, installation instructions and a link to the package builds are at https://github.com/instinctual/plank/tree/main/apps/avp-relay
 
-Allow Bluetooth and Local Network access when prompted. On the Relay tab, select the relay discovered on the same local network or nearby over Bluetooth. Test Relay Connection checks the link without requiring a tablet. For tablet testing, connect a Wacom tablet to the relay, complete tablet setup and headset authorization, then choose Test Tablet. The test displays pen position and pressure. The Network tab manages relay Wi-Fi and supported USB Ethernet functions after authorization.
+Allow Bluetooth and Local Network access when prompted. On the Relay tab, select a nearby Bluetooth relay or one on the same local network. Test Relay Connection checks the link without a tablet. Connect a Wacom tablet to the relay by USB or Bluetooth and follow the instructions on the Tablet tab. Choose Test Tablet and move the pen to see position and pressure. The Network tab manages relay Wi-Fi and supported USB Ethernet functions after authorization.
+
+The PLANK tab shows the drawing connection to the separate PLANK Vision app. You can complete the tablet test without PLANK Vision or a remote workstation. Stop the tablet test before using the pen in PLANK Vision.
 
 The app does not provide simulated tablet readings. Without relay hardware it displays discovery and connection status. A previously owned relay may require its owner to reset headset authorization before a replacement app installation can enroll; this retains its tablet Bluetooth bonds.

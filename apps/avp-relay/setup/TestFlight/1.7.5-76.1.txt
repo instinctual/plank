@@ -1,0 +1,5 @@
+Set up a Wacom tablet on the Tablet tab. Check that a USB tablet appears and that the Bluetooth pairing instructions are easy to follow. Use Test Tablet to check hover, pressure and tip clicks, then stop the test.
+
+Open the PLANK tab and check the drawing connection to PLANK Vision. Close Relay and try the pen in a Vision session. If the tablet goes to sleep, wake it and try again without resetting the pairing.
+
+On a relay with a USB device port, try connecting the headset and tablet by USB with Ethernet unplugged. Keep the headset on Wi-Fi for the desktop session.

@@ -14,7 +14,8 @@ All nine products were built from [`22e08b0d08e1046ef308f6662ea301fd4338ade5`](h
 on `main`. The [1.7.5 catalog](#shared-build-catalog) includes four desktop
 installers, both Linux relay packages and the native Mac pilot. The 13
 external revisions below are unchanged. The relay still uses PLTR v1.
-This build went to internal TestFlight only. No public release was created.
+The original headset builds were internal only. For external testing use
+the builds below. No public release was created.
 
 **Development pair** · PLANK Vision Dev and PLANK AVP Relay Dev 1.7.2 (21)
 from `914cb0172a7a645d58691b3dfeb824ccc3f79b4b` were signed and verified
@@ -33,18 +34,31 @@ with the browser open and the system close button with just the desktop visible.
 
 **Internal TestFlight 1.7.5** · Both delivery receipts confirm `INTERNAL_ONLY`,
 `VALID`, membership in the configured internal group and `IN_BETA_TESTING`.
-The hashes identify the device archives before signing. Install both apps
-from TestFlight for the next test. Dev and TestFlight use separate approvals.
+The hashes identify the device archives before signing. Dev and TestFlight use
+separate approvals.
 
 | App | Build | Archive SHA-256 |
 | --- | --- | --- |
 | PLANK Vision | [112.1](https://github.com/instinctual/plank/actions/runs/49079484947) | `68fd29ed790fba51e0a897a1a18bf0543e45df66f4104f15b1b15c0c655f9f79` |
 | PLANK AVP Relay | [74.1](https://github.com/instinctual/plank/actions/runs/49079488393) | `7594863b4a0a920d82e84be986e45deecd223f8b781a5323693a2d1672788be3` |
 
-**External TestFlight** · Apple received [Vision 64.1](https://github.com/instinctual/plank/actions/runs/48958901217)
-for beta review on 2026-12-12. Its last recorded state was
-`WAITING_FOR_BETA_REVIEW`. Vision 76.1 is eligible for a later review.
-Keep the pending submission in place and verify external access separately.
+**External TestFlight 1.7.5** · Both replacement uploads use
+[`94f42fce4f7cffe1393ac3f13c22552a2e5d4128`](https://github.com/instinctual/plank/commit/94f42fce4f7cffe1393ac3f13c22552a2e5d4128)
+on `main`, including PR #48. The previous internal-only uploads remain
+unchanged. Both new delivery receipts report `APP_STORE_ELIGIBLE` and
+`VALID`. App Store Connect confirmed assignment to each requested external
+group, automatic notification and `WAITING_FOR_BETA_REVIEW` on 2026-12-12.
+Verify approval and external access before announcing availability.
+
+| App | Build | Archive SHA-256 |
+| --- | --- | --- |
+| PLANK Vision | [115.1](https://github.com/instinctual/plank/actions/runs/49081855848) | `bf0ae964ad440fea37cd1579d2d975edb7356df45733289afed6f791151252bd` |
+| PLANK AVP Relay | [76.1](https://github.com/instinctual/plank/actions/runs/49081858195) | `60f092fe96baecbbd65895c626970e43e5fb5941af4d07b59868683e5ddc5496` |
+
+[Vision 64.1](https://github.com/instinctual/plank/actions/runs/48958901217)
+is a separate 1.7.2 review. It was still queued at the last check.
+For future uploads, [request external eligibility](docs/development/build/apple-native-builds.md#external-headset-testers)
+per app. The default remains internal only.
 
 [Linux relay 1.7.5](https://github.com/instinctual/plank/actions/runs/49078725300)
 passed clean installation and upgrade checks on Debian ARM64 and Ubuntu
@@ -292,8 +306,8 @@ Use the same clip and settings for both runs. The timestamps record when
 Quinn released its buffer references. Packing and discarding can both cause
 a release. For a paired analysis, use a Client that exports the per-frame
 [timing CSV](protocol/plank-transport/README.md#optional-packet-timing).
-The standard native apps still use the ordinary receiver. The two TestFlight
-builds above predate PR #48.
+The standard native apps still use the ordinary receiver. The first internal-only
+uploads predate PR #48. The external uploads include it.
 
 ## Shared build catalog
 
