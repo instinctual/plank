@@ -1,3 +1,9 @@
+## 1.7.7 — Connecting to a Mac
+
+### Client
+
+- If a Mac needs a moment to restore its display, PLANK waits and retries with your existing sign-in. You can cancel the wait.
+
 ## 1.7.6 — Wacom setup in PLANK Vision
 
 ### Client
