@@ -29,6 +29,10 @@ enum TabletManagementTests {
         let status = try TabletSetupStatus.decode(data, request: 3)
         precondition(status.tablets.count == 1 && !status.tablets[0].connected)
         precondition(!status.initialSetup && !status.canManage && status.hostname == "studio-relay")
+        precondition(status.needsHeadsetRecovery)
+        let unclaimed = fields.merging(["initialSetup": true]) { _, new in new }
+        let fresh = try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: unclaimed), request: 3)
+        precondition(!fresh.needsHeadsetRecovery && fresh.headsetAuthorized != true)
         precondition(status.enrollmentIdentity == nil && status.headsetAuthorized != true)
         precondition(status.captureActive == nil && status.captureBusy == nil)
         precondition(status.tcpPort == nil && status.networkAddresses == nil)

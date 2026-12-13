@@ -23,8 +23,8 @@ struct AVPRelayView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("PLANK AVP Relay").font(.title2.bold())
                 let info = Bundle.main.infoDictionary ?? [:]
+                Text(info["CFBundleDisplayName"] as? String ?? "PLANK AVP Relay").font(.title2.bold())
                 let version = info["CFBundleShortVersionString"] as? String ?? "unknown"
                 let build = info["CFBundleVersion"] as? String ?? "unknown"
                 let branch = info["PLANKBuildBranch"] as? String ?? "local"
@@ -154,6 +154,7 @@ struct AVPRelayView: View {
                 }
             }
             if setup.state.activity != .managingTablets && selectedTab != "plank" &&
+                !(selectedTab == "tablet" && setup.state.tabletSetupFailure != nil) &&
                 (selectedTab == "network" || !setup.message.isEmpty) {
               HStack(alignment: .top, spacing: 10) {
                 if setup.state.busy && !setup.state.connectionVerified { ProgressView().controlSize(.small) }
@@ -245,10 +246,22 @@ struct AVPRelayView: View {
     private var tabletPage: some View {
         VStack(alignment: .leading, spacing: 18) {
             LabeledContent("Relay", value: setup.state.address?.description ?? "")
-            Text("Connect a tablet by USB or pair it over Bluetooth. The relay saves this headset’s authorization once the tablet is verified.")
-            TabletCaptureStatusView(status: setup.tabletStatus)
-            Button("Set up a tablet") { setup.manageTablets() }
-                .buttonStyle(.borderedProminent).disabled(setup.state.busy)
+            if let reason = setup.state.tabletSetupFailure {
+                Label(reason, systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("tablet-setup-error")
+            } else {
+                Text("Connect a tablet by USB or pair it over Bluetooth. The relay saves this headset’s authorization once the tablet is verified.")
+                TabletCaptureStatusView(status: setup.tabletStatus)
+            }
+            HStack {
+                Button(setup.state.tabletSetupFailure == nil ? "Set up a tablet" : "Try Again") {
+                    setup.manageTablets()
+                }.buttonStyle(.borderedProminent)
+                if setup.state.tabletSetupFailure != nil {
+                    Button("Select Relay") { selectedTab = "relay" }
+                }
+            }.disabled(setup.state.busy)
         }
     }
 

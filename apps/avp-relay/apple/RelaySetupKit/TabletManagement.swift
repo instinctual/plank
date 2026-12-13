@@ -143,23 +143,19 @@ extension RelayPairingClient {
     /// The plaintext endpoint supplies only status and the public relay identity.
     /// All changes use Noise; a first-use session is restricted to tablet setup
     /// until the relay saves the initiating headset after tablet verification.
-    public func manageTablets(address: RelayAddress, privateKey: Data, relayKey: Data?,
-        onIdentity: (Data) throws -> Void, expectedIdentity: Data?,
+    func manageTablets(address: RelayAddress, privateKey: Data, relayKey: Data?,
+        bootstrap: TabletSetupStatus, onIdentity: (Data) throws -> Void,
         onAuthorized: (Data) throws -> Void,
         nextCommand: () -> (String, String?)?, onStatus: (TabletSetupStatus) -> Void,
         onProgress: @escaping (String) -> Void) async throws -> Bool {
         let wasAuthorized = relayKey != nil
-        let identity: Data
+        // Route selection already read this address's public status. Treat it
+        // only as an identity hint. The encrypted session must prove the key.
+        guard let identity = bootstrap.enrollmentIdentity else { throw RelaySetupError.protocolError }
         if let relayKey {
-            identity = relayKey
+            guard relayKey == identity else { throw RelaySetupError.identityChanged }
         } else {
-            let bootstrap = try await setupStatus(address, onProgress: onProgress)
-            guard let discovered = bootstrap.enrollmentIdentity else {
-                throw RelaySetupError.network("Update the relay package to use combined tablet and headset setup.")
-            }
-            if let expectedIdentity, expectedIdentity != discovered { throw RelaySetupError.identityChanged }
-            try onIdentity(discovered)
-            identity = discovered
+            try onIdentity(identity)
             onProgress(bootstrap.initialSetup ? "Opening secure tablet setup…" : "Restoring this headset’s saved authorization…")
         }
         guard privateKey.count == 32, identity.count == 32 else { throw RelaySetupError.invalidStoredKey }
@@ -173,7 +169,7 @@ extension RelayPairingClient {
         guard let codec else { throw RelaySetupError.protocolError }
         defer { pltr_client_link_destroy(codec) }
         guard pltr_client_link_enable_tablet_management(codec) == 0 else { throw RelaySetupError.protocolError }
-        var handshakeComplete = false
+        var awaitingVerification = false
         do {
             return try await bounded(socket: socket, seconds: 300) {
                 try await socket.connect()
@@ -183,11 +179,12 @@ extension RelayPairingClient {
                     throw RelaySetupError.protocolError
                 }
                 try await socket.send(Data(output.prefix(written)))
+                awaitingVerification = true
                 while pltr_client_link_peer_version(codec) == nil {
                     let frames = try await self.managementFrames(socket, codec: codec)
                     guard frames.isEmpty else { throw RelaySetupError.unexpectedMessage }
                 }
-                handshakeComplete = true
+                awaitingVerification = false
                 var reportedAuthorization = false
                 for request in 1...300 {
                     try Task.checkCancellation()
@@ -221,8 +218,10 @@ extension RelayPairingClient {
                 throw RelaySetupError.timedOut
             }
         } catch {
-            if !wasAuthorized && !handshakeComplete && !(error is CancellationError) {
-                throw RelaySetupError.network("Could not verify this headset with the relay. Retry the connection. If this is a replacement headset, reset ownership through SSH on the relay first.")
+            try Task.checkCancellation()
+            if !wasAuthorized && awaitingVerification && bootstrap.needsHeadsetRecovery &&
+               !(error is CancellationError) {
+                throw RelaySetupError.setupNotAuthorized
             }
             throw error
         }

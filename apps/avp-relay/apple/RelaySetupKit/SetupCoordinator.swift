@@ -148,8 +148,8 @@ public final class SetupCoordinator: ObservableObject {
     // tablet mutation when a setup session is interrupted.
     // No default: Bluetooth-only testing must not silently fall back to
     // automatic when a caller forgets to pass its captured preference.
-    func availableAddress(_ selected: RelayAddress, testTransport: RelayTestTransport,
-                                  onProgress: ((String) -> Void)? = nil) async throws -> RelayAddress {
+    func availableRelay(_ selected: RelayAddress, testTransport: RelayTestTransport)
+        async throws -> (address: RelayAddress, status: TabletSetupStatus) {
         let expected = try keys.setupRelayKey(selected) ?? selected.advertisedKey
         var failure: any Error = RelaySetupError.timedOut
         let candidates = try testTransport.candidates(networkRoutes.ordered(
@@ -158,13 +158,13 @@ public final class SetupCoordinator: ObservableObject {
             do {
                 let status = try await client.setupStatus(address) { [weak self] in
                     self?.message = $0
-                    onProgress?($0)
                 }
+                try Task.checkCancellation()
                 guard let key = status.enrollmentIdentity else { throw RelaySetupError.protocolError }
                 if let advertised = address.advertisedKey, key != advertised { throw RelaySetupError.identityChanged }
                 if let expected, key != expected { throw RelaySetupError.identityChanged }
                 if let saved = try keys.setupRelayKey(address), key != saved { throw RelaySetupError.identityChanged }
-                return address
+                return (address, status)
             } catch {
                 try Task.checkCancellation()
                 guard Self.transportFailure(error) else { throw error }

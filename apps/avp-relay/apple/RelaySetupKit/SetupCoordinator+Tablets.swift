@@ -16,13 +16,13 @@ extension SetupCoordinator {
                 try Task.checkCancellation()
                 // Commissioning may use any reachable route; this is not the
                 // transport-restricted test path.
-                let address = try await self.availableAddress(address, testTransport: .automatic)
+                let (address, bootstrap) = try await self.availableRelay(address, testTransport: .automatic)
+                guard self.state.operation == id else { return }
                 self.state.useAddress(address, operation: id)
                 let relayKey = try self.keys.relayKey(address)
                 let privateKey = try self.keys.clientKey()
                 let completedEnrollment = try await self.client.manageTablets(address: address, privateKey: privateKey, relayKey: relayKey,
-                    onIdentity: { key in try self.keys.rememberSetupRelay(key, address: address) },
-                    expectedIdentity: try self.keys.setupRelayKey(address),
+                    bootstrap: bootstrap, onIdentity: { key in try self.keys.rememberSetupRelay(key, address: address) },
                     onAuthorized: { [weak self] key in
                         guard let self, self.state.operation == id, !Task.isCancelled else { throw CancellationError() }
                         try self.keys.saveRelay(key, address: address)
@@ -125,7 +125,7 @@ extension SetupCoordinator {
             await self.networkRefresh.cancelAndWait()
             do {
                 try Task.checkCancellation()
-                let address = try await self.availableAddress(address, testTransport: transport)
+                let address = try await self.availableRelay(address, testTransport: transport).address
                 guard let relayKey = try self.keys.relayKey(address) else { throw RelaySetupError.invalidStoredKey }
                 let status = try await self.client.tabletStatus(address: address,
                     privateKey: self.keys.clientKey(), relayKey: relayKey)
