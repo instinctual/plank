@@ -231,12 +231,11 @@ extension PlankRelayKeys {
         }
     }
 
-    /// Upserts and selects a Relay whose drawing approval PLANK already holds.
+    /// Update a Relay whose drawing approval PLANK already holds.
     /// Callers only reach this when no desktop session is live.
     static func storeDrawingSelection(_ selection: PlankDrawingRouteSelection) {
         var registry = relayRegistry()
-        registry.register(selection)
-        _ = registry.request(.relay(selection.drawingIdentity), desktopSessionActive: false)
+        registry.addFromSetup(selection)
         saveRelayRegistry(registry)
     }
 
@@ -315,8 +314,7 @@ extension PlankRelayKeys {
 
 enum PlankDrawingHandoffState: Equatable {
     case idle
-    /// The pin is approved; the next desktop session verifies it and connects.
-    case ready(name: String, routeLabel: String)
+    case ready(name: String, selected: Bool)
     /// Declined during an active desktop session, offered after disconnect.
     case deferredUntilDisconnect(name: String)
     /// Routed to PLANK's existing explicit physical approval flow.
@@ -330,16 +328,16 @@ enum PlankDrawingHandoffState: Equatable {
         switch self {
         case .idle:
             ""
-        case let .ready(name, routeLabel):
-            "\(name) is registered and selected (\(routeLabel)). Start a desktop session to connect."
+        case let .ready(name, selected):
+            selected ? "\(name) is ready for your next session." : "\(name) is registered. Select it under Tablet Relay to use it."
         case let .deferredUntilDisconnect(name):
-            "A desktop session is active, so \(name) was not switched in. It will be used after you disconnect."
+            "Finish your desktop session to continue setting up \(name)."
         case let .needsApproval(name):
             "\(name) needs a one-time drawing approval on this headset before PLANK can use it."
         case let .identityChanged(name):
             "\(name) presented a different drawing identity. Nothing was saved and existing approvals were kept. Check the Relay in Relay Setup."
         case .migrationConflict:
-            "Two saved Relay approvals hold different identities. Nothing was changed. Use Relay Setup's Use in PLANK for the Relay this headset should draw with."
+            "Two saved approvals have different identities. Check the selected relay in PLANK AVP Relay."
         case let .refused(reason):
             "The Relay handoff link was refused (\(reason))."
         }
@@ -359,20 +357,41 @@ final class PlankRelayHandoffInbox: ObservableObject {
     /// registration sheet is shown exactly while this is pending.
     @Published private(set) var registration = PlankRelayRegistration()
     /// A picker change waiting for the live desktop session to end.
-    @Published private(set) var registry = PlankRelayKeys.relayRegistry()
+    @Published private(set) var registry = PlankRelayKeys.relayRegistry() {
+        didSet { if oldValue != registry { reportSavedRegistrations() } }
+    }
 
     private var gate = PlankDrawingHandoffGate()
     private var deferredDescriptor: PlankDrawingHandoffDescriptor?
     @Published private(set) var enrollmentStatus = ""
     private var pendingHandoffURL: URL?
+    private var automaticRequestID: String?
     private var setupRequest: DrawingRegistrationRequest?
     private var setupDeadline: ContinuousClock.Instant?
+    var awaitingSetup: Bool { setupRequest != nil && !registration.approving }
     private var enrollmentTask: Task<Void, Never>?
     private var currentDesktopSessionActive = false
+    private var successExpiry: Task<Void, Never>?
 
     init() {
         let conflicts = PlankRelayKeys.migrationConflictAccounts()
         if !conflicts.isEmpty { state = .migrationConflict(accounts: conflicts) }
+        else { reportSavedRegistrations() }
+    }
+
+    private func reportSavedRegistrations() {
+#if os(visionOS)
+        guard Bundle.main.object(forInfoDictionaryKey: "PLANKRegistrationAccessGroup") != nil else { return }
+        for relay in registry.relays {
+            let identity = relay.drawingIdentity
+            let account = PlankDrawingIdentityAccounts.identityAccount(identity)
+            guard let pin = try? PlankRelayKeys.read(account), pin.hexadecimalText == identity,
+                  let transport = DrawingRegistrationReceipt.Saved.Transport(rawValue: relay.transport.rawValue)
+            else { continue }
+            try? DrawingRegistrationReceipt.report(.init(identity: identity, transport: transport,
+                                                        selected: registry.selection == .relay(identity)))
+        }
+#endif
     }
 
     func receive(_ url: URL, desktopSessionActive: Bool) {
@@ -388,7 +407,8 @@ final class PlankRelayHandoffInbox: ObservableObject {
         case let .rejected(reason):
             state = .refused(reason: reason)
         case let .accepted(descriptor):
-            if setupRequest != nil || registration.approving { return }
+            checkForDeclinedRegistration()
+            if setupRequest != nil || registration.pending != nil { return }
             pendingHandoffURL = url
             evaluate(descriptor, desktopSessionActive: desktopSessionActive)
         }
@@ -431,11 +451,25 @@ final class PlankRelayHandoffInbox: ObservableObject {
 
     // MARK: One-time registration approval
 
+    /// A public URL alone can never cause an automatic return to Setup.
+    func continueFromSetup(open: @MainActor (URL) async -> Bool) async {
+        guard let id = automaticRequestID, registration.pending?.requestID == id else { return }
+        automaticRequestID = nil
+        await requestSetupRegistration(open: open)
+    }
+
+    func checkForDeclinedRegistration() {
+        guard let request = setupRequest, !registration.approving,
+              DrawingRegistrationReceipt.wasRemoved(request) else { return }
+        cancelRegistration()
+    }
+
     func requestSetupRegistration(open: @MainActor (URL) async -> Bool) async {
+        checkForDeclinedRegistration()
         if let request = setupRequest, let deadline = setupDeadline, ContinuousClock.now < deadline {
             // Reopen the same outstanding approval rather than manufacturing
             // another grant when the user returns to PLANK before finishing.
-            _ = await open(request.url())
+            if !(await open(request.url())) { enrollmentStatus = "Couldn’t open AVP Relay. Check that it’s installed." }
             return
         }
         guard !registration.approving, setupRequest == nil,
@@ -456,10 +490,8 @@ final class PlankRelayHandoffInbox: ObservableObject {
             try DrawingRegistrationReceipt.create(request)
             created = request
             setupRequest = request; setupDeadline = .now + .seconds(120)
-            enrollmentStatus = "Complete Allow PLANK in Relay Setup."
-            guard await open(request.url()) else {
-                throw DrawingRegistrationError.invalidRequest
-            }
+            enrollmentStatus = "Choose Allow PLANK Vision in AVP Relay."
+            guard await open(request.url()) else { throw DrawingRegistrationError.setupUnavailable }
             // A receipt/callback arriving after this deadline cannot create a
             // pin. This task owns no socket and no tablet capture.
             guard setupRequest == request, !registration.approving else { return }
@@ -468,7 +500,7 @@ final class PlankRelayHandoffInbox: ObservableObject {
                 guard !Task.isCancelled, let self, self.setupRequest == request else { return }
                 DrawingRegistrationReceipt.remove(request)
                 self.setupRequest = nil; self.setupDeadline = nil
-                self.enrollmentStatus = "Registration expired. Continue in Relay Setup to start again."
+                self.enrollmentStatus = "Registration expired. Try again when you’re ready."
             }
         } catch {
             if let request = created {
@@ -544,6 +576,7 @@ final class PlankRelayHandoffInbox: ObservableObject {
         enrollmentTask?.cancel()
         if let request = setupRequest { DrawingRegistrationReceipt.remove(request) }
         setupRequest = nil; setupDeadline = nil; enrollmentStatus = ""
+        automaticRequestID = nil
         registration.cancel()
         if registration.approving { return }
         if case .needsApproval = state { state = .idle }
@@ -564,14 +597,22 @@ final class PlankRelayHandoffInbox: ObservableObject {
         let environment = PlankRelayKeys.drawingTrustEnvironment(
             desktopSessionActive: desktopSessionActive
         )
-        switch gate.evaluate(descriptor, environment: environment) {
+        let intent = desktopSessionActive ? nil : pendingHandoffURL.flatMap {
+            DrawingRegistrationReceipt.consumeOffer($0)
+        }
+        switch gate.evaluate(descriptor, environment: environment, repair: intent == .repair) {
         case let .verifyThenConnect(selection):
-            // Register (upsert by identity) and select this exact Relay.
             PlankRelayKeys.storeDrawingSelection(selection)
             registry = PlankRelayKeys.relayRegistry()
+            pendingHandoffURL = nil
             state = .ready(name: registry.displayName(for: selection.drawingIdentity)
                                ?? selection.displayName,
-                           routeLabel: selection.routeLabel)
+                           selected: registry.selection == .relay(selection.drawingIdentity))
+            successExpiry?.cancel()
+            successExpiry = Task { [weak self] in
+                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+                if let self, case .ready = self.state { self.dismiss() }
+            }
         case .duplicateRequest:
             // Raise the existing presentation; no second confirmation and no
             // second connection attempt. A repeat is never proof of trust.
@@ -585,6 +626,8 @@ final class PlankRelayHandoffInbox: ObservableObject {
             // One transient registration sheet per link; a duplicate link or a
             // link during a running approval never opens a second one.
             if registration.offer(descriptor) {
+                automaticRequestID = intent == nil ? nil : descriptor.requestID
+                enrollmentStatus = ""
                 state = .needsApproval(name: descriptor.displayName)
             }
         }

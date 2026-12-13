@@ -511,7 +511,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
             return
         case .relay:
             guard let drawing = PlankRelayKeys.savedDrawingConnection(attempt: retryCount) else {
-                reportState("The selected Relay is not approved on this headset. Open Relay Setup and choose Use in PLANK.")
+                reportState("This relay needs approval. Check the PLANK tab in AVP Relay.")
                 reportLink(.failed)
                 return
             }

@@ -34,6 +34,20 @@ enum DrawingRegistrationTests {
             refused("bounded canonical handoff envelope") { _ = try DrawingRegistrationRequest(requestID: request.requestID, clientIdentity: request.clientIdentity, handoff: handoff) }
         }
         let now = Date(timeIntervalSince1970: 1_000)
+        let offer = DrawingRegistrationReceipt.Offer(url: request.handoffURL, intent: .register, now: now)
+        check(offer.matches(request.handoffURL, now: now.addingTimeInterval(119)), "matching Setup offer")
+        check(!offer.matches(request.handoffURL, now: now.addingTimeInterval(120)), "expired offer")
+        check(!offer.matches(request.handoffURL, now: now.addingTimeInterval(-10)), "implausible future offer")
+        check(!offer.matches(request.url(), now: now), "another URL cannot open Setup automatically")
+        check(!offer.matches(URL(string: request.handoffURL.absoluteString + "A")!, now: now),
+              "changed handoff cannot reuse an offer")
+        let summary = DrawingRegistrationReceipt.Saved(identity: request.clientIdentity, transport: .bluetooth, selected: false)
+        let encoded = try JSONEncoder().encode(summary)
+        check(try JSONDecoder().decode(DrawingRegistrationReceipt.Saved.self, from: encoded) == summary,
+              "display-only status survives relaunch")
+        refused("saved status cannot approve a pending request") {
+            _ = try JSONDecoder().decode(DrawingRegistrationReceipt.Record.self, from: encoded)
+        }
         func record(approved: Bool, expiry: TimeInterval = 120, id: String? = nil,
                     client: String? = nil, handoff: String? = nil, version: Int = 1) -> DrawingRegistrationReceipt.Record {
             .init(version: version, requestID: id ?? request.requestID, clientIdentity: client ?? request.clientIdentity,

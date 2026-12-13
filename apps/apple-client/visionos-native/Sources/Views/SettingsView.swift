@@ -124,13 +124,13 @@ struct SettingsView: View {
             switch setupLaunch {
             case .idle:
                 if !relayHandoff.registry.hasPickerChoices {
-                    Text("Select your relay in PLANK AVP Relay, then choose Use in PLANK.")
+                    Text("Select a relay and pair your tablet in PLANK AVP Relay.")
                         .foregroundStyle(.secondary)
                 }
             case .opening:
                 ProgressView("Opening PLANK AVP Relay…")
             case .requested:
-                Text("Continue in PLANK AVP Relay and choose Use in PLANK. If you can’t see its window, open it from Home View.")
+                Text("Finish setup in PLANK AVP Relay. If its window isn’t visible, open it from Home View.")
             case .failed:
                 Label("Couldn’t open PLANK AVP Relay. Check that it’s installed, then open it from Home View.",
                       systemImage: "exclamationmark.triangle")
@@ -170,7 +170,7 @@ struct SettingsView: View {
                         Text(client.tabletPreflightSummary)
                     }
                     if let relay = relayHandoff.registry.activeRelay, relay.bluetoothIdentifier == nil {
-                        Text("To add Bluetooth drawing, open this Relay over Bluetooth in Relay Setup and choose Use in PLANK.")
+                        Text("To add Bluetooth drawing, select this relay over Bluetooth in AVP Relay and refresh the connection in the PLANK tab.")
                     }
                     Text("The workstation connection still uses the headset’s network. Discovery, tablet setup and connection tests are in Relay Setup.")
                 }
@@ -222,7 +222,9 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(relayHandoff.state.message)
                 .font(.footnote)
-            if case .migrationConflict = relayHandoff.state {
+            if case .ready = relayHandoff.state {
+                EmptyView()
+            } else if case .migrationConflict = relayHandoff.state {
                 EmptyView()
             } else {
                 Button("Dismiss") { relayHandoff.dismiss() }

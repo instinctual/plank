@@ -17,9 +17,14 @@ enum SetupPreview {
             if page.hasPrefix("test-") {
                 content = AnyView(VStack(alignment: .leading, spacing: 20) {
                     Text("Your tablet relay").font(.largeTitle.bold())
-                    RelayTestTransportPicker(selection: .constant(page == "test-automatic" ? .automatic : .bluetoothOnly), busy: page == "test-busy")
                     LabeledContent("Relay", value: "plank-avp-relay-02")
-                    Button(page == "test-busy" ? "Stop Testing" : "Test Tablet") {}.buttonStyle(.borderedProminent)
+                    HStack {
+                        Button(page == "test-busy" ? "Stop Testing" : "Test Tablet") {}.buttonStyle(.borderedProminent)
+                        if page != "test-busy" { Button("Manage Tablets") {} }
+                    }
+                    DisclosureGroup("Tests and Diagnostics", isExpanded: .constant(true)) {
+                        RelayTestTransportPicker(selection: .constant(page == "test-automatic" ? .automatic : .bluetoothOnly), busy: page == "test-busy")
+                    }
                     Spacer()
                 }.padding(30))
             } else if page.hasPrefix("wifi-") {

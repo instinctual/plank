@@ -62,7 +62,7 @@ capture worker. Raw HID and reverse workstation control semantics are unchanged.
 ## Candidate qualification
 
 Source checks and signed app builds precede one live pass: Setup over Bluetooth,
-Use in PLANK, Bluetooth drawing and reconnect, Network drawing, then Automatic
+one-time Vision approval, Bluetooth drawing and reconnect, Network drawing, then Automatic
 with an unavailable network route. No new Host package is required. Complete
 package rebuilding with the final published raw pin and live migration remain
 separate from the development file installation. Existing package CI results do

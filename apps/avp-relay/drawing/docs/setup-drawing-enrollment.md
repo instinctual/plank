@@ -7,12 +7,15 @@ The frozen `plank-drawing-handoff-v1+r3` contract and fixtures are unchanged.
 
 ## Journey and trust
 
-1. Setup stops its preview and hands its existing public drawing descriptor to
-   PLANK. A known drawing identity follows the existing registered-Relay flow.
+1. After pairing, Setup releases management, checks the tablet as its
+   authenticated owner and opens Vision with the public drawing descriptor.
+   A protected, single-use digest of the exact link allows Vision to return
+   the request automatically within 120 seconds. It grants no drawing access.
+   A saved registration skips the request unless the user requests repair.
 2. For a new identity, PLANK creates a random 128-bit enrollment request and a
    pending public receipt in the dedicated shared Keychain group. It sends the
    request, its public key and the unchanged descriptor to Setup by app link.
-3. Setup requires that exact pending receipt. The user chooses **Allow PLANK**.
+3. Setup requires that exact pending receipt. The user chooses **Allow PLANK Vision**.
    Setup verifies its selected management identity with its existing pin and
    obtains fresh authenticated status showing the requested drawing identity.
    Setup then prepares one enrollment grant through that authenticated session.
@@ -105,7 +108,7 @@ and one absolute deadline. Shared app checks cover exact links, receipt state,
 expiry and binding; original handoff and picker checks remain active.
 
 Signed builds and source checks do not establish live Keychain sharing or user
-acceptance. Qualification needs first-time **Use in PLANK → Continue in Relay
-Setup → Allow PLANK**, drawing and reconnect without ExpressKeys, plus cancel
+acceptance. Qualification needs first-time **Allow PLANK Vision**,
+drawing and reconnect without ExpressKeys, plus cancel
 without changing the existing selection. Preserve existing pairing and pins;
 do not reset the working installation to manufacture a first-time test.

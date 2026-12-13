@@ -5,6 +5,7 @@ extension SetupCoordinator {
     public func manageTablets() {
         guard let address = state.address, let id = state.beginTabletSetup() else { return }
         clearTabletStatus()
+        finishingTabletSetup = nil
         tabletCommand = nil
         tabletCommandPending = false
         message = "Checking the relay’s saved tablets…"
@@ -51,11 +52,24 @@ extension SetupCoordinator {
                 guard self.state.finishTabletSetup(id) else { return }
                 self.task = nil
                 self.tabletCommandPending = false
-                if completedEnrollment { self.startReadings() }
+                if completedEnrollment {
+                    // The bootstrap session can pair a tablet but cannot
+                    // supply drawing routes. Reopen as the verified owner.
+                    self.refreshTabletStatus(afterSelection: true)
+                }
                 return
             } catch is CancellationError {
                 guard self.state.operation == id else { return }
                 _ = self.state.finishTabletSetup(id)
+                if self.finishingTabletSetup == id && self.state.hasTrust {
+                    self.finishingTabletSetup = nil
+                    self.task = nil
+                    self.tabletCommandPending = false
+                    // Done on a previously authorized headset may follow adding
+                    // its first tablet. Fetch fresh routes after releasing it.
+                    self.refreshTabletStatus(afterSelection: true)
+                    return
+                }
                 self.message = "Tablet setup closed. Saved pairings are retained."
             } catch {
                 guard self.state.operation == id else { return }
@@ -83,19 +97,20 @@ extension SetupCoordinator {
 
     public func finishTabletSetup() {
         guard state.activity == .managingTablets else { return }
+        finishingTabletSetup = state.operation
         message = "Closing tablet setup…"
         task?.cancel()
     }
 
-    public func refreshTabletStatus() {
-        refreshTabletStatus(reportAuthorization: false)
+    public func refreshTabletStatus(afterSelection: Bool = false) {
+        refreshTabletStatus(reportAuthorization: false, afterSelection: afterSelection)
     }
 
     public func checkAuthorization() {
         refreshTabletStatus(reportAuthorization: true)
     }
 
-    private func refreshTabletStatus(reportAuthorization: Bool) {
+    private func refreshTabletStatus(reportAuthorization: Bool, afterSelection: Bool = false) {
         guard let address = state.address, let id = state.beginCheck() else { return }
         let transport = reportAuthorization ? testTransport : .automatic
         if !reportAuthorization {
@@ -132,9 +147,8 @@ extension SetupCoordinator {
                         self.message = "The relay confirms this headset is authorized over \(address.transportName)."
                         self.authorizationDiagnostic = .passed(self.message)
                     } else {
-                        self.message = status.captureBusy == true ? TabletSetupStatus.captureBusyGuidance :
-                            status.canStartReadings ? "Tablet found. Choose Test Tablet to check its input." :
-                                "Connect a USB tablet, or pair and select a Bluetooth tablet before testing."
+                        self.message = ""
+                        if afterSelection { self.offerVisionRegistration() }
                     }
                 }
             } catch {

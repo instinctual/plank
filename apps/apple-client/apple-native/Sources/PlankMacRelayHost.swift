@@ -391,7 +391,7 @@ final class MacRelayPeer: @unchecked Sendable {
         }
         if authorized {
             object["usbTablets"] = MacRelayUSBTablet.records(inventory())
-            object["message"] = "USB tablet presence is reported without capture. Use in PLANK to test drawing; Setup preview is not provided by this Mac Relay."
+            object["message"] = "USB tablet detected. Test drawing in PLANK Vision. The Mac relay has no tablet preview."
             // Keep attached/captureActive false: Setup does not capture this
             // tablet for decoded preview. USB presence is a separate inventory.
             object["drawingHandoff"] = routes.isEmpty ? ["supported":true,"state":"unavailable","reason":"routes.unavailable"] :

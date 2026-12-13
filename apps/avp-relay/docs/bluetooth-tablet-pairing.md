@@ -1,8 +1,8 @@
 # Headless Bluetooth tablet pairing
 
-Starting with app build 12 and relay package revision 14, setup is one flow:
+The headset app guides you through setup.
 **discover the relay → pair or reconnect the tablet → automatic headset
-ownership → live readings**. No separate tablet-button confirmation is needed.
+ownership → Vision approval**. No separate tablet-button confirmation is needed.
 
 ## Pair using the headset app
 
@@ -14,7 +14,8 @@ ownership → live readings**. No separate tablet-button confirmation is needed.
    not verification. A retained saved tablet can instead be selected with
    **Connect** or **Use this tablet**.
 4. Successful verification saves the headset that initiated this encrypted
-   setup session. The app saves the relay identity and starts live readings.
+   setup session. The app saves the relay identity.
+5. Choose **Allow PLANK Vision** on first use. **Test Tablet** remains optional.
 
 On an owned relay, **Manage tablets** adds, connects, selects or removes tablets.
 Stop live readings first. Removing a tablet requires confirmation and removes

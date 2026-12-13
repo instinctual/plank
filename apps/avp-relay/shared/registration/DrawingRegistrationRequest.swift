@@ -57,12 +57,13 @@ public struct DrawingRegistrationRequest: Equatable, Sendable {
     }
 }
 public enum DrawingRegistrationError: Error, LocalizedError {
-    case invalidRequest, wrongRelay, expired
+    case invalidRequest, wrongRelay, expired, setupUnavailable
     public var errorDescription: String? {
         switch self {
         case .invalidRequest: "The PLANK registration request is invalid. Nothing was approved."
         case .wrongRelay: "Select and authorize the requested Relay in Setup before registering it with PLANK."
-        case .expired: "Registration expired or was canceled. Start again from Use in PLANK."
+        case .expired: "Registration expired or was canceled. Try again in the PLANK tab of AVP Relay."
+        case .setupUnavailable: "Couldn’t open PLANK AVP Relay. Check that it’s installed and try again."
         }
     }
 }

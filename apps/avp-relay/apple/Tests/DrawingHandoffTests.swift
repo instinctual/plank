@@ -484,7 +484,7 @@ enum DrawingHandoffTests {
             fail("ready outcome")
         }
         let idle = DrawingHandoffAction(outcome: .handoffReady(descriptor), activity: .paired, busy: false)
-        check(idle.available && idle.reason == nil, "a ready descriptor offers Use in PLANK")
+        check(idle.available && idle.reason == nil, "a ready descriptor offers Vision registration")
         check(!idle.mustStopTabletTest, "nothing to stop when no test is running")
         check(idle.routes.count == descriptor.routes.count, "the offered routes are the descriptor's")
         check(idle.routes.allSatisfy { !$0.label.contains("Bluetooth") },
@@ -575,11 +575,11 @@ enum DrawingHandoffTests {
         check(!setup.handoffAction.available, "an unconfirmed management identity offers no handoff")
         check(setup.handoffAction.reason == "authorization.required", "unconfirmed reason")
         setup.acceptTabletStatus(status, relayKey: managementKey)
-        check(setup.handoffAction.available, "a confirmed ready status offers Use in PLANK")
+        check(setup.handoffAction.available, "a confirmed ready status offers Vision registration")
 
         let trusted = setup.state.hasTrust
         opened = []
-        await setup.useInPLANK { url in
+        await setup.openVision { url in
             Self.opened.append(url)
             return false
         }
@@ -588,12 +588,11 @@ enum DrawingHandoffTests {
             "\(DrawingHandoff.scheme)://\(DrawingHandoff.host)\(DrawingHandoff.path)?\(DrawingHandoff.parameter)="),
             "the launch used the registered app link")
         guard let fallback = setup.handoffFallback else { fail("a failed launch must explain itself") }
-        // Relays are added to PLANK only through Use in PLANK, so a failed
-        // launch never invites manual address entry in PLANK.
+        // A failed launch never invites manual address entry in PLANK.
         for route in descriptor.routes {
             check(!fallback.contains(route.endpoint), "the fallback offers no manual address")
         }
-        check(fallback.contains("Use in PLANK"), "the fallback names the retry action")
+        check(fallback.contains("try again"), "the fallback explains recovery")
         check(!fallback.contains(managementHex), "a fallback never shows an identity")
         guard case .handoffReady = setup.tabletStatus?.drawingHandoff else {
             fail("a failed launch leaves handoffReady unchanged")
@@ -604,9 +603,30 @@ enum DrawingHandoffTests {
         check(setup.tabletTest.count == 0 && setup.tabletTest.latest == nil,
             "a failed launch retains no capture")
 
-        await setup.useInPLANK { _ in true }
+        await setup.openVision { _ in true }
         check(setup.handoffFallback == nil, "a successful launch clears the fallback")
-        check(setup.message.contains("PLANK"), "a successful launch says what happened")
+        check(setup.visionRegistration == nil, "launch alone never claims registration")
+        let address = RelayAddress(bluetoothIdentifier: UUID(), name: "Relay")
+        check(setup.state.selectRelay(address, trusted: true), "select relay")
+        setup.offerVisionRegistration()
+        check(setup.automaticRegistration == nil, "a saved key alone does not initiate registration")
+        let operation = setup.state.beginTabletSetup()!
+        setup.state.updateTabletAvailability(true, operation: operation)
+        setup.offerVisionRegistration()
+        check(setup.automaticRegistration == nil, "no handoff before management releases the tablet")
+        check(setup.state.finishTabletSetup(operation), "management released")
+        setup.offerVisionRegistration()
+        guard let first = setup.automaticRegistration else { fail("no automatic registration after pairing") }
+        check(setup.takeRegistrationOffer(first), "offer delivered")
+        check(!setup.takeRegistrationOffer(first), "the same offer cannot launch twice")
+        setup.visionRegistration = .init(identity: descriptor.drawingIdentity, transport: .automatic, selected: true)
+        setup.offerVisionRegistration()
+        check(setup.automaticRegistration == nil, "a saved registration does not reopen Vision")
+        setup.visionRegistration = nil
+        setup.offerVisionRegistration()
+        let stale = setup.automaticRegistration!
+        setup.acceptTabletStatus(status, relayKey: nil)
+        check(!setup.takeRegistrationOffer(stale), "a stale offer cannot outlive the selected identity")
         // A later status without a confirmed identity withdraws the offer, and
         // clearing the status withdraws it too.
         setup.clearTabletStatus()
@@ -640,7 +660,7 @@ enum DrawingHandoffTests {
         actionPolicy()
         releaseTransition()
         await coordinator()
-        print("PASS: status descriptor entry point, three outcomes, app link and Use in PLANK gating")
+        print("PASS: status descriptor entry point, three outcomes, app link and Vision registration gating")
     }
 
     static func manifestBytes() -> Data {

@@ -116,6 +116,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "visionOS")
     # Export the approved PNG artwork over an opaque background as 1024px
     # visionOS layers using the build Mac's native AppKit.
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets/PlankFigurine.imageset/Contents.json"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Assets.xcassets/PlankFigurine.imageset/PlankFigurine.svg"
         "${CMAKE_CURRENT_SOURCE_DIR}/Artwork/plank-avp-relay-icon.png"
         "${CMAKE_CURRENT_SOURCE_DIR}/Artwork/back.svg"
         "${RELAY_ROOT}/scripts/render-avp-relay-icon.swift")

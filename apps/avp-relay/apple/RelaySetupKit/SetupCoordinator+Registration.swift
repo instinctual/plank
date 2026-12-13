@@ -2,6 +2,37 @@
 import Foundation
 
 extension SetupCoordinator {
+    var drawingIdentity: String? {
+        guard handoffManagementIdentity != nil,
+              case let .handoffReady(descriptor)? = tabletStatus?.drawingHandoff else { return nil }
+        return descriptor.drawingIdentity
+    }
+
+    public func refreshVisionRegistration() {
+        visionRegistration = drawingIdentity.flatMap { DrawingRegistrationReceipt.saved(for: $0) }
+    }
+
+    private var canOfferRegistration: Bool {
+        // The native Mac relay can advertise a USB tablet without supporting
+        // Setup's live preview. That tablet is still eligible for drawing.
+        state.hasTrust && (state.hasTablet || tabletStatus?.activeUSBTablet != nil) &&
+        tabletStatus?.captureBusy != true && !state.busy && !openingVision &&
+        visionRegistration == nil && handoffAction.available
+    }
+
+    // Only completed setup or deliberate selection of a saved relay arrives
+    // here. Diagnostic polls and scene changes never reopen Vision.
+    func offerVisionRegistration() {
+        guard canOfferRegistration, automaticRegistration == nil else { return }
+        automaticRegistration = UUID()
+    }
+
+    public func takeRegistrationOffer(_ id: UUID) -> Bool {
+        guard automaticRegistration == id else { return false }
+        automaticRegistration = nil
+        return canOfferRegistration
+    }
+
     private var drawingDescriptor: DrawingDescriptor? {
         guard let management = handoffManagementIdentity,
               case let .handoffReady(raw)? = tabletStatus?.drawingHandoff else { return nil }
@@ -37,16 +68,18 @@ extension SetupCoordinator {
     /// finish releasing before the link is opened. A launch that does not
     /// succeed changes nothing: no capture is retained, no pairing is reset and
     /// the ready outcome stands, so the user can simply try again.
-    public func useInPLANK(open: @MainActor (URL) async -> Bool) async {
-        guard handoffAction.available, let identity = handoffManagementIdentity, let status = tabletStatus,
+    public func openVision(repair: Bool = false, open: @MainActor (URL) async -> Bool) async {
+        guard !openingVision, handoffAction.available, let identity = handoffManagementIdentity, let status = tabletStatus,
               let descriptor = drawingDescriptor else { return }
+        openingVision = true
+        defer { openingVision = false }
         handoffFallback = nil
         if state.activity == .observing || state.activity == .stoppingObservation {
             message = "Stopping the tablet test before handing off to PLANK…"
             stopTesting()
             await task?.value
             guard !state.busy else {
-                handoffFallback = "The tablet test is still stopping. Run Use in PLANK again in a moment."
+                handoffFallback = "The tablet test is still stopping. Try again in a moment."
                 return
             }
         }
@@ -63,15 +96,23 @@ extension SetupCoordinator {
             handoffFallback = "This relay’s drawing endpoint could not be put into a PLANK link, so nothing was handed off."
             return
         }
-        message = "Opening PLANK with this relay’s drawing endpoint…"
+        // A signed Setup offer lets Vision return a pending request automatically.
+        // The approval sheet and the relay's drawing proof are still mandatory.
+        do {
+            try DrawingRegistrationReceipt.offer(link.url, intent: repair ? .repair : .register)
+        } catch {
+            #if os(visionOS)
+            handoffFallback = "Couldn’t start registration. Check that both PLANK apps are installed and updated."
+            return
+            #endif
+        }
         let opened = await open(link.url)
         guard handoffManagementIdentity == identity, drawingDescriptor == descriptor else { return }
         guard opened else {
-            handoffFallback = "PLANK did not open. Install or open PLANK on this headset, then run Use in PLANK again. Relays are added to PLANK only from here."
-            message = "PLANK did not open. This relay is still set up and nothing changed."
+            _ = DrawingRegistrationReceipt.consumeOffer(link.url)
+            handoffFallback = "PLANK Vision didn’t open. Check that it’s installed and try again."
             return
         }
-        message = "PLANK was opened with this relay. First-time drawing registration returns here for your approval."
     }
 
     public func registerPLANK(_ inbox: DrawingEnrollmentInbox,
@@ -137,11 +178,10 @@ extension SetupCoordinator {
                 _ = self.state.succeed(operation)
                 inbox.message = "Opening PLANK to verify its drawing connection…"
                 guard await open(request.url(reply: true)) else {
-                    throw RelaySetupError.rejected("PLANK did not open. Registration was canceled; try again from Use in PLANK.")
+                    throw RelaySetupError.rejected("PLANK Vision didn’t open. Retry registration in the PLANK tab.")
                 }
                 inbox.busy = false
                 inbox.dismiss(removeReceipt: false)
-                self.message = "PLANK is verifying this Relay. No tablet button sequence is needed."
             } catch {
                 // Revocation runs even if this operation was canceled. It is
                 // authenticated and bounded; expiry remains the safety net if

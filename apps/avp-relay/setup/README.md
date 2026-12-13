@@ -14,24 +14,21 @@ the list every three seconds and expires unreachable entries after eight
 seconds. Replaced services must pass a fresh check. Bluetooth entries expire five seconds after the last advertisement.
 These are expiry bounds, not a fixed startup delay. Saved credentials are retained for reconnection, but offline
 saved relays are not listed. There are no Local or Simulation tabs.
-Connection Diagnostics is a permanent section on the main Tablet page; it is
-not repeated inside Manage Tablets. Test progress,
-success and failure stay beside their buttons; running a test does not replace
-the page or hide its result. Check Headset Authorization reads the relay's
-explicit saved approval over the authenticated connection. It never treats a
-successful handshake alone as approval. Recovery instructions are in the same
-section; there is no separate Headset Authorization section.
-Synthetic readout fixtures exist only in the separate offscreen preview executable.
-The shipping app supports encrypted TCP and Bluetooth connections.
 
-The tab order is **Select Relay → Tablet → Network**. Select Relay opens
-first with its own antenna icon; Tablet and Network are disabled until a relay
-is selected. Switching tabs retains the selection. Network identifies the
-selected relay and requires tablet setup authorization before showing controls.
+The app has four tabs.
+
+- **Select Relay** finds a nearby relay over Bluetooth or the network.
+- **Tablet** pairs and manages tablets. **Test Tablet** is optional.
+  Expand **Tests and Diagnostics** for connection tests and headset authorization.
+- **Network** manages USB networking and Wi-Fi after headset authorization.
+- **PLANK** shows the saved Vision registration, drawing preference and
+  available routes. Expand **Connection Details** to inspect addresses,
+  refresh routes or repair registration.
+
 Unknown Wi-Fi status is never rendered as an off switch, and an unknown USB
 mode is not presented as a selected configuration.
 
-Leaving Tablet for Select Relay or Network automatically stops an active or
+Leaving Tablet automatically stops an active or
 connecting tablet test. The destination waits for its connection to close
 before relay selection or network refresh becomes available. The same path handles
 **Stop Testing**, including a test still connecting. Returning to Tablet does
@@ -257,19 +254,15 @@ path. Its source remains in Git history at `606d5bd`.
 
 ## PLANK boundary and connection labels
 
-Setup owns discovery, tablet setup, authorization, network configuration and
-testing; PLANK only selects a registered Relay. **Use in PLANK** registers this
-Relay in PLANK; a failed launch never suggests adding it by address in PLANK.
-Vision's **Open PLANK AVP Relay** button sends `plank-relay-setup://open`.
-This link only opens the setup screen. It keeps the current selection,
-never approves a relay and leaves active tests alone.
-Four connections are labelled separately and from
-evidence: **Setup connection** (last verified management exchange; Connected
-only while an operation runs on it), **Tablet → Relay** (USB or Bluetooth),
-**Preview transport** (the link that delivered the samples; the requested
-transport is shown separately) and **PLANK drawing connection** (PLANK's own
-network link). Completed diagnostics read **Last connection test** or **Last
-authorization check** with their transport and time.
+Setup manages the tablet. PLANK Vision owns the drawing connection.
+**Open PLANK AVP Relay** in Vision opens the PLANK tab for a configured
+relay, or the appropriate selection or pairing page for a new one. Opening
+Setup alone never grants access or interrupts a test.
+
+**Tablet → Relay** shows the tablet’s USB or Bluetooth link. **Setup
+connection** shows the last verified management exchange. The test sheet
+reports the transport that actually delivered pen samples. The PLANK tab
+shows Vision’s saved preference. Only Vision reports a live drawing connection.
 
 ## Saved pairing
 
@@ -337,8 +330,8 @@ not evidence about gaze/pinch, headset behavior or Bluetooth hardware.
 
 ## Direct headset testing
 
-During transport qualification the Tablet page has a **Relay → Headset
-connection** selector: Automatic or Bluetooth only. It applies to tablet test
+Under **Tablet → Tests and Diagnostics**, set **Test connection** to
+Automatic or Bluetooth only. It applies to tablet test
 preflight/readings/retries, Test Relay Connection and Check Headset Authorization.
 Bluetooth-only fails if the selected relay has no Bluetooth route; it never
 falls back to TCP. Selection is saved locally and locked while an operation is
@@ -412,7 +405,7 @@ See `docs/visionos-tablet-setup.plan` for the subsequent daemon/Bluetooth work.
 Select the relay hostname to view its tablet setup status. On an unconfigured
 relay, **Find tablets to pair** starts bounded discovery; select the intended
 tablet in pairing mode. Linux verifies the bond and input capabilities, saves
-the initiating headset and allows the app to start readings. An approved
+the initiating headset and starts Vision registration. An approved
 headset can stop readings and use **Manage tablets** to reconnect, select or
 remove saved tablets. Sleeping tablets remain saved.
 
@@ -423,9 +416,10 @@ in [the tablet enrollment guide](../docs/bluetooth-tablet-pairing.md).
 
 ## Register a drawing relay with PLANK
 
-After authorization and a tablet test, stop the test and select **Use in PLANK**.
-Setup shows its verified control connection separately from the tablet link
-and PLANK drawing connection. The matching Client offers Automatic, Bluetooth,
-or Network for each registered relay. For first-time registration, continue in
-Setup and choose **Allow PLANK**; no tablet button sequence is required. See [the handoff guide](../docs/plank-drawing-handoff.md)
-for the required raw service and Client versions, trust boundary and acceptance pass.
+After pairing, choose **Allow PLANK Vision** once. Vision verifies the
+drawing connection and saves the approval. Open the PLANK tab to check
+registration or retry if Vision was unavailable. A paired tablet can
+reconnect without repeating setup.
+
+See the [handoff guide](../docs/plank-drawing-handoff.md) for registration
+checks and how to refresh a connection.

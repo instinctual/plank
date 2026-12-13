@@ -22,6 +22,9 @@ public final class DrawingEnrollmentInbox: ObservableObject {
         guard url.host == "enroll" else { return } // Existing launch-only links stay inert.
         do {
             let incoming = try DrawingRegistrationRequest.parse(url)
+            if let request, !busy, !live || DrawingRegistrationReceipt.wasRemoved(request) {
+                dismiss()
+            }
             if incoming == request { return } // Reopening the pending sheet is not a new approval.
             guard !busy, request == nil, seen.count < 256 else { throw DrawingRegistrationError.invalidRequest }
             guard !seen.contains(incoming.requestID) else { throw DrawingRegistrationError.expired }
@@ -29,7 +32,7 @@ public final class DrawingEnrollmentInbox: ObservableObject {
             let target = try DrawingHandoff.registrationTarget(incoming)
             seen.insert(incoming.requestID)
             request = incoming; self.target = target; received = .now
-            message = "Register this Relay for drawing in PLANK? No tablet button sequence is needed."
+            message = ""
         } catch { message = error.localizedDescription }
     }
     public var live: Bool {

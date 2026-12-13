@@ -2,19 +2,22 @@
 
 ## Operator flow
 
-Use PLANK AVP Relay to discover, authorize and configure a relay. Test the
-pen, stop the test, then choose **Use in PLANK**. Setup stops and awaits any
-remaining preview before opening PLANK, releasing the shared capture lease.
+1. In PLANK AVP Relay, select a relay and pair a tablet. Testing the pen is optional.
+2. When prompted, choose **Allow PLANK Vision**. Vision verifies the relay and
+   saves its drawing approval. The first registered relay is selected automatically.
+3. Open a PLANK desktop. Future sessions use the saved registration.
 
-For a new drawing identity, PLANK offers **Continue in Relay Setup**. Choose
-**Allow PLANK** in Setup; PLANK then verifies the drawing connection and saves
-its own approval. This requires no tablet-specific ExpressKey gesture. An
-already approved relay can be selected without repeating registration.
+The PLANK tab shows the registration saved by Vision. If Vision was unavailable,
+choose **Register PLANK Vision** there. Use **Connection Details → Register Again**
+only to renew a lost approval. A failed attempt leaves existing approvals intact.
+Registering another relay keeps the current selection, including **Off**.
+An active desktop defers changes until disconnect.
 
 PLANK Vision offers Automatic, Bluetooth or Network for each registered relay.
 Automatic tries saved network routes and then Bluetooth. Explicit Bluetooth
 and Network selections do not fall back to the other transport. To add a
-Bluetooth route, open the relay over Bluetooth in Setup and choose Use in PLANK.
+Bluetooth route, open the relay over Bluetooth in Setup and choose
+**PLANK → Connection Details → Refresh Connection**.
 A Bluetooth-only handoff can work without a relay network address.
 
 The labels distinguish three links:
@@ -43,7 +46,8 @@ the desktop. Verify the installed Client on the headset after each migration.
 Both signed apps need the same permitted
 `la.instinctual.PLANK.DrawingRegistration` Keychain access group. Setup retains
 `la.instinctual.PLANK.AVPrelay` and its existing private pairing namespace.
-The shared group contains public registration receipts only. Private keys
+The shared group carries a short-lived offer digest, approval receipts and
+display-only registration status. Private keys
 remain in the original app-local groups. Updates do not reset current approvals.
 
 ## Trust and transport boundaries

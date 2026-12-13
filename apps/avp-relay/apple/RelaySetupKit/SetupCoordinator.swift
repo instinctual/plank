@@ -30,6 +30,9 @@ public final class SetupCoordinator: ObservableObject {
     /// Shown only after a PLANK launch could not be completed. Public
     /// endpoint metadata the user can act on; never a credential.
     @Published public internal(set) var handoffFallback: String?
+    @Published public internal(set) var visionRegistration: DrawingRegistrationReceipt.Saved?
+    @Published public internal(set) var automaticRegistration: UUID?
+    @Published public internal(set) var openingVision = false
     @Published public internal(set) var tabletCommandPending = false
     @Published public internal(set) var relayIdentityChanged = false
     @Published public internal(set) var networkStatus: RelayNetworkStatus?
@@ -53,6 +56,7 @@ public final class SetupCoordinator: ObservableObject {
     var networkRoutes = RelayControlRoutes()
     var wifiListsNeedRefresh = true
     var tabletCommand: (String, String?)?
+    var finishingTabletSetup: UUID?
     var handoffManagementIdentity: Data?
 
     public init() {}
@@ -84,16 +88,23 @@ public final class SetupCoordinator: ObservableObject {
     /// for one another, so this is kept separate from the drawing identity the
     /// descriptor names (contract §10.3).
     func acceptTabletStatus(_ status: TabletSetupStatus, relayKey: Data? = nil) {
+        let previous = drawingIdentity
         tabletStatus = status
         handoffManagementIdentity = status.headsetAuthorized == true && status.enrollmentIdentity != nil
             && status.enrollmentIdentity == relayKey ? relayKey : nil
         handoffFallback = nil
+        if previous != drawingIdentity {
+            automaticRegistration = nil
+            refreshVisionRegistration()
+        }
     }
 
     func clearTabletStatus() {
         tabletStatus = nil
         handoffManagementIdentity = nil
         handoffFallback = nil
+        automaticRegistration = nil
+        visionRegistration = nil
     }
 
     public func setTestTransport(_ value: RelayTestTransport) {
@@ -129,7 +140,7 @@ public final class SetupCoordinator: ObservableObject {
             message = trusted ? "Checking the relay’s saved authorization and tablets…" :
                 "Connect a USB tablet or pair a Bluetooth tablet to finish setup."
             clearTabletStatus()
-            if trusted { refreshTabletStatus() } else { manageTablets() }
+            if trusted { refreshTabletStatus(afterSelection: true) } else { manageTablets() }
         } catch { message = error.localizedDescription }
     }
 
@@ -256,7 +267,9 @@ public final class SetupCoordinator: ObservableObject {
             return
         }
         if state.activity == .managingTablets {
-            finishTabletSetup()
+            // Losing focus or cancelling is not a completed setup.
+            finishingTabletSetup = nil
+            task?.cancel()
             return
         }
         if state.activity == .managingNetwork {

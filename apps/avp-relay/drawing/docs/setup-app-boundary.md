@@ -4,7 +4,7 @@
 
 The Setup-mediated enrollment candidate is documented in
 [Setup drawing enrollment](setup-drawing-enrollment.md). It adds explicit
-**Allow PLANK** approval through authenticated Setup, followed by the Client
+**Allow PLANK Vision** approval through authenticated Setup, followed by the Client
 proving the drawing identity before saving its pin. Live acceptance is pending.
 The following build-36 checkpoint remains the prior handoff record.
 

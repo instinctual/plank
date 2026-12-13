@@ -10,15 +10,15 @@ struct RelayTestTransportPicker: View {
     var body: some View {
         if RelayTestTransport.isAvailable {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Preview and test transport (Relay → headset)").font(.headline)
+                Text("Test connection").font(.headline)
                 Picker("Relay to headset connection", selection: $selection) {
                     ForEach(RelayTestTransport.allCases, id: \.self) { mode in
                         Text(mode.title).tag(mode)
                     }
                 }.pickerStyle(.segmented).disabled(busy)
                 Text(selection == .bluetoothOnly
-                     ? "Tablet testing and connection diagnostics use Bluetooth only. Network fallback is disabled."
-                     : "Tests choose an available connection automatically.")
+                     ? "Tablet tests and diagnostics use Bluetooth only. Vision’s drawing preference stays unchanged."
+                     : "Affects tablet tests and diagnostics only.")
                     .font(.callout).foregroundStyle(.secondary)
             }
         }

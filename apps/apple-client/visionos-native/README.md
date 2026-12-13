@@ -234,8 +234,9 @@ an allowed size is not a hardware performance guarantee.
 
 Choose **Settings → Tablet Relay → Open PLANK AVP Relay**. If the other
 window is out of view, open PLANK AVP Relay from Home View. Select your
-relay and choose **Use in PLANK**. On first use, choose **Continue in
-Relay Setup** and **Allow PLANK**. Vision verifies the relay before saving it.
+relay and pair your tablet. Choose **Allow PLANK Vision** once. Vision
+verifies the relay before saving it. Check registration in AVP Relay’s
+**PLANK** tab. Pen testing is optional.
 
 The picker lists saved drawing relays and **Off**. It appears once there is
 a relay to select. Changing the selection during a session takes effect

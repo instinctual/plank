@@ -34,6 +34,7 @@ enum PlankRelayPickerTests {
 
     static func main() {
         registrationUpsertsWithoutDuplicates()
+        automaticRegistrationPreservesSelection()
         offKeepsRelaysAndSelectsNothing()
         selectionIsDeferredDuringASession()
         firstTimeApprovalCompletesOrCancelsSafely()
@@ -44,6 +45,31 @@ enum PlankRelayPickerTests {
         lateApprovalAfterCancelIsDiscarded()
         earlierPairingIsTransitional()
         print("PlankRelayPickerTests: \(checks) checks passed")
+    }
+
+    static func automaticRegistrationPreservesSelection() {
+        var registry = PlankRelayRegistry()
+        let first = selection(studio, "Studio", [route("192.0.2.10")])
+        let second = selection(other, "Other", [route("192.0.2.20")])
+        registry.addFromSetup(first)
+        check(registry.selection == .relay(studio), "first approval is ready to draw")
+        registry.addFromSetup(second)
+        check(registry.selection == .relay(studio) && registry.relays.count == 2, "second relay keeps active selection")
+        _ = registry.request(.off, desktopSessionActive: false)
+        registry.addFromSetup(first)
+        check(registry.selection == .off, "refresh does not undo Off")
+        var gate = PlankDrawingHandoffGate()
+        let offer = descriptor(studio, request: "11111111-1111-4111-8111-111111111111")
+        var environment = PlankDrawingTrustEnvironment(approvedDrawingIdentities: [studio])
+        environment.desktopSessionActive = true
+        check(gate.evaluate(offer, environment: environment, repair: true) == .desktopSessionActive,
+              "repair waits for active drawing to end")
+        environment.desktopSessionActive = false
+        check(gate.evaluate(offer, environment: environment, repair: true) == .needsExplicitApproval(drawingIdentity: studio),
+              "repair still requires approval")
+        guard case .verifyThenConnect = gate.evaluate(offer, environment: environment)
+        else { preconditionFailure("verified repair was deduplicated too early") }
+        check(gate.evaluate(offer, environment: environment, repair: true) == .duplicateRequest, "repair replay refused")
     }
 
     static func registrationUpsertsWithoutDuplicates() {

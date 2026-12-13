@@ -55,13 +55,14 @@ passed 34 management and 27 drawing tests per architecture plus clean install,
 upgrade and removal checks. The installer names match previous 1.7.2 builds.
 Use the [verified catalog](#shared-build-catalog) to select this pair.
 
-**Next headset test** — After delivery of the updated pair, use Vision
-**Settings → Tablet Relay → Open PLANK AVP Relay** with Setup both closed
-and already open. Leave Settings open to check that approval appears above it.
-In Relay Setup select the paired relay, test the pen, stop testing and choose
-**Use in PLANK**.
-If prompted, choose **Continue in Relay Setup** and **Allow PLANK**. Verify
-pressure and reconnection over Bluetooth and the network separately.
+**Next headset test** — The automatic registration changes need a new
+matched pair of signed apps. In Vision use **Settings → Tablet Relay →
+Open PLANK AVP Relay** with Setup both closed and already open. Pair a
+tablet and check for a single **Allow PLANK Vision** prompt without
+starting a tablet test. Check **PLANK** for registration after verification.
+Reopen both apps and confirm the existing relay works without another prompt.
+Check cancellation, a second relay, Off, repair and a live desktop separately.
+Verify pressure and reconnection over Bluetooth and the network.
 The development copy leaves registration links and receipts to TestFlight.
 Keep existing pairing and approvals. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
 

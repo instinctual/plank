@@ -927,7 +927,8 @@ struct PlankDrawingHandoffGate {
 
     mutating func evaluate(
         _ descriptor: PlankDrawingHandoffDescriptor,
-        environment: PlankDrawingTrustEnvironment
+        environment: PlankDrawingTrustEnvironment,
+        repair: Bool = false
     ) -> PlankDrawingHandoffDecision {
         if acceptedRequestIDs.contains(descriptor.requestID) {
             return .duplicateRequest
@@ -948,6 +949,9 @@ struct PlankDrawingHandoffGate {
             return .needsExplicitApproval(drawingIdentity: descriptor.drawingIdentity)
         }
 
+        // A repair deliberately repeats the one-time approval. Do not mark
+        // the descriptor accepted until the new drawing proof succeeds.
+        if repair { return .needsExplicitApproval(drawingIdentity: descriptor.drawingIdentity) }
         acceptedRequestIDs.append(descriptor.requestID)
         if acceptedRequestIDs.count > PlankDrawingHandoffContract.recentRequestIDCapacity {
             acceptedRequestIDs.removeFirst(

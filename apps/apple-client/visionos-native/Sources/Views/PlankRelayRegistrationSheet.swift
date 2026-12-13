@@ -16,38 +16,36 @@ struct PlankRelayApprovalPresenter: ViewModifier {
     }
 }
 
-/// The one-time drawing approval for a Relay handed over by Relay Setup. It is
-/// transient: it exists only while a validated descriptor is pending and is
-/// never a permanent Settings control. Authenticated Setup grants a one-time
-/// enrollment; PLANK verifies it before saving its own drawing pin.
+/// Approval belongs to Setup. A matched offer needs no second confirmation here.
 struct PlankRelayRegistrationSheet: View {
     @ObservedObject var inbox: PlankRelayHandoffInbox
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var phase
+    @State private var opening = true
+    @State private var showRetry = false
+
+    private func openSetup(_ url: URL) async -> Bool {
+        await withCheckedContinuation { continuation in
+            openURL(url) { continuation.resume(returning: $0) }
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Approve \(inbox.registration.pending?.displayName ?? "Relay") for Drawing")
-                .font(.title2.bold())
-            Text("Relay Setup handed this Relay to PLANK. Approve it once so PLANK can verify its drawing identity. Existing approvals and your current selection stay unchanged until this succeeds.")
+            Text("Set up \(inbox.registration.pending?.displayName ?? "Relay")").font(.title2.bold())
+            Text(inbox.enrollmentStatus.isEmpty ? "AVP Relay will ask you to approve drawing once." : inbox.enrollmentStatus)
                 .foregroundStyle(.secondary)
-            Text("Continue in Relay Setup and choose Allow PLANK. PLANK will then verify the drawing connection. No tablet button sequence is needed.")
-                .font(.callout)
-            if !inbox.enrollmentStatus.isEmpty {
-                Text(inbox.enrollmentStatus).font(.callout).foregroundStyle(.secondary)
-            }
             HStack {
                 Button("Cancel", role: .cancel) { inbox.cancelRegistration() }
                 Spacer()
-                if inbox.registration.approving {
+                if opening || inbox.registration.approving || (inbox.awaitingSetup && !showRetry) {
                     ProgressView().controlSize(.small)
                 } else {
-                    Button("Continue in Relay Setup") {
+                    Button("Open AVP Relay") {
+                        opening = true
                         Task {
-                            await inbox.requestSetupRegistration { url in
-                                await withCheckedContinuation { continuation in
-                                    openURL(url) { continuation.resume(returning: $0) }
-                                }
-                            }
+                            await inbox.requestSetupRegistration(open: openSetup)
+                            opening = false
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -57,5 +55,20 @@ struct PlankRelayRegistrationSheet: View {
         .padding(28)
         .frame(width: 560)
         .interactiveDismissDisabled(inbox.registration.approving)
+        .task(id: inbox.registration.pending?.requestID) {
+            opening = true
+            await inbox.continueFromSetup(open: openSetup)
+            opening = false
+        }
+        .task(id: inbox.awaitingSetup) {
+            showRetry = false
+            guard inbox.awaitingSetup else { return }
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            inbox.checkForDeclinedRegistration()
+            showRetry = true
+        }
+        .onChange(of: phase) { _, next in
+            if next == .active { inbox.checkForDeclinedRegistration() }
+        }
     }
 }

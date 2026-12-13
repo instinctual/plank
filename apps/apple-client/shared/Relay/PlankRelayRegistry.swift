@@ -101,6 +101,14 @@ struct PlankRelayRegistry: Equatable {
         }
     }
 
+    // The first paired tablet is ready to use. An automatic registration
+    // must not replace an existing selection or undo an explicit Off.
+    mutating func addFromSetup(_ route: PlankDrawingRouteSelection) {
+        let first = !hasPickerChoices
+        register(route)
+        if first { _ = request(.relay(route.drawingIdentity), desktopSessionActive: false) }
+    }
+
     /// Never switches the Relay of a live session. The latest request wins and
     /// is applied by `desktopSessionEnded()`.
     mutating func request(_ choice: PlankRelaySelection,
