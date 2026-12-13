@@ -15,11 +15,7 @@ struct RelayPicker: View {
         VStack(alignment: .leading, spacing: 14) {
             switch scanner.bluetoothAccess {
             case .ask:
-                Text("Bluetooth can find a nearby relay even when it’s on another network.")
-                Button("Enable Bluetooth Discovery") { scanner.enableBluetoothDiscovery() }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!scanner.scanning)
-                    .accessibilityIdentifier("enable-bluetooth-discovery")
+                Text("Bluetooth finds nearby relays. Local Network finds relays on your network.")
             case .denied:
                 Label("Bluetooth access is off. Enable it in Settings to find nearby relays.", systemImage: "exclamationmark.triangle")
                 #if os(visionOS)

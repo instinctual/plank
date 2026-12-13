@@ -2,8 +2,8 @@
 import Foundation
 import CoreBluetooth
 
-/// Starting a central manager can itself show the system prompt. Scans also
-/// run on foregrounding and network refresh, without a button press.
+/// Core Bluetooth reports the user's decision. Start it first so the two
+/// system dialogs are requested in sequence, without an extra app button.
 public enum RelayBluetoothAccess: Equatable, Sendable {
     case ask, allowed, denied, restricted
 
@@ -17,8 +17,11 @@ public enum RelayBluetoothAccess: Equatable, Sendable {
         }
     }
 
-    func canStart(userRequested: Bool) -> Bool {
-        self == .allowed || (self == .ask && userRequested)
+    var startsBluetooth: Bool { self == .allowed || self == .ask }
+
+    func startsNetwork(bluetoothScanning: Bool) -> Bool {
+        // A powered-off or unsupported radio must not block Bonjour.
+        self != .ask || !bluetoothScanning
     }
 }
 

@@ -53,6 +53,7 @@ public final class RelayScanner: ObservableObject {
     private var networkMessage: String?
 
     public init() {
+        bluetooth.stateChanged = { [weak self] in self?.updateDiscovery() }
         bluetooth.$relays.sink { [weak self] _ in
             Task { @MainActor in self?.publish() }
         }.store(in: &subscriptions)
@@ -61,22 +62,19 @@ public final class RelayScanner: ObservableObject {
         }.store(in: &subscriptions)
     }
 
-    public func enableBluetoothDiscovery() {
-        guard scanning else { return }
-        startBluetooth(userRequested: true)
-    }
-
-    private func startBluetooth(userRequested: Bool) {
-        bluetoothAccess = RelayBluetoothAccess(CBManager.authorization)
-        if bluetoothAccess.canStart(userRequested: userRequested) { bluetooth.start() }
-        publish()
-    }
-
     public func start() {
         stop()
         scanning = true
+        let access = RelayBluetoothAccess(CBManager.authorization)
+        if access.startsBluetooth { bluetooth.start() }
+        updateDiscovery()
+    }
+
+    private func updateDiscovery() {
+        guard scanning else { return }
+        publish()
+        guard browser == nil, bluetoothAccess.startsNetwork(bluetoothScanning: bluetooth.scanning) else { return }
         let current = generation
-        startBluetooth(userRequested: false)
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: "_plank-avp-relay._tcp", domain: "local."), using: .tcp)
         self.browser = browser
         browser.stateUpdateHandler = { [weak self] state in
@@ -183,7 +181,8 @@ public final class RelayScanner: ObservableObject {
         }
         let visible = RelayListings.combine(network: Array(reachable.values), bluetooth: bluetooth.relays, known: known)
         if visible != relays { relays = visible }
-        let searching = bluetooth.scanning ? "Looking for relays on your network and nearby…" : "Looking for relays on your network…"
+        let searching = access == .ask && bluetooth.scanning ? "Waiting for Bluetooth permission…" :
+            (bluetooth.scanning ? "Looking for relays on your network and nearby…" : "Looking for relays on your network…")
         var text = networkMessage ?? (visible.isEmpty ? searching : "Choose an available relay.")
         if !bluetooth.scanning && access == .allowed { text += " " + bluetooth.message }
         if text != message { message = text }
