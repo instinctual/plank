@@ -531,18 +531,29 @@ mod tests {
                 .map(|index| ((index * 37 + 11) & 0xff) as u8)
                 .collect::<Vec<_>>(),
         );
-        server_video
-            .send(AVPacket::Media(MediaPacket::new(
-                MediaPacketHeader {
-                    is_config: false,
-                    is_key: true,
-                    pts: 90_000,
-                    size: video_payload.len() as u32,
-                },
-                video_payload.clone(),
-            )))
-            .await
-            .expect("failed to send native RaptorQ video frame");
+        let submission = server_video.send(AVPacket::Media(MediaPacket::new(
+            MediaPacketHeader {
+                is_config: false,
+                is_key: true,
+                pts: 90_000,
+                size: video_payload.len() as u32,
+            },
+            video_payload.clone(),
+        )));
+        #[cfg(feature = "sender-timing")]
+        let result = {
+            let before = std::time::Instant::now();
+            let (result, m) = kynet::sender_timing::measure(submission).await;
+            let at = m.sources_submitted_at.expect("originals submitted");
+            assert!((before..=std::time::Instant::now()).contains(&at));
+            assert!(m.source_datagrams > 0 && m.source_datagrams < m.datagrams);
+            assert!(m.source_quinn_ns > 0 && m.source_quinn_ns <= m.quinn_ns);
+            assert!(m.source_quinn_ns <= kynet::sender_timing::ns(at - before));
+            result
+        };
+        #[cfg(not(feature = "sender-timing"))]
+        let result = submission.await;
+        result.expect("failed to send native RaptorQ video frame");
 
         let received_video_codec =
             tokio::time::timeout(Duration::from_secs(5), client_video.recv())

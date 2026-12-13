@@ -106,14 +106,14 @@ impl Trace {
         );
         let _ = writeln!(
             out,
-            "PLANK sender-timing columns=frame,key,bytes,dequeue_ns,queue_ns,depth,wire_bps,queue_drops,send_ns,fec_total_ns,fec_copy_ns,fec_encoder_ns,fec_repair_ns,quinn_ns,quinn_max_ns,datagrams,datagram_bytes,failed"
+            "PLANK sender-timing columns=frame,key,bytes,dequeue_ns,queue_ns,depth,wire_bps,queue_drops,send_ns,fec_total_ns,fec_copy_ns,fec_encoder_ns,fec_repair_ns,quinn_ns,quinn_max_ns,datagrams,datagram_bytes,failed,source_submit_ns,source_datagrams,source_quinn_ns"
         );
         for row in buffer.rows.drain(..) {
             let f = row.frame;
             let m = row.measurements;
             let _ = writeln!(
                 out,
-                "PLANK sender-timing {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+                "PLANK sender-timing {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
                 f.number,
                 u8::from(f.key),
                 f.bytes,
@@ -131,7 +131,10 @@ impl Trace {
                 m.quinn_max_ns,
                 m.datagrams,
                 m.datagram_bytes,
-                u8::from(row.failed)
+                u8::from(row.failed),
+                m.sources_submitted_at.map_or(0, |at| ns(at - row.start.at)),
+                m.source_datagrams,
+                m.source_quinn_ns
             );
         }
         let _ = writeln!(out, "PLANK sender-timing end");

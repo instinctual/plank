@@ -94,6 +94,21 @@ performance matrices on its hosted builder; Mac performance uses the exact
 hosted test executable on the authorized development Mac, with unchanged limits.
 See the release runbook for provenance and execution requirements.
 
+In a `sender-timing` trace, `dequeue_ns + source_submit_ns` marks the end
+of local submission of the original video symbols. This includes any codec
+or keyframe configuration work since dequeue. At that boundary,
+`source_datagrams` and `source_quinn_ns` snapshot the datagram count and
+time spent in Quinn calls. Both are included in the full-frame totals.
+`send_ns - source_submit_ns` includes repair generation, submission and
+return overhead. No field measures socket departure, ACK or receiver readiness.
+
+`scripts/test/analyze-sender-timing.py` accepts older traces and reports
+the split when available. It compares intervals at enqueue, original
+submission and final submission for consecutive IDs, grouped by the second
+frame. Failed frames and rows with zero original datagrams do not contribute
+to those comparisons. Match the same IDs on the receiver and compare elapsed
+intervals within each clock.
+
 ## Native wire generation and RaptorQ
 
 The native QUIC ALPN is **`plank-native/2`**. This generation pins RaptorQ

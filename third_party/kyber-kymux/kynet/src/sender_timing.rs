@@ -2,7 +2,11 @@
 //! Opt-in, numeric-only diagnostic context. No logging, wire or pacing changes.
 //! Scoped to a polled send future, not a worker thread: other streams cannot
 //! contribute while this future is suspended. Disabled in ordinary builds.
-use std::{cell::RefCell, future::Future, time::Duration};
+use std::{
+    cell::RefCell,
+    future::Future,
+    time::{Duration, Instant},
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Measurements {
@@ -14,6 +18,10 @@ pub struct Measurements {
     pub quinn_max_ns: u64,
     pub datagrams: u64,
     pub datagram_bytes: u64,
+    /// One video object per measurement. Snapshot before building repairs.
+    pub sources_submitted_at: Option<Instant>,
+    pub source_datagrams: u64,
+    pub source_quinn_ns: u64,
 }
 
 tokio::task_local! {
