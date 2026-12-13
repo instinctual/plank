@@ -28,8 +28,8 @@ managed service or consolidate the two daemons. Both implementations already
 use the same exclusive capture lease.
 
 An unconfigured installation listens on local IPv4 interfaces at TCP 28990.
-The drawing service requires its existing authenticated approval; listening does
-not grant access. The existing `/etc/default/plank-tablet-relay` operator choice
+Reachable clients can register for drawing over an encrypted setup connection.
+Use trusted networks and devices. The existing `/etc/default/plank-tablet-relay` operator choice
 is a conffile and remains authoritative on upgrade. Set `PLANK_RELAY_BIND` to a
 specific local address or loopback to restrict TCP. Bluetooth drawing has its
 own local socket and does not depend on this network bind. The drawing service
@@ -37,6 +37,15 @@ does not change firewall rules. The [USB appliance helper](linux-ble-package.md#
 manages its own forwarding rules on supported boards.
 
 ## Check a USB tablet with the headset on Wi-Fi
+
+On a fresh headset, leave Setup closed, connect only the headset and one Wacom
+to the two USB ports, enable **Use Wacom tablet** and connect. Verify automatic
+registration, hover, pressure and tip clicks. Reconnect after a cold boot. On
+a configured relay, verify Dev and TestFlight each work without losing the
+other registration. Try a second session while drawing and check that the first
+session keeps control.
+
+For the saved relay and transport switching checks, use the following steps.
 
 1. Start with an approved relay and a saved Vision bookmark. Use Automatic or
    Network for drawing. Leave the saved LAN addresses in place.

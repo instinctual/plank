@@ -14,15 +14,23 @@ the relay, headset Setup app and clients on `instinctual/plank` main.
 The Linux installer and both native app builds use the sources in this checkout.
 [Source attribution](ORIGINS.md) records the standalone releases and original commits.
 
-Connect the Wacom to the Linux relay by USB or Bluetooth. Use PLANK AVP Relay
-on the headset to approve it, then close Setup and draw in PLANK Vision.
-Turn on **Use Wacom tablet** in a bookmark or choose **Pen → Connect Wacom**
-for just one session.
+Connect the Wacom to the Linux relay. Select that relay in PLANK AVP Relay.
+The app uses a single connected USB Wacom automatically. For a new Bluetooth
+tablet, choose **Find Tablets** and **Pair**. Once Vision has registered the
+relay, you can close Setup. Turn on **Use Wacom tablet** in a bookmark or
+choose **Pen → Connect Wacom** for one session.
+
+Use a trusted network. Anyone who can reach the relay over the network or
+Bluetooth can register for drawing and receive pen input when the tablet is
+free. One session at a time can use the pen. The original setup app retains
+control of tablet pairings, network mode and Wi-Fi.
 
 On a supported appliance you can plug the Wacom into the USB host port and the
 headset into the USB device port. With Ethernet unplugged the two use a private
 USB connection. The headset keeps its own Wi-Fi connection to the workstation.
-No Bluetooth adapter is needed for this arrangement. Plugging in Ethernet
+With one USB tablet and no saved relay, enable **Use Wacom tablet** and
+connect directly from Vision. You can skip Setup and the Bluetooth adapter.
+Plugging in Ethernet
 restores the saved Bridge or Router mode. The relay can also be reached over
 [its own Wi-Fi](docs/wifi-management.md), which it never shares with the headset.
 

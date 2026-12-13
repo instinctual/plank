@@ -232,9 +232,15 @@ an allowed size is not a hardware performance guarantee.
 
 ## Tablet session lifecycle
 
+For a first connection with one USB Wacom and the headset cabled directly to
+the relay, leave Ethernet unplugged. Enable **Use Wacom tablet** and connect.
+Vision checks the private cable and registers automatically. You can leave
+PLANK AVP Relay closed. Existing relay selections take priority.
+
+For a wireless connection or to choose another relay, use the setup app.
 Choose **Settings → Tablet Relay → Open PLANK AVP Relay**. If the other
 window is out of view, open PLANK AVP Relay from Home View. Select your
-relay and pair your tablet. Vision verifies the relay automatically. If you
+relay. Pair a Bluetooth tablet if necessary. Vision verifies the relay automatically. If you
 started in Relay with Vision closed, choose **Open PLANK Vision** once.
 The **PLANK** tab in Relay shows **Selected in PLANK Vision** when verification
 succeeds. Pen testing is optional.

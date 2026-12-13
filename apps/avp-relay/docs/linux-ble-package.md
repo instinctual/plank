@@ -58,7 +58,7 @@ authenticated status connection. The app learns these hints through existing
 status requests; tablet testing does not require an extra discovery exchange.
 
 Names and discovery TXT records are hints. Noise proves the pinned relay key
-and approved headset identity before input or management. Existing Bluetooth
+and the headset identity before input or management. Existing Bluetooth
 trust can be used over TCP; an IP change does not create a new relay identity.
 As before, first setup pins a public identity on first use and permits only
 restricted encrypted tablet setup until the selected tablet is verified.
@@ -102,7 +102,9 @@ service; Bluetooth service UUIDs are unchanged.
 
 The new TCP wire starts with eight ASCII bytes `PLTRTCP1` and one channel byte:
 0 for current framed Noise traffic, 1 for one length-prefixed read-only setup
-status request, or 2 for a bounded byte echo. Noise uses transport domain 2;
+status request, 2 for a bounded byte echo, or 4 to prepare a
+[direct USB drawing proof](../drawing/docs/setup-drawing-enrollment.md#direct-usb)
+on the isolated gadget only. Noise uses transport domain 2;
 BLE retains domain 1. Setup status cannot mutate or cancel an operation.
 Connections, record sizes, send queues and timeouts are bounded. This path
 does not start a raw-HID worker or implement the older TCP pairing protocol.
@@ -421,9 +423,10 @@ read-only input access, with only `CAP_NET_ADMIN` and `CAP_NET_RAW`, restricted
 device/address-family access and filesystem protections. It opens no TCP port.
 Setup and tablet data use Noise. Initial relay identity pinning is trust on
 first use, not out-of-band authentication against a nearby active impersonator.
-Existing pins are checked, provisional sessions cannot read input, and owned
-relays require an approved headset key. See the enrollment guide for recovery
-and the distinction between tablet bonds and persistent headset ownership.
+Existing pins are checked. Provisional setup sessions cannot read input.
+On a configured relay additional headsets can use the selected tablet and
+register a Vision drawing key. Only the original administrator can change
+pairings or network settings. Limit relay reachability to trusted devices.
 
 USB interface preparation on newer kernels requests `plankusb%d` through the
 function's configfs `ifname` (the kernel requires a numeric pattern), checking

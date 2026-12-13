@@ -1,5 +1,26 @@
 # AVP relay handoff
 
+## Automatic drawing candidate
+
+On `relay-automatic-drawing` the tested source is
+`a8ba4eb3fa738d0f0a7e08b1d782a4a8d0cf5174`. All 34 management and 27 drawing
+suites passed locally. Hosted [Linux builds and installs](https://github.com/instinctual/plank/actions/runs/49142916077),
+[Relay Setup](https://github.com/instinctual/plank/actions/runs/49142916071) and
+[all native clients](https://github.com/instinctual/plank/actions/runs/49142916154) passed.
+Both Debian installers are in the 1.7.5 candidate catalog. The ARM64 upgrade
+from 1.7.3 preserved the service identities, approvals, tablet state and
+configuration. Existing TestFlight builds can see the USB tablet and test
+input on this candidate. They may still require **Finish Setup** on the PLANK tab.
+
+The Apple changes have only been built. Test the new apps on a fresh
+headset with one USB Wacom, a direct USB link and no Ethernet. Test automatic
+registration on the first Wacom-enabled session without launching Setup,
+then check Bluetooth and network selection from a second app identity.
+Keep existing selection, Off and busy-pen checks separate. See
+[drawing access](drawing/docs/setup-drawing-enrollment.md).
+
+## Earlier releases
+
 Development, builds and internal headset deliveries are maintained in
 [PLANK](../../README.md). The [root handoff](../../HANDOFF.md) records current
 qualification. [Setup](setup/) owns the headset setup UI. [Drawing](drawing/)
@@ -22,8 +43,8 @@ waiting for beta review on 2026-12-12. These builds use
 
 The [Linux packages](https://github.com/instinctual/plank/actions/runs/49078725300)
 passed installation and upgrade checks at
-`22e08b0d08e1046ef308f6662ea301fd4338ade5`. The last hardware upgrade
-was to 1.7.3. Keep the saved pairing when testing a package upgrade.
+`22e08b0d08e1046ef308f6662ea301fd4338ade5`. Keep the saved pairing when
+testing a package upgrade.
 
 The relay uses one Linux drawing reader and daemon. The CMake
 project here builds the management library and its tests. Build the

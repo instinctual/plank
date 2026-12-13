@@ -1,23 +1,40 @@
 # Setup-mediated drawing enrollment v1
 
-The user chooses **Pair** or **Finish Setup** in PLANK AVP Relay.
-The action authorizes drawing setup for PLANK Vision on the same headset.
-Existing approvals, the drawing wire protocol and the frozen
-`plank-drawing-handoff-v1+r3` fixtures are unchanged.
+Selecting a Linux relay in PLANK AVP Relay starts registration for Vision.
+Dev and TestFlight can use the same tablet with different app identities.
+An existing tablet bond stays in place. The drawing wire protocol and the
+frozen `plank-drawing-handoff-v1+r3` fixtures are unchanged.
+
+## Access on a configured relay
+
+Linux advertises `drawingAccessVersion: 1` in the setup status envelope.
+The public discovery channel is read-only. In a verified Noise session,
+`headsetAuthorized: true` permits drawing. For a new app identity the relay
+also reports `canManage: false`. This connection can read status, preview
+the pen when free and prepare or cancel a drawing grant. All other
+commands are denied. The management allowlist remains unchanged.
+Only the first setup app that verified the tablet, or a previously saved
+administrator, can change Wi-Fi, USB mode, tablet selection or bonds.
+
+Any reachable headset can request pen access, including on Bluetooth.
+Keep the relay on a trusted network. Only one reader may use the tablet at
+a time. The drawing service retains up to 16 keys. A fresh proof for an
+existing key uses no additional slot and never removes another key.
 
 ## Journey and trust
 
 1. Vision publishes its public drawing key to the shared, device-local
    Keychain group when it opens. If Setup runs first, it waits for that key
    after pairing. The user can open Vision once without closing Setup.
-2. After tablet verification, Setup releases management and reconnects as
-   the authenticated owner. It checks the management pin, tablet availability,
+2. After tablet verification, Setup releases management and reconnects
+   over Noise. It checks the management pin, tablet availability,
    drawing identity and current routes. Browsing, discovery and passive status
    checks never request a grant. Existing registrations skip this step unless
    the user chooses **Verify Again**.
 3. Setup creates a fresh UUID for the descriptor and uses its 16 bytes as
    the enrollment request id. It prepares a single grant for the matching
-   public drawing key. Only the authenticated owner can prepare a grant.
+   public drawing key. Only the current encrypted Setup connection can
+   prepare a grant through management.
    The raw daemon checks the target drawing identity against its own.
 4. Setup writes the exact descriptor, request id, target identity, Client
    identity and deadline to the shared group. The grant lasts up to 120 seconds.
@@ -34,6 +51,25 @@ Existing approvals, the drawing wire protocol and the frozen
 Both apps sign with the same shared Keychain access group. Each app lists
 its private group first and keeps its private keys there. Production and Dev
 use separate access groups and launch schemes.
+
+## Direct USB
+
+The first Wacom-enabled connection can register a single active USB tablet
+without Setup. The client requires a single wired drawing advertisement on
+the isolated /30 link. Both connections use the same interface. Linux checks
+the unbridged gadget, carrier, address and DHCP peer. An input rule rejects
+traffic to the local USB address on other interfaces. A wired LAN, a tablet
+merely plugged into USB and an ordinary status probe do not authorize this path.
+
+TCP `PLTRTCP1` channel 4 accepts one 49-byte prepare request. Its first byte
+is version 1, followed by a fresh 16-byte request ID and a 32-byte public
+client key. The 55-byte reply echoes the version and request ID, then the
+32-byte drawing key, four IPv4 octets and two little-endian port bytes.
+The Linux helper prepares the same short-lived grant through the local
+enrollment service. The client checks the advertised fingerprint and peer
+address. Only a completed encrypted PLEN proof saves the pin and selection.
+Missing or busy tablets, existing choices, cancellation and unsupported
+relays leave the desktop sign-in path available.
 
 ## Root-only local mutation
 

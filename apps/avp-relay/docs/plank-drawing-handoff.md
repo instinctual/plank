@@ -2,9 +2,9 @@
 
 ## Operator flow
 
-1. Open PLANK AVP Relay and select your relay. For Bluetooth, put your
-   Wacom in pairing mode, tap **Find Tablets**, then **Pair** beside its name.
-   For an attached USB tablet, choose **Finish Setup**.
+1. Open PLANK AVP Relay and select your relay. The app recognizes the current
+   tablet automatically. To pair a new Bluetooth Wacom, use the original setup
+   app, put the tablet in pairing mode, tap **Find Tablets**, then **Pair**.
 2. Stay in Relay. Pairing also starts drawing setup for PLANK Vision on
    this headset. If Vision is closed, choose **Open PLANK Vision** once
    and keep Relay open while the apps verify the connection.
@@ -12,6 +12,12 @@
    Relay Setup. Open the desktop and choose **Pen → Connect Wacom**. For
    automatic attachment, enable **Use Wacom tablet** in the bookmark's
    **Connection** tab. **Test Tablet** is optional.
+
+If both the headset and a single Wacom connect to the relay by USB, disconnect
+Ethernet and keep the headset on Wi-Fi. On a first connection you can skip
+Setup. Turn on **Use Wacom tablet** and connect in Vision. A saved relay or
+an explicit **Off** selection takes precedence. See the
+[direct USB protocol](../drawing/docs/setup-drawing-enrollment.md#direct-usb).
 
 If you have a paired tablet from an earlier version, choose **Finish Setup**
 on the PLANK tab. If the two-minute request expires, open Vision and choose
@@ -84,7 +90,7 @@ cannot undo a grant already durably committed by the raw service.
 
 The public status socket `plank-tablet-drawing-status-v1` remains read-only.
 The separate root-only mutation socket is `plank-tablet-drawing-enrollment-v1`;
-management requests require the authenticated current owner. Enrollment does
+the active encrypted Setup session can request drawing access. Enrollment does
 not acquire tablet capture or open pairing windows. Missing or invalid drawing
 metadata reports unavailable while normal Setup management remains usable.
 

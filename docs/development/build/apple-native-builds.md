@@ -162,9 +162,10 @@ libsodium prefix for `PLANK_RELAY_SODIUM_PREFIX` in Vision and
 Their links use `plank-vision-dev` and `plank-relay-setup-dev`. They share a
 development Keychain group for Vision’s public key, one-use drawing requests
 and status. Each keeps its private keys in its own group. Updating Vision Dev in place preserves its bookmarks.
-The first Relay Dev install has a new management identity. Use an unclaimed
-test relay or one already authorized for Relay Dev. Leave a relay owned by
-the TestFlight app paired to that app.
+The first Relay Dev install has a new identity. On a Linux relay advertising
+`drawingAccessVersion=1`, select the same relay to use it with Dev and TestFlight.
+Each pair registers a separate drawing key. The original setup app retains
+administrative access. No headset reset or Bluetooth bond removal is needed.
 
 Use the pinned device libraries and Rust toolchain from the
 [build recipe](../../../apps/apple-client/scripts/apple-native/README.md).

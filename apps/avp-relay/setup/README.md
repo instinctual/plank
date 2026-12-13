@@ -106,11 +106,9 @@ no invented Bluetooth MAC address or pairing/removal action: unplug to detach.
 Multiple USB tablets require selection if none is already active. Explicit
 administrator selection in relay.conf remains authoritative.
 
-Existing authorized headsets can test USB input immediately. On first setup,
-choose Finish Setup for the connected USB tablet; only its initiating encrypted
-session gains authorization after input opens successfully. Existing ownership
-still requires the saved headset identity or the documented SSH ownership reset.
-The read-only discovery endpoint cannot authorize a headset.
+Selecting the relay automatically uses a single active USB Wacom on first
+setup. Later app identities can verify the same relay and register for drawing
+without changing its administrator. The discovery endpoint stays read-only.
 
 No Bluetooth adapter is required for USB input over TCP. Bluetooth discovery
 and saved-tablet actions are unavailable while the adapter is absent, without
@@ -226,9 +224,9 @@ a restricted Noise session; tablet verification promotes only its initiating
 headset key to persistent ownership. Readings open a fresh authenticated
 connection. Initial identity pinning is trust on first use, not out-of-band
 verification of a nearby relay. Existing pins are never silently replaced.
-The same private headset identity can restore a lost local relay key when the
-relay still approves it; unknown headset keys require an explicit SSH ownership
-reset. See [headless setup and recovery](../docs/bluetooth-tablet-pairing.md).
+Additional headsets can test the selected tablet and register Vision. Only the
+original setup identity can administer the relay. See
+[headless setup and recovery](../docs/bluetooth-tablet-pairing.md).
 
 Test Tablet opens a large testing sheet with a pressure-sensitive stroke trail
 and a pen area that preserves the tablet coordinate proportions. Stop Testing
@@ -277,7 +275,7 @@ Setup and readings use the existing C Noise implementation and the app's
 Keychain namespace. Updates retain Bluetooth account identifiers and the Client
 key. A provisional relay pin is stored before tablet changes, so interruption
 after relay-side approval can recover using the same headset identity. The
-normal ownership transfer uses an explicit SSH reset. After an identity-change
+transfer of administrative control uses an explicit SSH reset. After an identity-change
 error, the targeted **Forget saved relay** action recovers a reinstalled or
 replaced relay; it does not transfer ownership of an unchanged relay.
 

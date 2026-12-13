@@ -1,8 +1,9 @@
 # Headless Bluetooth tablet pairing
 
-The headset app guides you through setup.
-**discover the relay → pair or reconnect the tablet → automatic headset
-ownership → Vision approval**. No separate tablet-button confirmation is needed.
+Select the relay on each headset. Already paired tablets remain available
+across app reinstalls, Dev and TestFlight. Only the original setup app can
+change tablet pairings or manage the network. A new drawing headset does
+not need a tablet-button confirmation or an ownership reset.
 
 ## Pair using the headset app
 
@@ -64,9 +65,10 @@ cleans interrupted attempts on restart. Existing bonds and approvals survive
 cancellation or failure. A crash after ownership is committed may require
 reconnecting or adding the tablet again, but the same headset can authenticate.
 
-## Ownership recovery through SSH
+## Recovering administrative control through SSH
 
-A lost/replaced headset requires an explicit ownership reset:
+To transfer administration when the original app is lost, reset its management
+approval. Drawing alone needs no reset. Existing drawing keys remain valid.
 
 ```sh
 # Revoke headset approvals; retain relay identity and tablet bonds.
@@ -300,8 +302,8 @@ selected automatically ahead of the saved Bluetooth tablet, whose bond is
 retained. Supported input is detected from Wacom ancestry and pen/pressure
 capabilities, including models without ExpressKeys. No product-ID list is used.
 The Setup app shows USB devices separately with serial/port identification.
-First-time owners choose Finish Setup for the connected USB tablet. This uses
-the same restricted encrypted enrollment and ownership checks as Bluetooth
-setup; public discovery/status never grants approval. TCP discovery, management
+Selecting the relay verifies a single active USB tablet automatically. On
+older app versions choose **Finish Setup**. Discovery and public status
+cannot grant approval. TCP discovery, management
 and readings work with no Bluetooth adapter installed. Explicit relay.conf
 tablet selection still takes precedence over automatic USB preference.
