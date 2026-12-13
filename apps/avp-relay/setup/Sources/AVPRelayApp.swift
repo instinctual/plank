@@ -7,7 +7,7 @@ struct AVPRelayApp: App {
     var body: some Scene {
         WindowGroup {
             AVPRelayView()
-
+                .handlesExternalEvents(preferring: ["plank-relay-setup:"], allowing: ["*"])
         }
         .defaultSize(width: 820, height: 760)
     }

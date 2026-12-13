@@ -1,5 +1,21 @@
 import SwiftUI
 
+/// Present on top of Settings when it launched Setup. A bookmark edit
+/// instead keeps the approval pending until the editor closes.
+struct PlankRelayApprovalPresenter: ViewModifier {
+    var enabled = true
+    @ObservedObject private var inbox = PlankRelayHandoffInbox.shared
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: Binding(
+            get: { enabled && inbox.registration.pending != nil },
+            set: { if enabled && !$0 && inbox.registration.pending != nil { inbox.cancelRegistration() } }
+        )) {
+            PlankRelayRegistrationSheet(inbox: inbox)
+        }
+    }
+}
+
 /// The one-time drawing approval for a Relay handed over by Relay Setup. It is
 /// transient: it exists only while a validated descriptor is pending and is
 /// never a permanent Settings control. Authenticated Setup grants a one-time

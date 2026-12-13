@@ -260,8 +260,10 @@ path. Its source remains in Git history at `606d5bd`.
 Setup owns discovery, tablet setup, authorization, network configuration and
 testing; PLANK only selects a registered Relay. **Use in PLANK** registers this
 Relay in PLANK; a failed launch never suggests adding it by address in PLANK.
-PLANK opens Setup with the launch-only `plank-relay-setup://` URL, which carries
-and reads no parameters. Four connections are labelled separately and from
+Vision's **Open PLANK AVP Relay** button sends `plank-relay-setup://open`.
+This link only opens the setup screen. It keeps the current selection,
+never approves a relay and leaves active tests alone.
+Four connections are labelled separately and from
 evidence: **Setup connection** (last verified management exchange; Connected
 only while an operation runs on it), **Tablet → Relay** (USB or Bluetooth),
 **Preview transport** (the link that delivered the samples; the requested

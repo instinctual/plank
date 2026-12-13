@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
+/// Opens the existing Setup window. This carries no enrollment or drawing authority.
+public enum RelaySetupLink {
+    public static let open = URL(string: "plank-relay-setup://open")!
+}
+
 // Shared byte-for-byte with PLANK Client. These app links contain only public
 // keys, a request identifier and the unchanged v1 handoff. No URL grants trust.
 public struct DrawingRegistrationRequest: Equatable, Sendable {

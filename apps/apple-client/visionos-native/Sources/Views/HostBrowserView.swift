@@ -115,7 +115,13 @@ struct HostBrowserView: View {
                     }
             }
             .plankSettingsSheet()
+#if PLANK_TABLET_RELAY
+            .modifier(PlankRelayApprovalPresenter())
+#endif
         }
+#if PLANK_TABLET_RELAY
+        .modifier(PlankRelayApprovalPresenter(enabled: !showingSettings && !showingAddHost && editingHost == nil))
+#endif
         .task {
             browserVisible = true
             updateDiscovery()

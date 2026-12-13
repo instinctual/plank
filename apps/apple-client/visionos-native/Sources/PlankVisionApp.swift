@@ -55,12 +55,7 @@ struct PlankVisionApp: App {
                     // and a deferred picker change is applied.
                     relayHandoff.desktopSessionChanged(active)
                 }
-                .sheet(isPresented: Binding(
-                    get: { relayHandoff.registration.pending != nil },
-                    set: { if !$0 { relayHandoff.cancelRegistration() } }
-                )) {
-                    PlankRelayRegistrationSheet(inbox: relayHandoff)
-                }
+                .handlesExternalEvents(preferring: ["plank-vision:"], allowing: ["*"])
 #endif
         }
         .defaultSize(width: 980, height: 700)

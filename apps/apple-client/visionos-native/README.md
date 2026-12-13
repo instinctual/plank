@@ -229,10 +229,14 @@ an allowed size is not a hardware performance guarantee.
 
 ## Tablet session lifecycle
 
-Use **Tablet Relay** in Settings to open Relay Setup. When you approve a new
-Relay, PLANK verifies its drawing identity before saving it. You can keep
-using an already paired tablet. Changing the selected Relay during a session
-takes effect after disconnect.
+Choose **Settings → Tablet Relay → Open PLANK AVP Relay**. If the other
+window is out of view, open PLANK AVP Relay from Home View. Select your
+relay and choose **Use in PLANK**. On first use, choose **Continue in
+Relay Setup** and **Allow PLANK**. Vision verifies the relay before saving it.
+
+The picker lists saved drawing relays and **Off**. It appears once there is
+a relay to select. Changing the selection during a session takes effect
+after disconnect.
 
 Once a tablet has passed attachment checks in a desktop session, a later
 tablet outage retains Relay recovery even after the availability grace
