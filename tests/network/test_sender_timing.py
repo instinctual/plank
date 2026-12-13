@@ -108,6 +108,10 @@ class SenderTimingTests(unittest.TestCase):
         self.assertEqual(paired["compared_stalls"]["first"], 0)
         self.assertEqual(paired["compared_stalls"]["released"], 1)
         self.assertEqual(paired["longest_presentation_gaps"][0]["picture_requests"], 1)
+        # The C API reports an unavailable first timestamp as zero. CSV
+        # exporters may also leave the field empty.
+        zero_first = receiver.replace("1,,2000000", "1,0,2000000")
+        self.assertEqual(module.paired_timing(trace, io.StringIO(zero_first)), paired)
         for bad in (receiver.replace("fec_sources", "unknown"), receiver.replace(",2,1,2,", ",2,,2,"),
                     receiver.replace(",1,203000000", ",1,"), receiver.replace("1100", "1500"), receiver.replace(",3,550", ",4,550"),
                     receiver.replace("52000000", "62000000"), receiver.replace("2,1,1100", "1,1,1100")):
@@ -115,6 +119,30 @@ class SenderTimingTests(unittest.TestCase):
                 module.paired_timing(trace, io.StringIO(bad))
         with self.assertRaises(ValueError):
             module.summarize(module.read_trace(text.replace("quinn_queued", "missing")))
+
+    def test_untimed_frame_preserves_presentation_and_excludes_transport(self):
+        trace = {"rows": [{"frame": i, "key": 0, "bytes": 900, "failed": 0,
+                           "dequeue_ns": i * 10**7, "queue_ns": 0, "send_ns": 100,
+                           "video_seq": i, "source_datagrams": 2, "source_submit_ns": 50}
+                          for i in (1, 2)]}
+        header = ("frame,key,bytes,receive_ns,present_ns,video_seq,first_age_ns,assembled_age_ns,"
+                  "released_age_ns,native_age_ns,fec_sources,fec_missing,skipped_total,unrecovered_total,"
+                  "retired_total,router_drops,native_drops\n")
+
+        def analyze(fields):
+            return module.paired_timing(trace, io.StringIO(
+                header + f"1,0,900,10000000,15000000,{fields}\n"
+                "2,0,900,65000000,70000000,2,5000000,4000000,3000000,1000000,2,0,0,0,0,0,0\n"))
+
+        paired = analyze(",".join(["0"] * 12))
+        self.assertEqual(paired, analyze(",".join([""] * 12)))
+        self.assertEqual(paired["matched_frames"], 2)
+        self.assertEqual(paired["transport_samples"], 1)
+        self.assertEqual(paired["presentation_gaps_over_40ms"], 1)
+        self.assertEqual(paired["compared_stalls"]["first"], 0)
+        self.assertEqual(paired["stage_ms"]["reassembly"]["mean"], 1)
+        with self.assertRaises(ValueError):
+            analyze("1,0,0,0,0,0,0,0,0,0,0,0")
 
     def test_freeze_includes_gaps_in_receipt_and_filtered_frames(self):
         trace = {"rows": [{"frame": i, "key": 0, "bytes": 500, "failed": 0,

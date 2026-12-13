@@ -143,6 +143,13 @@ def paired_timing(trace, reader):
                 or has_requests and ("idr_requests" not in row
                                      or bool(row["idr_requests"]) != ("idr_request_ns" in row))):
             raise ValueError("Incomplete receiver sample")
+        # A successful native read can return a zeroed timing record. Keep
+        # the receipt and presentation even when transport timing was off.
+        if row.get("fec_sources") == 0 and not any(row.get(k) for k in transport):
+            for key in transport:
+                row.pop(key, None)
+        elif row.get("first_age_ns") == 0:
+            del row["first_age_ns"]
         frame = row["frame"]
         if last_id is not None and frame <= last_id:
             raise ValueError("Receiver frames must increase within a single stream")

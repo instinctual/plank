@@ -136,7 +136,9 @@ earlier one to measure a stage.
 | `released_age_ns` | Ordered delivery to the protocol channel begins |
 | `native_age_ns` | Native queue insertion begins, including any subsequent wait and payload copy in this age |
 
-Zero sources indicates an untimed frame. The first mark can be missing at
+Zero sources indicates an untimed frame. The analyzer accepts a zeroed
+timing record or empty transport columns and still counts the presentation.
+Use zero or an empty field for a missing first mark. This can happen at
 activation or after collision in the 256-entry sequence ring. The receiver
 counts original symbols missing at successful reconstruction separately
 from unrecovered symbols on discarded objects. Cumulative counts include

@@ -29,7 +29,9 @@ class DependencyCacheTests(unittest.TestCase):
         tests = linux.split('Test transport state and datagram accounting')[1].split('actions/cache/save@')[0]
         self.assertIn('CARGO_TARGET_DIR: ${{ github.workspace }}/protocol/plank-transport/target', tests)
         self.assertIn('--lib connection::datagrams::', tests)
-        self.assertEqual(tests.count('cargo test --locked --release'), 3)
+        self.assertEqual(tests.count('cargo test --locked --release'), 4)
+        self.assertIn('python3 tests/network/test_sender_timing.py', tests)
+        self.assertIn('--features sender-timing,receiver-timing -p plank-transport -p kyproto', tests)
         self.assertIn('cargo test --no-run', mac)
 
     def test_workflow_has_exact_restore_and_trusted_save_for_every_product(self):

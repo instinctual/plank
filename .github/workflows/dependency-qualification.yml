@@ -71,6 +71,9 @@ jobs:
           cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features quinn-telemetry
           cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml --features quinn-telemetry,sender-timing
           cargo test --locked --release --manifest-path third_party/quinn-proto-0.11.19/Cargo.toml --lib connection::datagrams::
+          python3 tests/network/test_sender_timing.py
+          cargo test --locked --release --manifest-path protocol/plank-transport/Cargo.toml \
+            --features sender-timing,receiver-timing -p plank-transport -p kyproto --lib -- timing timed_copy_
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         if: success() && steps.rust-cache.outputs.cache-hit != 'true'
         with:
