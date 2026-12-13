@@ -1,3 +1,10 @@
+## 1.7.6 — Wacom setup in PLANK Vision
+
+### Client
+
+- Use the same tablet relay on another headset without resetting its pairing.
+- With one USB Wacom and the headset plugged directly into the relay, leave Ethernet unplugged and turn on **Use Wacom tablet** in the bookmark. Vision can make the first connection without opening Relay Setup.
+
 ## 1.7.5 — Bluetooth tablet connections
 
 ### Client

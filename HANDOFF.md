@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All PLANK applications share **1.7.5** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications share **1.7.6** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -9,6 +9,12 @@ The protected `macos-signing` and `vision-testflight` environments allow only
 workflow. [Signing instructions](docs/development/build/github-builds.md#macos-distribution-credentials)
 
 ## Build status and next work
+
+The 1.7.6 candidate on `relay-automatic-drawing` includes automatic Wacom
+registration. See the [relay handoff](apps/avp-relay/HANDOFF.md). The 1.7.5
+TestFlight and main build records below refer to the previous version.
+
+### Earlier 1.7.5 builds
 
 All nine products were built from [`22e08b0d08e1046ef308f6662ea301fd4338ade5`](https://github.com/instinctual/plank/commit/22e08b0d08e1046ef308f6662ea301fd4338ade5)
 on `main`. The [1.7.5 catalog](#shared-build-catalog) includes four desktop

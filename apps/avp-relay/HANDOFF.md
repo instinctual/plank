@@ -1,6 +1,11 @@
 # AVP relay handoff
 
-## Automatic drawing candidate
+## Automatic drawing candidate 1.7.6
+
+Use the 1.7.6 candidate for new tests. The earlier branch build shared the
+1.7.5 version number with the previous main build. Keep their records separate.
+
+### Earlier branch checks
 
 On `relay-automatic-drawing` the tested source is
 `a8ba4eb3fa738d0f0a7e08b1d782a4a8d0cf5174`. All 34 management and 27 drawing

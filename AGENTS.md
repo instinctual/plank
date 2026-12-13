@@ -137,7 +137,11 @@ generation blacklist. See `docs/hardware/intel-nuc-client-qualification.md`.
 
 Use [packaging/VERSION](packaging/VERSION) for both desktop Hosts and Clients,
 PLANK Vision, the native Mac and iPad pilots, Relay Setup and both Linux relay
-packages. Advance the shared `x.y.z` value once for a coordinated release.
+packages. When preparing the first installable candidate for a new feature,
+advance the shared patch number without waiting for a separate request.
+Use an explicitly requested version instead when provided. Keep that version
+for retries, the other products and the coordinated release of the same work.
+Commit the version and user-facing changelog before starting the builds.
 The relay builder renders its Debian changelog in the build snapshot.
 Keep Apple build numbers, package revisions and protocol versions independent.
 Multiple TestFlight builds may share a product version.
