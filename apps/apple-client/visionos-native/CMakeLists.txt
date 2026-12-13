@@ -74,8 +74,7 @@ if(PLANK_RELAY_SODIUM_PREFIX)
     target_include_directories(PlankVision PRIVATE ../shared/Input)
     target_sources(PlankVision PRIVATE
         ${PLANK_APPLE_DRAWING_SOURCES}
-        ${PLANK_APPLE_PENCIL_SOURCES} ${PLANK_APPLE_PENCIL_RECEIVER_SOURCES}
-        Sources/Views/PlankRelayRegistrationSheet.swift)
+        ${PLANK_APPLE_PENCIL_SOURCES} ${PLANK_APPLE_PENCIL_RECEIVER_SOURCES})
 endif()
 
 # Host audio is decoded with xiph libopus, matching the desktop Client's

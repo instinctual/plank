@@ -8,6 +8,10 @@ enum RelayConnectionLabelsTests {
     static func main() {
         let verified = RelayVerifiedConnection(transport: "Bluetooth", at: Date(timeIntervalSince1970: 0))
         typealias L = RelayConnectionLabels
+        precondition(L.drawingOptions(bluetooth: false, network: true) == "Network")
+        precondition(L.drawingOptions(bluetooth: true, network: true) == "Bluetooth or network")
+        precondition(L.drawingOptions(bluetooth: true, network: false) == "Bluetooth")
+        precondition(L.drawingOptions(bluetooth: false, network: false) == "No drawing route")
 
         // Setup connection: idle never claims a live link.
         precondition(L.setupConnection(selectedTransport: "Wi-Fi", lastVerified: nil,

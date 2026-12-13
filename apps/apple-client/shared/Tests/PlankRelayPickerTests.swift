@@ -136,8 +136,8 @@ enum PlankRelayPickerTests {
     static func firstTimeApprovalCompletesOrCancelsSafely() {
         let first = descriptor(studio, request: "11111111-1111-4111-8111-111111111111")
         var registration = PlankRelayRegistration()
-        check(registration.offer(first), "first link opens the sheet")
-        check(!registration.offer(first), "duplicate link opens no second sheet")
+        check(registration.offer(first), "first offer is accepted")
+        check(!registration.offer(first), "duplicate cannot start a second proof")
         check(registration.beginApproval() == first, "approval starts for pending")
         check(registration.beginApproval() == nil, "no second approval connection")
         check(!registration.offer(descriptor(other, request: "22222222-2222-4222-8222-222222222222")),
@@ -154,7 +154,7 @@ enum PlankRelayPickerTests {
         var gate = PlankDrawingHandoffGate()
         let before = gate.evaluate(first, environment: PlankDrawingTrustEnvironment())
         check(before == .needsExplicitApproval(drawingIdentity: studio), "unknown needs approval")
-        check(registration.offer(first) && registration.beginApproval() != nil, "retry sheet")
+        check(registration.offer(first) && registration.beginApproval() != nil, "retry proof")
         guard case let .approved(approved) = registration.finish(relayKey: studio) else {
             preconditionFailure("exact identity must approve")
         }
@@ -237,7 +237,7 @@ enum PlankRelayPickerTests {
         let unavailable = status(.relay(studio), link: .unavailable)
         check(unavailable.title == "Unavailable" && unavailable.detail.contains("Relay Setup"),
               "failure explains the next action")
-        check(status(.relay(studio), pending: true, link: .connected).title == "Approval required",
+        check(status(.relay(studio), pending: true, link: .connected).title == "Verifying",
               "pending registration wins")
         check(status(.relay(studio), deferred: "Desk Relay").detail.contains("after you disconnect"),
               "deferred change is stated")

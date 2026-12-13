@@ -4,7 +4,6 @@ import RelaySetupKit
 
 struct AVPRelayView: View {
     @StateObject private var setup = SetupCoordinator()
-    @ObservedObject private var enrollment = DrawingEnrollmentInbox.shared
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @State private var tabletToRemove: ManagedTablet?
@@ -12,8 +11,7 @@ struct AVPRelayView: View {
     @State private var editingWifi = false
     @State private var forgettingRelay = false
     @State private var testingTablet = false
-    @State private var checkingVision = false
-    @State private var registrationNotice = false
+    @State private var launchFailed = false
     @State private var resetRegistration = false
 
     init(setup: SetupCoordinator = SetupCoordinator()) {
@@ -123,27 +121,30 @@ struct AVPRelayView: View {
               }
             }
             .onChange(of: setup.automaticRegistration) { _, request in
-                guard let request, setup.takeRegistrationOffer(request), scenePhase == .active,
-                      enrollment.request == nil, !editingWifi, !testingTablet else { return }
+                guard let request, setup.takeRegistrationOffer(request) else { return }
                 selectedTab = "plank"
-                Task { await openVision() }
+                setup.registerVision()
             }
             .onChange(of: selectedTab) { _, tab in
                 if tab == "plank" { setup.refreshVisionRegistration() }
             }
-            .onChange(of: enrollment.request) { _, request in
-                if request != nil {
-                    checkingVision = false
-                    if setup.state.hasTrust && !setup.state.busy { selectedTab = "plank" }
+            .task {
+                for await _ in DrawingRegistrationReceipt.changes() {
+                    guard !Task.isCancelled else { return }
+                    setup.refreshVisionRegistration()
                 }
+            }
+            .task(id: setup.visionSetup.deadline) {
+                guard let deadline = setup.visionSetup.deadline else { return }
+                do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) } catch { return }
+                setup.refreshVisionRegistration()
             }
             .onChange(of: selectedTab != "tablet" && setup.state.activity == .observing) { _, shouldStop in
                 if shouldStop { testingTablet = false; setup.stopTesting() }
             }
             .onChange(of: setup.state.address) { _, address in
                 if address == nil { selectedTab = "relay" }
-                checkingVision = false
-                registrationNotice = false
+                launchFailed = false
                 resetRegistration = false
             }
             .task(id: "\(selectedTab)-\(scenePhase)-\(editingWifi)-\(setup.state.busy)-\(setup.state.hasTrust)-\(String(describing: setup.state.address))") {
@@ -173,44 +174,14 @@ struct AVPRelayView: View {
         .frame(minWidth: 680, idealWidth: 820, minHeight: 640, idealHeight: 760)
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { setup.pauseForInactivity() }
-            else if selectedTab == "plank" { setup.refreshVisionRegistration() }
+            else { setup.refreshVisionRegistration() }
         }
         .onDisappear { setup.pauseForInactivity() }
         .onOpenURL { url in
-            if url == RelaySetupLink.open {
-                // Reuse the selected relay without interrupting a test or setup operation.
-                guard !setup.state.busy, !editingWifi, !testingTablet,
-                      !forgettingRelay, enrollment.request == nil else { return }
-                selectedTab = setup.state.address == nil ? "relay" : (setup.state.hasTrust ? "plank" : "tablet")
-            } else {
-                enrollment.receive(url)
-            }
-        }
-        .sheet(isPresented: Binding(get: { enrollment.request != nil }, set: { if !$0 { enrollment.dismiss() } })) {
-            VStack(alignment: .leading, spacing: 18) {
-                Text("Allow PLANK Vision to use \(enrollment.target?.displayName ?? "this relay")?")
-                    .font(.title2.bold())
-                Text("This lets PLANK Vision receive your pen input during a desktop session.")
-                    .foregroundStyle(.secondary)
-                if !enrollment.message.isEmpty { Text(enrollment.message).font(.callout) }
-                HStack {
-                    Button("Cancel", role: .cancel) {
-                        if enrollment.busy { setup.cancel() } else { enrollment.dismiss() }
-                    }
-                    Spacer()
-                    if enrollment.busy { ProgressView() }
-                    else {
-                        Button("Allow PLANK Vision") {
-                            setup.registerPLANK(enrollment) { url in
-                                let opened = await launch(url)
-                                checkingVision = opened
-                                return opened
-                            }
-                        }.buttonStyle(.borderedProminent)
-                        .disabled(setup.state.busy || !setup.state.hasTrust || !enrollment.live)
-                    }
-                }
-            }.padding(28).frame(width: 560).interactiveDismissDisabled(enrollment.busy)
+            // Launch-only. An external URL never starts an authorization.
+            guard url == RelaySetupLink.open, !setup.state.busy,
+                  !editingWifi, !testingTablet, !forgettingRelay else { return }
+            selectedTab = setup.state.address == nil ? "relay" : (setup.state.hasTrust ? "plank" : "tablet")
         }
         .sheet(isPresented: $testingTablet, onDismiss: { setup.stopTesting() }) {
             TabletTestingView(setup: setup, test: setup.tabletTest)
@@ -347,97 +318,49 @@ struct AVPRelayView: View {
 
     @ViewBuilder private var visionPage: some View {
         let action = setup.handoffAction
-        let saved = setup.visionRegistration
         if let address = setup.state.address, setup.state.hasTrust {
             VStack(alignment: .leading, spacing: 18) {
                 Text("PLANK Vision").font(.largeTitle.bold())
                 LabeledContent("Relay", value: address.description)
-                LabeledContent("Registration") {
-                    if let saved {
-                        Label("Registered", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-                            .accessibilityLabel(saved.selected ? "Registered and selected" : "Registered")
-                    } else if setup.openingVision || checkingVision {
-                        ProgressView("Waiting for Vision…").controlSize(.small)
-                    } else {
-                        Text("Not confirmed").foregroundStyle(.secondary)
-                    }
-                }
-                if let saved {
-                    LabeledContent("Drawing preference", value: saved.transport.rawValue.capitalized)
-                    if !saved.selected {
-                        Text("To draw with this relay, select it in PLANK Vision under Settings → Tablet Relay.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
+                if let status = setup.tabletStatus {
+                    LabeledContent(RelayConnectionLabels.tabletToRelayTitle, value: RelayConnectionLabels.tabletToRelay(
+                        usb: status.activeUSBTablet != nil, bluetoothSelected: status.selected != nil))
                 }
                 if action.available {
-                    LabeledContent("Bluetooth", value: action.bluetoothAvailable ? "Available" : "Unavailable")
-                    LabeledContent("Network", value: action.routes.isEmpty ? "Unavailable" : "Available")
-                } else if setup.state.busy {
-                    ProgressView("Checking relay…")
-                } else {
-                    Text(action.message).foregroundStyle(.secondary)
-                    Button("Check Again") { setup.refreshTabletStatus(afterSelection: true) }
-                }
-                if let failure = setup.handoffFallback {
-                    Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
-                }
-                if registrationNotice {
-                    Text("PLANK Vision is ready.").foregroundStyle(.green).transition(.opacity)
-                }
-                if saved == nil && action.available && !checkingVision && !setup.openingVision && enrollment.request == nil {
-                    Button("Register PLANK Vision") { Task { await openVision() } }
-                        .buttonStyle(.borderedProminent)
+                    LabeledContent("Relay → PLANK Vision", value: RelayConnectionLabels.drawingOptions(
+                        bluetooth: action.bluetoothAvailable, network: !action.routes.isEmpty))
                 }
                 Divider()
-                DisclosureGroup("Connection Details") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(action.routes, id: \.endpoint) { route in
-                            LabeledContent(route.label, value: route.endpoint).textSelection(.enabled)
+                visionStatus
+                if !action.routes.isEmpty || action.reason != nil || setup.visionRegistration != nil {
+                    DisclosureGroup("Connection Details") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(action.routes, id: \.endpoint) { route in
+                                LabeledContent(route.label, value: route.endpoint).textSelection(.enabled)
+                            }
+                            if let reason = action.reason {
+                                Text(reason).font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                            if setup.visionRegistration != nil && setup.visionSetup == .idle {
+                                Button("Verify Again") { resetRegistration = true }
+                                    .disabled(!setup.canRegisterVision)
+                            }
                         }
-                        if let reason = action.reason {
-                            Text(reason).font(.caption.monospaced()).textSelection(.enabled)
-                        }
-                        if saved != nil {
-                            Button("Refresh Connection") { Task { await openVision() } }
-                            Button("Register Again") { resetRegistration = true }
-                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 12)
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 12)
-                    .disabled(setup.openingVision || !action.available || checkingVision)
                 }
             }
-            .confirmationDialog("Register PLANK Vision again?", isPresented: $resetRegistration) {
-                Button("Register Again") { Task { await openVision(repair: true) } }
+            .confirmationDialog("Verify the drawing connection again?", isPresented: $resetRegistration) {
+                Button("Verify Again") { setup.registerVision() }
             } message: {
-                Text("Use this if the relay no longer accepts your saved approval. Your tablet pairing stays in place.")
-            }
-            .task(id: checkingVision) {
-                guard checkingVision else { return }
-                // Setup cannot infer registration from the URL launch. Wait only
-                // while completing this handoff, never poll during normal use.
-                for _ in 0..<20 {
-                    setup.refreshVisionRegistration()
-                    if setup.visionRegistration != nil { break }
-                    do { try await Task.sleep(for: .seconds(1)) } catch { return }
-                }
-                checkingVision = false
-            }
-            .onChange(of: saved) { previous, current in
-                if previous == nil && current != nil {
-                    withAnimation { registrationNotice = true }
-                }
-            }
-            .task(id: registrationNotice) {
-                guard registrationNotice else { return }
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
-                withAnimation { registrationNotice = false }
+                Text("Your tablet pairing and preferred drawing connection stay in place.")
             }
         } else {
             ContentUnavailableView {
                 Label("Set up a tablet first", systemImage: "pencil.tip")
             } description: {
-                Text("PLANK Vision registration starts automatically after pairing.")
+                Text("Pairing your tablet also sets up PLANK Vision on this headset.")
             } actions: {
                 Button(setup.state.address == nil ? "Select Relay" : "Set Up Tablet") {
                     selectedTab = setup.state.address == nil ? "relay" : "tablet"
@@ -446,16 +369,46 @@ struct AVPRelayView: View {
         }
     }
 
-    private func launch(_ url: URL) async -> Bool {
-        await withCheckedContinuation { continuation in
-            openURL(url) { continuation.resume(returning: $0) }
+    @ViewBuilder private var visionStatus: some View {
+        switch setup.visionSetup {
+        case .preparing:
+            ProgressView("Setting up drawing in PLANK Vision…")
+        case .waitingForClient, .waitingForProof:
+            Label("Tablet paired", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Text("Keep this window open. PLANK Vision will verify the relay automatically when it opens.")
+                .foregroundStyle(.secondary)
+            Button("Open PLANK Vision") {
+                openURL(RelaySetupLink.vision) { launchFailed = !$0 }
+            }.buttonStyle(.borderedProminent)
+            if launchFailed {
+                Text("Couldn’t open PLANK Vision. Check that it’s installed and up to date.").foregroundStyle(.orange)
+            }
+        case let .failed(reason):
+            Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            Button("Try Again") { setup.registerVision() }
+                .buttonStyle(.borderedProminent).disabled(!setup.canRegisterVision)
+        case .idle:
+            if let saved = setup.visionRegistration {
+                Label(saved.selected ? "Ready in PLANK Vision" : "Saved in PLANK Vision",
+                      systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                LabeledContent("Drawing preference", value: saved.transport.rawValue.capitalized)
+                if !saved.selected {
+                    Text("To draw with this relay, select it in PLANK Vision under Settings → Tablet Relay.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            } else if setup.state.busy {
+                ProgressView("Checking relay…")
+            } else if setup.canRegisterVision {
+                Button("Finish Setup") { setup.registerVision() }.buttonStyle(.borderedProminent)
+                Text("This lets PLANK Vision on this headset use the paired tablet.").foregroundStyle(.secondary)
+            } else {
+                Text(setup.handoffAction.available ? "Connect a tablet before setting up PLANK Vision." :
+                     setup.handoffAction.message).foregroundStyle(.secondary)
+                Button("Check Again") { setup.refreshTabletStatus() }
+            }
         }
     }
 
-    private func openVision(repair: Bool = false) async {
-        await setup.openVision(repair: repair, open: launch)
-        if enrollment.request == nil && setup.handoffFallback == nil { checkingVision = true }
-    }
 }
 
 struct DiagnosticResultView: View {
@@ -540,7 +493,7 @@ struct TabletManagementView: View {
                 Button("Done") {
                     closing = true
                     finish()
-                }.disabled(closing || pending)
+                }.disabled(closing || pending || status?.operating == true)
             }
             if closing {
                 ProgressView("Closing tablet setup…")
@@ -554,6 +507,10 @@ struct TabletManagementView: View {
                 } else if status.phase == "failed" {
                     Label(status.message, systemImage: "exclamationmark.circle")
                         .foregroundStyle(.red)
+                }
+                if status.canManage && !status.operating && !pending &&
+                    (status.phase == "scanning" || !status.candidates.isEmpty) {
+                    addTablet(status)
                 }
                 if let tablets = status.usbTablets, !tablets.isEmpty {
                     GroupBox {
@@ -574,7 +531,7 @@ struct TabletManagementView: View {
                                     }
                                 }
                             }
-                            Text("A single USB tablet is used automatically. Unplug the cable to disconnect; Bluetooth pairings stay saved.")
+                            Text("Selecting a USB tablet also sets up PLANK Vision on this headset. Bluetooth pairings stay saved.")
                                 .font(.callout).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
                     } label: { Label("USB Tablets", systemImage: "cable.connector").font(.headline) }
@@ -588,45 +545,10 @@ struct TabletManagementView: View {
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
                     } label: { Text("Saved Bluetooth Tablets").font(.headline) }
-                } else if !status.attached && (status.usbTablets ?? []).isEmpty {
-                    Text("No tablet connected").font(.headline)
                 }
                 if status.canManage && status.bluetoothAvailable != false {
-                    GroupBox {
-                        VStack(alignment: .leading, spacing: 14) {
-                            if status.tablets.isEmpty && (status.usbTablets ?? []).isEmpty &&
-                                status.phase != "scanning" && !status.operating {
-                                Text("For a wired connection, plug the tablet into the relay.")
-                                    .font(.callout).foregroundStyle(.secondary)
-                                bluetoothPairingHelp
-                            } else {
-                                DisclosureGroup("How to put a Wacom in pairing mode") {
-                                    bluetoothPairingHelp.padding(.top, 8)
-                                }
-                            }
-                            Button(status.phase == "scanning" ? "Scan Again" : "Find Tablets") {
-                                operation("scan", nil)
-                            }.buttonStyle(.borderedProminent).disabled(!status.canChangeTablet || pending)
-                            if status.phase == "scanning" {
-                                ProgressView("Scanning · \(status.secondsRemaining) seconds remaining")
-                                ForEach(status.candidates) { tablet in
-                                    HStack(alignment: .top, spacing: 16) {
-                                        tabletIdentity(tablet)
-                                        Button("Pair") { operation("pair", tablet.id) }
-                                            .disabled(!status.canChangeTablet || pending)
-                                            .accessibilityLabel("Pair \(tablet.name), \(tablet.id)")
-                                    }
-                                }
-                                if status.candidates.isEmpty {
-                                    Text("Waiting for a tablet. Check that the blue light is blinking.")
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                        }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-                    } label: { Label("Add Tablet", systemImage: "plus.circle").font(.headline) }
-                    if !trusted {
-                        Text("Pairing or reconnecting a tablet also authorizes this headset automatically.")
-                            .font(.callout).foregroundStyle(.secondary)
+                    if !status.operating && !pending && status.phase != "scanning" && status.candidates.isEmpty {
+                        addTablet(status)
                     }
                 } else if status.canManage && status.bluetoothAvailable == false {
                     Text("Bluetooth pairing is unavailable without an adapter. USB tablets can still be used.")
@@ -639,6 +561,45 @@ struct TabletManagementView: View {
                 ProgressView(message)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func addTablet(_ status: TabletSetupStatus) -> some View {
+        let scanning = status.phase == "scanning"
+        let found = !status.candidates.isEmpty
+        return GroupBox {
+            VStack(alignment: .leading, spacing: 14) {
+                if found {
+                    ForEach(status.candidates) { tablet in
+                        HStack(spacing: 16) {
+                            tabletIdentity(tablet)
+                            Button("Pair") { operation("pair", tablet.id) }
+                                .buttonStyle(.borderedProminent)
+                                .disabled(!status.canChangeTablet)
+                                .accessibilityLabel("Pair \(tablet.name), \(tablet.id)")
+                        }
+                    }
+                    Text("Pairing also sets up PLANK Vision on this headset.")
+                        .font(.callout).foregroundStyle(.secondary)
+                    Button("Scan Again") { operation("scan", nil) }.disabled(!status.canChangeTablet)
+                } else if scanning {
+                    ProgressView("Finding tablets… \(status.secondsRemaining) seconds remaining")
+                    Text("Check that the blue light is blinking.").foregroundStyle(.secondary)
+                } else {
+                    if status.tablets.isEmpty && (status.usbTablets ?? []).isEmpty {
+                        Text("For a wired connection, plug the tablet into the relay.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        bluetoothPairingHelp
+                    }
+                    Button("Find Tablets") { operation("scan", nil) }
+                        .buttonStyle(.borderedProminent).disabled(!status.canChangeTablet)
+                }
+                if found || scanning || !status.tablets.isEmpty || !(status.usbTablets ?? []).isEmpty {
+                    DisclosureGroup("How to put a Wacom in pairing mode") {
+                        bluetoothPairingHelp.padding(.top, 8)
+                    }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
+        } label: { Label("Add Tablet", systemImage: "plus.circle").font(.headline) }
     }
 
     private var bluetoothPairingHelp: some View {
@@ -671,24 +632,28 @@ struct TabletManagementView: View {
                     .font(.callout).foregroundStyle(.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)
             if status.canManage {
-                Menu {
-                    if !trusted && status.bluetoothAvailable != false {
+                if !trusted && status.bluetoothAvailable != false {
+                    VStack(alignment: .trailing) {
                         Button("Finish Setup") { operation("connect", tablet.id) }
-                    } else if trusted && !selected && status.activeUSBTablet == nil {
-                        Button("Select Tablet") { operation("connect", tablet.id) }
-                            .disabled(status.bluetoothAvailable == false)
-                    } else if trusted && !tablet.connected && status.activeUSBTablet == nil {
-                        Button("Reconnect") { operation("connect", tablet.id) }
-                            .disabled(status.bluetoothAvailable == false)
+                            .buttonStyle(.borderedProminent).disabled(!status.canChangeTablet || pending)
+                        Text("Includes PLANK Vision on this headset").font(.caption).foregroundStyle(.secondary)
                     }
-                    if trusted {
+                } else if trusted {
+                    Menu {
+                        if !selected && status.activeUSBTablet == nil {
+                            Button("Select Tablet") { operation("connect", tablet.id) }
+                                .disabled(status.bluetoothAvailable == false)
+                        } else if !tablet.connected && status.activeUSBTablet == nil {
+                            Button("Reconnect") { operation("connect", tablet.id) }
+                                .disabled(status.bluetoothAvailable == false)
+                        }
                         Button("Remove Tablet…", role: .destructive) { remove(tablet) }
                             .disabled(status.bluetoothAvailable == false)
-                    }
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .accessibilityLabel("Manage \(tablet.name), \(tablet.id)")
-                }.disabled(!status.canChangeTablet || pending)
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                            .accessibilityLabel("Manage \(tablet.name), \(tablet.id)")
+                    }.disabled(!status.canChangeTablet || pending)
+                }
             }
         }
     }

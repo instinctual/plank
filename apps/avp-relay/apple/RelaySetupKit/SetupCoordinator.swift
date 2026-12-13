@@ -27,12 +27,10 @@ public final class SetupCoordinator: ObservableObject {
     /// The last Setup → Relay management exchange that actually completed.
     @Published public private(set) var setupConnectionVerified: RelayVerifiedConnection?
     @Published public private(set) var tabletStatus: TabletSetupStatus?
-    /// Shown only after a PLANK launch could not be completed. Public
-    /// endpoint metadata the user can act on; never a credential.
-    @Published public internal(set) var handoffFallback: String?
+    /// The current setup attempt and the last verified result are distinct.
+    @Published public internal(set) var visionSetup: VisionSetupPhase = .idle
     @Published public internal(set) var visionRegistration: DrawingRegistrationReceipt.Saved?
     @Published public internal(set) var automaticRegistration: UUID?
-    @Published public internal(set) var openingVision = false
     @Published public internal(set) var tabletCommandPending = false
     @Published public internal(set) var relayIdentityChanged = false
     @Published public internal(set) var networkStatus: RelayNetworkStatus?
@@ -84,7 +82,7 @@ public final class SetupCoordinator: ObservableObject {
     /// can never come from a status the rest of the UI is not showing.
     ///
     /// Only a status that proves the relay's saved identity may supply the
-    /// `managementIdentity` the app link carries. Identities never substitute
+    /// `managementIdentity` the drawing descriptor carries. Identities never substitute
     /// for one another, so this is kept separate from the drawing identity the
     /// descriptor names (contract §10.3).
     func acceptTabletStatus(_ status: TabletSetupStatus, relayKey: Data? = nil) {
@@ -92,8 +90,8 @@ public final class SetupCoordinator: ObservableObject {
         tabletStatus = status
         handoffManagementIdentity = status.headsetAuthorized == true && status.enrollmentIdentity != nil
             && status.enrollmentIdentity == relayKey ? relayKey : nil
-        handoffFallback = nil
         if previous != drawingIdentity {
+            visionSetup = .idle
             automaticRegistration = nil
             refreshVisionRegistration()
         }
@@ -102,7 +100,7 @@ public final class SetupCoordinator: ObservableObject {
     func clearTabletStatus() {
         tabletStatus = nil
         handoffManagementIdentity = nil
-        handoffFallback = nil
+        visionSetup = .idle
         automaticRegistration = nil
         visionRegistration = nil
     }
@@ -140,7 +138,7 @@ public final class SetupCoordinator: ObservableObject {
             message = trusted ? "Checking the relay’s saved authorization and tablets…" :
                 "Connect a USB tablet or pair a Bluetooth tablet to finish setup."
             clearTabletStatus()
-            if trusted { refreshTabletStatus(afterSelection: true) } else { manageTablets() }
+            if trusted { refreshTabletStatus() } else { manageTablets() }
         } catch { message = error.localizedDescription }
     }
 
@@ -279,6 +277,7 @@ public final class SetupCoordinator: ObservableObject {
             task?.cancel()
             return
         }
+        if visionSetup == .preparing { visionSetup = .idle }
         scanner.stop()
         task?.cancel()
         task = nil
@@ -292,7 +291,7 @@ public final class SetupCoordinator: ObservableObject {
     public func pauseForInactivity() {
         networkRefresh.cancel()
         scanner.stop()
-        if state.busy {
+        if state.busy && visionSetup != .preparing {
             cancel()
             message = "Setup paused while the app is inactive. Retry when you return."
         }

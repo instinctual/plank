@@ -132,6 +132,31 @@ struct TabletSetupCommand: Encodable, Sendable {
     }
 }
 
+// Status polling, discovery, removal and restoring access to an already
+// trusted headset never constitute consent to authorize a drawing key.
+struct TabletSetupIntent {
+    private var requested: String?
+
+    mutating func sent(_ operation: String, tablet: String?, restoring: Bool = false) {
+        switch operation {
+        case "pair", "use-usb": requested = tablet
+        case "connect": requested = restoring ? tablet : nil
+        case "status": break
+        default: requested = nil
+        }
+    }
+
+    mutating func completed(by status: TabletSetupStatus) -> Bool {
+        guard let requested else { return false }
+        if status.phase == "failed" || status.phase == "idle" { self.requested = nil }
+        guard status.phase == "ready", status.headsetAuthorized == true else { return false }
+        self.requested = nil
+        guard status.captureBusy != true else { return false }
+        if requested.hasPrefix("usb:") { return status.activeUSBTablet?.id == requested }
+        return status.selected == requested && status.tablets.contains { $0.id == requested && $0.paired }
+    }
+}
+
 extension RelayPairingClient {
     public func tabletStatus(address: RelayAddress, privateKey: Data, relayKey: Data) async throws -> TabletSetupStatus {
         let payload = try JSONEncoder().encode(TabletSetupCommand(id: 1, op: "status", tablet: nil))
@@ -186,9 +211,11 @@ extension RelayPairingClient {
                 }
                 awaitingVerification = false
                 var reportedAuthorization = false
+                var intent = TabletSetupIntent()
                 for request in 1...300 {
                     try Task.checkCancellation()
                     let command = nextCommand() ?? ("status", nil)
+                    intent.sent(command.0, tablet: command.1, restoring: !wasAuthorized)
                     let payload = try JSONEncoder().encode(TabletSetupCommand(id: request, op: command.0, tablet: command.1))
                     let result = payload.withUnsafeBytes { bytes in
                         pltr_client_link_send(codec, UInt16(PLTR_TABLET_REQUEST.rawValue),
@@ -210,9 +237,8 @@ extension RelayPairingClient {
                         reportedAuthorization = true
                     }
                     onStatus(status)
-                    if !wasAuthorized && reportedAuthorization && status.phase == "ready" {
-                        return true
-                    }
+                    if intent.completed(by: status) { return true }
+                    if !wasAuthorized && reportedAuthorization && status.phase == "ready" { return false }
                     try await Task.sleep(for: .seconds(1))
                 }
                 throw RelaySetupError.timedOut

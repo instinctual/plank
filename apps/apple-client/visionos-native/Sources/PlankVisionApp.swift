@@ -8,8 +8,8 @@ struct PlankVisionApp: App {
     @State private var adjustment = PlankWindowAdjustment.inactive
     @State private var browserOpen = false
 #if PLANK_TABLET_RELAY
-    // The inbox lives at App scope so a Relay handoff link is parsed and
-    // decided independently of which window happens to be showing.
+    // Both windows share a single owner for tablet registration.
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var relayHandoff = PlankRelayHandoffInbox.shared
 #endif
 
@@ -51,8 +51,15 @@ struct PlankVisionApp: App {
                 .onAppear { browserOpen = true }
                 .onDisappear { browserOpen = false }
 #if PLANK_TABLET_RELAY
+                .task(id: scenePhase) {
+                    guard scenePhase == .active else { return }
+                    for await _ in DrawingRegistrationReceipt.changes() {
+                        guard !Task.isCancelled else { break }
+                        relayHandoff.synchronizeRegistration(desktopSessionActive: desktopSessionActive)
+                    }
+                }
                 .onOpenURL { relayHandoff.receive($0, desktopSessionActive: desktopSessionActive) }
-                .onChange(of: desktopSessionActive) { _, active in
+                .onChange(of: desktopSessionActive, initial: true) { _, active in
                     // Honour the offer made while a session was running. The
                     // deferred link is re-evaluated, never replayed as input,
                     // and a deferred picker change is applied.
@@ -69,8 +76,11 @@ struct PlankVisionApp: App {
             PlankDesktopWindow(store: store, client: client, adjustment: $adjustment, browserOpen: browserOpen)
                 .environmentObject(controlWindows)
 #if PLANK_TABLET_RELAY
-            // A link delivered while the desktop window is front is declined
-            // with an offer for after disconnect; a stroke is never interrupted.
+            // The bookmark window can close while streaming. Keep the same
+            // session boundary in force if a proof is still running.
+            .onChange(of: desktopSessionActive) { _, active in
+                if !browserOpen { relayHandoff.desktopSessionChanged(active) }
+            }
             .onOpenURL { relayHandoff.receive($0, desktopSessionActive: desktopSessionActive) }
 #endif
         }

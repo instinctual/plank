@@ -302,8 +302,8 @@ public enum DrawingHandoff {
             descriptor: try descriptor(descriptorValue!, allowV2: allowV2), reason: nil)
     }
 
-    // Validate the unchanged handoff when it is returned by PLANK for an
-    // explicit registration. Keep duplicates visible and reuse the frozen
+    // Revalidate the exact handoff before sending an authorization to Vision.
+    // Keep duplicates visible and reuse the frozen
     // descriptor/identity/route validators instead of a permissive decoder.
     static func registrationTarget(_ request: DrawingRegistrationRequest) throws -> DrawingRegistrationTarget {
         var base64 = request.handoff.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")

@@ -51,6 +51,16 @@ public enum RelayConnectionLabels {
         return "No tablet selected"
     }
 
+    /// Available drawing routes, independent of how the tablet was paired.
+    public static func drawingOptions(bluetooth: Bool, network: Bool) -> String {
+        switch (bluetooth, network) {
+        case (true, true): "Bluetooth or network"
+        case (false, true): "Network"
+        case (true, false): "Bluetooth"
+        case (false, false): "No drawing route"
+        }
+    }
+
     /// The transport of the connection that supplied the samples on screen.
     public static func previewTransport(active: String?, observing: Bool) -> String {
         if let active { return active }

@@ -549,10 +549,6 @@ enum DrawingHandoffTests {
         print("  tablet test release transition: pinned")
     }
 
-    /// Coordinator behaviour: a failed PLANK launch retains no capture, resets
-    /// no pairing and leaves the ready outcome standing.
-    @MainActor static var opened: [URL] = []
-
     @MainActor static func coordinator() async {
         guard let identities = manifest["syntheticIdentities"] as? [String: Any],
               let values = identities["values"] as? [String: Any],
@@ -577,35 +573,9 @@ enum DrawingHandoffTests {
         setup.acceptTabletStatus(status, relayKey: managementKey)
         check(setup.handoffAction.available, "a confirmed ready status offers Vision registration")
 
-        let trusted = setup.state.hasTrust
-        opened = []
-        await setup.openVision { url in
-            Self.opened.append(url)
-            return false
-        }
-        check(opened.count == 1, "exactly one launch attempt")
-        check(opened[0].absoluteString.hasPrefix(
-            "\(DrawingHandoff.scheme)://\(DrawingHandoff.host)\(DrawingHandoff.path)?\(DrawingHandoff.parameter)="),
-            "the launch used the registered app link")
-        guard let fallback = setup.handoffFallback else { fail("a failed launch must explain itself") }
-        // A failed launch never invites manual address entry in PLANK.
-        for route in descriptor.routes {
-            check(!fallback.contains(route.endpoint), "the fallback offers no manual address")
-        }
-        check(fallback.contains("try again"), "the fallback explains recovery")
-        check(!fallback.contains(managementHex), "a fallback never shows an identity")
-        guard case .handoffReady = setup.tabletStatus?.drawingHandoff else {
-            fail("a failed launch leaves handoffReady unchanged")
-        }
-        check(setup.handoffAction.available, "the user can simply try again")
-        check(setup.state.hasTrust == trusted, "a failed launch resets no pairing")
-        check(setup.state.activity == .idle && !setup.state.busy, "a failed launch reserves nothing")
-        check(setup.tabletTest.count == 0 && setup.tabletTest.latest == nil,
-            "a failed launch retains no capture")
-
-        await setup.openVision { _ in true }
-        check(setup.handoffFallback == nil, "a successful launch clears the fallback")
-        check(setup.visionRegistration == nil, "launch alone never claims registration")
+        setup.registerVision()
+        check(setup.visionSetup == .idle && !setup.state.busy, "a status alone cannot authorize a drawing key")
+        check(setup.visionRegistration == nil, "a status alone never claims registration")
         let address = RelayAddress(bluetoothIdentifier: UUID(), name: "Relay")
         check(setup.state.selectRelay(address, trusted: true), "select relay")
         setup.offerVisionRegistration()
@@ -629,9 +599,10 @@ enum DrawingHandoffTests {
         check(!setup.takeRegistrationOffer(stale), "a stale offer cannot outlive the selected identity")
         // A later status without a confirmed identity withdraws the offer, and
         // clearing the status withdraws it too.
+        setup.visionSetup = .waitingForClient(until: Date().addingTimeInterval(120))
         setup.clearTabletStatus()
-        check(!setup.handoffAction.available && setup.handoffFallback == nil, "cleared status offers nothing")
-        print("  coordinator launch and release path: pinned")
+        check(!setup.handoffAction.available && setup.visionSetup == .idle, "cleared status offers nothing")
+        print("  coordinator offer and release path: pinned")
     }
 
     // MARK: Entry

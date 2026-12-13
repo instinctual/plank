@@ -3,12 +3,12 @@ import Foundation
 
 /// Opens the existing Setup window. This carries no enrollment or drawing authority.
 public enum RelaySetupLink {
+    public static let vision = URL(string: "\(DrawingAppLinks.vision)://open")!
     public static let open = URL(string: "\(DrawingAppLinks.setup)://open")!
 }
 
-// Shared byte-for-byte with PLANK Client. These app links contain only public
-// keys, a request identifier and the unchanged v1 handoff. No URL grants trust.
-public struct DrawingRegistrationRequest: Equatable, Sendable {
+// Public request data travels only through the protected registration group.
+public struct DrawingRegistrationRequest: Codable, Equatable, Sendable {
     public let requestID: String
     public let clientIdentity: String
     public let handoff: String
@@ -23,24 +23,12 @@ public struct DrawingRegistrationRequest: Equatable, Sendable {
         }
         self.requestID = requestID; self.clientIdentity = clientIdentity; self.handoff = handoff
     }
-    private static func prefix(reply: Bool) -> String {
-        reply ? "\(DrawingAppLinks.vision)://enrollment/v1?" : "\(DrawingAppLinks.setup)://enroll/v1?"
-    }
-    public static func parse(_ url: URL, reply: Bool = false) throws -> Self {
-        let text = url.absoluteString
-        let prefix = Self.prefix(reply: reply)
-        guard text.utf8.count <= 6000, text.hasPrefix(prefix) else { throw DrawingRegistrationError.invalidRequest }
-        let fields = text.dropFirst(prefix.count).split(separator: "&", omittingEmptySubsequences: false)
-        guard fields.count == 3 else { throw DrawingRegistrationError.invalidRequest }
-        var values: [String:String] = [:]
-        for field in fields {
-            let pair = field.split(separator: "=", omittingEmptySubsequences: false)
-            guard pair.count == 2, values[String(pair[0])] == nil else { throw DrawingRegistrationError.invalidRequest }
-            values[String(pair[0])] = String(pair[1])
-        }
-        guard let id = values["requestID"], let identity = values["clientIdentity"],
-              let handoff = values["handoff"] else { throw DrawingRegistrationError.invalidRequest }
-        return try Self(requestID: id, clientIdentity: identity, handoff: handoff)
+    private enum CodingKeys: String, CodingKey { case requestID, clientIdentity, handoff }
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        try self.init(requestID: fields.decode(String.self, forKey: .requestID),
+                      clientIdentity: fields.decode(String.self, forKey: .clientIdentity),
+                      handoff: fields.decode(String.self, forKey: .handoff))
     }
     public var handoffURL: URL {
         var text = handoff.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")
@@ -51,21 +39,17 @@ public struct DrawingRegistrationRequest: Equatable, Sendable {
         // version, duplicate-member, identity and route validation afterwards.
         return URL(string: "\(DrawingAppLinks.vision)://handoff/v\(version)?d=\(handoff)")!
     }
-    public func url(reply: Bool = false) -> URL {
-        URL(string: "\(Self.prefix(reply: reply))requestID=\(requestID)&clientIdentity=\(clientIdentity)&handoff=\(handoff)")!
-    }
     private static func hex(_ value: String, count: Int) -> Bool {
         value.utf8.count == count && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 }
 public enum DrawingRegistrationError: Error, LocalizedError {
-    case invalidRequest, wrongRelay, expired, setupUnavailable
+    case invalidRequest, wrongRelay, expired
     public var errorDescription: String? {
         switch self {
         case .invalidRequest: "The PLANK registration request is invalid. Nothing was approved."
         case .wrongRelay: "Select and authorize the requested Relay in Setup before registering it with PLANK."
         case .expired: "Registration expired or was canceled. Try again in the PLANK tab of AVP Relay."
-        case .setupUnavailable: "Couldn’t open PLANK AVP Relay. Check that it’s installed and try again."
         }
     }
 }

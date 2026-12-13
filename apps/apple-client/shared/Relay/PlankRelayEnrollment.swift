@@ -4,6 +4,14 @@ import Network
 
 @MainActor
 enum PlankRelayEnrollmentProof {
+    static func publicIdentity(for privateKey: Data) throws -> String {
+        var publicKey = [UInt8](repeating: 0, count: 32)
+        guard privateKey.count == 32, privateKey.withUnsafeBytes({ bytes in
+            pltr_noise_public_key(bytes.bindMemory(to: UInt8.self).baseAddress, &publicKey)
+        }) == 0 else { throw PlankRelayError.crypto }
+        return Data(publicKey).hexadecimalText
+    }
+
     static func prove(_ request: DrawingRegistrationRequest,
                       descriptor: PlankDrawingHandoffDescriptor) async throws -> String {
         guard let target = Data(hexadecimal: descriptor.drawingIdentity), target.count == 32,
@@ -11,11 +19,7 @@ enum PlankRelayEnrollmentProof {
             throw DrawingRegistrationError.invalidRequest
         }
         let privateKey = try PlankRelayKeys.clientPrivateKey()
-        var publicKey = [UInt8](repeating: 0, count: 32)
-        let valid = privateKey.withUnsafeBytes { bytes in
-            pltr_noise_public_key(bytes.bindMemory(to: UInt8.self).baseAddress, &publicKey)
-        }
-        guard valid == 0, Data(publicKey).hexadecimalText == request.clientIdentity else {
+        guard try publicIdentity(for: privateKey) == request.clientIdentity else {
             throw DrawingRegistrationError.invalidRequest
         }
         let routeDeadline = ContinuousClock.now + .seconds(40)

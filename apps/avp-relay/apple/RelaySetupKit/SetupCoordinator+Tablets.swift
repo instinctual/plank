@@ -55,7 +55,7 @@ extension SetupCoordinator {
                 if completedEnrollment {
                     // The bootstrap session can pair a tablet but cannot
                     // supply drawing routes. Reopen as the verified owner.
-                    self.refreshTabletStatus(afterSelection: true)
+                    self.refreshTabletStatus(reportAuthorization: false, afterPairing: true)
                 }
                 return
             } catch is CancellationError {
@@ -67,7 +67,7 @@ extension SetupCoordinator {
                     self.tabletCommandPending = false
                     // Done on a previously authorized headset may follow adding
                     // its first tablet. Fetch fresh routes after releasing it.
-                    self.refreshTabletStatus(afterSelection: true)
+                    self.refreshTabletStatus()
                     return
                 }
                 self.message = "Tablet setup closed. Saved pairings are retained."
@@ -102,15 +102,15 @@ extension SetupCoordinator {
         task?.cancel()
     }
 
-    public func refreshTabletStatus(afterSelection: Bool = false) {
-        refreshTabletStatus(reportAuthorization: false, afterSelection: afterSelection)
+    public func refreshTabletStatus() {
+        refreshTabletStatus(reportAuthorization: false)
     }
 
     public func checkAuthorization() {
         refreshTabletStatus(reportAuthorization: true)
     }
 
-    private func refreshTabletStatus(reportAuthorization: Bool, afterSelection: Bool = false) {
+    private func refreshTabletStatus(reportAuthorization: Bool, afterPairing: Bool = false) {
         guard let address = state.address, let id = state.beginCheck() else { return }
         let transport = reportAuthorization ? testTransport : .automatic
         if !reportAuthorization {
@@ -148,7 +148,7 @@ extension SetupCoordinator {
                         self.authorizationDiagnostic = .passed(self.message)
                     } else {
                         self.message = ""
-                        if afterSelection { self.offerVisionRegistration() }
+                        if afterPairing { self.offerVisionRegistration() }
                     }
                 }
             } catch {
