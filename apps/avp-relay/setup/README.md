@@ -27,7 +27,8 @@ The app has four tabs.
 - **Network** manages USB networking and Wi-Fi after headset authorization.
 - **PLANK** shows the saved Vision registration, drawing preference and
   available routes. Expand **Connection Details** to inspect addresses,
-  then choose **Verify Again** to refresh routes or repair registration.
+  then choose **Verify Again** to repair registration if needed. Vision
+  follows the approved relay's Bonjour announcements across address changes.
 
 Unknown Wi-Fi status is never rendered as an off switch, and an unknown USB
 mode is not presented as a selected configuration.
@@ -53,7 +54,9 @@ the durable request UUID and saved mode on the same authenticated relay,
 rediscovering changed network endpoints as needed. It never blindly retries a
 mode mutation after a lost connection. Stop waiting only stops monitoring:
 accepted changes finish on the relay and can be checked with Refresh status.
-USB is withdrawn when Ethernet link disappears; Internet access is irrelevant.
+With Ethernet unplugged, supported relay appliances keep a local USB link to
+the headset. Wi-Fi can carry the desktop session independently. Reconnecting
+Ethernet restores the saved mode. The Setup app can stay closed while drawing.
 See [USB appliance configuration](../docs/linux-ble-package.md#usb-ethernet-appliance-040).
 
 Wi-Fi has one **Join Network…** action alongside its enable toggle. It opens

@@ -32,8 +32,27 @@ The drawing service requires its existing authenticated approval; listening does
 not grant access. The existing `/etc/default/plank-tablet-relay` operator choice
 is a conffile and remains authoritative on upgrade. Set `PLANK_RELAY_BIND` to a
 specific local address or loopback to restrict TCP. Bluetooth drawing has its
-own local socket and does not depend on this network bind. Firewall policy is
-administrator-owned; this package changes no router or firewall rules.
+own local socket and does not depend on this network bind. The drawing service
+does not change firewall rules. The [USB appliance helper](linux-ble-package.md#usb-ethernet-appliance-040)
+manages its own forwarding rules on supported boards.
+
+## Check a USB tablet with the headset on Wi-Fi
+
+1. Start with an approved relay and a saved Vision bookmark. Use Automatic or
+   Network for drawing. Leave the saved LAN addresses in place.
+2. Plug the Wacom into the relay's USB host port and the headset into its
+   USB device port. Disconnect Ethernet. The relay needs no Bluetooth adapter.
+3. Confirm Setup discovers the relay and lists the USB tablet. Stop any tablet
+   test, close Setup and keep it closed for the next two steps.
+4. Leave **Use Wacom tablet** off. Connect in Vision. Sign-in should proceed
+   without a relay check. Use **Pen → Connect Wacom**. Verify hover, pressure
+   and tip clicks on the workstation. Disconnect.
+5. Enable **Use Wacom tablet** on the bookmark. Reconnect and repeat the pen
+   checks without opening Pen. Both sessions should use the headset's Wi-Fi
+   for the desktop and the USB link for the tablet.
+6. Reconnect Ethernet and check that the original network mode returns.
+   Test both transitions and a cold boot with the installed package. Neither
+   a pairing reset nor an address refresh in Setup should be necessary.
 
 ## Reproducible source
 

@@ -243,14 +243,24 @@ The picker lists saved drawing relays and **Off**. It appears once there is
 a relay to select. Changing the selection during a session takes effect
 after disconnect.
 
-Before sign-in, Vision checks the selected relay and Wacom. If a paired
-tablet is offline, wake it and sign-in will open automatically. If the tablet
+Turn on **Use Wacom tablet** in a bookmark's **Connection** tab to have Vision
+check the selected relay before sign-in. It starts off for both existing and
+new bookmarks. With it off, the desktop opens without a relay check. Choose
+**Pen → Connect Wacom** to attach the selected relay just for that session.
+Closing the desktop leaves the bookmark unchanged. Relay Setup can stay closed
+after approval. The Linux relay must be running.
+
+If the bookmark requests Wacom and the paired tablet is asleep, wake it
+and sign-in will open automatically. If the tablet
 is in use, stop Test Tablet or end the other drawing session. Choose **Continue
 without Wacom** to skip the tablet for this desktop, or **Cancel** to stop
 connecting. **Off** skips the check entirely.
 
-The check reads the status service on the saved network address (TCP 28991)
-or over the selected Bluetooth route. It never reserves the tablet. The Mac
+For Automatic or Network, Vision looks up the approved relay's current
+Bonjour service before the check, attachment and retries. It also keeps the
+saved addresses for networks where Bonjour is unavailable. The drawing key
+is verified on every connection. Bluetooth-only selection skips Bonjour.
+The check reads status on TCP 28991 or over Bluetooth. It never reserves the tablet. The Mac
 relay keeps its USB inventory private until authentication, so its tablet is
 checked during attachment instead. A status reply cannot authorize drawing.
 

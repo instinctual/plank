@@ -115,15 +115,23 @@ does not change the USB wired-uplink policy below.
 
 The dedicated relay can present its USB device port as an Ethernet adapter.
 **Bridge is the default**, joining USB and wired Ethernet on `plankbr0`. Router
-mode supplies the fixed private USB subnet `<configured address>/24`, with the relay at
-`<configured address>` and DHCP addresses for the headset, and IPv4 NAT through
-the wired port. Neither mode checks Internet access. Ethernet carrier gates
-USB attachment; removing the cable withdraws the USB adapter. Router mode
+mode supplies a private /24 USB subnet with DHCP for the headset and IPv4 NAT through
+the wired port. Neither mode checks Internet access. Router mode
 still provides its local USB address when Ethernet has link but no upstream
 DHCP lease yet. Upstream routing becomes usable when the wired network does.
 No Wi-Fi interface is selected as an uplink. Router mode blocks forwarded IPv6;
 bridge mode carries the LAN's IPv6 directly. The owned inet firewall also
 prevents routing from the USB bridge through other interfaces.
+
+With Ethernet unplugged, either saved mode automatically switches the USB
+device to a local link. A separate /30 subnet has one address for the relay
+and one DHCP lease for the headset. Both subnets are defined in
+[gadget_config.py](../tools/avp_relay/gadget_config.py). This interface has a separate MAC address,
+stays outside the bridge and blocks forwarding in both directions. It supplies
+no default gateway or DNS server. The headset keeps using Wi-Fi for the desktop.
+Reconnecting Ethernet switches USB back to the saved mode. The USB adapter
+briefly reappears during either switch. An unknown carrier state, overlapping
+local subnet or failed network configuration prevents attachment.
 
 The package installs `iproute2`, `nftables`, `device-tree-compiler`, and the
 separate `plank-avp-relay-usb.service`. Its default `enabled=auto` activates
@@ -420,7 +428,7 @@ and the distinction between tablet bonds and persistent headset ownership.
 USB interface preparation on newer kernels requests `plankusb%d` through the
 function's configfs `ifname` (the kernel requires a numeric pattern), checking
 that `plankusb0` is free before controller binding. Networkd configuration
-and the wired-only firewall are installed first. With no Ethernet carrier the
-controller stays unbound; binding when carrier is present creates the netdev
-and its owned networkd configuration is verified. Ethernet carrier is still
+and the forwarding guard are installed first. The carrier state selects the
+saved mode or the local USB profile. Binding creates the netdev and the helper
+checks which networkd configuration took effect. Ethernet carrier is still
 reported when USB setup fails or USB networking is disabled for the board.
