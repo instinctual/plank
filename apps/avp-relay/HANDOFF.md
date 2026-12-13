@@ -1,6 +1,12 @@
 # AVP relay handoff
 
-## Automatic drawing candidate 1.7.6
+## Automatic drawing and internal TestFlight 1.7.6
+
+[Relay Setup 79.1](https://github.com/instinctual/plank/actions/runs/49150320352)
+is available to internal testers. It was built on `main` at
+[`cdaf08632dbca73d4e4e465ac61b2671752cb446`](https://github.com/instinctual/plank/commit/cdaf08632dbca73d4e4e465ac61b2671752cb446).
+Apple confirmed group membership and active beta testing. The
+[root handoff](../../HANDOFF.md#build-status-and-next-work) records both app builds.
 
 The 1.7.6 relay packages on `relay-automatic-drawing` use
 `6aecf64374a973b0b817dcdd69c9062931c5cc9e`.
@@ -14,14 +20,14 @@ the pre-upgrade state. Keep the main and candidate 1.7.5 packages separate.
 [Vision and the native pilots 117.1](https://github.com/instinctual/plank/actions/runs/49145460228)
 passed unsigned checks. The archived apps and both relay packages report 1.7.6.
 The [updated native clients 118.1](https://github.com/instinctual/plank/actions/runs/49149262829)
-passed with the MTU display correction. Existing TestFlight apps remain at 1.7.5 and may
-still require **Finish Setup** on the PLANK tab.
+passed with the MTU display correction. Earlier TestFlight apps on 1.7.5
+may still require **Finish Setup** on the PLANK tab.
 
 With the previous branch package, TestFlight Relay showed the USB Wacom
 and delivered preview samples. Vision reported ready. A saved registration
 and preview do not establish pen delivery in a desktop session.
 
-The Apple changes have only been built. Test the new apps on a fresh
+On-device validation is still open. Test the new apps on a fresh
 headset with one USB Wacom, a direct USB link and no Ethernet. Test automatic
 registration on the first Wacom-enabled session without launching Setup,
 then check Bluetooth and network selection from a second app identity.

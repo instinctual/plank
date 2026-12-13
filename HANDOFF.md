@@ -10,12 +10,31 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 ## Build status and next work
 
-The 1.7.6 candidate on `relay-automatic-drawing` includes automatic Wacom
-registration and a [Vision Video Details correction](https://github.com/instinctual/plank/commit/f4c2dfac5df5c029e3065baf96e553619c3e68fe).
+### Internal TestFlight 1.7.6
+
+Both apps shipped to their internal groups from
+[`cdaf08632dbca73d4e4e465ac61b2671752cb446`](https://github.com/instinctual/plank/commit/cdaf08632dbca73d4e4e465ac61b2671752cb446)
+on `main`. On 2026-12-13 App Store Connect and both delivery receipts confirmed
+`INTERNAL_ONLY`, `VALID`, group membership and `IN_BETA_TESTING`. External
+testing remains on the previous submissions. The hashes cover the device
+archives before signing. Verification records are under
+`artifacts/qualification/1.7.6/<run-id>/`.
+
+| App | Build | Archive SHA-256 |
+| --- | --- | --- |
+| PLANK Vision | [119.1](https://github.com/instinctual/plank/actions/runs/49150318209) | `2af28c88ee83802d0b2e97d3347bb046bee4ae2e5e47d7fb2a6bec036540bcbf` |
+| PLANK AVP Relay | [79.1](https://github.com/instinctual/plank/actions/runs/49150320352) | `7755d8c114b59dceecd85e90f3f1e8ca4e07cfdf6f68d747015e5053100586f6` |
+
+On the headset, verify automatic Wacom registration and pen input with
+Setup closed. Compare **Video → PLANK QUIC MTU** with the Host's agreed
+payload on a tunnel, a direct route and a manual limit.
+
+### Candidate checks for 1.7.6
+
 The [native Apple checks](https://github.com/instinctual/plank/actions/runs/49149262829)
-passed for Vision, iPad and the native Mac pilot at **1.7.6 (118.1)**. Use
-118.1 for the corrected label. The desktop products, Linux relay packages and
-Relay Setup are unchanged. The updated native build receipts are in the
+passed for Vision, iPad and the native Mac pilot at **1.7.6 (118.1)** with
+the [MTU display correction](https://github.com/instinctual/plank/commit/f4c2dfac5df5c029e3065baf96e553619c3e68fe).
+The updated native build receipts are in the
 `49149262829/` subdirectory of the qualification folder below.
 
 All six workflows for the original 1.7.6 candidate passed at
@@ -30,7 +49,7 @@ The package manifest and checksums match the installers. The matching
 build receipts are under `artifacts/qualification/1.7.6-relay-automatic-drawing/`.
 The ARM64 relay passed a reboot check. See the
 [relay handoff](apps/avp-relay/HANDOFF.md) for Apple builds and remaining
-hardware tests. TestFlight and main remain at 1.7.5.
+hardware tests.
 
 ### Earlier 1.7.5 builds
 
@@ -129,7 +148,7 @@ the last 256 samples. It closes a management connection once per operation.
 [Earlier verification](https://github.com/instinctual/plank/blob/a06f4d61b9d1ada222475b1c7697903be74d211e/HANDOFF.md)
 covers the original 0.9.1 candidate, internal 0.9.0 builds and the installed
 1.7.1 test Host. The old 0.9.1 candidate folder was retired. Use the
-[1.7.5 catalog](#shared-build-catalog) for the last main builds.
+[1.7.5 catalog](#shared-build-catalog) for the last complete desktop installer set.
 [Installed desktop keyboard acceptance remains open](https://github.com/instinctual/plank/actions/runs/48925119396).
 
 ### Native Apple clients
