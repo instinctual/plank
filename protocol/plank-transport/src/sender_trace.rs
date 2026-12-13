@@ -18,12 +18,16 @@ struct Buffer {
     wall_ns: u128,
     rows: Vec<Row>,
     flushed: bool,
+    requests: u64,
+    first_request: Option<Instant>,
 }
 
 pub(super) struct Start {
     at: Instant,
     offset_ns: u64,
     queue_ns: u64,
+    requests: u64,
+    request_age_ns: u64,
 }
 
 pub(super) struct Frame {
@@ -44,6 +48,24 @@ struct Row {
 }
 
 impl Trace {
+    // Called only after a Host control read succeeds. Match the complete
+    // empty PLD1 REQUEST_IDR record from plank_transport_control.h. Never
+    // retain a control record or inspect variable-length payloads.
+    pub(super) fn control(&self, packet: &[u8]) {
+        if packet != b"PLD1\x00\x03\x00\x00" {
+            return;
+        }
+        let mut guard = self.0.lock().unwrap();
+        if let Some(buffer) = guard.as_mut()
+            && !buffer.flushed
+            && buffer.rows.len() < CAPACITY
+            && buffer.origin.elapsed() <= WINDOW
+        {
+            buffer.requests += 1;
+            buffer.first_request.get_or_insert_with(Instant::now);
+        }
+    }
+
     pub(super) fn begin(&self, enqueued: Instant) -> Option<Start> {
         let mut guard = self.0.lock().unwrap();
         let buffer = guard.get_or_insert_with(|| Buffer {
@@ -54,6 +76,8 @@ impl Trace {
                 .as_nanos(),
             rows: Vec::with_capacity(CAPACITY),
             flushed: false,
+            requests: 0,
+            first_request: None,
         });
         let at = Instant::now();
         if buffer.flushed || buffer.rows.len() == CAPACITY || at - buffer.origin > WINDOW {
@@ -63,6 +87,8 @@ impl Trace {
             at,
             offset_ns: ns(at - buffer.origin),
             queue_ns: ns(at - enqueued),
+            requests: std::mem::take(&mut buffer.requests),
+            request_age_ns: buffer.first_request.take().map_or(0, |t| ns(at - t)),
         })
     }
 
@@ -106,14 +132,14 @@ impl Trace {
         );
         let _ = writeln!(
             out,
-            "PLANK sender-timing columns=frame,key,bytes,dequeue_ns,queue_ns,depth,wire_bps,queue_drops,send_ns,fec_total_ns,fec_copy_ns,fec_encoder_ns,fec_repair_ns,quinn_ns,quinn_max_ns,datagrams,datagram_bytes,failed,source_submit_ns,source_datagrams,source_quinn_ns"
+            "PLANK sender-timing columns=frame,key,bytes,dequeue_ns,queue_ns,depth,wire_bps,queue_drops,send_ns,fec_total_ns,fec_copy_ns,fec_encoder_ns,fec_repair_ns,quinn_ns,quinn_max_ns,datagrams,datagram_bytes,failed,source_submit_ns,source_datagrams,source_quinn_ns,video_seq,first_release_ns,source_release_ns,quinn_queued,quinn_evictions,quinn_mtu_drops,idr_requests,idr_age_ns"
         );
         for row in buffer.rows.drain(..) {
             let f = row.frame;
             let m = row.measurements;
             let _ = writeln!(
                 out,
-                "PLANK sender-timing {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
+                "PLANK sender-timing {},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
                 f.number,
                 u8::from(f.key),
                 f.bytes,
@@ -134,7 +160,15 @@ impl Trace {
                 u8::from(row.failed),
                 m.sources_submitted_at.map_or(0, |at| ns(at - row.start.at)),
                 m.source_datagrams,
-                m.source_quinn_ns
+                m.source_quinn_ns,
+                m.video_seq,
+                m.release.first.get().map_or(0, |at| ns(*at - row.start.at)),
+                m.release.last.get().map_or(0, |at| ns(*at - row.start.at)),
+                m.queued,
+                m.evictions,
+                m.mtu_drops,
+                row.start.requests,
+                row.start.request_age_ns
             );
         }
         let _ = writeln!(out, "PLANK sender-timing end");
@@ -144,6 +178,18 @@ impl Trace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn requests_are_counted_once_at_the_next_dequeue() {
+        let trace = Trace::default();
+        trace.begin(Instant::now()).unwrap();
+        trace.control(b"PLD1\x00\x03\x00\x00extra");
+        trace.control(b"PLD1\x00\x01\x00\x00");
+        trace.control(b"PLD1\x00\x03\x00\x00");
+        trace.control(b"PLD1\x00\x03\x00\x00");
+        assert_eq!(trace.begin(Instant::now()).unwrap().requests, 2);
+        assert_eq!(trace.begin(Instant::now()).unwrap().requests, 0);
+    }
 
     #[test]
     fn bounded_and_expiring() {
@@ -171,6 +217,25 @@ mod tests {
         buffer.origin -= WINDOW + Duration::from_secs(1);
         drop(guard);
         assert!(trace.begin(Instant::now()).is_none());
+    }
+
+    #[tokio::test]
+    async fn release_follows_last_reference_even_after_send_returns() {
+        use kynet::sender_timing::{mark, measure, update};
+        let (held, m) = measure(async {
+            update(|m| m.expected_sources = 1);
+            let data = mark(bytes::Bytes::from_static(b"test"));
+            assert_eq!(data.as_ref(), b"test");
+            update(|m| m.datagrams = 1);
+            let repair = mark(bytes::Bytes::from_static(b"other"));
+            drop(repair);
+            data.clone()
+        })
+        .await;
+        assert!(m.release.first.get().is_none());
+        drop(held);
+        assert!(m.release.first.get().is_some());
+        assert_eq!(m.release.first.get(), m.release.last.get());
     }
 
     #[tokio::test]

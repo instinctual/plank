@@ -53,6 +53,8 @@ pub(crate) struct EndpointAlreadyRegistered {
 }
 
 pub(crate) struct RouterClient {
+    #[cfg(feature = "receiver-timing")]
+    timing: Option<crate::video_timing::VideoTiming>,
     tx_unistreams: mpsc::Sender<RecvStream>,
     tx_bistreams: mpsc::Sender<(SendStream, RecvStream)>,
     tx_datagrams: mpsc::Sender<Bytes>,
@@ -145,6 +147,11 @@ impl Router {
         }
     }
 
+    #[cfg(feature = "receiver-timing")]
+    pub(crate) fn video_timing(&self, id: u16) -> Option<crate::video_timing::VideoTiming> {
+        self.clients.lock().get(&id)?.timing.clone()
+    }
+
     pub fn register(&self, endpoint_id: u16) -> Result<KyChannel, EndpointAlreadyRegistered> {
         self.register_datagrams(endpoint_id, DATAGRAM_QUEUE_SLOTS, None)
     }
@@ -179,6 +186,8 @@ impl Router {
                 tx_datagrams,
                 queued_video_bytes: queued_video_bytes.clone(),
                 datagram_drops: 0,
+                #[cfg(feature = "receiver-timing")]
+                timing: queued_video_bytes.as_ref().map(|_| Default::default()),
             }),
         };
 
@@ -293,9 +302,17 @@ impl Router {
         let Some(client) = clients.get_mut(&id) else {
             return;
         };
+        #[cfg(feature = "receiver-timing")]
+        if let Some(timing) = &client.timing {
+            timing.observe(&datagram);
+        }
         match client.try_send_datagram(datagram) {
             Ok(()) | Err(mpsc::error::TrySendError::Closed(_)) => {}
             Err(mpsc::error::TrySendError::Full(_)) => {
+                #[cfg(feature = "receiver-timing")]
+                if let Some(timing) = &client.timing {
+                    timing.dropped();
+                }
                 client.datagram_drops = client.datagram_drops.saturating_add(1);
                 if client.datagram_drops.is_power_of_two() {
                     warn!(
@@ -344,6 +361,8 @@ mod dispatch_tests {
                 tx_datagrams,
                 queued_video_bytes: Some(bytes.clone()),
                 datagram_drops: 0,
+                #[cfg(feature = "receiver-timing")]
+                timing: None,
             },
             DatagramInbox {
                 rx,
@@ -420,6 +439,8 @@ mod dispatch_tests {
                     tx_datagrams: tx,
                     queued_video_bytes: None,
                     datagram_drops: 0,
+                    #[cfg(feature = "receiver-timing")]
+                    timing: None,
                 },
             );
         }
@@ -586,6 +607,16 @@ impl KyChannelRecv {
 }
 
 impl KyChannel {
+    #[cfg(feature = "receiver-timing")]
+    pub(crate) fn video_timing(&self) -> Option<crate::video_timing::VideoTiming> {
+        self.dropper
+            .clients
+            .lock()
+            .get(&self.endpoint_id)?
+            .timing
+            .clone()
+    }
+
     fn new(
         endpoint_id: u16,
         conn: Connection,

@@ -286,6 +286,20 @@ int main(int argc, char **argv) {
     video_info.frame_number = 42;
     video_info.pts = 90000;
     video_info.host_processing_latency = 17;
+#if defined(PLANK_TRANSPORT_RECEIVER_TIMING) && PLANK_TRANSPORT_RECEIVER_TIMING
+    _Static_assert(sizeof(PlankTransportVideoTiming) == 12 * sizeof(uint64_t), "video timing ABI");
+    PlankTransportVideoTiming timing = {0};
+    PlankTransportNativeVideoFrameInfo initial = {0};
+    size_t initial_size = 0;
+    if (plank_transport_native_video_receive_timed(
+            client, &initial, video_received, video_size, &initial_size, 0, &timing) !=
+            PLANK_TRANSPORT_TIMEOUT) {
+        fprintf(stderr, "expected an empty receiver before video submission\n");
+        free(video);
+        free(video_received);
+        goto failure;
+    }
+#endif
     struct timespec video_started, video_completed;
     if (clock_gettime(CLOCK_MONOTONIC, &video_started) != 0) { abort(); }
     if (plank_transport_native_video_send(server, &video_info, video,
@@ -299,10 +313,34 @@ int main(int argc, char **argv) {
     memset(&received_video_info, 0, sizeof(received_video_info));
     received_video_info.struct_size = sizeof(received_video_info);
     size_t received_size = 0;
+#if defined(PLANK_TRANSPORT_RECEIVER_TIMING) && PLANK_TRANSPORT_RECEIVER_TIMING
+    int video_receive_result = plank_transport_native_video_receive_timed(
+            client, &received_video_info, video_received, video_size,
+            &received_size, 5000, &timing);
+#else
     int video_receive_result = plank_transport_native_video_receive(
             client, &received_video_info, video_received, video_size,
             &received_size, 5000);
+#endif
     if (clock_gettime(CLOCK_MONOTONIC, &video_completed) != 0) { abort(); }
+#if defined(PLANK_TRANSPORT_RECEIVER_TIMING) && PLANK_TRANSPORT_RECEIVER_TIMING
+    if (video_receive_result == PLANK_TRANSPORT_OK &&
+            (timing.video_seq != 1 || timing.sources == 0 || timing.missing > timing.sources ||
+             timing.first_age_ns == 0 || timing.first_age_ns < timing.assembled_age_ns ||
+             timing.assembled_age_ns < timing.released_age_ns ||
+             timing.released_age_ns < timing.native_age_ns || timing.skipped_total != 0)) {
+        fprintf(stderr, "unexpected video receiver timing or sequence\n");
+        free(video);
+        free(video_received);
+        goto failure;
+    }
+    printf("video_seq=%llu sources=%llu missing=%llu first_age_ns=%llu "
+           "assembled_age_ns=%llu released_age_ns=%llu native_age_ns=%llu\n",
+           (unsigned long long)timing.video_seq, (unsigned long long)timing.sources,
+           (unsigned long long)timing.missing, (unsigned long long)timing.first_age_ns,
+           (unsigned long long)timing.assembled_age_ns, (unsigned long long)timing.released_age_ns,
+           (unsigned long long)timing.native_age_ns);
+#endif
     printf("native_video_complete_us=%.3f video_bytes=%zu\n",
            (video_completed.tv_sec - video_started.tv_sec) * 1000000.0 +
            (video_completed.tv_nsec - video_started.tv_nsec) / 1000.0, video_size);

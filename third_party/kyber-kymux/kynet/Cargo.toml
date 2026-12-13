@@ -54,7 +54,7 @@ web-sys = { version = "=0.3.77", optional = true, features = [
 
 # https://doc.rust-lang.org/cargo/reference/features.html#optional-dependencies
 [features]
-sender-timing = []
+sender-timing = ["quinn-proto?/plank-telemetry"]
 quinn-telemetry = ["kynet-quinn", "quinn-proto/plank-telemetry"]
 kynet-quinn = [
     "dep:quinn",

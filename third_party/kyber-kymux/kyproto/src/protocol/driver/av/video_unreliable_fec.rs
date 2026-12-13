@@ -340,6 +340,8 @@ impl VideoUnreliableFecProtocolSendDriver {
         #[cfg(feature = "sender-timing")]
         if let Some(start) = timing {
             kynet::sender_timing::update(|m| {
+                m.video_seq = self.kypacket_seq;
+                m.expected_sources = source_symbols as u64;
                 m.fec_copy_ns += kynet::sender_timing::ns(start.elapsed())
             });
         }
@@ -526,6 +528,8 @@ impl VideoUnreliableFecProtocolRecvDriver {
         mut ky_channel: KyChannel,
         protocol_stats: &KyArc<KyMutex<ProtocolStats>>,
     ) -> Result<Self, ProtocolError> {
+        #[cfg(feature = "receiver-timing")]
+        let timing = ky_channel.video_timing();
         let stream = ky_channel.accept_uni().await.map_err(ProtocolError::new)?;
 
         let (tx, rx) = mpsc::channel(16);
@@ -554,7 +558,14 @@ impl VideoUnreliableFecProtocolRecvDriver {
         let protocol_stats = protocol_stats.clone();
         let process_task = Task::spawn_task(
             async move {
-                let ret = Self::process(rx, tx_client.clone(), protocol_stats).await;
+                let ret = Self::process(
+                    rx,
+                    tx_client.clone(),
+                    protocol_stats,
+                    #[cfg(feature = "receiver-timing")]
+                    timing,
+                )
+                .await;
                 if let Err(err) = ret {
                     let _ = tx_client.send(Err(err)).await;
                 }
@@ -614,10 +625,17 @@ impl VideoUnreliableFecProtocolRecvDriver {
         mut rx: mpsc::Receiver<Result<RecvMsg, ProtocolError>>,
         tx_client: mpsc::Sender<Result<AVPacket, ProtocolError>>,
         protocol_stats: KyArc<KyMutex<ProtocolStats>>,
+        #[cfg(feature = "receiver-timing")] timing: Option<crate::video_timing::VideoTiming>,
     ) -> Result<(), ProtocolError> {
         let mut group_sequencer = Sequencer::<u32>::new();
         let mut kypacket_sequencer = Sequencer::<u32>::new();
         let mut pending_groups = PendingGroups::new();
+        #[cfg(feature = "receiver-timing")]
+        let (mut skipped, mut unrecovered) = (0u64, 0u64);
+        #[cfg(feature = "receiver-timing")]
+        {
+            pending_groups.timing = timing;
+        }
         let mut next_kypacket_seq = 0u64;
         let mut deadline = None;
 
@@ -722,6 +740,20 @@ impl VideoUnreliableFecProtocolRecvDriver {
                                 );
                             }
                         }
+                        #[cfg(feature = "receiver-timing")]
+                        let packet = {
+                            skipped += kypacket_seq.saturating_sub(next_kypacket_seq);
+                            unrecovered += fec_stats.unrecovered_source_symbols;
+                            let mut packet = packet;
+                            if let AVPacket::Media(media) = &mut packet
+                                && let Some(sample) = &mut media.reception
+                            {
+                                sample.skipped_total = skipped;
+                                sample.unrecovered_total = unrecovered;
+                                sample.released = std::time::Instant::now();
+                            }
+                            packet
+                        };
                         next_kypacket_seq = kypacket_seq + 1;
                         tx_client
                             .send(Ok(packet))
@@ -859,6 +891,10 @@ impl ConfigPacket {
 
 #[derive(Debug)]
 struct PendingGroups {
+    #[cfg(feature = "receiver-timing")]
+    timing: Option<crate::video_timing::VideoTiming>,
+    #[cfg(feature = "receiver-timing")]
+    retired_total: u64,
     pending_groups: Vec<PendingGroup>,
     /// The highest sequence retired at the budget; later symbols for it or
     /// anything older are ignored.
@@ -871,6 +907,10 @@ impl PendingGroups {
     fn new() -> Self {
         Self {
             pending_groups: Vec::new(),
+            #[cfg(feature = "receiver-timing")]
+            timing: None,
+            #[cfg(feature = "receiver-timing")]
+            retired_total: 0,
             retired_through: None,
             retired_stats: VideoFecStats::default(),
         }
@@ -945,6 +985,10 @@ impl PendingGroups {
         } else {
             Some(group.segments.remove(0).fec_stats())
         };
+        #[cfg(feature = "receiver-timing")]
+        {
+            self.retired_total += 1;
+        }
         self.retired_stats.accumulate(stats.unwrap_or_default());
         self.retired_through = Some(self.retired_through.map_or(seq, |retired| retired.max(seq)));
         if group.config_packet.is_none() && group.segments.is_empty() && group.datagrams.is_empty()
@@ -1136,6 +1180,28 @@ impl PendingGroups {
                     fec_stats
                         .accumulate(pending_group.drop_expired_segments(datagram.kypacket_seq));
                     fec_stats.accumulate(datagram.fec_stats);
+                    #[cfg(feature = "receiver-timing")]
+                    let datagram = {
+                        let mut d = datagram;
+                        if let Some(timing) = self.timing.as_ref().filter(|t| t.active())
+                            && let AVPacket::Media(media) = &mut d.packet
+                        {
+                            let assembled = d.instant.into_std();
+                            media.reception = Some(Box::new(kymux_types::av::VideoReception {
+                                sequence: d.kypacket_seq,
+                                first: timing.first(d.kypacket_seq).filter(|t| *t <= assembled),
+                                assembled,
+                                released: assembled,
+                                sources: d.fec_stats.source_symbols,
+                                missing: d.fec_stats.missing_source_symbols,
+                                skipped_total: 0,
+                                unrecovered_total: 0,
+                                retired_total: self.retired_total,
+                                router_drops: timing.drops(),
+                            }));
+                        }
+                        d
+                    };
                     Action::Packet {
                         kypacket_seq: datagram.kypacket_seq,
                         packet: datagram.packet,
@@ -1641,6 +1707,8 @@ mod tests {
             rx,
             client_tx,
             stats.clone(),
+            #[cfg(feature = "receiver-timing")]
+            None,
         ));
         let client = tokio::spawn(async move {
             let mut forwarded = Vec::new();

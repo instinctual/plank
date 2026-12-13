@@ -162,6 +162,85 @@ fn endpoint(lane: Lane) -> PlankTransportNativeEndpoint {
     }
 }
 
+#[cfg(feature = "receiver-timing")]
+#[test]
+fn timed_copy_preserves_metadata_on_retry_and_clears_stale_samples() {
+    let mut endpoint = endpoint(Lane::Video);
+    let state = kyproto::video_timing::VideoTiming::default();
+    endpoint.shared.video_timing.set(state).unwrap();
+    let now = Instant::now();
+    push_video_receive(
+        &endpoint.shared,
+        NativeVideoFrame {
+            codec: VIDEO_CODEC_HEVC,
+            flags: VIDEO_FLAG_KEY,
+            frame_number: 42,
+            pts: 1000,
+            host_processing_latency: 10,
+            payload: payload(42),
+            timing: Some((
+                Box::new(kymux_types::av::VideoReception {
+                    sequence: 43,
+                    first: Some(now - Duration::from_millis(12)),
+                    assembled: now - Duration::from_millis(8),
+                    released: now - Duration::from_millis(2),
+                    sources: 18,
+                    missing: 2,
+                    skipped_total: 3,
+                    unrecovered_total: 5,
+                    retired_total: 1,
+                    router_drops: 4,
+                }),
+                now,
+            )),
+        },
+    );
+    let mut bytes = [0u8; PAYLOAD_SIZE];
+    let mut info = unsafe { std::mem::zeroed() };
+    let mut timing = PlankTransportVideoTiming {
+        sources: 99,
+        ..Default::default()
+    };
+    let mut size = 0;
+    let mut read = |cap, out| unsafe {
+        plank_transport_native_video_receive_timed(
+            &mut endpoint,
+            &mut info,
+            bytes.as_mut_ptr(),
+            cap,
+            &mut size,
+            0,
+            out,
+        )
+    };
+    assert_eq!(read(1, &mut timing), PLANK_TRANSPORT_ERROR_BUFFER_TOO_SMALL);
+    assert_eq!(timing.sources, 99);
+    assert_eq!(read(PAYLOAD_SIZE, &mut timing), PLANK_TRANSPORT_OK);
+    assert_eq!(
+        (timing.video_seq, timing.sources, timing.missing),
+        (43, 18, 2)
+    );
+    assert_eq!(timing.first_age_ns - timing.assembled_age_ns, 4_000_000);
+    assert_eq!(timing.assembled_age_ns - timing.released_age_ns, 6_000_000);
+    assert_eq!(timing.released_age_ns - timing.native_age_ns, 2_000_000);
+    assert_eq!(info.frame_number, 42);
+    push(Lane::Video, &endpoint.shared, 43);
+    let result = unsafe {
+        plank_transport_native_video_receive_timed(
+            &mut endpoint,
+            &mut info,
+            bytes.as_mut_ptr(),
+            PAYLOAD_SIZE,
+            &mut size,
+            0,
+            &mut timing,
+        )
+    };
+    assert_eq!(result, PLANK_TRANSPORT_OK);
+    assert_eq!(timing.sources, 0);
+    assert_eq!(timing.video_seq, 0);
+}
+
 fn payload(tag: u64) -> Bytes {
     let mut bytes = vec![tag as u8; PAYLOAD_SIZE];
     bytes[..8].copy_from_slice(&tag.to_be_bytes());
@@ -173,6 +252,8 @@ fn push(lane: Lane, shared: &NativeShared, tag: u64) {
         Lane::Video => push_video_receive(
             shared,
             NativeVideoFrame {
+                #[cfg(feature = "receiver-timing")]
+                timing: None,
                 codec: VIDEO_CODEC_HEVC,
                 flags: VIDEO_FLAG_KEY,
                 frame_number: tag,

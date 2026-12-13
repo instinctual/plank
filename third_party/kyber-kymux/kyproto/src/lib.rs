@@ -48,6 +48,8 @@ mod protocol;
 mod router;
 pub mod runtime;
 mod task;
+#[cfg(feature = "receiver-timing")]
+pub mod video_timing;
 
 struct VideoServerEndpointDriver {
     ready_notifier: ReadyNotifier,
@@ -303,6 +305,11 @@ pub struct Connection {
 }
 
 impl Connection {
+    #[cfg(feature = "receiver-timing")]
+    pub fn video_timing(&self, id: u16) -> Option<video_timing::VideoTiming> {
+        self.router.video_timing(id)
+    }
+
     fn new(conn: kynet::Connection, router: Router, control: Control, initiator: u16) -> Self {
         Self {
             conn,

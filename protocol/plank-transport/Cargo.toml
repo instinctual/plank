@@ -12,6 +12,7 @@ crate-type = ["staticlib", "rlib"]
 default = []
 quinn-bbr = ["quinn-proto/plank-bbr-default"]
 quinn-telemetry = ["kynet/quinn-telemetry"]
+receiver-timing = ["kyproto/receiver-timing", "kymux-types/receiver-timing"]
 sender-timing = ["kynet/sender-timing", "kyproto/sender-timing"]
 tangent-client = ["dep:rusb", "dep:libc"]
 

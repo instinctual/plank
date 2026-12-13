@@ -6,6 +6,9 @@ edition = { workspace = true }
 [lints]
 workspace = true
 
+[features]
+receiver-timing = []
+
 [dependencies]
 async-trait = "0.1.73"
 byteorder = "1.4.3"

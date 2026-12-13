@@ -55,8 +55,26 @@ pub struct CodecPacketHeader {
     pub frame_size: u16,
 }
 
+/// Local, numeric diagnostics only. Never part of the serialized packet.
+#[cfg(feature = "receiver-timing")]
+#[derive(Debug, Clone)]
+pub struct VideoReception {
+    pub sequence: u64,
+    pub first: Option<std::time::Instant>,
+    pub assembled: std::time::Instant,
+    pub released: std::time::Instant,
+    pub sources: u64,
+    pub missing: u64,
+    pub skipped_total: u64,
+    pub unrecovered_total: u64,
+    pub retired_total: u64,
+    pub router_drops: u64,
+}
+
 #[derive(Debug, Clone)]
 pub struct MediaPacket {
+    #[cfg(feature = "receiver-timing")]
+    pub reception: Option<Box<VideoReception>>,
     pub header: MediaPacketHeader,
     pub payload: Bytes,
     serialized: Option<Bytes>,
@@ -67,6 +85,8 @@ impl MediaPacket {
         Self {
             header,
             payload,
+            #[cfg(feature = "receiver-timing")]
+            reception: None,
             serialized: None,
         }
     }
@@ -97,6 +117,8 @@ impl MediaPacket {
         Ok(Self {
             header,
             payload: wire.slice(AVPacketHeader::SERIALIZED_SIZE..),
+            #[cfg(feature = "receiver-timing")]
+            reception: None,
             serialized: Some(wire),
         })
     }
