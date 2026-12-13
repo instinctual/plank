@@ -26,7 +26,12 @@ enum PlankRelayTransportPreference: String, CaseIterable, Equatable {
 enum PlankRelayDrawingRoute: Equatable {
     case bluetooth(UUID)
     case network(PlankDrawingRoute)
-    var label: String { switch self { case .bluetooth: "Bluetooth"; case let .network(route): "Network · " + route.displayLabel } }
+    var label: String {
+        switch self {
+        case .bluetooth: "Bluetooth"
+        case let .network(route): route.displayLabel == "Network" ? "Network" : "Network · " + route.displayLabel
+        }
+    }
 }
 
 struct PlankRegisteredRelay: Equatable {

@@ -15,12 +15,39 @@ enum PlankWacomPreflightState: String, Sendable {
     case failed
 }
 
+/// User-visible progress comes from the same gates that enable input.
+/// A successful relay handshake alone does not mean the pen can draw.
+enum PlankTabletSetupStage: Equatable, Sendable {
+    case checkingHost, connecting, waitingForTablet, attaching, confirming, ready, failed
+
+    var title: String {
+        switch self {
+        case .checkingHost: "Checking workstation support…"
+        case .connecting: "Connecting to the tablet relay…"
+        case .waitingForTablet: "Waiting for your Wacom…"
+        case .attaching: "Connecting your Wacom to the workstation…"
+        case .confirming: "Waiting for the workstation to confirm…"
+        case .ready: "Wacom ready"
+        case .failed: "Wacom setup could not finish"
+        }
+    }
+}
+
 struct PlankWacomPreflightSnapshot: Sendable {
     let sequence: UInt64
     let gates: [PlankWacomPreflightGate: PlankWacomPreflightState]
 
     var ready: Bool {
         PlankWacomPreflightGate.allCases.allSatisfy { gates[$0] == .passed }
+    }
+
+    var stage: PlankTabletSetupStage {
+        if gates.values.contains(.failed) { return .failed }
+        guard gates[.rawHid] == .passed, gates[.focusSuspend] == .passed else { return .checkingHost }
+        guard gates[.relayLink] == .passed else { return .connecting }
+        if gates[.attachSent] == .passed && gates[.hostAcknowledgement] != .passed { return .confirming }
+        if gates[.deviceOwnership] != .passed { return .waitingForTablet }
+        return ready ? .ready : .attaching
     }
 
     var summary: String {

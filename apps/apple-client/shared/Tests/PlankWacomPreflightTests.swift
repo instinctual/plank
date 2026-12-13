@@ -22,9 +22,12 @@ struct PlankWacomPreflightTests {
             emit: { records.append($0) }
         )
         assert(!preflight.snapshot.ready)
+        assert(preflight.snapshot.stage == .checkingHost)
         preflight.observeHostFeatures(rawHid: true, focusSuspend: true)
+        assert(preflight.snapshot.stage == .connecting)
         preflight.beginRelayConnection()
         preflight.relayAuthenticated(version: "0.1.1")
+        assert(preflight.snapshot.stage == .waitingForTablet)
         let attachedStatus = Data([3, 0x6a, 0x05, 0x57, 0x03, 2, 1, 0])
         preflight.observeSentTabletFrame(frame(type: 1, generation: 7,
                                                payload: [2, 0]))
@@ -34,11 +37,13 @@ struct PlankWacomPreflightTests {
         preflight.observeSentTabletFrame(frame(type: 2, generation: 7,
                                                interface: 1))
         assert(preflight.snapshot.gates[.attachSent] == .passed)
+        assert(preflight.snapshot.stage == .confirming)
         preflight.observeHostFrame(frame(type: 10, generation: 7,
                                          payload: [0, 0, 0, 0]))
         assert(!preflight.snapshot.ready)
         preflight.observeRelayStatus(attachedStatus)
         assert(preflight.snapshot.ready)
+        assert(preflight.snapshot.stage == .ready)
 
         let marker = "PLANK Wacom preflight: "
         let last = try XCTUnwrap(records.last)
@@ -56,6 +61,7 @@ struct PlankWacomPreflightTests {
         preflight.relayAuthenticated(version: "0.1.0")
         preflight.observeRelayStatus(attachedStatus)
         assert(preflight.snapshot.gates[.deviceOwnership] == .failed)
+        assert(preflight.snapshot.stage == .failed)
         preflight.observeHostFeatures(rawHid: true, focusSuspend: false)
         assert(preflight.snapshot.gates[.focusSuspend] == .failed)
         preflight.observeHostFrame(frame(type: 10, generation: 7,

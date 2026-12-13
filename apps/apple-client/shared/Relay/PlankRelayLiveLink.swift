@@ -386,7 +386,6 @@ final class PlankRelayLiveLink: @unchecked Sendable {
         }
         closed = true
         preflight.beginRelayConnection()
-        reportState("Relay disconnected.")
         heartbeat?.cancel()
         heartbeat = nil
         pendingHostFrames.removeAll()
@@ -543,7 +542,6 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
                 self?.deliverTabletFrame(frame) ?? false
             }, reportState: reportState,
             onReady: { [weak self] in
-                self?.reportState("Connected to Wacom Relay over \(resolved.routeLabel ?? "Network").")
                 self?.relayReady(identifier, route: resolved.routeLabel ?? "Network")
             },
             onUnexpectedClose: { [weak self] reason in

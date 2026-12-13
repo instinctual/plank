@@ -243,6 +243,12 @@ The picker lists saved drawing relays and **Off**. It appears once there is
 a relay to select. Changing the selection during a session takes effect
 after disconnect.
 
+When a session opens, Vision shows which step is in progress. The timer
+counts down to automatic mouse and keyboard access if the tablet remains
+unavailable. The Wacom indicator turns green only after the tablet and Host
+are ready. If the first check times out, Vision tells you it continued
+without the tablet. Wake the tablet and reconnect to try again.
+
 Once a tablet has passed attachment checks in a desktop session, a later
 tablet outage retains Relay recovery even after the availability grace
 expires. Mouse and keyboard input become available during that wait. When
