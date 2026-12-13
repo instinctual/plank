@@ -58,10 +58,10 @@ enum SetupPreview {
                     "version": 1, "id": 1, "ok": true, "supported": page != "network-unavailable",
                     "mode": page == "network-router" ? "router" : "bridge", "targetMode": "bridge",
                     "phase": page == "network-changing" ? "applying" : page == "network-unavailable" ? "unavailable" : "idle",
-                    "message": "USB networking follows the Ethernet link.",
+                    "message": "USB connects directly to the relay when Ethernet is disconnected.",
                     "ethernet": page == "network-disconnected" ? "disconnected" : "connected",
-                    "usb": page == "network-disconnected" ? "waiting" : page == "network-unavailable" ? "unavailable" : "connected",
-                    "addresses": ["192.168.1.42"], "requestID": NSNull()]), request: 1)
+                    "usb": page == "network-unavailable" ? "unavailable" : "connected",
+                    "addresses": [page == "network-disconnected" ? "10.20.31.1" : "192.0.2.42"], "requestID": NSNull()]), request: 1)
                 content = AnyView(RelayNetworkSettingsView(status: status, authorized: true, busy: page == "network-changing",
                     message: page == "network-changing" ? "Changing network mode… Reconnecting to the same relay." : status.message,
                     refresh: {}, apply: { _ in }).padding(30))

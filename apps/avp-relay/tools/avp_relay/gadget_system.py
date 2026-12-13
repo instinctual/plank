@@ -13,11 +13,13 @@ import re
 import subprocess
 import time
 
-from .gadget_config import ROUTER_ADDRESS, ROUTER_NETWORK, STATE, atomic_json
+from .gadget_config import (ROUTER_ADDRESS, ROUTER_NETWORK, USB_ONLY_ADDRESS,
+                            USB_ONLY_NETWORK, STATE, atomic_json)
 
 BRIDGE = 'plankbr0'
 GADGET = Path('/sys/kernel/config/usb_gadget/plank_network')
 NETDIR = Path('/etc/systemd/network')
+USB_ONLY_FILE = Path('/run/systemd/network/04-plank-usb-only.network')
 FILES = ('04-plank-usb.netdev', '04-plank-usb-bridge.network',
          '04-plank-usb-wired.network', '04-plank-usb-device.network')
 MARKER = '# Managed by plank-avp-relay-usb\n'
@@ -83,31 +85,53 @@ def network_files(mode, wired, mac, device_mac, baseline):
     }
 
 
+def usb_only_network(device_mac):
+    # Only the headset gets a lease. No router, DNS, IPv6 RA or uplink
+    # selection, even when the appliance also has Wi-Fi or a VPN.
+    return (MARKER + f'[Match]\nMACAddress={device_mac}\n\n[Link]\nRequiredForOnline=no\n'
+            f'\n[Network]\nAddress={USB_ONLY_ADDRESS}\nConfigureWithoutCarrier=yes\n'
+            'DHCPServer=yes\nLinkLocalAddressing=no\nIPv6AcceptRA=no\n'
+            '\n[DHCPServer]\nPoolOffset=2\nPoolSize=1\nUplinkInterface=:none\n'
+            'EmitRouter=no\nEmitDNS=no\nEmitNTP=no\nEmitTimezone=no\n')
+
+
+def install_network_file(path, contents):
+    if path.exists():
+        existing = path.read_text()
+        if not existing.startswith(MARKER):
+            raise RuntimeError('A USB network configuration filename is already in use.')
+        if contents is None:
+            path.unlink()
+            return
+        if existing == contents and (path.stat().st_mode & 0o777) == 0o644:
+            return
+    if contents is not None:
+        temporary = path.with_suffix(path.suffix + '.tmp')
+        temporary.write_text(contents)
+        # networkd runs as systemd-network; these files contain no secrets.
+        temporary.chmod(0o644)
+        temporary.replace(path)
+
+
 def install_network_files(files, directory=NETDIR):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     for name in FILES:
-        path = directory / name
-        if path.exists() and not path.read_text().startswith(MARKER):
-            raise RuntimeError('A USB network configuration filename is already in use.')
-        if name in files:
-            temporary = path.with_suffix(path.suffix + '.tmp')
-            temporary.write_text(files[name])
-            # networkd runs as systemd-network; these files contain no secrets.
-            temporary.chmod(0o644)
-            temporary.replace(path)
-        elif path.exists():
-            path.unlink()
+        install_network_file(directory / name, files.get(name))
 
 
 def firewall(mode, wired, usb):
     # The inet guard covers both IP families. In router mode, forwarded IPv6
     # is intentionally unavailable until there is an explicit IPv6 design.
-    guard = (f'iifname "{usb}" meta nfproto ipv6 drop\n'
-             f'iifname "{usb}" oifname != "{wired}" drop\n'
-             f'oifname "{usb}" ct state established,related accept\n'
-             f'oifname "{usb}" drop\n') if mode == 'router' else (
-             f'iifname "{BRIDGE}" oifname != "{BRIDGE}" drop\n')
+    if mode == 'usb-only':
+        guard = f'iifname "{usb}" drop\noifname "{usb}" drop\n'
+    elif mode == 'router':
+        guard = (f'iifname "{usb}" meta nfproto ipv6 drop\n'
+                 f'iifname "{usb}" oifname != "{wired}" drop\n'
+                 f'oifname "{usb}" ct state established,related accept\n'
+                 f'oifname "{usb}" drop\n')
+    else:
+        guard = f'iifname "{BRIDGE}" oifname != "{BRIDGE}" drop\n'
     nat = f'ip saddr {ROUTER_NETWORK} oifname "{wired}" masquerade\n' if mode == 'router' else ''
     return ('add table inet plank_usb\ndelete table inet plank_usb\n'
             'add table ip plank_usb\ndelete table ip plank_usb\n'
@@ -125,14 +149,16 @@ class LinuxGadget:
         self.gateway = None
         self.current = None
         self.baseline = None
-        self.guard_ready = False
+        self.usb_profile = None
         self.restart_required = False
         self.unsupported = ''
         self.fault = ''
         self.inherited_mode = None
         self.digest = hashlib.sha256((read('/etc/machine-id') + ':plank-usb-network').encode()).hexdigest()
         self.device_mac = '02:' + ':'.join(self.digest[n:n+2] for n in range(0, 10, 2))
-        self.host_mac = '06:' + self.device_mac[3:]
+        # A distinct pair of MACs isolates networkd's match and the headset's
+        # DHCP cache from any previous LAN address, gateway and DNS servers.
+        self.local_mac = '0a:' + self.device_mac[3:]
 
     def prepare(self):
         self.select_wired(required=False)
@@ -178,8 +204,6 @@ class LinuxGadget:
         if run('systemctl', 'is-active', 'usb-gadget.service', check=False) == 'active':
             raise RuntimeError('The standalone usb-gadget service must be removed before PLANK takes ownership.')
         self.teardown()
-        self.setup()
-        run('udevadm', 'settle', '--timeout=5')
         return True
 
     def select_wired(self, required=False, net=Path('/sys/class/net')):
@@ -188,7 +212,7 @@ class LinuxGadget:
             # An already-bound gadget can have a platform/UDC device ancestry,
             # just like onboard Ethernet. Exclude our stable gadget MAC so
             # upgrade/restart never counts USB as another wired uplink.
-            if read(port / 'address') == self.device_mac:
+            if read(port / 'address') in (self.device_mac, self.local_mac):
                 continue
             if (port / 'device').exists() and not (port / 'wireless').exists() and not (port / 'phy80211').exists():
                 if (port / 'device/subsystem').resolve().name != 'usb':
@@ -334,7 +358,7 @@ class LinuxGadget:
                              mac=read(Path('/sys/class/net') / self.wired / 'address'))
         atomic_json(path, self.baseline)
 
-    def setup(self):
+    def setup(self, local):
         GADGET.mkdir()
         try:
             for name, value in {'idVendor': '0x1d6b', 'idProduct': '0x0104',
@@ -350,8 +374,8 @@ class LinuxGadget:
             write(config / 'strings/0x409/configuration', 'PLANK USB Ethernet')
             write(config / 'MaxPower', 250)
             self.function_path.mkdir()
-            write(self.function_path / 'dev_addr', self.device_mac)
-            write(self.function_path / 'host_addr', self.host_mac)
+            write(self.function_path / 'dev_addr', self.local_mac if local else self.device_mac)
+            write(self.function_path / 'host_addr', ('0e:' if local else '06:') + self.device_mac[3:])
             # Reserve the name before binding: newer kernels register the
             # network device only when UDC is bound. Configuration and the
             # wired-only firewall must be ready before that attachment.
@@ -367,10 +391,10 @@ class LinuxGadget:
 
     def usb_interface(self):
         for path in Path('/sys/class/net').iterdir():
-            if read(path / 'address') == self.device_mac:
+            if read(path / 'address') in (self.device_mac, self.local_mac):
                 return path.name
         name = read(self.function_path / 'ifname')
-        if name in ('plankusb%d', 'plankusb0'):
+        if name in ('plankusb%d', 'plankusb0') or not GADGET.exists():
             if (Path('/sys/class/net') / 'plankusb0').exists():
                 raise RuntimeError('The reserved USB network interface name is already in use.')
             return 'plankusb0'
@@ -403,29 +427,32 @@ class LinuxGadget:
         run('ip', '-4', 'route', 'flush', 'table', '155', check=False)
         self.gateway = None
 
-    def check_subnet(self):
+    def check_subnet(self, subnet=ROUTER_NETWORK):
+        usb = self.usb_interface()
         for interface in json.loads(run('ip', '-j', 'address', 'show')):
-            if interface['ifname'] == self.usb_interface():
+            if interface['ifname'] == usb:
                 continue
             for address in interface.get('addr_info', []):
                 if address['family'] == 'inet' and address['scope'] == 'global':
                     other = ipaddress.IPv4Interface(f"{address['local']}/{address['prefixlen']}").network
-                    if ROUTER_NETWORK.overlaps(other):
-                        raise RuntimeError('The Router subnet 10.20.30.0/24 overlaps another network. Use Bridge mode or a different network.')
+                    if subnet.overlaps(other):
+                        raise RuntimeError(f'The USB subnet {subnet} overlaps another network.')
 
     def apply(self, mode):
         if self.restart_required:
             return
         if mode == 'router':
             self.check_subnet()
-        self.unbind()
-        self.guard_ready = False
-        usb = self.usb_interface()
-        # Apply the wired-only guard before enabling forwarding or exposing USB.
-        run('nft', '-f', '-', input=firewall(mode, self.wired, usb))
+        self.teardown()
+        self.usb_profile = None
+        self.current = None
         self.clear_routes()
         files = network_files(mode, self.wired, self.baseline['mac'], self.device_mac, self.baseline)
         install_network_files(files)
+        if not USB_ONLY_FILE.parent.exists():
+            USB_ONLY_FILE.parent.mkdir()
+            USB_ONLY_FILE.parent.chmod(0o755)
+        install_network_file(USB_ONLY_FILE, usb_only_network(self.local_mac))
         run('networkctl', 'reload')
         if mode == 'bridge':
             for attempt in range(15):
@@ -441,22 +468,14 @@ class LinuxGadget:
         if mode == 'bridge':
             run('ip', 'address', 'flush', 'dev', self.wired, 'scope', 'global')
         run('networkctl', 'reconfigure', self.wired)
-        if (Path('/sys/class/net') / usb).exists():
-            run('networkctl', 'reconfigure', usb)
         if mode == 'bridge':
             run('networkctl', 'reconfigure', BRIDGE)
-        matches = {usb: FILES[3]} if (Path('/sys/class/net') / usb).exists() else {}
-        if mode == 'bridge':
-            matches.update({self.wired: FILES[2], BRIDGE: FILES[1]})
-        self.verify_network_files(matches)
-        if mode == 'router':
-            run('ip', '-4', 'rule', 'add', 'pref', '31000', 'iif', usb, 'lookup', 'main', 'suppress_prefixlength', '0')
-            run('ip', '-4', 'rule', 'add', 'pref', '31001', 'iif', usb, 'lookup', '155')
-            run('ip', '-4', 'rule', 'add', 'pref', '31002', 'iif', usb, 'unreachable')
-        write('/proc/sys/net/ipv4/ip_forward', '1' if mode == 'router' else self.baseline['forwarding'])
+            self.verify_network_files({self.wired: FILES[2], BRIDGE: FILES[1]})
         self.current = mode
-        self.guard_ready = True
-        self.sync()
+        # Startup without Ethernet must remain recoverable even if the
+        # private subnet is occupied. The controller retries sync on ticks.
+        if self.carrier() == '1':
+            self.sync()
 
     def verify_network_files(self, matches):
         for interface, name in matches.items():
@@ -468,21 +487,46 @@ class LinuxGadget:
                     raise RuntimeError('An earlier network configuration overrides the USB appliance settings.')
                 time.sleep(0.2)
 
+    def carrier(self):
+        return read(Path('/sys/class/net') / self.wired / 'carrier') if self.wired else ''
+
+    def switch_usb_profile(self, profile):
+        # The wired port stays in its saved topology. Only re-enumerate the
+        # USB device, so a local DHCP server can never join the LAN bridge.
+        self.usb_profile = None
+        self.teardown()
+        self.clear_routes()
+        local = profile == 'usb-only'
+        if local:
+            self.check_subnet(USB_ONLY_NETWORK)
+        elif profile == 'router':
+            self.check_subnet()
+        self.setup(local)
+        run('udevadm', 'settle', '--timeout=5')
+        usb = self.usb_interface()
+        run('nft', '-f', '-', input=firewall(profile, self.wired, usb))
+        if profile == 'router':
+            run('ip', '-4', 'rule', 'add', 'pref', '31000', 'iif', usb, 'lookup', 'main', 'suppress_prefixlength', '0')
+            run('ip', '-4', 'rule', 'add', 'pref', '31001', 'iif', usb, 'lookup', '155')
+            run('ip', '-4', 'rule', 'add', 'pref', '31002', 'iif', usb, 'unreachable')
+        write('/proc/sys/net/ipv4/ip_forward', '1' if profile == 'router' else self.baseline['forwarding'])
+        self.usb_profile = profile
+
     def sync(self):
         if self.restart_required or not self.current:
             return
-        connected = read(Path('/sys/class/net') / self.wired / 'carrier') == '1'
-        if not connected:
+        carrier = self.carrier()
+        if carrier not in ('0', '1'):
             self.unbind()
             return
-        # Recover after a firewall reload, keeping USB detached until protected.
-        if not run('nft', 'list', 'table', 'inet', 'plank_usb', check=False) or not run(
+        profile = self.current if carrier == '1' else 'usb-only'
+        if self.usb_profile != profile:
+            self.switch_usb_profile(profile)
+        elif not run('nft', 'list', 'table', 'inet', 'plank_usb', check=False) or not run(
                 'nft', 'list', 'table', 'ip', 'plank_usb', check=False):
             self.unbind()
-            self.guard_ready = False
-            run('nft', '-f', '-', input=firewall(self.current, self.wired, self.usb_interface()))
-            self.guard_ready = True
-        if self.current == 'router':
+            run('nft', '-f', '-', input=firewall(profile, self.wired, self.usb_interface()))
+        if profile == 'router':
             routes = json.loads(run('ip', '-4', '-j', 'route', 'show', 'default', 'dev', self.wired))
             gateway = next((item['gateway'] for item in routes if item.get('gateway')), '')
             if gateway != self.gateway:
@@ -491,20 +535,25 @@ class LinuxGadget:
                 else:
                     run('ip', '-4', 'route', 'flush', 'table', '155')
                 self.gateway = gateway
-        if self.guard_ready and not read(GADGET / 'UDC'):
+        if carrier != self.carrier():
+            self.unbind()
+            return
+        if not read(GADGET / 'UDC'):
             write(GADGET / 'UDC', self.controller)
             # Binding creates the netdev on kernels with deferred registration.
             # Its networkd file and forwarding guard already exist.
             usb = self.usb_interface()
             run('udevadm', 'settle', '--timeout=5')
             run('networkctl', 'reconfigure', usb)
-            self.verify_network_files({usb: FILES[3]})
+            self.verify_network_files({usb: USB_ONLY_FILE if profile == 'usb-only' else FILES[3]})
+            if profile == 'usb-only' and (Path('/sys/class/net') / usb / 'master').exists():
+                raise RuntimeError('The local USB interface is unexpectedly bridged.')
         self.fault = ''
 
     def status(self):
         if not self.wired:
             self.select_wired(required=False)
-        carrier = read(Path('/sys/class/net') / self.wired / 'carrier') if self.wired else ''
+        carrier = self.carrier()
         connected = (carrier == '1') if carrier in ('0', '1') else None
         ethernet = 'unknown' if connected is None else ('connected' if connected else 'disconnected')
         if self.restart_required:
@@ -513,8 +562,6 @@ class LinuxGadget:
             usb = 'error'
         elif not self.current:
             usb = 'unavailable'
-        elif connected is False:
-            usb = 'waiting'
         elif connected is None:
             usb = 'unavailable'
         elif read(GADGET / 'UDC'):
@@ -524,7 +571,9 @@ class LinuxGadget:
             usb = 'preparing'
         addresses = []
         interfaces = [BRIDGE] if self.current == 'bridge' else [self.wired]
-        if self.current == 'router':
+        if self.usb_profile == 'usb-only':
+            interfaces = [self.usb_interface()]
+        elif self.usb_profile == 'router':
             interfaces.append(self.usb_interface())
         for interface in interfaces:
             if interface and (Path('/sys/class/net') / interface).exists():
@@ -541,6 +590,8 @@ class LinuxGadget:
             path = NETDIR / name
             if path.exists() and path.read_text().startswith(MARKER):
                 path.unlink()
+        if USB_ONLY_FILE.exists() and USB_ONLY_FILE.read_text().startswith(MARKER):
+            USB_ONLY_FILE.unlink()
         if (STATE / 'wired-before.json').exists():
             before = json.loads((STATE / 'wired-before.json').read_text())
             run('networkctl', 'reload', check=False)

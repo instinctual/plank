@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
+import dbus
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 from avp_relay.capture import Capture, SAMPLE, candidates, usb_identifier
@@ -15,9 +16,38 @@ from avp_relay.controller import clear_advertisements
 from avp_relay.notify import ready
 from avp_relay.bluez import Server, PROPERTIES, L2CAPEndpoint
 from avp_relay.core import RelayCore
+from avp_relay.tablet_bluez import TabletBlueZ, ADAPTER, DEVICE
 
 
 class ServiceTests(unittest.TestCase):
+    def test_usb_only_status_never_activates_bluez_and_detects_hotplug(self):
+        bus = MagicMock()
+        with patch('avp_relay.tablet_bluez.TabletAgent'):
+            manager = TabletBlueZ(bus, '/org/bluez/hci0')
+        with patch.object(Path, 'exists', return_value=False):
+            self.assertEqual(manager.devices(), {})
+            self.assertFalse(manager.available)
+            self.assertFalse(bus.mock_calls)
+        with patch.object(Path, 'exists', return_value=True), \
+             patch('avp_relay.tablet_bluez.dbus.Interface') as api:
+            bus.get_name_owner.side_effect = dbus.exceptions.DBusException(
+                'not running', name='org.freedesktop.DBus.Error.NameHasNoOwner')
+            self.assertEqual(manager.devices(), {})
+            bus.get_object.assert_not_called()
+            bus.get_name_owner.side_effect = None
+            bus.get_name_owner.return_value = ':1.5'
+            api.return_value.GetManagedObjects.return_value = {
+                manager.adapter: {ADAPTER: {}},
+                manager.adapter + '/dev_1': {DEVICE: {'Adapter': manager.adapter, 'Address': 'AA:BB:CC:DD:EE:01'}},
+            }
+            self.assertIn('AA:BB:CC:DD:EE:01', manager.devices())
+            bus.get_object.assert_called_once_with(':1.5', '/', introspect=False)
+            api.return_value.GetManagedObjects.assert_called_once_with(timeout=2)
+            self.assertTrue(manager.available)
+        with patch.object(Path, 'exists', return_value=False):
+            self.assertEqual(manager.devices(), {})
+            self.assertFalse(manager.available)
+
     def test_enrollment_commit_requires_same_active_provisional_session(self):
         server = MagicMock()
         server.owner = 'initiating-headset'

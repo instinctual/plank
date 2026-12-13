@@ -50,7 +50,7 @@ class GadgetController:
                 if self.saved['phase'] == 'applying':
                     self.due = self.clock()
                 elif self.saved['phase'] != 'failed':
-                    self.message = 'USB networking follows the Ethernet link. Internet access is not required.'
+                    self.message = 'USB connects directly to the relay when Ethernet is disconnected.'
             self.refresh()
         except (OSError, RuntimeError, ValueError) as error:
             self.supported = False
@@ -69,8 +69,10 @@ class GadgetController:
             self.snapshot['phase'] = 'failed'
             self.snapshot['usb'] = 'error'
             self.snapshot['message'] = self.backend.fault
+        elif self.saved['phase'] == 'idle' and self.supported and status['ethernet'] == 'disconnected':
+            self.snapshot['message'] = 'USB only. Your headset can use Wi-Fi for the desktop.'
 
-    poll_interval = 1.0  # Preserve Ethernet cable gating cadence.
+    poll_interval = 1.0
 
     def stop(self): self.backend.unbind()
 

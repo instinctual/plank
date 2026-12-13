@@ -12,6 +12,9 @@ import tempfile
 MODES = ('bridge', 'router')
 ROUTER_ADDRESS = '10.20.30.1/24'
 ROUTER_NETWORK = ipaddress.IPv4Interface(ROUTER_ADDRESS).network
+# A point-to-point link, with one lease and no gateway. Never a saved mode.
+USB_ONLY_ADDRESS = '10.20.31.1/30'
+USB_ONLY_NETWORK = ipaddress.IPv4Interface(USB_ONLY_ADDRESS).network
 STATE = Path('/var/lib/plank-avp-relay/usb')
 CONFIG = Path('/etc/plank-avp-relay/usb-network.conf')
 

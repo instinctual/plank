@@ -84,12 +84,17 @@ public struct RelayNetworkStatus: Decodable, Equatable, Sendable {
 
     public var applying: Bool { phase == "applying" }
     public var canChange: Bool { supported && !["applying", "reboot", "unavailable"].contains(phase) }
+    // The saved Bridge/Router choice applies when a cable is connected.
+    // Older helpers report "waiting" when they withdraw USB without Ethernet.
+    public var usbOnly: Bool {
+        supported && ethernet == "disconnected" && ["connected", "suspended", "disconnected"].contains(usb)
+    }
     public var ethernetLabel: String {
         switch ethernet { case "connected": "Connected"; case "disconnected": "Disconnected"; default: "Unavailable" }
     }
     public var usbLabel: String {
         switch usb {
-        case "connected": "Connected to USB host"
+        case "connected": usbOnly ? "Connected · USB only" : "Connected to USB host"
         case "suspended": "USB connection suspended"
         case "disconnected": "No USB connection"
         case "waiting": "Waiting for Ethernet"

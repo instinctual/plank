@@ -24,6 +24,12 @@ enum RelayNetworkSettingsTests {
         precondition(!unavailable.canChange)
         let unplugged = try decode(["phase": "idle", "ethernet": "disconnected", "usb": "waiting"])
         precondition(unplugged.ethernetLabel == "Disconnected" && unplugged.usbLabel == "Waiting for Ethernet")
+        precondition(!unplugged.usbOnly && !applying.usbOnly)
+        for mode in RelayNetworkMode.allCases {
+            let direct = try decode(["phase": "idle", "ethernet": "disconnected", "usb": "connected",
+                                     "mode": mode.rawValue, "targetMode": mode.rawValue])
+            precondition(direct.mode == mode && direct.usbOnly && direct.usbLabel == "Connected · USB only")
+        }
         let failedUsb = try decode(["supported": false, "phase": "failed", "usb": "error"])
         precondition(failedUsb.ethernetLabel == "Connected" && failedUsb.usbLabel == "USB configuration failed")
         for fields: [String: Any] in [["phase": "bogus"], ["usb": "active"], ["ethernet": "Internet"],

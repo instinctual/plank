@@ -42,7 +42,9 @@ def local_addresses(families):
     except OSError:
         return []
     with channel:
-        for name in sorted(names):
+        # Prefer the direct USB network over a LAN address that is still
+        # expiring or a VPN address that stays up after the cable is removed.
+        for name in sorted(names, key=lambda name: (name != 'plankusb0', name)):
             request = struct.pack('256s', name.encode()[:15])
             try:
                 flags = fcntl.ioctl(channel, 0x8913, request)  # SIOCGIFFLAGS

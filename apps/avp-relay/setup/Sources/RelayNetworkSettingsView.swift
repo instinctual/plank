@@ -14,12 +14,14 @@ struct RelayNetworkSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             Text("Relay network").font(.largeTitle.bold())
-            Text("USB Ethernet is available while the relay’s Ethernet cable has a network link. Internet access is not required.")
+            Text(status?.usbOnly == true
+                 ? "USB connects the tablet relay directly to your headset. Keep Wi-Fi on for your desktop."
+                 : "Bridge and Router control how the headset uses the relay’s wired Ethernet connection.")
                 .foregroundStyle(.secondary)
             if status != nil {
               GroupBox {
                 VStack(alignment: .leading, spacing: 16) {
-                    Picker("USB network mode", selection: $selectedMode) {
+                    Picker("Wired Ethernet mode", selection: $selectedMode) {
                         ForEach(RelayNetworkMode.allCases, id: \.self) { mode in
                             Text(mode.title).tag(mode)
                         }
@@ -32,7 +34,7 @@ struct RelayNetworkSettingsView: View {
                          "Router gives the headset a private address and sends its traffic through the relay’s wired connection. The LAN sees the relay’s address.")
                         .font(.callout).foregroundStyle(.secondary)
                     HStack {
-                        if let status { Text("Current mode: \(status.mode.title)").font(.callout) }
+                        if let status { Text("Saved mode · \(status.mode.title)").font(.callout) }
                         Spacer()
                         Button("Apply changes") { apply(selectedMode) }
                             .buttonStyle(.borderedProminent)
@@ -42,7 +44,7 @@ struct RelayNetworkSettingsView: View {
                     Text("Changing mode briefly interrupts USB networking. Tablet and headset pairings are retained.")
                         .font(.caption).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
-              } label: { Label("Network mode", systemImage: "slider.horizontal.3").font(.headline) }
+              } label: { Label("When Ethernet is connected", systemImage: "slider.horizontal.3").font(.headline) }
             }
 
             GroupBox {
