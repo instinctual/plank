@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All PLANK applications share **1.7.3** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications share **1.7.5** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -22,8 +22,8 @@ from `914cb0172a7a645d58691b3dfeb824ccc3f79b4b` were signed and verified
 on the headset. The [paired Xcode configuration](docs/development/build/apple-native-builds.md#incremental-vision-development)
 keeps each app’s private keys separate and isolates Dev registration from
 TestFlight. Swift checks passed for both native pilots, both registration
-namespaces, relay trust, tablet input and network settings. The new shared
-version distinguishes the Linux installer from the previous 1.7.2 package.
+namespaces, relay trust, tablet input and network settings. The last installed
+Linux relay is 1.7.3.
 
 Vision Dev 1.7.2 (10) from
 [`f1776a10b5766ced83256bbdcf1cc8ad700b7e56`](https://github.com/instinctual/plank/commit/f1776a10b5766ced83256bbdcf1cc8ad700b7e56)
@@ -39,7 +39,7 @@ has SHA-256 `2fd97931c3e187f8a5dc7ca4af11ae4386c71cdd9ffa411a4f81446c2ae11431`.
 [Relay Setup](https://github.com/instinctual/plank/actions/runs/49073834505)
 and [all four desktop builds](https://github.com/instinctual/plank/actions/runs/49073834236)
 passed at the application merge `57b28d590cf66b00911e71dbfaab30e5314f837b`.
-No TestFlight upload or public release was requested.
+These checks preceded the 1.7.5 build.
 
 The installed TestFlight builds below predate the candidate. The headset apps
 and Linux relay packages were built from
@@ -76,10 +76,10 @@ hover, pressure and matched tip events with Setup closed. The Linux changes
 ran temporarily. Recheck on an installed package after a cold boot.
 
 Dev 21 learned the Bluetooth adapter for the previously registered network
-relay while keeping both saved addresses. Confirm **Bluetooth** in Vision’s
-Pen menu, pressure and clicks with the Wacom on USB, then reconnect with
-Setup closed. Test Bluetooth on both links separately. Keep the existing
-approval. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
+relay while keeping both saved addresses. The operator reported that the
+pen appeared to work with the 1.7.3 relay after the Bluetooth startup fix.
+On 1.7.5, verify the Bluetooth route in **Pen**, pressure, tip clicks and a
+reconnect with Setup closed. Keep the existing approval. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
 
 On the headset, check the fitted Settings and bookmark sheets, the bottom
 window bar during streaming, **Show Desktop** and **FPS → Open in Window**.

@@ -37,8 +37,9 @@ checked against the package matched. Both service identities and approval
 stores survived. The Bluetooth bridge now waits up to five seconds for the
 opening byte. The drawing and enrollment parsers handle the full record.
 Tests cover delayed and split input, cancellation, timeout and peer closure.
-Retest with the [Bluetooth drawing procedure](docs/plank-drawing-handoff.md#test-a-usb-wacom-with-bluetooth-drawing)
-using Dev 21. Keep the original approval.
+The operator reported that the pen appeared to work with Dev 21 after the
+upgrade. Confirm the route and reconnect behavior on 1.7.5 using the
+[Bluetooth drawing procedure](docs/plank-drawing-handoff.md#test-a-usb-wacom-with-bluetooth-drawing).
 
 On paired hardware, upgrade without resetting either service identity.
 Verify Setup sees the existing enrollment, pen and pressure work through

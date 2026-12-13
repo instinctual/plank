@@ -1,3 +1,9 @@
+## 1.7.5 — Bluetooth tablet connections
+
+### Client
+
+- PLANK Vision can start drawing over Bluetooth even when the relay receives the first message in several pieces.
+
 ## 1.7.3 — Wacom setup in PLANK Vision
 
 ### Client
