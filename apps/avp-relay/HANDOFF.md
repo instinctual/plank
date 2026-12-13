@@ -1,5 +1,15 @@
 # AVP relay handoff
 
+## Internal TestFlight and Linux relay 1.7.7
+
+[Relay Setup 81.1](https://github.com/instinctual/plank/actions/runs/49157491863)
+and [Vision 121.1](https://github.com/instinctual/plank/actions/runs/49157489352)
+are available to internal testers. Both use `main` at
+`f67c740a7925bd8a98b174fdfe4fab8a664653a9`. The
+[Linux packages](https://github.com/instinctual/plank/actions/runs/49157508128)
+passed clean installations on both architectures. The new Mac display wait
+is in the clients. Relay behavior and pairing are unchanged from 1.7.6.
+
 ## Automatic drawing and internal TestFlight 1.7.6
 
 [Relay Setup 79.1](https://github.com/instinctual/plank/actions/runs/49150320352)

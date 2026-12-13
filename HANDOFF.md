@@ -10,12 +10,53 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 ## Build status and next work
 
-### Mac display readiness in 1.7.7
+### PLANK 1.7.7 on main
 
-The `mac-display-retry` candidate includes [PR #49](https://github.com/instinctual/plank/pull/49)
-at `ac87fe771a67b7575bc9fd1ff2d620ce0d28144b` and follow-up changes at
-[`23aa13ec54d8baffc8449ba1bbe83696b49f0307`](https://github.com/instinctual/plank/commit/23aa13ec54d8baffc8449ba1bbe83696b49f0307).
-The 13 external revisions below are unchanged.
+The 1.7.7 builds use [`f67c740a7925bd8a98b174fdfe4fab8a664653a9`](https://github.com/instinctual/plank/commit/f67c740a7925bd8a98b174fdfe4fab8a664653a9)
+on `main`, including [PR #49](https://github.com/instinctual/plank/pull/49)
+and the desktop and native Apple follow-ups. The 13 external revisions below
+are unchanged.
+
+**Internal TestFlight** · On 2026-12-13 both receipts and App Store Connect
+confirmed `INTERNAL_ONLY`, `VALID`, membership in the respective internal
+groups and `IN_BETA_TESTING`. Neither build has an external group or beta
+review. The hashes cover the device archives before signing.
+
+| App | Build | Archive SHA-256 |
+| --- | --- | --- |
+| PLANK Vision | [121.1](https://github.com/instinctual/plank/actions/runs/49157489352) | `ac5126bb0a51d1a98e5400a858bd8a85030d83fafd0bad0c10f209abc34ccaaa` |
+| PLANK AVP Relay | [81.1](https://github.com/instinctual/plank/actions/runs/49157491863) | `2cffcb4f43c2b13b64a18bf0545cd6e6d4669e4ea7b46494c498744c16aabb73` |
+
+The [pilot builds](https://github.com/instinctual/plank/actions/runs/49157510863)
+passed at 122.1. Their separate unsigned Vision archive was only for verification.
+The [Linux relay packages](https://github.com/instinctual/plank/actions/runs/49157508128)
+passed clean install and removal on Debian ARM64 and Ubuntu AMD64.
+Receipts are under `artifacts/qualification/1.7.7/`.
+
+### Current desktop packages
+
+All eight workflows passed. The [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/49157494885)
+and [Rocky Host](https://github.com/instinctual/plank/actions/runs/49157498160)
+passed packaging checks. The [Mac Client](https://github.com/instinctual/plank/actions/runs/49157502292)
+and [Mac Host](https://github.com/instinctual/plank/actions/runs/49157505478)
+passed signing, notarization, stapling and Gatekeeper for Apple Silicon on
+macOS 26.7 or later. Check the same packages on 26.7 and 27 before hardware
+acceptance. No public release was created.
+
+All seven entries matched their build receipts and `SHA256SUMS` in
+`artifacts/packages/releases/1.7.7/`.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `linux/plank-avp-relay_1.7.7_amd64.deb` | 599,798 | `773ecc73b2cd3c0d0a139d701c8af1dcad7f19c73e710f994ebb3d37faad84ff` |
+| `linux/plank-avp-relay_1.7.7_arm64.deb` | 516,824 | `44941521d3caaac6734e64dcd572b9a683fc3f2b76a10484e58ce8cb3e9d533e` |
+| `linux/plank-client_1.7.7_amd64.deb` | 15,137,844 | `5b2ad311bc7fbba78205ddf75e0cb51b4c1ba6b67a42fdc19dc3e9637384e8d4` |
+| `linux/plank-host-1.7.7-1.el9.x86_64.rpm` | 5,505,742 | `6602280de172100018e5a529abf0bc0c56f68820ab8d89aea037dbe682214a79` |
+| `macos/plank-client_1.7.7_arm64.pkg` | 71,158,036 | `41b69dda157ee8aaf2037f7fcfd71f8e31701f272b747ca2a83993e9e474d394` |
+| `macos/plank-host_1.7.7_arm64.pkg` | 6,652,323 | `a6a81b13967c77e5f3e83fadcaa2f185b5b62c7149226752e66a38a8e60400c6` |
+| `macos/plank-native-macos-1.7.7-main-122.1-unsigned.zip` | 8,104,145 | `57bff705e960dc433a92041871ec6e5d82305ef0035d54bcb83988a31bd50305` |
+
+**Mac display readiness**
 
 The desktop and native Apple clients show **Preparing workstation display…**
 after a Mac Host returns a temporary 503. They reuse the same setup token
@@ -24,30 +65,19 @@ cover the initial topology read. A request in progress can finish later.
 Media negotiation and stream launch remain outside this loop. A replacement
 worker can still require a fresh sign-in.
 
-All six workflows passed. The [desktop checks](https://github.com/instinctual/plank/actions/runs/49154558047)
-covered the Cancel button, Escape, shutdown, time limits and takeover conflicts
-in both Qt clients. The Mac Host passed restoration and headless reconnect
-tests with a simulated display. Both desktop Mac builds were unsigned.
-The [native Apple checks](https://github.com/instinctual/plank/actions/runs/49154558042)
-passed for Vision, iPad and native Mac build 120.1. The HTTPS fixture checked
-one sign-in, two display requests and one launch. It also checked that
-expired tokens, session conflicts and failures at negotiation or launch stop
-the attempt. [Relay Setup 80.1](https://github.com/instinctual/plank/actions/runs/49154558094)
-and [both Linux relay installers](https://github.com/instinctual/plank/actions/runs/49154558194)
-passed. TestFlight remains on 1.7.6.
-
-The Linux installers and native Mac pilot are in
-`artifacts/packages/candidates/1.7.7-mac-display-retry/`. All five package
-checksums and source commits matched. Device archive receipts and the Qt
-test report are in `artifacts/qualification/1.7.7-mac-display-retry/`.
-No Host or wire protocol changes are required.
+Both Qt clients passed the Cancel button, Escape, shutdown, time limit and
+takeover tests. The Mac Host passed restoration and headless reconnect tests
+with a simulated display. The shared Apple HTTPS fixture verified one
+sign-in, two display requests and one launch. It also checked that expired
+tokens, conflicts and failures at negotiation or launch stop the attempt.
+No Host or protocol changes are required.
 
 On a Mac with physical screen mirroring enabled, reconnect during display
 restoration. Check that a transient 503 on the same worker needs only one
 sign-in. Test Cancel and Quit during the wait, then confirm that another
 active session still requires explicit takeover. Repeat a headless reconnect.
 
-### Internal TestFlight 1.7.6
+### Earlier internal TestFlight 1.7.6
 
 Both apps shipped to their internal groups from
 [`cdaf08632dbca73d4e4e465ac61b2671752cb446`](https://github.com/instinctual/plank/commit/cdaf08632dbca73d4e4e465ac61b2671752cb446)
@@ -185,7 +215,7 @@ the last 256 samples. It closes a management connection once per operation.
 [Earlier verification](https://github.com/instinctual/plank/blob/a06f4d61b9d1ada222475b1c7697903be74d211e/HANDOFF.md)
 covers the original 0.9.1 candidate, internal 0.9.0 builds and the installed
 1.7.1 test Host. The old 0.9.1 candidate folder was retired. Use the
-[1.7.5 catalog](#shared-build-catalog) for the last complete desktop installer set.
+[1.7.7 catalog](#current-desktop-packages) for the current installer set.
 [Installed desktop keyboard acceptance remains open](https://github.com/instinctual/plank/actions/runs/48925119396).
 
 ### Native Apple clients
@@ -497,7 +527,7 @@ alone run policy checks. [Shared source](apps/avp-relay/shared/) ·
 
 ## Last signed Mac desktop packages
 
-See the [1.7.5 catalog](#shared-build-catalog) for the current pair.
+See the [1.7.7 catalog](#current-desktop-packages) for the current pair.
 The older packages below remain available for comparison.
 
 The [1.7.2 Mac Host](https://github.com/instinctual/plank/actions/runs/49022899542/artifacts/16638032006)
