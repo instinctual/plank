@@ -1,5 +1,28 @@
 import Foundation
 
+/// Written by the serial control reader, inspected only after stop() joins it.
+/// The advisory cannot close a live stream. An explicit takeover always wins.
+struct PlankControlClose {
+    enum Reason { case handoff, takenOver, closed, interrupted }
+    private var noticeUntil: ContinuousClock.Instant?
+    private var termination: Reason?
+
+    mutating func announcedDesktop(at now: ContinuousClock.Instant) {
+        noticeUntil = now.advanced(by: .seconds(5))
+    }
+
+    mutating func hostClosed(takenOver: Bool) {
+        termination = takenOver ? .takenOver : .closed
+    }
+
+    func reason(transportEnded: Bool, at now: ContinuousClock.Instant) -> Reason? {
+        guard transportEnded || termination != nil else { return nil }
+        if termination == .takenOver { return .takenOver }
+        if let noticeUntil, now < noticeUntil { return .handoff }
+        return termination ?? .interrupted
+    }
+}
+
 /// One blocking receiver on its own OS thread. Receive calls must have a bounded
 /// timeout. The session joins this worker before destroying the native endpoint.
 final class PlankControlReceiver: @unchecked Sendable {

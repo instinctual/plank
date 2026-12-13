@@ -17,6 +17,8 @@ enum DrawingRegistrationTests {
         catch { checks += 1 }
     }
     static func main() throws {
+        check(RelaySetupLink.open.absoluteString == "plank-relay-setup://open", "plain Setup launch")
+        refused("launch cannot grant drawing access") { _ = try DrawingRegistrationRequest.parse(RelaySetupLink.open) }
         let request = try DrawingRegistrationRequest(requestID: String(repeating: "1", count: 32),
             clientIdentity: String(repeating: "2", count: 64), handoff: "e30")
         check(try DrawingRegistrationRequest.parse(request.url()) == request, "Setup URL round-trip")

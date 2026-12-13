@@ -7,7 +7,7 @@ import Foundation
 // pinned identity itself stays in the existing Keychain service.
 
 /// Which Relay a desktop session draws with.
-enum PlankRelaySelection: Equatable {
+enum PlankRelaySelection: Hashable {
     /// An install that predates the picker and was paired by address or by
     /// Bonjour service. It keeps using that saved pairing until changed.
     case earlierPairing
@@ -158,6 +158,10 @@ struct PlankRelayRegistry: Equatable {
     }
 
     var isOff: Bool { selection == .off }
+
+    /// Show a deferred choice in Settings while the live desktop keeps its original relay.
+    var pickerSelection: PlankRelaySelection { pendingSelection ?? selection }
+    var hasPickerChoices: Bool { !relays.isEmpty || offersEarlierPairing }
 
     /// The earlier address/service pairing is transitional: it is offered only
     /// while it is the selection or the pending selection. Its credentials are

@@ -6,6 +6,7 @@ struct PlankVisionApp: App {
     @StateObject private var client = PlankCoreClient()
     @StateObject private var controlWindows = PlankSessionControlWindows()
     @State private var adjustment = PlankWindowAdjustment.inactive
+    @State private var browserOpen = false
 #if PLANK_TABLET_RELAY
     // The inbox lives at App scope so a Relay handoff link is parsed and
     // decided independently of which window happens to be showing.
@@ -47,6 +48,8 @@ struct PlankVisionApp: App {
         // browser instead of creating another owner of its local UI state.
         Window("PLANK", id: "plank-browser") {
             HostBrowserView(store: store, client: client)
+                .onAppear { browserOpen = true }
+                .onDisappear { browserOpen = false }
 #if PLANK_TABLET_RELAY
                 .onOpenURL { relayHandoff.receive($0, desktopSessionActive: desktopSessionActive) }
                 .onChange(of: desktopSessionActive) { _, active in
@@ -55,12 +58,7 @@ struct PlankVisionApp: App {
                     // and a deferred picker change is applied.
                     relayHandoff.desktopSessionChanged(active)
                 }
-                .sheet(isPresented: Binding(
-                    get: { relayHandoff.registration.pending != nil },
-                    set: { if !$0 { relayHandoff.cancelRegistration() } }
-                )) {
-                    PlankRelayRegistrationSheet(inbox: relayHandoff)
-                }
+                .handlesExternalEvents(preferring: ["plank-vision:"], allowing: ["*"])
 #endif
         }
         .defaultSize(width: 980, height: 700)
@@ -68,7 +66,7 @@ struct PlankVisionApp: App {
 
         // Show Desktop reveals this single window for either Host layout.
         Window("PLANK Desktop", id: "plank-desktop") {
-            PlankDesktopWindow(store: store, client: client, adjustment: $adjustment)
+            PlankDesktopWindow(store: store, client: client, adjustment: $adjustment, browserOpen: browserOpen)
                 .environmentObject(controlWindows)
 #if PLANK_TABLET_RELAY
             // A link delivered while the desktop window is front is declined

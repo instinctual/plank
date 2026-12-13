@@ -8,8 +8,9 @@ struct PlankDesktopWindow: View {
     @ObservedObject var client: PlankCoreClient
     @SceneStorage("plank.vision.desktopBookmark") private var previousBookmark: String?
     @Binding var adjustment: PlankWindowAdjustment
+    let browserOpen: Bool
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     private var liveID: UUID? { client.liveBookmarkID }
 
@@ -103,7 +104,14 @@ struct PlankDesktopWindow: View {
                     Button("Reconnect") { client.resumeDesktop(for: host) }
                         .buttonStyle(.borderedProminent)
                 }
-                Button("Show Bookmarks") { openWindow(id: "plank-browser") }
+                if browserOpen {
+                    Button("Close Window") { dismissWindow(id: "plank-desktop") }
+                }
+            }
+            // visionOS requires the system close control for the last window.
+            if !browserOpen {
+                Label("Use the close button below the window.", systemImage: "xmark.circle")
+                    .font(.callout).foregroundStyle(.secondary)
             }
         }
         .multilineTextAlignment(.center)

@@ -73,7 +73,9 @@ enum PlankRelayPickerTests {
 
     static func offKeepsRelaysAndSelectsNothing() {
         var registry = PlankRelayRegistry()
+        check(!registry.hasPickerChoices && registry.pickerSelection == .off, "no empty relay picker")
         registry.register(selection(studio, "Studio Relay", [route("192.0.2.10")]))
+        check(registry.hasPickerChoices && registry.pickerSelection == .off, "registration makes the picker useful")
         _ = registry.request(.relay(studio), desktopSessionActive: false)
         check(registry.request(.off, desktopSessionActive: false) == .applied, "off applies")
         check(registry.isOff && registry.activeRouteSelection == nil, "off has no routes")
@@ -90,9 +92,11 @@ enum PlankRelayPickerTests {
         check(registry.request(.relay(other), desktopSessionActive: true) == .deferredUntilDisconnect,
               "live session defers")
         check(registry.selection == .relay(studio), "live session keeps its Relay")
+        check(registry.pickerSelection == .relay(other), "picker shows the requested relay")
         check(registry.request(.off, desktopSessionActive: true) == .deferredUntilDisconnect,
               "latest request replaces pending")
         check(registry.pendingSelection == .off, "pending is the latest choice")
+        check(registry.pickerSelection == .off, "pending Off stays visible")
         check(registry.desktopSessionEnded(), "disconnect applies pending")
         check(registry.isOff && registry.pendingSelection == nil, "applied once")
         check(!registry.desktopSessionEnded(), "nothing replayed")

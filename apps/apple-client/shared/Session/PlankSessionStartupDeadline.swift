@@ -1,5 +1,30 @@
 import Foundation
 
+/// Changing the display layout can replace the worker before GDM is visible.
+/// A subsequent GDM → desktop switch is distinct. Each step owns one use of
+/// the initial sign-in. Neither step can move its original deadline.
+struct PlankStartupSignIn: Sendable {
+    enum Renewal { case displaySetup, desktopHandoff }
+    let username: String
+    let password: String
+    let budget: PlankSessionStartupDeadline
+    private(set) var next: Renewal? = .displaySetup
+
+    mutating func reachedGreeter() { next = .desktopHandoff }
+
+    // Claim the step before issuing any request. After a display renewal
+    // only a verified greeter launch can permit any further use.
+    static func claim(_ pending: inout Self?, for step: Renewal, at now: ContinuousClock.Instant) throws -> Self {
+        guard var login = pending, login.budget.canRetry(at: now), login.next == step else {
+            pending = nil
+            throw PlankHTTPError.signInRequired
+        }
+        login.next = nil
+        pending = step == .displaySetup ? login : nil
+        return login
+    }
+}
+
 /// One startup attempt may wait longer for a display transition, but repeated
 /// progress replies cannot turn it into an unlimited retry loop.
 struct PlankSessionStartupDeadline {
@@ -49,6 +74,28 @@ struct PlankSessionStartupDeadline {
     }
 
     static func handles(_ status: Int) -> Bool { [401, 409, 425, 503].contains(status) }
+
+    // Only credential-free readiness probes can repeat. The elapsed time
+    // spent at the login screen counts against the original startup budget.
+    func waitForReplacement(pause: Duration = .milliseconds(350),
+                            probe: @escaping @Sendable () async throws -> Bool) async throws {
+        while canRetry(at: .now) {
+            do {
+                if try await bounded(probe) {
+                    try Task.checkCancellation()
+                    guard canRetry(at: .now) else { break }
+                    return
+                }
+            } catch PlankHTTPError.rejected(503, _) {
+                // The new worker can start listening before it is ready.
+            } catch where Self.transient(error) {
+                // The address may temporarily have no listener.
+            }
+            try await Task.sleep(until: min(deadline, ContinuousClock.now.advanced(by: pause)),
+                                 clock: .continuous)
+        }
+        throw Expired()
+    }
 
     /// Establishing a fresh login is a separate operation. Its rejection must
     /// never be caught by the retry loop for an expired launch token.

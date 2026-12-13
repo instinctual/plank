@@ -17,7 +17,24 @@ changelog entry in its temporary source tree and verifies the installed
 version. PLTR stays at v1. Wire compatibility is independent of the product
 release. All 13 external revisions below are unchanged.
 
-The headset apps and Linux relay packages were built from
+**Development candidate** · Vision Dev 1.7.2 (10) from
+[`f1776a10b5766ced83256bbdcf1cc8ad700b7e56`](https://github.com/instinctual/plank/commit/f1776a10b5766ced83256bbdcf1cc8ad700b7e56)
+passed a headset login from the Linux greeter. The Host first changed the
+display layout, then switched to the user desktop. The same window continued
+automatically about three seconds after the switch notice. Check **Close Window**
+with the browser open and the system close button with just the desktop visible.
+All 13 external pins in the catalog are unchanged.
+
+[Native build 105.1](https://github.com/instinctual/plank/actions/runs/49048940112)
+passed for Vision, iPad and the Mac pilot, including the Linux login,
+certificate rotation and QUIC loopback tests. The [Mac pilot ZIP](https://github.com/instinctual/plank/actions/runs/49048940112/artifacts/16648279407)
+has SHA-256 `aad4867fc4d3f1cb89ab6a8f4d8fc3ce0845268802577c86159333a56194073e`.
+[Relay Setup 71.1](https://github.com/instinctual/plank/actions/runs/49046900395)
+passed at `d79bb4de0cad3604b3583d023aa56b8f2bd4a7c0`.
+The Relay source is unchanged in the candidate. Neither run uploaded to TestFlight.
+
+The installed TestFlight builds below predate the candidate. The headset apps
+and Linux relay packages were built from
 [`1f79c1b9e8d720a27020123c2379637c542cbb17`](https://github.com/instinctual/plank/commit/1f79c1b9e8d720a27020123c2379637c542cbb17)
 on `main`. Both Apple receipts confirmed `INTERNAL_ONLY`, `VALID`,
 membership in the app's internal group and `IN_BETA_TESTING`.
@@ -38,8 +55,11 @@ passed 34 management and 27 drawing tests per architecture plus clean install,
 upgrade and removal checks. The installer names match previous 1.7.2 builds.
 Use the [verified catalog](#shared-build-catalog) to select this pair.
 
-**Next headset test** — Update both TestFlight apps in place. In Relay Setup
-select the paired relay, test the pen, stop testing and choose **Use in PLANK**.
+**Next headset test** — After delivery of the updated pair, use Vision
+**Settings → Tablet Relay → Open PLANK AVP Relay** with Setup both closed
+and already open. Leave Settings open to check that approval appears above it.
+In Relay Setup select the paired relay, test the pen, stop testing and choose
+**Use in PLANK**.
 If prompted, choose **Continue in Relay Setup** and **Allow PLANK**. Verify
 pressure and reconnection over Bluetooth and the network separately.
 The development copy leaves registration links and receipts to TestFlight.
@@ -169,7 +189,12 @@ The Host must advertise `PlankSleepResume=1` and return a ticket at launch.
 After successful redemption, a focus change defers the launch within the
 remaining setup deadline, at most 30 seconds. Disconnect, denial, changed
 identity or expiry ends recovery. Recovery never submits a password.
-The initial Linux worker handoff can retry sign-in once during startup.
+On Linux, the initial display change and the subsequent transition from
+the login screen to the desktop each allow one renewal within the same
+45 seconds. The second step requires an authenticated greeter, a recent
+switch notice, a real close and a different video-ready worker on the
+same pinned Host. An expired login, a takeover or a changed identity
+cannot use that path.
 
 - The [toolbar checks](https://github.com/instinctual/plank/actions/runs/48945544302)
   passed the timing, packet loss, idle, pin and focus tests.

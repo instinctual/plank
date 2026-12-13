@@ -7,6 +7,25 @@ import Foundation
 
     @MainActor static func main() async throws {
         let now = ContinuousClock.now
+        let login = PlankAuthentication(sessionToken: "fixture", desktopStage: "greeter")
+        var launch = PlankLaunchCredentials(transportPort: 1, certificateSHA256: String(repeating: "b", count: 64),
+            transportToken: "fixture", udpPayloadMTU: 1344, video: .standard(mac: false))
+        precondition(PlankLinuxGreeter(authentication: login, features: 0x70000, launch: launch) == nil)
+        let firstWorker = UUID()
+        launch.workerInstance = firstWorker
+        let greeter = PlankLinuxGreeter(authentication: login, features: 0x70000, launch: launch)!
+        var fields = ["uniqueid": "fixture", "PlankAuth": "1", "PlankFeatureFlags": "458752",
+                      "PlankWorkerInstance": firstWorker.uuidString.lowercased()]
+        let unchanged = try greeter.replaced(by: fields, hostID: "fixture")
+        precondition(!unchanged)
+        fields["PlankWorkerInstance"] = UUID().uuidString
+        let replaced = try greeter.replaced(by: fields, hostID: "fixture")
+        precondition(replaced)
+        expectFailure { _ = try greeter.replaced(by: fields, hostID: "other") }
+        for invalid in ["", "invalid", "00000000-0000-0000-0000-000000000000"] {
+            fields["PlankWorkerInstance"] = invalid
+            expectFailure { _ = try greeter.replaced(by: fields, hostID: "fixture") }
+        }
         let ticket = String(repeating: "a", count: 64)
         // Same challenge vector as both Host authentication suites.
         precondition(PlankWakeProof.digest(String(repeating: "0", count: 64)) ==

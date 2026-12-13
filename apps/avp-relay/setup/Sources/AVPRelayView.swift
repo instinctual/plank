@@ -169,7 +169,16 @@ struct AVPRelayView: View {
             if phase != .active { setup.pauseForInactivity() }
         }
         .onDisappear { setup.pauseForInactivity() }
-        .onOpenURL { enrollment.receive($0) }
+        .onOpenURL { url in
+            if url == RelaySetupLink.open {
+                // Reuse the selected relay without interrupting a test or setup operation.
+                guard !setup.state.busy, !editingWifi, !testingTablet,
+                      !forgettingRelay, enrollment.request == nil else { return }
+                selectedTab = setup.state.address == nil ? "relay" : "tablet"
+            } else {
+                enrollment.receive(url)
+            }
+        }
         .sheet(isPresented: Binding(get: { enrollment.request != nil }, set: { if !$0 { enrollment.dismiss() } })) {
             VStack(alignment: .leading, spacing: 18) {
                 Text("Register \(enrollment.target?.displayName ?? "Relay") with PLANK").font(.title2.bold())
@@ -253,6 +262,8 @@ struct AVPRelayView: View {
                 .font(.title2).foregroundStyle(setup.tabletStatus?.headsetAuthorized == true ? Color.green : Color.secondary)
             LabeledContent("Relay", value: setup.state.address?.description ?? "")
             LabeledContent(RelayConnectionLabels.setupConnectionTitle, value: setup.setupConnectionLabel)
+            DrawingHandoffView(action: setup.handoffAction, fallback: setup.handoffFallback,
+                handoff: openInPLANK)
             if let status = setup.tabletStatus {
                 LabeledContent(RelayConnectionLabels.tabletToRelayTitle, value: RelayConnectionLabels.tabletToRelay(
                     usb: status.activeUSBTablet != nil, bluetoothSelected: status.selected != nil))
@@ -286,8 +297,6 @@ struct AVPRelayView: View {
                     }
                 }
             }
-            DrawingHandoffView(action: setup.handoffAction, fallback: setup.handoffFallback,
-                handoff: openInPLANK)
             Button("Manage Tablets") { setup.manageTablets() }.disabled(setup.state.busy)
         }
     }
@@ -315,18 +324,6 @@ struct DrawingHandoffView: View {
     var body: some View {
         GroupBox {
             VStack(alignment: .leading, spacing: 12) {
-                Text(RelayConnectionLabels.drawingConnectionExplanation)
-                    .font(.callout).foregroundStyle(.secondary)
-                Text(action.message).font(.callout).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("handoff-message")
-                if action.bluetoothAvailable {
-                    LabeledContent("Bluetooth", value: "Available for drawing in PLANK")
-                        .font(.callout)
-                }
-                ForEach(action.routes, id: \.endpoint) { route in
-                    LabeledContent(route.label, value: route.endpoint)
-                        .font(.callout).textSelection(.enabled)
-                }
                 if opening {
                     ProgressView("Opening PLANK…")
                 } else {
@@ -337,6 +334,8 @@ struct DrawingHandoffView: View {
                     .disabled(!action.available)
                     .accessibilityIdentifier("use-in-plank")
                 }
+                Text(action.message).font(.callout).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("handoff-message")
                 if action.mustStopTabletTest && action.available {
                     Text("The running tablet test is stopped and released first.")
                         .font(.callout).foregroundStyle(.secondary)
@@ -349,6 +348,16 @@ struct DrawingHandoffView: View {
                     Label(fallback, systemImage: "exclamationmark.triangle")
                         .font(.callout).foregroundStyle(.orange)
                         .accessibilityIdentifier("handoff-fallback")
+                }
+                DisclosureGroup("Drawing connection details") {
+                    Text(RelayConnectionLabels.drawingConnectionExplanation)
+                        .font(.callout).foregroundStyle(.secondary)
+                    if action.bluetoothAvailable {
+                        LabeledContent("Bluetooth", value: "Available for drawing in PLANK")
+                    }
+                    ForEach(action.routes, id: \.endpoint) { route in
+                        LabeledContent(route.label, value: route.endpoint).textSelection(.enabled)
+                    }
                 }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(10)
         } label: { Label(RelayConnectionLabels.drawingConnectionTitle, systemImage: "arrow.up.forward.app").font(.headline) }

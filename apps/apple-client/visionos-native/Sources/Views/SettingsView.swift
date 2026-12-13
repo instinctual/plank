@@ -8,7 +8,8 @@ struct SettingsView: View {
 #if PLANK_TABLET_RELAY
     @ObservedObject private var relayHandoff = PlankRelayHandoffInbox.shared
     @Environment(\.openURL) private var openURL
-    @State private var setupOpenFailed = false
+    private enum SetupLaunch { case idle, opening, requested, failed }
+    @State private var setupLaunch = SetupLaunch.idle
 #endif
 
     private var desktopSessionActive: Bool { client.hasActiveDesktopSession }
@@ -44,6 +45,7 @@ struct SettingsView: View {
         .navigationTitle("Settings")
 #if PLANK_TABLET_RELAY
         .onAppear { relayHandoff.reloadRegistry() }
+        .onChange(of: relayHandoff.state) { setupLaunch = .idle }
 #endif
     }
 
@@ -87,18 +89,19 @@ struct SettingsView: View {
 #if PLANK_TABLET_RELAY
     @ViewBuilder private var tablet: some View {
         Section {
-            Picker("Tablet Relay", selection: relaySelection) {
-                Text("Off").tag(RelayChoice.off.tag)
-                ForEach(relayHandoff.registry.relays, id: \.drawingIdentity) { relay in
-                    Text(relayHandoff.registry.displayName(for: relay.drawingIdentity) ?? relay.name)
-                        .tag(RelayChoice.relay(relay.drawingIdentity).tag)
+            if relayHandoff.registry.hasPickerChoices {
+                Picker("Tablet Relay", selection: relaySelection) {
+                    Text("Off").tag(PlankRelaySelection.off)
+                    ForEach(relayHandoff.registry.relays, id: \.drawingIdentity) { relay in
+                        Text(relayHandoff.registry.displayName(for: relay.drawingIdentity) ?? relay.name)
+                            .tag(PlankRelaySelection.relay(relay.drawingIdentity))
+                    }
+                    if relayHandoff.registry.offersEarlierPairing {
+                        Text("Earlier paired Relay").tag(PlankRelaySelection.earlierPairing)
+                    }
                 }
-                if showsEarlierPairing {
-                    Text("Earlier paired Relay").tag(RelayChoice.earlierPairing.tag)
-                }
-                Text("Set up a Relay…").tag(RelayChoice.setUp.tag)
+                .pickerStyle(.menu)
             }
-            .pickerStyle(.menu)
             if let relay = relayHandoff.registry.activeRelay {
                 Picker("Drawing connection", selection: Binding(
                     get: { relay.pendingTransport ?? relay.transport },
@@ -109,6 +112,29 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.menu)
+            }
+            Button("Open PLANK AVP Relay", systemImage: "arrow.up.forward.app") {
+                setupLaunch = .opening
+                openURL(RelaySetupLink.open) { accepted in
+                    setupLaunch = accepted ? .requested : .failed
+                }
+            }
+            .disabled(setupLaunch == .opening)
+            .accessibilityIdentifier("open-relay-setup")
+            switch setupLaunch {
+            case .idle:
+                if !relayHandoff.registry.hasPickerChoices {
+                    Text("Select your relay in PLANK AVP Relay, then choose Use in PLANK.")
+                        .foregroundStyle(.secondary)
+                }
+            case .opening:
+                ProgressView("Opening PLANK AVP Relay…")
+            case .requested:
+                Text("Continue in PLANK AVP Relay and choose Use in PLANK. If you can’t see its window, open it from Home View.")
+            case .failed:
+                Label("Couldn’t open PLANK AVP Relay. Check that it’s installed, then open it from Home View.",
+                      systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.orange)
             }
         } footer: {
             if let relay = relayHandoff.registry.activeRelay {
@@ -132,12 +158,6 @@ struct SettingsView: View {
                 Text(relayStatus.detail)
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if setupOpenFailed {
-                Label("Relay Setup could not be opened. Install PLANK AVP Relay Setup on this headset, then choose Set up a Relay… again.",
-                      systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
-                    .foregroundStyle(.orange)
-            }
             if showsHandoffBanner {
                 handoffBanner
             }
@@ -160,72 +180,15 @@ struct SettingsView: View {
         }
     }
 
-    private enum RelayChoice: Equatable {
-        case off, earlierPairing, setUp
-        case relay(String)
-
-        var tag: String {
-            switch self {
-            case .off: "off"
-            case .earlierPairing: "earlier"
-            case .setUp: "setup"
-            case let .relay(identity): "relay:" + identity
-            }
-        }
-
-        init(_ selection: PlankRelaySelection) {
-            switch selection {
-            case .off: self = .off
-            case .earlierPairing: self = .earlierPairing
-            case let .relay(identity): self = .relay(identity)
-            }
-        }
-
-        init?(tag: String) {
-            switch tag {
-            case "off": self = .off
-            case "earlier": self = .earlierPairing
-            case "setup": self = .setUp
-            default:
-                guard tag.hasPrefix("relay:") else { return nil }
-                self = .relay(String(tag.dropFirst("relay:".count)))
-            }
-        }
-
-        var selection: PlankRelaySelection? {
-            switch self {
-            case .off: .off
-            case .earlierPairing: .earlierPairing
-            case let .relay(identity): .relay(identity)
-            case .setUp: nil
-            }
-        }
-    }
-
-    /// Shows the choice the user made; a change made during a desktop
-    /// session is applied after disconnect and the status says so.
-    private var relaySelection: Binding<String> {
+    private var relaySelection: Binding<PlankRelaySelection> {
         Binding(
-            get: {
-                RelayChoice(relayHandoff.registry.pendingSelection ??
-                            relayHandoff.registry.selection).tag
-            },
-            set: { tag in
-                guard let choice = RelayChoice(tag: tag) else { return }
-                guard let selection = choice.selection else {
-                    openRelaySetup()
-                    return
-                }
+            get: { relayHandoff.registry.pickerSelection },
+            set: { selection in
+                setupLaunch = .idle
                 relayHandoff.select(selection, desktopSessionActive: desktopSessionActive)
                 client.clearTabletRelayObservation()
             }
         )
-    }
-
-    /// Transitional only: shown while the earlier address/service pairing is
-    /// actually selected or pending, never as a way to add a Relay.
-    private var showsEarlierPairing: Bool {
-        relayHandoff.registry.offersEarlierPairing
     }
 
     private func name(for selection: PlankRelaySelection?) -> String? {
@@ -247,12 +210,6 @@ struct SettingsView: View {
         )
     }
 
-    private func openRelaySetup() {
-        guard let url = URL(string: "plank-relay-setup://open") else { return }
-        setupOpenFailed = false
-        openURL(url) { accepted in setupOpenFailed = !accepted }
-    }
-
     private var showsHandoffBanner: Bool {
         switch relayHandoff.state {
         case .idle, .needsApproval: false
@@ -265,20 +222,11 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(relayHandoff.state.message)
                 .font(.footnote)
-            HStack {
-                switch relayHandoff.state {
-                case .identityChanged, .migrationConflict:
-                    Button("Open Relay Setup") { openRelaySetup() }
-                        .buttonStyle(.bordered)
-                default:
-                    EmptyView()
-                }
-                if case .migrationConflict = relayHandoff.state {
-                    EmptyView()
-                } else {
-                    Button("Dismiss") { relayHandoff.dismiss() }
-                        .buttonStyle(.borderless)
-                }
+            if case .migrationConflict = relayHandoff.state {
+                EmptyView()
+            } else {
+                Button("Dismiss") { relayHandoff.dismiss() }
+                    .buttonStyle(.borderless)
             }
         }
     }

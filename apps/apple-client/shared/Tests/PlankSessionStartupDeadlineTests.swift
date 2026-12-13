@@ -25,6 +25,36 @@ struct PlankSessionStartupDeadlineTests {
         }
 
         let display = PlankSessionStartupDeadline(now: start, waitingForRelease: false)
+        // A display change can consume the first token before the login
+        // screen opens. It must never spend the subsequent desktop step.
+        for layoutChanged in [false, true] {
+            var pending: PlankStartupSignIn? = .init(username: UUID().uuidString,
+                password: UUID().uuidString, budget: display)
+            if layoutChanged {
+                _ = try PlankStartupSignIn.claim(&pending, for: .displaySetup, at: start)
+                precondition(pending != nil && pending?.next == nil)
+                var repeatSetup = pending
+                do {
+                    _ = try PlankStartupSignIn.claim(&repeatSetup, for: .displaySetup, at: start)
+                    fatalError("display setup allowed a second renewal")
+                } catch PlankHTTPError.signInRequired {}
+            }
+            var premature = pending
+            do {
+                _ = try PlankStartupSignIn.claim(&premature, for: .desktopHandoff, at: start)
+                fatalError("unverified greeter allowed a handoff")
+            } catch PlankHTTPError.signInRequired {}
+            pending?.reachedGreeter()
+            var late = pending
+            do {
+                _ = try PlankStartupSignIn.claim(&late, for: .desktopHandoff, at: display.deadline)
+                fatalError("expired login allowed a handoff")
+            } catch PlankHTTPError.signInRequired {}
+            precondition(late == nil)
+            let desktop = try PlankStartupSignIn.claim(&pending, for: .desktopHandoff,
+                                                      at: start.advanced(by: .seconds(44)))
+            precondition(pending == nil && desktop.budget.deadline == display.deadline)
+        }
         assert(display.canRetry(at: start.advanced(by: .seconds(44))))
         assert(!display.canRetry(at: start.advanced(by: .seconds(45))))
 
@@ -42,6 +72,25 @@ struct PlankSessionStartupDeadlineTests {
             try await expired.bounded { () -> Void in fatalError("expired request started") }
             fatalError("deadline ignored")
         } catch is PlankSessionStartupDeadline.Expired {}
+        do {
+            try await expired.waitForReplacement { fatalError("expired greeter probed") }
+            fatalError("login-screen time reset the deadline")
+        } catch is PlankSessionStartupDeadline.Expired {}
+        do {
+            try await display.waitForReplacement { throw PlankHTTPError.invalidCertificate }
+            fatalError("retried a changed certificate")
+        } catch PlankHTTPError.invalidCertificate {}
+        let cancelled = Task {
+            try await display.waitForReplacement {
+                try await Task.sleep(for: .seconds(3))
+                return true
+            }
+        }
+        cancelled.cancel()
+        do {
+            try await cancelled.value
+            fatalError("cancelled login continued")
+        } catch is CancellationError {}
         let value = try await retry.bounded { 123 }
         assert(value == 123)
         var renewals = 0
