@@ -352,6 +352,10 @@ final class PlankCoreClient: ObservableObject {
         return true
     }
 
+    var tabletConnectAction: String {
+        skipRelayForDesktop && connectedHost?.useWacomRelay == false ? "Connect Wacom" : "Check Again"
+    }
+
     func checkTabletAgain() {
         guard canCheckTabletAgain, let bridge = tabletBridge else { return }
         let generation = streamGeneration
@@ -488,6 +492,11 @@ final class PlankCoreClient: ObservableObject {
         }
         clearSignIn()
         connectedHost = host
+#if PLANK_TABLET_RELAY
+        // The bookmark sets the initial choice. Pen can override it until
+        // disconnect, including during a reconnect or greeter handoff.
+        skipRelayForDesktop = !host.useWacomRelay
+#endif
         activeHostID = host.id
         phase = .probing
         do {
@@ -519,7 +528,7 @@ final class PlankCoreClient: ObservableObject {
 #if PLANK_TABLET_RELAY
             // Do not collect a password or spend the greeter handoff budget
             // while a paired Wacom sleeps. Reconnects do not repeat this gate.
-            if PlankTabletStatusProbe.selectedRelay() != nil {
+            if !skipRelayForDesktop, PlankTabletStatusProbe.selectedRelay() != nil {
                 let check = Task { [weak self] in
                     await PlankTabletAvailability.wait(
                         selected: PlankTabletStatusProbe.selectedRelay, check: PlankTabletStatusProbe.check
@@ -566,7 +575,8 @@ final class PlankCoreClient: ObservableObject {
 
     func invalidateBookmark(_ old: HostBookmark, replacingWith edited: HostBookmark? = nil) {
         guard activeHostID == old.id, !hasActiveDesktopSession,
-              edited?.sameDestination(as: connectedHost) != true || edited?.video != connectedHost?.video else { return }
+              edited?.sameDestination(as: connectedHost) != true || edited?.video != connectedHost?.video ||
+              edited?.useWacomRelay != connectedHost?.useWacomRelay else { return }
         reset()
     }
 
@@ -633,7 +643,6 @@ final class PlankCoreClient: ObservableObject {
         tabletHostFeatures = 0
 #if PLANK_TABLET_RELAY
         checkingTabletAgain = false
-        tabletRelayStatus = skipRelayForDesktop ? "Continuing without Wacom." : "Waiting for Host tablet support…"
         tabletPreflightSummary = "Waiting for Host and Relay checks…"
         tabletPreflightSequence = 0
         tabletSetupStage = .checkingHost
@@ -650,13 +659,21 @@ final class PlankCoreClient: ObservableObject {
         // attach before forwarding mouse input into that desktop session.
 #if PLANK_NATIVE_MAC_WACOM
         sessionNativeSource = PlankMacTabletSource.saved
+        // A directly connected USB tablet has its own input path.
+        if sessionNativeSource.usesUSB { skipRelayForDesktop = false }
         let relayConfigured = sessionNativeSource.usesUSB ||
             (sessionNativeSource.usesRegisteredRelay && PlankRelayKeys.sessionRelayConfigured())
 #else
         let relayConfigured = PlankRelayKeys.sessionRelayConfigured()
 #endif
-        tabletInputPolicy.begin(hasPairedTablet: relayConfigured)
-        if skipRelayForDesktop { tabletInputPolicy.continueWithoutTablet() }
+        tabletInputPolicy.begin(hasPairedTablet: relayConfigured, connectAtStart: !skipRelayForDesktop)
+        if !relayConfigured {
+            tabletRelayStatus = "Choose a Tablet Relay in Settings to use a Wacom."
+        } else if skipRelayForDesktop {
+            tabletRelayStatus = "Wacom is off for this session."
+        } else {
+            tabletRelayStatus = "Waiting for Host tablet support…"
+        }
         waitingForTablet = tabletInputPolicy.waitsForTablet
         applyRelayLink(.sessionStarted(configured: relayConfigured && !skipRelayForDesktop))
 #endif
@@ -724,7 +741,7 @@ final class PlankCoreClient: ObservableObject {
                 }
             }
         )
-        let startRelay = !skipRelayForDesktop
+        let startRelay = tabletInputPolicy.waitsForTablet
         let sessionTabletBridge = PlankRelaySessionBridge(
             inputQueue: inputQueue, preflight: preflight,
             reportLink: { [weak self] event in

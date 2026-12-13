@@ -11,6 +11,7 @@ struct PlankBookmarkSessionPolicyTests {
             count += 1
         }
         var fields = PlankBookmarkDraft()
+        check(!fields.host.useWacomRelay, "new bookmarks do not wait for Wacom")
         check(fields.name.isEmpty && fields.parsedPort == 28989, "empty new bookmark")
         fields.host.address = "Edit-01"
         check(fields.name == "Edit-01", "suggest the single hostname as typed")
@@ -19,6 +20,15 @@ struct PlankBookmarkSessionPolicyTests {
               "suggest only the first label and retain the full address")
         check(fields.validated?.name == "Edit-02" && fields.validated?.address == "Edit-02.example.org.",
               "save a suggestion without opening the name field")
+        var withTablet = fields
+        withTablet.host.useWacomRelay = true
+        let encoded = try! JSONEncoder().encode(withTablet.validated!)
+        let reopened = try! JSONDecoder().decode(HostBookmark.self, from: encoded)
+        check(PlankBookmarkDraft(reopened).validated?.useWacomRelay == true, "relay preference survives editing")
+        var old = try! JSONSerialization.jsonObject(with: encoded) as! [String: Any]
+        old.removeValue(forKey: "useWacomRelay")
+        let upgraded = try! JSONDecoder().decode(HostBookmark.self, from: JSONSerialization.data(withJSONObject: old))
+        check(!upgraded.useWacomRelay && upgraded.id == reopened.id, "old bookmarks opt out without losing identity")
         for literal in ["", "  ", "192.0.2.42", "192.0.2.42:28989", "[2001:db8::1]", "2001:db8::1"] {
             fields.host.address = literal
             check(fields.name.isEmpty && fields.validated == nil, "empty and numeric addresses need a name")
@@ -90,6 +100,9 @@ struct PlankBookmarkSessionPolicyTests {
             check(saved.validated == nil, "invalid port cannot be saved")
         }
         var edited = connected
+        edited.useWacomRelay = true
+        check(requires(edited), "re-evaluate the tablet preference before sign-in")
+        edited = connected
         edited.spatialDisplaySize = .fullHD
         check(requires(edited), "resolution change closes retained login")
         check(!requires(edited, authenticated: false), "logged-out bookmark needs no closure")

@@ -33,8 +33,8 @@ struct PlankTabletInputPolicy {
     var shouldContinueWhenUnavailable: Bool { waitsForTablet && !relayAttached }
     var forwardsTabletReports: Bool { state == .ready }
 
-    mutating func begin(hasPairedTablet: Bool) {
-        state = hasPairedTablet ? .waiting : .noTablet
+    mutating func begin(hasPairedTablet: Bool, connectAtStart: Bool = true) {
+        state = hasPairedTablet ? (connectAtStart ? .waiting : .withoutTablet) : .noTablet
         relayAttached = false
         hasBeenReady = false
         suppressedMouseButtons.removeAll()

@@ -3,6 +3,20 @@ struct PlankTabletInputPolicyTests {
     static func main() {
         var policy = PlankTabletInputPolicy()
 
+        policy.begin(hasPairedTablet: true, connectAtStart: false)
+        assert(policy.canRetry && policy.bypassed && !policy.waitsForTablet)
+        assert(policy.allowsMouseButton(1, pressed: true))
+        assert(policy.allowsKey(0x41, pressed: true, modifiers: 0))
+        assert(policy.updatePreflight(ready: true).isEmpty && !policy.forwardsTabletReports)
+        policy.retry()
+        assert(!policy.waitsForTablet && !policy.forwardsTabletReports)
+        assert(policy.updatePreflight(ready: false, relayAttached: true) == [.mouse(1), .key(0x41, modifiers: 0)])
+        assert(policy.updatePreflight(ready: true).isEmpty && policy.forwardsTabletReports)
+        policy.begin(hasPairedTablet: true, connectAtStart: false)
+        assert(policy.canRetry && !policy.forwardsTabletReports && !policy.waitsForTablet)
+        policy.begin(hasPairedTablet: false, connectAtStart: false)
+        assert(!policy.canRetry && !policy.waitsForTablet)
+
         policy.begin(hasPairedTablet: false)
         assert(!policy.waitsForTablet)
         assert(!policy.showsBlockingOverlay)

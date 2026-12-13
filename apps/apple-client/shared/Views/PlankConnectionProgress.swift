@@ -58,7 +58,7 @@ struct PlankTabletRetryButton: View {
             ProgressView("Checking Wacom…")
         } else if client.canCheckTabletAgain {
             Button(action: client.checkTabletAgain) {
-                Label("Check Again", systemImage: "arrow.clockwise")
+                Label(client.tabletConnectAction, systemImage: "pencil.tip")
             }
             .accessibilityIdentifier("plank.tablet.checkAgain")
         }

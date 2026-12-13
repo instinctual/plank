@@ -33,5 +33,10 @@ struct PlankBookmarkFields: View {
                 .frame(width: 130)
         }
 #endif
+#if PLANK_TABLET_RELAY
+        Toggle("Use Wacom tablet", isOn: $draft.host.useWacomRelay)
+            .accessibilityHint("Connect the selected tablet relay when opening this bookmark.")
+            .accessibilityIdentifier("plank.bookmark.useWacomRelay")
+#endif
     }
 }
