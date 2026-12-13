@@ -127,6 +127,7 @@ class GadgetTests(unittest.TestCase):
         self.assertNotIn('Bridge=', contents)
         self.assertNotIn('Gateway=', contents)
         guard = firewall('usb-only', 'end0', 'plankusb0')
+        self.assertIn(f'iifname != "plankusb0" ip daddr {USB_ONLY_NETWORK[1]} drop', guard)
         self.assertIn('iifname "plankusb0" drop', guard)
         self.assertIn('oifname "plankusb0" drop', guard)
         self.assertNotIn('masquerade', guard)

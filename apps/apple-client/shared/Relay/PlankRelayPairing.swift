@@ -437,6 +437,39 @@ final class PlankRelayHandoffInbox: ObservableObject {
 
     func reloadRegistry() { registry = PlankRelayKeys.relayRegistry() }
 
+    private var canConnectFirstUSB: Bool {
+        let current = PlankRelayKeys.relayRegistry()
+        return !currentDesktopSessionActive && enrollmentTask == nil && !current.hasPickerChoices &&
+            current.pendingSelection == nil && PlankRelayKeys.migrationConflictAccounts().isEmpty
+    }
+
+    /// Called only for an opted-in bookmark, before desktop input starts.
+    /// A failed cable check must never prevent ordinary desktop sign-in.
+    func connectFirstUSB() async {
+#if PLANK_NATIVE_MAC_WACOM
+        guard PlankMacTabletSource.saved.usesRegisteredRelay else { return }
+#endif
+        guard canConnectFirstUSB, let (interface, address, fingerprint) = await PlankRelayDiscovery.directUSB(),
+              !Task.isCancelled, canConnectFirstUSB else { return }
+        do {
+            let (pin, port) = try await PlankRelayEnrollmentProof.proveDirectUSB(
+                interface: interface, peer: address, fingerprint: fingerprint)
+            try Task.checkCancellation()
+            guard canConnectFirstUSB else { return }
+            let identity = pin.hexadecimalText
+            let account = PlankDrawingIdentityAccounts.identityAccount(identity)
+            if let previous = try PlankRelayKeys.read(account), previous != pin { return }
+            try PlankRelayKeys.write(pin, account: account)
+            let route = PlankDrawingRoute(address: address, port: port, interface: nil, kind: .wired)
+            PlankRelayKeys.storeDrawingSelection(.init(drawingIdentity: identity,
+                displayName: "USB Wacom Relay", routes: [route]))
+            reloadRegistry()
+        } catch {
+            // Older relays and non-USB configurations can still use Relay Setup.
+            return
+        }
+    }
+
     // MARK: Device-local Setup authorizations
 
     // Keep verification independent of transient scene changes such as a

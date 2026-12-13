@@ -27,6 +27,9 @@ public final class SetupCoordinator: ObservableObject {
     /// The last Setup → Relay management exchange that actually completed.
     @Published public private(set) var setupConnectionVerified: RelayVerifiedConnection?
     @Published public private(set) var tabletStatus: TabletSetupStatus?
+    public var canAdminister: Bool {
+        state.hasTrust && tabletStatus?.headsetAuthorized == true && tabletStatus?.canManage == true
+    }
     /// The current setup attempt and the last verified result are distinct.
     @Published public internal(set) var visionSetup: VisionSetupPhase = .idle
     @Published public internal(set) var visionRegistration: DrawingRegistrationReceipt.Saved?
@@ -146,10 +149,10 @@ public final class SetupCoordinator: ObservableObject {
         do {
             let trusted = try keys.relayKey(address) != nil
             guard state.selectRelay(address, trusted: trusted) else { return }
-            message = trusted ? "Checking the relay’s saved authorization and tablets…" :
-                "Connect a USB tablet or pair a Bluetooth tablet to finish setup."
+            message = "Checking the relay’s tablets…"
             clearTabletStatus()
-            if trusted { refreshTabletStatus() } else { manageTablets() }
+            if trusted { refreshTabletStatus(reportAuthorization: false, offerDrawing: true) }
+            else { manageTablets() }
         } catch { message = error.localizedDescription }
     }
 

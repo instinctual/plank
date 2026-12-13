@@ -4,7 +4,7 @@ import Foundation
 extension SetupCoordinator {
     public func refreshNetworkSettings() { networkSettings(mode: nil, refreshWifiLists: true) }
     public func pollNetworkSettings() async {
-        guard !state.busy, state.hasTrust, let address = state.address else { return }
+        guard !state.busy, canAdminister, let address = state.address else { return }
         await networkRefresh.run { [weak self] in
             guard let self else { return }
             do {
@@ -54,7 +54,7 @@ extension SetupCoordinator {
     }
 
     private func networkSettings(mode: RelayNetworkMode?, refreshWifiLists: Bool = false) {
-        guard let address = state.address, let id = state.beginNetworkSettings() else { return }
+        guard canAdminister, let address = state.address, let id = state.beginNetworkSettings() else { return }
         let request = mode == nil ? nil : UUID().uuidString.lowercased()
         networkMessage = mode == nil ? "Reading connection status…" : "Changing network mode…"
         task = Task { [weak self] in
@@ -208,7 +208,7 @@ extension SetupCoordinator {
     }
 
     private func wifiOperation(action: RelayWifiAction? = nil, page: (String, Int, String)? = nil) {
-        guard let address = state.address, let id = state.beginNetworkSettings() else {
+        guard canAdminister, let address = state.address, let id = state.beginNetworkSettings() else {
             wifiMessage = state.busy ? "Finish the current relay operation before changing Wi-Fi." :
                 "Select a relay and finish tablet setup to authorize Wi-Fi controls."
             return

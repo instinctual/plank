@@ -26,11 +26,7 @@ public enum RelaySetupError: LocalizedError, Sendable {
         switch self {
         case .invalidState: "Choose an available relay first."
         case .setupNotAuthorized:
-#if PLANK_DEVELOPMENT_PAIR
-            "This relay is already set up. Relay Dev couldn’t verify access. If you paired it in TestFlight, open that copy of PLANK AVP Relay."
-#else
-            "This relay is already set up. We couldn’t verify access. Retry the connection or use the app that paired the relay."
-#endif
+            "Update the Linux relay to use this tablet from another headset, or open the app that originally set it up."
         case .storage: "The app could not access its pairing keys in Keychain."
         case .invalidStoredKey: "The saved identity is invalid. It was not replaced."
         case .random: "The system could not generate secure random data."

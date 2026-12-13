@@ -107,7 +107,10 @@ bool PltrDrawingEnrollment::commit(const std::uint8_t id[16], const std::uint8_t
     auto *g = find(id);
     if (!g || g->state != 2 || now >= g->deadline || sodium_memcmp(g->client.data(),client,32)) return false;
     g->state = 3;
-    return pltr_identity_store_add(&store_,client) == 0;
+    // A fresh proof may be restoring a lost receipt or adding a route.
+    // Consume it normally, without appending the same key twice.
+    return pltr_identity_store_approve(&store_,client) ||
+           pltr_identity_store_add(&store_,client) == 0;
 }
 int pltr_run_enrollment(int fd, PltrIdentityStore &store, PltrDrawingEnrollment &grants, int stop) {
     PltrNoise noise{};

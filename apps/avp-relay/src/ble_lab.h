@@ -27,6 +27,9 @@ int pltr_ble_lab_observing(const PltrBleLab *lab);
 int pltr_ble_lab_has_clients(const PltrBleLab *lab);
 int pltr_ble_lab_public_key(const PltrBleLab *lab, uint8_t out[32]);
 void pltr_ble_lab_allow_enrollment(PltrBleLab *lab, int allowed);
+// Opt in per connection. A new drawing peer never enters the administrator store.
+void pltr_ble_lab_allow_drawing(PltrBleLab *lab, int allowed);
+int pltr_ble_lab_drawing_only(const PltrBleLab *lab);
 int pltr_ble_lab_enrolling(const PltrBleLab *lab);
 int pltr_ble_lab_management_authorized(const PltrBleLab *lab);
 // Called locally only after the same session's new tablet passes verification.

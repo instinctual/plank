@@ -123,8 +123,13 @@ def install_network_files(files, directory=NETDIR):
 def firewall(mode, wired, usb):
     # The inet guard covers both IP families. In router mode, forwarded IPv6
     # is intentionally unavailable until there is an explicit IPv6 design.
+    local_input = ''
     if mode == 'usb-only':
         guard = f'iifname "{usb}" drop\noifname "{usb}" drop\n'
+        # A locally addressed packet for the direct link must come through
+        # the gadget, even when the relay also has a Wi-Fi address.
+        local_input = ('chain input { type filter hook input priority -10; policy accept;\n'
+                       f'iifname != "{usb}" ip daddr {USB_ONLY_NETWORK[1]} drop\n}}\n')
     elif mode == 'router':
         guard = (f'iifname "{usb}" meta nfproto ipv6 drop\n'
                  f'iifname "{usb}" oifname != "{wired}" drop\n'
@@ -135,7 +140,8 @@ def firewall(mode, wired, usb):
     nat = f'ip saddr {ROUTER_NETWORK} oifname "{wired}" masquerade\n' if mode == 'router' else ''
     return ('add table inet plank_usb\ndelete table inet plank_usb\n'
             'add table ip plank_usb\ndelete table ip plank_usb\n'
-            'table inet plank_usb { chain forward { type filter hook forward priority -10; policy accept;\n' +
+            'table inet plank_usb { ' + local_input +
+            'chain forward { type filter hook forward priority -10; policy accept;\n' +
             guard + '}\n}\ntable ip plank_usb { chain postrouting { type nat hook postrouting priority srcnat; policy accept;\n' +
             nat + '}\n}\n')
 

@@ -736,6 +736,7 @@ class AuthenticatedStatusPlumbing(unittest.TestCase):
         # Size the rest of the response so it fits with the short unavailable
         # member and does not fit with the descriptor.
         shape = {'version': 1, 'id': 1, 'ok': True, 'enrollmentVersion': 1,
+                 'drawingAccessVersion': 1,
                  'relayKey': 'a' * 64, 'tcpPort': 28991,
                  'networkAddresses': ['192.0.2.2'],
                  'drawingHandoff': drawing_status.unavailable('response.tooLarge'),

@@ -3,6 +3,7 @@
 import fcntl
 import itertools
 import json
+from pathlib import Path
 import selectors
 import socket
 import struct
@@ -10,6 +11,7 @@ import termios
 import time
 
 from .native import ProtocolError
+from .gadget_config import USB_ONLY_NETWORK
 from .network_routes import local_addresses, usable_addresses
 
 PREFACE = b'PLTRTCP1'
@@ -17,11 +19,25 @@ SERVICE_TYPE = '_plank-avp-relay._tcp'
 MAX_PENDING = 16384
 
 
+def direct_usb_peer(sock, interface=Path('/sys/class/net/plankusb0')):
+    """Only the gadget's isolated point-to-point lease can use channel 4."""
+    if sock.family != socket.AF_INET or sock.getsockname()[0] != str(USB_ONLY_NETWORK[1]) or \
+            sock.getpeername()[0] != str(USB_ONLY_NETWORK[2]):
+        return False
+    try:
+        if (interface / 'master').exists() or (interface / 'carrier').read_text().strip() != '1':
+            return False
+        info = fcntl.ioctl(sock.fileno(), 0x8915, struct.pack('256s', interface.name.encode()))
+        return info[20:24] == USB_ONLY_NETWORK[1].packed
+    except OSError:
+        return False
+
+
 class Connection:
     preface = PREFACE
     link_type = 2
     owner_prefix = 'tcp'
-    channels = (0, 1, 2)
+    channels = (0, 1, 2, 4)
 
     def __init__(self, server, sock):
         self.server, self.sock = server, sock
@@ -136,6 +152,18 @@ class Connection:
             self.append(len(reply).to_bytes(2, 'little') + reply)
         elif self.channel == 3:
             self.receive_raw(data)
+        elif self.channel == 4:
+            # Independent of read-only discovery. One fixed-size prepare,
+            # followed by the standard encrypted drawing proof on the raw port.
+            self.input.extend(data)
+            if self.requests or len(self.input) > 49:
+                raise ProtocolError('Invalid direct USB request.')
+            if len(self.input) < 49:
+                return
+            if not direct_usb_peer(self.sock) or self.server.busy():
+                raise ProtocolError('Direct USB drawing unavailable.')
+            self.requests = 1
+            self.append(self.server.core.prepare_usb_drawing(bytes(self.input), self.sock.getsockname()[0]))
         else:
             self.received += len(data)
             if self.received > 4096:

@@ -52,7 +52,7 @@ extension SetupCoordinator {
         canRegisterVision && visionRegistration == nil && visionSetup == .idle
     }
 
-    // Only a verified tablet operation can generate an automatic offer.
+    // Relay selection or a completed tablet operation can generate an offer.
     func offerVisionRegistration() {
         guard canOfferRegistration, automaticRegistration == nil else { return }
         automaticRegistration = UUID()
@@ -93,8 +93,7 @@ extension SetupCoordinator {
         return DrawingHandoffAction(outcome: outcome, activity: state.activity, busy: state.busy)
     }
 
-    // The user authorized this on Pair / Finish Setup, or manually requested
-    // repair. Neither a public URL nor discovering a relay can start it.
+    // Selection, tablet setup or an explicit retry. Discovery alone cannot start it.
     public func registerVision() {
         guard canRegisterVision, let management = handoffManagementIdentity,
               let address = state.address, let status = tabletStatus, let descriptor = drawingDescriptor else { return }

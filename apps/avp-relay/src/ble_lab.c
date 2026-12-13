@@ -27,13 +27,16 @@ struct PltrBleLab {
     size_t management_size;
     int management_session;
     int enrollment_allowed, enrollment_session;
+    int drawing_allowed, drawing_only;
     uint8_t management_client[32];
 };
 
 static int approve_management(void *context, const uint8_t key[32]) {
     PltrBleLab *lab = context;
-    if (!pltr_identity_store_approve(&lab->store, key) &&
-        !(lab->enrollment_session && lab->store.client_count == 0)) return 0;
+    if (!pltr_identity_store_approve(&lab->store, key) && !lab->enrollment_session) {
+        if (!lab->drawing_allowed) return 0;
+        lab->drawing_only = 1;
+    }
     memcpy(lab->management_client, key, 32);
     return 1;
 }
@@ -115,6 +118,7 @@ void pltr_ble_lab_disconnect(PltrBleLab *lab, uint64_t now_ms) {
     lab->management_size = 0;
     lab->management_session = 0;
     lab->enrollment_allowed = lab->enrollment_session = 0;
+    lab->drawing_allowed = lab->drawing_only = 0;
     sodium_memzero(lab->management_client, sizeof(lab->management_client));
     lab->started_ms = lab->received_ms = lab->ping_ms = 0;
     lab->physically_approved = 0;
@@ -313,6 +317,16 @@ int pltr_ble_lab_public_key(const PltrBleLab *lab, uint8_t out[32]) {
 void pltr_ble_lab_allow_enrollment(PltrBleLab *lab, int allowed) {
     if (lab && !lab->mode && !lab->probe.filled)
         lab->enrollment_allowed = !!allowed && lab->store.client_count == 0;
+}
+
+void pltr_ble_lab_allow_drawing(PltrBleLab *lab, int allowed) {
+    if (lab && !lab->mode && !lab->probe.filled)
+        lab->drawing_allowed = !!allowed;
+}
+
+int pltr_ble_lab_drawing_only(const PltrBleLab *lab) {
+    return lab && lab->mode == 1 && lab->link.stage == PLTR_LINK_READY &&
+        lab->drawing_only && !lab->enrollment_session;
 }
 
 int pltr_ble_lab_management_authorized(const PltrBleLab *lab) {

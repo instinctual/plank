@@ -53,6 +53,44 @@ enum PlankRelayEnrollmentProof {
         return descriptor.drawingIdentity
     }
 
+    /// The cable substitutes for Setup only on the first wired connection.
+    /// A bounded prepare returns a public key; prove it over the same interface
+    /// before it can enter the registry. No management credentials are involved.
+    static func proveDirectUSB(interface: NWInterface, peer: String, fingerprint: String) async throws -> (Data, UInt16) {
+        func stream(_ port: NWEndpoint.Port) -> PlankRelayRequestStream {
+            PlankRelayRequestStream(transport: PlankRelayTCPTransport(
+                endpoint: .hostPort(host: NWEndpoint.Host(peer), port: port), interface: interface))
+        }
+        let privateKey = try PlankRelayKeys.clientPrivateKey()
+        guard let client = Data(hexadecimal: try publicIdentity(for: privateKey)) else { throw PlankRelayError.crypto }
+        let id = withUnsafeBytes(of: UUID().uuid) { Data($0) }
+        let prepare = stream(28991)
+        let deadline = ContinuousClock.now + .seconds(3)
+        let timeout = Task {
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            prepare.cancel()
+        }
+        defer { timeout.cancel(); prepare.cancel() }
+        let (pin, port) = try await withTaskCancellationHandler {
+            var record = PlankDirectUSB(requestID: id)
+            try await prepare.connect(deadline: deadline)
+            try await prepare.send(record.request(publicKey: client))
+            while true {
+                try Task.checkCancellation()
+                if let reply = try record.append(try await prepare.receive(), peer: peer) { return reply }
+            }
+        } onCancel: { prepare.cancel() }
+        guard PlankRelayDiscovery.fingerprint(pin) == fingerprint, let targetPort = NWEndpoint.Port(rawValue: port) else {
+            throw DrawingRegistrationError.invalidRequest
+        }
+        try Task.checkCancellation()
+        let proof = stream(targetPort)
+        defer { proof.cancel() }
+        try await proof.connect(deadline: deadline)
+        try await proveConnected(proof, privateKey: privateKey, target: pin, requestID: id)
+        return (pin, port)
+    }
+
     private static func proveConnected(_ stream: PlankRelayRequestStream, privateKey: Data,
                                       target: Data, requestID: Data) async throws {
         let codec = privateKey.withUnsafeBytes { privateBytes in

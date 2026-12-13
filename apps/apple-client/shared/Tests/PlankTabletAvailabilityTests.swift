@@ -7,6 +7,7 @@ struct PlankTabletAvailabilityTests {
 
     @MainActor
     static func main() async throws {
+        try directUSB()
         let paired = ["id": "chosen", "paired": true, "connected": false] as [String: Any]
         let awake = ["id": "chosen", "paired": true, "connected": true] as [String: Any]
         let other = ["id": "other", "paired": true, "connected": true] as [String: Any]
@@ -71,5 +72,33 @@ struct PlankTabletAvailabilityTests {
         }
         await cancelled.value
         print("Tablet status, selection, wake and cancellation passed")
+    }
+
+    static func directUSB() throws {
+        precondition(PlankDirectUSB.peer(address: 0x0a141f02, mask: 0xfffffffc) == "10.20.31.1")
+        precondition(PlankDirectUSB.peer(address: 0x0a141f02, mask: 0xffffff00) == nil)
+        precondition(PlankDirectUSB.peer(address: 0x0a141f01, mask: 0xfffffffc) == nil)
+        let id = Data(repeating: 0x11, count: 16)
+        let client = Data(repeating: 0x22, count: 32)
+        let relay = Data(repeating: 0x33, count: 32)
+        var record = PlankDirectUSB(requestID: id)
+        let request = try record.request(publicKey: client)
+        precondition(request == Data("PLTRTCP1".utf8) + Data([4, 1]) + id + client)
+        let reply = Data([1]) + id + relay + Data([10,20,31,1,62,113])
+        for byte in reply.dropLast() {
+            let result = try record.append(Data([byte]), peer: "10.20.31.1")
+            precondition(result == nil)
+        }
+        let result = try record.append(reply.suffix(1), peer: "10.20.31.1")
+        precondition(result?.0 == relay && result?.1 == 28990)
+        for index in [0, 3, 52, 53, 55] {
+            var invalid = reply
+            if index == 55 { invalid.append(1) }
+            else if index == 53 { invalid[53] = 0; invalid[54] = 0 }
+            else { invalid[index] ^= 1 }
+            var test = PlankDirectUSB(requestID: id)
+            do { _ = try test.append(invalid, peer: "10.20.31.1"); preconditionFailure("Invalid USB reply") }
+            catch is Status.InvalidStatus {}
+        }
     }
 }

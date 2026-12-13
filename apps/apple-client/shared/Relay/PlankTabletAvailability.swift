@@ -1,6 +1,41 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
+/// Channel 4 prepares a single proof over an isolated USB cable. This reply
+/// contains only a candidate public key. The encrypted PLEN proof is required.
+struct PlankDirectUSB {
+    static func peer(address: UInt32, mask: UInt32) -> String? {
+        guard mask == 0xffff_fffc, address & 3 == 2 else { return nil }
+        return dotted(address - 1)
+    }
+
+    private static func dotted(_ value: UInt32) -> String {
+        [24, 16, 8, 0].map { String((value >> $0) & 255) }.joined(separator: ".")
+    }
+
+    let requestID: Data
+    private var bytes = Data()
+    init(requestID: Data) { self.requestID = requestID }
+
+    func request(publicKey: Data) throws -> Data {
+        guard publicKey.count == 32, requestID.count == 16, requestID.contains(where: { $0 != 0 }),
+              publicKey.contains(where: { $0 != 0 }) else { throw PlankTabletAvailability.InvalidStatus() }
+        return Data("PLTRTCP1".utf8) + Data([4, 1]) + requestID + publicKey
+    }
+
+    mutating func append(_ chunk: Data, peer: String) throws -> (Data, UInt16)? {
+        guard !chunk.isEmpty, chunk.count <= 55 - bytes.count else { throw PlankTabletAvailability.InvalidStatus() }
+        bytes.append(chunk)
+        guard bytes.count == 55 else { return nil }
+        let port = UInt16(bytes[53]) | UInt16(bytes[54]) << 8
+        let key = Data(bytes[17..<49])
+        guard bytes[0] == 1, bytes[1..<17] == requestID, key.contains(where: { $0 != 0 }),
+              bytes[49..<53].map({ String($0) }).joined(separator: ".") == peer,
+              port > 0 else { throw PlankTabletAvailability.InvalidStatus() }
+        return (key, port)
+    }
+}
+
 /// Advisory only. A status reply cannot change the selected relay, approve
 /// a device or open the input gate. The drawing link and Host still do that.
 enum PlankTabletAvailability: Equatable, Sendable {

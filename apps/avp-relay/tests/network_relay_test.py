@@ -69,8 +69,7 @@ class NetworkTests(unittest.TestCase):
         (self.path / 'paired-clients.json').write_text(json.dumps({'version': 1, 'clients': [self.client_public]}, separators=(',', ':')))
         (self.path / 'paired-clients.json').chmod(0o600)
         self.core.native = __import__('avp_relay.native', fromlist=['Native']).Native(LIBRARY, self.path)
-        self.core.native.on_management = lambda data: self.core.request(data, self.core.owner,
-            self.core.native.management_authorized, self.core.native.enrolling)
+        self.core.native.on_management = self.core.encrypted_request
 
     def pump(self):
         for _ in range(4):
@@ -172,6 +171,64 @@ class NetworkTests(unittest.TestCase):
             self.assertEqual(result, data)
         self.assertIsNone(self.core.owner)
         self.assertFalse(self.core.native.has_clients)
+
+    def test_direct_usb_requires_real_unbridged_gadget_and_its_single_peer(self):
+        from avp_relay.network import direct_usb_peer
+        sock = MagicMock(family=socket.AF_INET)
+        sock.getsockname.return_value = ('10.20.31.1', 28991)
+        sock.getpeername.return_value = ('10.20.31.2', 60000)
+        (self.path / 'carrier').write_text('1')
+        with patch('avp_relay.network.fcntl.ioctl', return_value=bytes(20) + socket.inet_aton('10.20.31.1')):
+            self.assertTrue(direct_usb_peer(sock, self.path))
+            (self.path / 'master').touch()
+            self.assertFalse(direct_usb_peer(sock, self.path))
+            (self.path / 'master').unlink()
+            sock.getpeername.return_value = ('192.0.2.2', 60000)
+            self.assertFalse(direct_usb_peer(sock, self.path))
+            sock.getpeername.return_value = ('10.20.31.2', 60000)
+            (self.path / 'carrier').write_text('0')
+            self.assertFalse(direct_usb_peer(sock, self.path))
+
+    def test_direct_usb_wire_and_drawing_grant_do_not_claim_management(self):
+        from avp_relay import drawing_enrollment
+        request = bytes([1]) + bytes([17])*16 + bytes([34])*32
+        key = bytes([51])*32
+        # A normal LAN, loopback or Bluetooth peer never gets the shortcut.
+        sock = self.socket(4)
+        sock.sendall(request)
+        self.assertEqual(self.read(sock, allow_closed=True), b'')
+        self.assertIsNone(self.core.owner)
+        self.assertFalse(self.core.native.has_clients)
+        self.core.capture.discover = MagicMock()
+        self.core.capture.usb_status = MagicMock(return_value=[dict(active=True)])
+        route = dict(address='127.0.0.1', port=28990)
+        self.core.read_drawing_handoff = lambda: dict(state='ready',
+            descriptor=dict(routes=[route], drawingIdentity=key.hex()))
+        with patch('avp_relay.network.direct_usb_peer', return_value=True), \
+                patch.object(drawing_enrollment, 'exchange') as exchange:
+            for invalid in (bytes([2]) + request[1:], bytes([1]) + bytes(48), request + b'!'):
+                with self.assertRaises(ValueError):
+                    self.core.prepare_usb_drawing(invalid, '127.0.0.1')
+            with self.assertRaises(ValueError):
+                self.core.prepare_usb_drawing(request, '192.0.2.2')
+            for tablets in ([], [dict(active=False)], [dict(active=True),dict(active=False)]):
+                self.core.capture.usb_status.return_value = tablets
+                with self.assertRaises(ProtocolError):
+                    self.core.prepare_usb_drawing(request, '127.0.0.1')
+            exchange.assert_not_called()
+            self.core.capture.usb_status.return_value = [dict(active=True)]
+            sock = self.socket(4)
+            sock.sendall(request[:28]); self.pump()
+            exchange.assert_not_called()
+            sock.sendall(request[28:])
+            self.assertEqual(self.read(sock), request[:17] + key + socket.inet_aton('127.0.0.1') +
+                             (28990).to_bytes(2, 'little'))
+            sock.sendall(request)
+            self.assertEqual(self.read(sock, allow_closed=True), b'')
+            exchange.assert_called_once_with(dict(version=1, id=1, op='drawing-enrollment',
+                action='prepare', requestID='11'*16, clientIdentity='22'*32, drawingIdentity='33'*32))
+            self.assertFalse(self.core.capture.lease.held)
+            self.assertFalse(self.core.native.has_clients)
 
     def test_authorized_noise_management_and_input(self):
         self.approve()
@@ -417,10 +474,62 @@ class NetworkTests(unittest.TestCase):
         self.assertTrue(self.request(sock, client, 'network-mode', **command)['ok'])
         self.core.gadget.request.assert_called_once_with(dict(op='network-mode', **command))
 
-    def test_owned_relay_rejects_stranger_and_wrong_transport(self):
+    def test_another_app_can_register_for_drawing_without_becoming_administrator(self):
         self.approve()
-        for transport, private in ((2, bytes(range(1, 33))), (1, self.private)):
-            sock, client, connected = self.connect(transport, private)
+        from avp_relay import drawing_enrollment
+        old = (self.path / 'paired-clients.json').read_bytes()
+        usb = dict(id='usb:0123456789abcdef', name='Wacom USB', port='1-2', active=True)
+        self.core.tablets.usb_status = lambda: [usb]
+        self.core.tablets.attached = lambda: True
+        self.core.read_drawing_handoff_v2 = lambda: dict(state='ready', supported=True)
+        self.core.wifi = MagicMock()
+        self.core.gadget = MagicMock()
+        guest = bytes(range(1, 33))
+        sock, client, connected = self.connect(private=guest)
+        self.assertTrue(connected)
+        status = self.request(sock, client, drawingHandoffVersion=2)
+        self.assertTrue(self.core.native.drawing_only)
+        self.assertFalse(self.core.native.management_authorized or self.core.native.enrolling)
+        self.assertEqual(status['drawingAccessVersion'], 1)
+        self.assertTrue(status['headsetAuthorized'] and status['attached'])
+        self.assertFalse(status['canManage'] or status['initialSetup'])
+        self.assertEqual(status['usbTablets'], [usb])
+        self.assertEqual(status['drawingHandoff']['state'], 'ready')
+        self.assertEqual(status['phase'], 'ready')
+        for op in ('use-usb', 'pair', 'select', 'remove', 'connect', 'scan', 'cancel',
+                   'network-status', 'network-mode', 'wifi-join', 'wifi-status'):
+            self.assertFalse(self.request(sock, client, op, usb['id'])['ok'])
+        self.core.wifi.request.assert_not_called()
+        self.core.gadget.request.assert_not_called()
+        self.assertFalse(self.core.capture.lease.held)
+        self.assertFalse(self.backend.calls)
+        with self.assertRaises(ProtocolError):
+            self.core.native.finish_enrollment()
+        registration = dict(action='prepare', requestID='11' * 16,
+                            clientIdentity='22' * 32, drawingIdentity='33' * 32)
+        send = MagicMock(return_value=dict(state='pending'))
+        handle = drawing_enrollment.handle
+        with patch.object(drawing_enrollment, 'handle', lambda *args: handle(*args, send=send)):
+            payload = json.dumps(dict(version=1, id=1, op='drawing-enrollment', **registration)).encode()
+            self.assertFalse(json.loads(self.core.request(payload, 'public'))['ok'])
+            self.assertFalse(json.loads(self.core.request(payload, 'other', drawing_only=True))['ok'])
+            send.assert_not_called()
+            self.assertTrue(self.request(sock, client, 'drawing-enrollment', **registration)['ok'])
+            send.assert_called_once()
+        sock.close(); self.pump()
+        self.assertFalse(self.core.native.drawing_only)
+        self.assertEqual((self.path / 'paired-clients.json').read_bytes(), old)
+        # The same app can come back, and the original still has its own permissions.
+        for key, admin in ((guest, False), (self.private, True)):
+            sock, client, connected = self.connect(private=key)
+            self.assertTrue(connected)
+            self.assertEqual(self.request(sock, client)['canManage'], admin)
+            sock.close(); self.pump()
+
+    def test_wrong_transport_is_still_rejected(self):
+        self.approve()
+        for private in (self.private, bytes(range(1, 33))):
+            sock, client, connected = self.connect(1, private)
             self.assertFalse(connected)
             sock.close(); self.pump()
             self.assertTrue(self.core.native.has_clients)
@@ -560,10 +669,19 @@ class L2CAPTests(unittest.TestCase):
 
     def test_preserves_bluetooth_noise_identity_and_rejects_wrong_transcript(self):
         self.approve()
-        for transport, private in ((1, bytes(range(1, 33))), (2, self.private)):
-            sock, client, connected = self.connect(transport, private)
+        for private in (bytes(range(1, 33)), self.private):
+            sock, client, connected = self.connect(2, private)
             self.assertFalse(connected)
             sock.close(); self.pump()
+        sock, client, connected = self.connect(1, bytes(range(1, 33)))
+        self.assertTrue(connected)
+        status = self.request(sock, client, drawingHandoffVersion=2)
+        self.assertTrue(status['headsetAuthorized'])
+        self.assertFalse(status['canManage'])
+        self.assertIn('drawingHandoff', status)
+        self.assertFalse(self.request(sock, client, 'network-status')['ok'])
+        self.assertFalse(self.request(sock, client, 'scan')['ok'])
+        sock.close(); self.pump()
         sock, client, connected = self.connect()
         self.assertTrue(connected)
         self.assertTrue(self.core.owner.startswith('l2cap:'))

@@ -83,6 +83,25 @@ def exchange(command):
             'expiresIn': 120 if command['action'] == 'prepare' else 0}
 
 
+def prepare_usb(request, address, handoff):
+    """PLTRTCP1 channel 4, after checking the dedicated USB link on Linux."""
+    if len(request) != 49 or request[0] != 1 or handoff.get('state') != 'ready':
+        raise ValueError('Direct USB drawing unavailable.')
+    descriptor = handoff['descriptor']
+    port = next((r['port'] for r in descriptor['routes'] if r['address'] == address), None)
+    if not port:
+        raise ValueError('Drawing service is not on the USB link.')
+    command = decode(json.dumps(dict(version=1, id=1, op='drawing-enrollment', action='prepare',
+                                     requestID=request[1:17].hex(), clientIdentity=request[17:].hex(),
+                                     drawingIdentity=descriptor['drawingIdentity'])).encode())
+    try:
+        exchange(command)
+    except KeyError as error:
+        raise ValueError('Drawing service is not installed.') from error
+    return (request[:17] + bytes.fromhex(command['drawingIdentity']) +
+            socket.inet_aton(address) + port.to_bytes(2, 'little'))
+
+
 def handle(data, peer, owner, authenticated, enrolling, send=exchange):
     response = {'version': 1, 'id': 0, 'ok': False}
     try:

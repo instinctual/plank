@@ -35,6 +35,8 @@ class Native:
             'has_clients': ([C.c_void_p], C.c_int),
             'public_key': ([C.c_void_p, C.c_void_p], C.c_int),
             'allow_enrollment': ([C.c_void_p, C.c_int], None),
+            'allow_drawing': ([C.c_void_p, C.c_int], None),
+            'drawing_only': ([C.c_void_p], C.c_int),
             'enrolling': ([C.c_void_p], C.c_int),
             'management_authorized': ([C.c_void_p], C.c_int),
             'finish_enrollment': ([C.c_void_p], C.c_int),
@@ -117,6 +119,13 @@ class Native:
 
     def allow_enrollment(self, allowed):
         self.lib.pltr_ble_lab_allow_enrollment(self.handle, bool(allowed))
+
+    def allow_drawing(self, allowed):
+        self.lib.pltr_ble_lab_allow_drawing(self.handle, bool(allowed))
+
+    @property
+    def drawing_only(self):
+        return bool(self.lib.pltr_ble_lab_drawing_only(self.handle))
 
     @property
     def enrolling(self):

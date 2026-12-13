@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 import Network
+import Darwin
 
 /// A session-local endpoint. Bonjour hints never replace the saved routes or
 /// authorize a different relay. The drawing handshake still checks the pin.
@@ -61,6 +62,7 @@ enum PlankRelayDiscovery {
     private struct Service: Sendable {
         let name: String
         let interface: NWInterface?
+        let fingerprint: String
         var wired: Bool { interface?.type == .wiredEthernet }
 
         func resolve() -> PlankRelayDestination? {
@@ -76,9 +78,36 @@ enum PlankRelayDiscovery {
         }
     }
 
-    // Browse only for the selected identity, once on preflight and again
-    // on attach/retry. Routed networks without multicast retain saved hints.
-    private static func nearby(matching rid: String) async -> [Service] {
+    // The relay's isolated gadget leases the second host of a /30 to the
+    // headset. Match a single wired advertisement on that exact interface.
+    // Never send a first-use request over Wi-Fi or to an arbitrary LAN address.
+    static func directUSB() async -> (NWInterface, String, String)? {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0, let first else { return nil }
+        var candidates: [String: String] = [:]
+        var cursor: UnsafeMutablePointer<ifaddrs>? = first
+        while let item = cursor {
+            let entry = item.pointee
+            cursor = entry.ifa_next
+            guard let addr = entry.ifa_addr, let mask = entry.ifa_netmask,
+                  addr.pointee.sa_family == AF_INET else { continue }
+            func ip(_ address: UnsafeMutablePointer<sockaddr>) -> UInt32 {
+                address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) {
+                    UInt32(bigEndian: $0.pointee.sin_addr.s_addr)
+                }
+            }
+            guard let peer = PlankDirectUSB.peer(address: ip(addr), mask: ip(mask)) else { continue }
+            candidates[String(cString: entry.ifa_name)] = peer
+        }
+        freeifaddrs(first)
+        guard !candidates.isEmpty else { return nil }
+        let services = await nearby(matching: nil, wiredLinks: Set(candidates.keys))
+        guard services.count == 1, let service = services.first, let interface = service.interface,
+              let address = candidates[interface.name] else { return nil }
+        return (interface, address, service.fingerprint)
+    }
+
+    private static func nearby(matching rid: String?, wiredLinks: Set<String> = []) async -> [Service] {
         let browser = NWBrowser(for: .bonjourWithTXTRecord(type: type, domain: domain), using: .tcp)
         let (stream, updates) = AsyncStream<[Service]>.makeStream(bufferingPolicy: .bufferingNewest(1))
         browser.browseResultsChangedHandler = { results, _ in
@@ -86,16 +115,16 @@ enum PlankRelayDiscovery {
             for result in results {
                 guard case let .bonjour(txt) = result.metadata,
                       txt.getEntry(for: "v") == .string("1"),
-                      txt.getEntry(for: "rid") == .string(rid),
+                      case let .string(identity) = txt.getEntry(for: "rid"),
+                      identity.utf8.count == 16, rid == nil || identity == rid,
                       txt.getEntry(for: "pair") == .string("0"),
                       case let .service(name, _, _, interface) = result.endpoint else { continue }
-                if let interface {
-                    matches.append(Service(name: name, interface: interface))
-                } else {
-                    for link in result.interfaces {
-                        matches.append(Service(name: name, interface: link))
-                    }
-                    if result.interfaces.isEmpty { matches.append(Service(name: name, interface: nil)) }
+                let links = interface.map { [$0] } ?? Array(result.interfaces)
+                for link in links where rid != nil || (link.type == .wiredEthernet && wiredLinks.contains(link.name)) {
+                    matches.append(Service(name: name, interface: link, fingerprint: identity))
+                }
+                if links.isEmpty && rid != nil {
+                    matches.append(Service(name: name, interface: nil, fingerprint: identity))
                 }
             }
             guard !matches.isEmpty else { return }

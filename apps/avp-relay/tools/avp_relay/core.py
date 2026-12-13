@@ -35,8 +35,7 @@ class RelayCore:
             enroll_headset=self.enroll_headset, usb_status=self.capture.usb_status,
             select_usb=self.capture.use_usb, require_capture=self.capture.require_lease,
             capture_active=lambda: self.capture.attached, capture_busy=lambda: self.capture.capture_busy)
-        self.native.on_management = lambda data: self.request(data, self.owner,
-            self.native.management_authorized, self.native.enrolling)
+        self.native.on_management = self.encrypted_request
         self.last_sample = 0
         self.transport = None
         self.queued = lambda: None
@@ -86,10 +85,32 @@ class RelayCore:
         if not active and self.tablets.phase not in ('scanning', 'pairing', 'connecting', 'verifying'):
             self.capture.deactivate()
 
-    def request(self, data, peer, authenticated=False, enrolling=False):
+    def encrypted_request(self, data):
+        return self.request(data, self.owner, self.native.management_authorized,
+                            self.native.enrolling, drawing_only=self.native.drawing_only)
+
+    def prepare_usb_drawing(self, request, address):
+        # No management key, pairing changes or capture. The drawing daemon
+        # commits only after Vision proves possession of the requested key.
+        if self.owner is not None or self.capture.capture_busy:
+            raise ProtocolError('Tablet in use.')
+        self.capture.discover(active=False)
+        devices = self.capture.usb_status()
+        if len(devices) != 1 or not devices[0]['active']:
+            raise ProtocolError('Direct drawing requires one active USB tablet.')
+        handoff = self.read_drawing_handoff()
+        return drawing_enrollment.prepare_usb(request, address, handoff)
+
+    def request(self, data, peer, authenticated=False, enrolling=False, *, drawing_only=False):
         command = json.loads(data)
+        # Only the encrypted request callback supplies a role. Discovery is
+        # read-only even while a different connection is authorized.
+        can_draw = (authenticated or drawing_only) and self.owner is not None and peer == self.owner
         if isinstance(command, dict) and command.get('op') == 'drawing-enrollment':
-            return drawing_enrollment.handle(data, peer, self.owner, authenticated, enrolling)
+            return drawing_enrollment.handle(data, peer, self.owner, can_draw, enrolling)
+        if drawing_only and isinstance(command, dict) and command.get('op') != 'status':
+            return json.dumps(dict(version=1, id=command.get('id', 0), ok=False,
+                                   error='Use the original setup app to change relay settings.')).encode()
         if isinstance(command, dict) and isinstance(command.get('op'), str) and command['op'] in ('network-status', 'network-mode', *WIFI_FIELDS):
             response = {'version': 1, 'id': command.get('id', 0), 'ok': False}
             try:
@@ -131,10 +152,14 @@ class RelayCore:
         if response.get('ok'):
             response['enrollmentVersion'] = 1
             response['relayKey'] = self.native.public_key
-            # Bluetooth is a rendezvous route across subnets that do not carry
-            # mDNS. Endpoint hints are sent only to the authenticated owner;
-            # connecting to one still requires the same pinned Noise identity.
-            if command.get('op') == 'status' and authenticated and peer == self.owner:
+            response['drawingAccessVersion'] = 1
+            if command.get('op') == 'status' and can_draw:
+                if drawing_only:
+                    # Older Setup builds use headsetAuthorized to decide whether
+                    # to offer Vision registration. canManage gates configuration.
+                    response.update(headsetAuthorized=True, canManage=False)
+                    if response['phase'] == 'idle':
+                        response.update(phase='ready', message='Drawing access ready.')
                 response['tcpPort'] = self.tcp_port
                 response['networkAddresses'] = self.network_endpoints()
                 # Public drawing metadata for the handoff Setup offers: the
@@ -164,7 +189,9 @@ class RelayCore:
         self.native.transport(transport)
         self.transport, self.queued = transport, queued or (lambda: None)
         self.reset_stats()
-        self.native.allow_enrollment(self.tablets.initial({}))
+        initial = self.tablets.initial({})
+        self.native.allow_enrollment(initial)
+        self.native.allow_drawing(not initial)
         self.owner, self.emit, self.busy, self.close_connection = owner, emit, busy, close
         print(('Network' if transport == 2 else 'Bluetooth') + ' headset connected; authenticating.', flush=True)
 

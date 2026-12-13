@@ -83,7 +83,13 @@ struct AVPRelayView: View {
                       if let address = setup.state.address {
                           LabeledContent("Relay", value: address.description)
                       }
-                      if !setup.state.hasTrust {
+                      if setup.tabletStatus?.drawingOnly == true {
+                          ContentUnavailableView {
+                              Label("Network settings", systemImage: "network")
+                          } description: {
+                              Text("Use the app that first set up this relay to change its network settings. Drawing works on this headset.")
+                          }
+                      } else if !setup.canAdminister {
                           ContentUnavailableView {
                               Label("Finish tablet setup", systemImage: "lock.shield")
                           } description: {
@@ -99,13 +105,13 @@ struct AVPRelayView: View {
                           Text("Stop the current tablet operation before changing network settings.")
                           Button("Stop current operation") { setup.cancel() }
                       }
-                      RelayNetworkSettingsView(status: setup.networkStatus, authorized: setup.state.hasTrust,
+                      RelayNetworkSettingsView(status: setup.networkStatus, authorized: setup.canAdminister,
                           busy: setup.state.busy, message: setup.networkMessage,
                           refresh: setup.refreshNetworkSettings, apply: setup.applyNetworkMode)
                       Divider()
                       RelayWifiView(status: setup.wifiStatus, enablePending: setup.wifiEnablePending, available: setup.wifiAvailable, saved: setup.wifiSaved,
                           moreAvailable: setup.wifiAvailableNext != nil, moreSaved: setup.wifiSavedNext != nil,
-                          authorized: setup.state.hasTrust, busy: setup.state.busy, message: setup.wifiMessage,
+                          authorized: setup.canAdminister, busy: setup.state.busy, message: setup.wifiMessage,
                           action: setup.performWifi, more: { setup.moreWifiNetworks(saved: $0) },
                           editing: { editingWifi = $0 })
                       }
@@ -147,10 +153,10 @@ struct AVPRelayView: View {
                 launchFailed = false
                 resetRegistration = false
             }
-            .task(id: "\(selectedTab)-\(scenePhase)-\(editingWifi)-\(setup.state.busy)-\(setup.state.hasTrust)-\(String(describing: setup.state.address))") {
-                guard selectedTab == "network", scenePhase == .active, !editingWifi, !setup.state.busy, setup.state.hasTrust else { return }
+            .task(id: "\(selectedTab)-\(scenePhase)-\(editingWifi)-\(setup.state.busy)-\(setup.canAdminister)-\(String(describing: setup.state.address))") {
+                guard selectedTab == "network", scenePhase == .active, !editingWifi, !setup.state.busy, setup.canAdminister else { return }
                 while !Task.isCancelled {
-                    if setup.state.hasTrust, !setup.state.busy, !editingWifi { await setup.pollNetworkSettings() }
+                    if setup.canAdminister, !setup.state.busy, !editingWifi { await setup.pollNetworkSettings() }
                     do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 }
             }
@@ -222,7 +228,7 @@ struct AVPRelayView: View {
                     .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("tablet-setup-error")
             } else {
-                Text("Connect a tablet by USB or pair it over Bluetooth. The relay saves this headset’s authorization once the tablet is verified.")
+                Text("Connect a tablet by USB or pair one over Bluetooth.")
                 TabletCaptureStatusView(status: setup.tabletStatus)
             }
             HStack {
@@ -273,7 +279,9 @@ struct AVPRelayView: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(!setup.state.canObserve || setup.tabletStatus?.captureBusy == true)
-                    Button("Manage Tablets") { setup.manageTablets() }.disabled(setup.state.busy)
+                    if setup.canAdminister {
+                        Button("Manage Tablets") { setup.manageTablets() }.disabled(setup.state.busy)
+                    }
                 }
                 if setup.state.hasTablet && setup.tabletStatus?.selectedTabletOffline == true && !setup.state.busy {
                     Button("Check tablet status") { setup.refreshTabletStatus() }
@@ -304,11 +312,10 @@ struct AVPRelayView: View {
                 Button("Test Relay Connection") { setup.testRelayConnection() }.disabled(setup.state.busy)
                 DiagnosticResultView(result: setup.connectionDiagnostic,
                     title: "Last connection test", context: setup.connectionDiagnosticContext)
-                Button("Check Headset Authorization") { setup.checkAuthorization() }
+                Button("Check Drawing Access") { setup.checkAuthorization() }
                     .disabled(setup.state.busy || !setup.state.hasTrust)
                 DiagnosticResultView(result: setup.authorizationDiagnostic,
-                    title: "Last authorization check", context: setup.authorizationDiagnosticContext)
-                OwnershipRecoveryView()
+                    title: "Last drawing access check", context: setup.authorizationDiagnosticContext)
             }
             .padding(.top, 14)
         } label: {
@@ -442,19 +449,6 @@ struct DiagnosticResultView: View {
     }
 }
 
-struct OwnershipRecoveryView: View {
-    var body: some View {
-        DisclosureGroup("Lost or replaced headset?") {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("An existing headset can restore access using its saved identity. To transfer the relay to a replacement headset, run this command over SSH on the relay:")
-                Text("sudo plank-avp-relay-admin reset-headsets --yes")
-                    .font(.system(.callout, design: .monospaced)).textSelection(.enabled)
-                Text("This clears headset approvals and keeps the relay identity and tablet bonds. Then reopen tablet setup and select the tablet to finish setup with the replacement headset.")
-            }.font(.callout).padding(.top, 10)
-        }
-    }
-}
-
 struct TabletCaptureStatusView: View {
     let status: TabletSetupStatus?
 
@@ -560,8 +554,7 @@ struct TabletManagementView: View {
                     Text("Bluetooth pairing is unavailable without an adapter. USB tablets can still be used.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else if status.needsHeadsetRecovery {
-                    Text("This relay needs its approved headset or an ownership reset.")
-                    OwnershipRecoveryView()
+                    Text("Update the Linux relay to use this tablet from another headset.")
                 }
             } else {
                 ProgressView(message)

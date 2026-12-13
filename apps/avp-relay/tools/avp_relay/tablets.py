@@ -160,7 +160,7 @@ class Tablets:
             if self.owner and self.owner != owner and operation != 'status':
                 raise ValueError('Tablet setup is already open on another connection.')
             if operation not in ('status', 'cancel') and not (authenticated or (enrolling and self.initial(devices))):
-                raise ValueError('Use an approved headset to manage tablets. Wake the saved tablet to approve a new headset, or use SSH recovery.')
+                raise ValueError('Use the original setup app to change the selected tablet or Bluetooth pairings.')
             if operation == 'cancel':
                 self.cancel(owner)
             elif operation != 'status':

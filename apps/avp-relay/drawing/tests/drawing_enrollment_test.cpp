@@ -101,6 +101,17 @@ int main() {
         assert(proof(grants,store,private_key,store.public_key,id)==2);
         assert(pltr_identity_store_approve(&store,public_key));
         assert(proof(grants,store,private_key,store.public_key,id)==-1); // consumed proof
+        // Reinstalling Setup can require a fresh proof with the same Vision key.
+        randombytes_buf(id,16);
+        assert(command(grants,name,1,id,public_key,store.public_key)==0);
+        assert(proof(grants,store,private_key,store.public_key,id)==2);
+        assert(store.client_count==1);
+        assert(proof(grants,store,private_key,store.public_key,id)==-1);
+        randombytes_buf(id,16);
+        assert(command(grants,name,1,id,wrong_public,store.public_key)==0);
+        assert(proof(grants,store,wrong_private,store.public_key,id)==2);
+        assert(store.client_count==2 && pltr_identity_store_approve(&store,public_key));
+        assert(pltr_identity_store_remove(&store,wrong_public)==0);
         assert(pltr_identity_store_remove(&store,public_key)==0);
         randombytes_buf(id,16);
         assert(command(grants,name,1,id,public_key,store.public_key)==0);

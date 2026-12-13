@@ -528,8 +528,11 @@ final class PlankCoreClient: ObservableObject {
 #if PLANK_TABLET_RELAY
             // Do not collect a password or spend the greeter handoff budget
             // while a paired Wacom sleeps. Reconnects do not repeat this gate.
-            if !skipRelayForDesktop, PlankTabletStatusProbe.selectedRelay() != nil {
+            if !skipRelayForDesktop {
                 let check = Task { [weak self] in
+                    if PlankTabletStatusProbe.selectedRelay() == nil {
+                        await PlankRelayHandoffInbox.shared.connectFirstUSB()
+                    }
                     await PlankTabletAvailability.wait(
                         selected: PlankTabletStatusProbe.selectedRelay, check: PlankTabletStatusProbe.check
                     ) { status in

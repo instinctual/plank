@@ -23,6 +23,7 @@ def inside():
         assert ('oifname != "end0" drop' in rules) == (mode == 'router')
         if mode == 'usb-only':
             assert 'iifname "usb0" drop' in rules and 'oifname "usb0" drop' in rules
+            assert 'iifname != "usb0" ip daddr 10.20.31.1 drop' in rules
             assert 'end0' not in rules and 'plankbr0' not in rules
         nat = nft('list', 'table', 'ip', 'plank_usb')
         assert ('ip saddr 10.20.30.0/24' in nat) == (mode == 'router')

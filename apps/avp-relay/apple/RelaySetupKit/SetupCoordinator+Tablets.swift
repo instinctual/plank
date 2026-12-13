@@ -53,9 +53,8 @@ extension SetupCoordinator {
                 self.task = nil
                 self.tabletCommandPending = false
                 if completedEnrollment {
-                    // The bootstrap session can pair a tablet but cannot
-                    // supply drawing routes. Reopen as the verified owner.
-                    self.refreshTabletStatus(reportAuthorization: false, afterPairing: true)
+                    // Release the exclusive setup connection before registration.
+                    self.refreshTabletStatus(reportAuthorization: false, offerDrawing: true)
                 }
                 return
             } catch is CancellationError {
@@ -65,8 +64,7 @@ extension SetupCoordinator {
                     self.finishingTabletSetup = nil
                     self.task = nil
                     self.tabletCommandPending = false
-                    // Done on a previously authorized headset may follow adding
-                    // its first tablet. Fetch fresh routes after releasing it.
+                    // A completed management session can change the selected tablet.
                     self.refreshTabletStatus()
                     return
                 }
@@ -110,7 +108,7 @@ extension SetupCoordinator {
         refreshTabletStatus(reportAuthorization: true)
     }
 
-    private func refreshTabletStatus(reportAuthorization: Bool, afterPairing: Bool = false) {
+    func refreshTabletStatus(reportAuthorization: Bool, offerDrawing: Bool = false) {
         guard let address = state.address, let id = state.beginCheck() else { return }
         let transport = reportAuthorization ? testTransport : .automatic
         if !reportAuthorization {
@@ -144,11 +142,11 @@ extension SetupCoordinator {
                     self.state.updateTabletAvailability(status.canStartReadings, operation: id)
                     _ = self.state.succeed(id)
                     if reportAuthorization {
-                        self.message = "The relay confirms this headset is authorized over \(address.transportName)."
+                        self.message = "Drawing access verified over \(address.transportName)."
                         self.authorizationDiagnostic = .passed(self.message)
                     } else {
                         self.message = ""
-                        if afterPairing { self.offerVisionRegistration() }
+                        if offerDrawing { self.offerVisionRegistration() }
                     }
                 }
             } catch {

@@ -86,6 +86,24 @@ enum TabletManagementTests {
         let available = wired.merging(["canManage": true, "captureActive": false, "captureBusy": false]) { _, new in new }
         let availableTablet = try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: available), request: 3)
         precondition(availableTablet.canStartReadings && availableTablet.canChangeTablet)
+        func accessStatus(_ changes: [String: Any]) throws -> TabletSetupStatus {
+            let defaults: [String: Any] = ["initialSetup": true, "headsetAuthorized": false,
+                "drawingAccessVersion": 1, "phase": "idle"]
+            let values = available.merging(defaults) { _, new in new }.merging(changes) { _, new in new }
+            return try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: values), request: 3)
+        }
+        let firstUSB = try accessStatus([:])
+        precondition(firstUSB.automaticUSBChoice == "usb:0123456789abcdef")
+        let guest = try accessStatus(["canManage": false, "initialSetup": false, "headsetAuthorized": true])
+        precondition(guest.drawingOnly && guest.canStartReadings && !guest.canChangeTablet)
+        precondition(guest.automaticUSBChoice == nil && !guest.needsHeadsetRecovery)
+        let devices = (wired["usbTablets"] as! [[String: Any]])
+        for change: [String: Any] in [["canManage": false], ["captureBusy": true], ["phase": "pairing"],
+            ["initialSetup": false], ["attached": false], ["drawingAccessVersion": 2],
+            ["usbTablets": devices + devices], ["usbTablets": []]] {
+            let disabled = try accessStatus(change)
+            precondition(disabled.automaticUSBChoice == nil)
+        }
         let managed = available.merging(["captureActive": true]) { _, new in new }
         let managedTablet = try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: managed), request: 3)
         precondition(managedTablet.captureActive == true && managedTablet.canStartReadings)

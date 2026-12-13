@@ -40,6 +40,7 @@ public struct TabletSetupStatus: Decodable, Equatable, Sendable {
     public let usbTablets: [USBTablet]?
     public let bluetoothAvailable: Bool?
     public let enrollmentVersion: Int?
+    public let drawingAccessVersion: Int?
     public let headsetAuthorized: Bool?
     public let relayKey: String?
     public let tcpPort: UInt16?
@@ -54,7 +55,7 @@ public struct TabletSetupStatus: Decodable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case version, id, ok, hostname, phase, message, canManage, initialSetup, attached
         case captureActive, captureBusy, selected, secondsRemaining, tablets, candidates
-        case usbTablets, bluetoothAvailable, enrollmentVersion, headsetAuthorized, relayKey
+        case usbTablets, bluetoothAvailable, enrollmentVersion, drawingAccessVersion, headsetAuthorized, relayKey
         case tcpPort, networkAddresses
     }
 
@@ -97,7 +98,17 @@ public struct TabletSetupStatus: Decodable, Equatable, Sendable {
         !operating && captureBusy != true &&
             (attached || (bluetoothAvailable != false && tablets.contains { $0.paired && $0.id == selected }))
     }
-    public var needsHeadsetRecovery: Bool { !canManage && !initialSetup && headsetAuthorized != true }
+    public var needsHeadsetRecovery: Bool {
+        drawingAccessVersion == nil && !canManage && !initialSetup && headsetAuthorized != true
+    }
+    public var drawingOnly: Bool { drawingAccessVersion == 1 && headsetAuthorized == true && !canManage }
+    // Evaluated once, after a deliberate relay selection and the encrypted
+    // status exchange. Never infer a choice from the discovery record.
+    var automaticUSBChoice: String? {
+        guard drawingAccessVersion == 1, initialSetup, canChangeTablet, headsetAuthorized == false,
+              attached, usbTablets?.count == 1, phase == "idle" || phase == "ready" else { return nil }
+        return activeUSBTablet?.id
+    }
     public var selectedTabletOffline: Bool {
         activeUSBTablet == nil && tablets.contains { $0.id == selected && $0.paired && !$0.connected }
     }
@@ -136,8 +147,7 @@ struct TabletSetupCommand: Encodable, Sendable {
     }
 }
 
-// Status polling, discovery, removal and restoring access to an already
-// trusted headset never constitute consent to authorize a drawing key.
+// An in-progress tablet operation must complete on the same tablet.
 struct TabletSetupIntent {
     private var requested: String?
 
@@ -185,7 +195,7 @@ extension RelayPairingClient {
             guard relayKey == identity else { throw RelaySetupError.identityChanged }
         } else {
             try onIdentity(identity)
-            onProgress(bootstrap.initialSetup ? "Opening secure tablet setup…" : "Restoring this headset’s saved authorization…")
+            onProgress(bootstrap.initialSetup ? "Opening tablet setup…" : "Checking the tablet connection…")
         }
         guard privateKey.count == 32, identity.count == 32 else { throw RelaySetupError.invalidStoredKey }
         let socket = connection(address, onProgress: onProgress)
@@ -216,9 +226,11 @@ extension RelayPairingClient {
                 awaitingVerification = false
                 var reportedAuthorization = false
                 var intent = TabletSetupIntent()
+                var automaticUSB: String?
                 for request in 1...300 {
                     try Task.checkCancellation()
-                    let command = nextCommand() ?? ("status", nil)
+                    let command = nextCommand() ?? automaticUSB.map { ("use-usb", $0 as String?) } ?? ("status", nil)
+                    automaticUSB = nil
                     intent.sent(command.0, tablet: command.1, restoring: !wasAuthorized)
                     let payload = try JSONEncoder().encode(TabletSetupCommand(id: request, op: command.0, tablet: command.1))
                     let result = payload.withUnsafeBytes { bytes in
@@ -236,12 +248,22 @@ extension RelayPairingClient {
                     }
                     let status = try TabletSetupStatus.decode(response!, request: request)
                     try Task.checkCancellation()
+                    guard status.enrollmentIdentity == identity else { throw RelaySetupError.identityChanged }
                     if status.headsetAuthorized == true && !reportedAuthorization {
                         try onAuthorized(identity)
                         reportedAuthorization = true
                     }
                     onStatus(status)
                     if intent.completed(by: status) { return true }
+                    if request == 1 && command.0 == "status" && !wasAuthorized {
+                        if reportedAuthorization {
+                            return status.canStartReadings || (status.activeUSBTablet != nil && status.captureBusy != true)
+                        }
+                        if let tablet = status.automaticUSBChoice {
+                            automaticUSB = tablet
+                            continue
+                        }
+                    }
                     if !wasAuthorized && reportedAuthorization && status.phase == "ready" { return false }
                     try await Task.sleep(for: .seconds(1))
                 }

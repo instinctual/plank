@@ -12,7 +12,11 @@ protocol PlankRelayByteTransport: AnyObject, Sendable {
 
 final class PlankRelayTCPTransport: PlankRelayByteTransport, @unchecked Sendable {
     private let connection: NWConnection
-    init(endpoint: NWEndpoint) { connection = NWConnection(to: endpoint, using: .tcp) }
+    init(endpoint: NWEndpoint, interface: NWInterface? = nil) {
+        let parameters = NWParameters.tcp
+        if let interface { parameters.requiredInterface = interface }
+        connection = NWConnection(to: endpoint, using: parameters)
+    }
     func start(queue: DispatchQueue, ready: @escaping @Sendable () -> Void,
                failed: @escaping @Sendable (any Error) -> Void) {
         connection.stateUpdateHandler = { state in
