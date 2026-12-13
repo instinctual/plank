@@ -6,14 +6,15 @@ it never transfers Setup's connection or grants approval.
 
 ## User boundary
 
-Setup discovers and authorizes the Relay, manages tablets and offers **Use in
-PLANK**. PLANK lists registered Relays and offers Automatic, Bluetooth and
+Setup discovers and authorizes the Relay, manages tablets and starts Vision
+registration after tablet setup. PLANK lists registered Relays and offers Automatic, Bluetooth and
 Network when those routes are known. Off opens no tablet link. Transport choices
 belong to a drawing identity, persist across reconnects and change only after a
 live desktop session disconnects. The former global development switch is ignored.
 
-Automatic tries network routes in descriptor order, then Bluetooth. Bluetooth
-never falls back to Network; Network never falls back to Bluetooth. Existing
+Automatic checks the selected drawing identity's current Bonjour announcements,
+then tries saved addresses in descriptor order and finally Bluetooth. Explicit
+Bluetooth and Network selections each use only that transport. Existing
 network-only entries retain their approvals and routes. A fresh Bluetooth Setup
 handoff adds that route to the same entry. Connection status names the route that
 completed the authenticated drawing handshake, not the saved preference.

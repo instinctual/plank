@@ -8,8 +8,10 @@
 2. Stay in Relay. Pairing also starts drawing setup for PLANK Vision on
    this headset. If Vision is closed, choose **Open PLANK Vision** once
    and keep Relay open while the apps verify the connection.
-3. Check the **PLANK** tab for **Selected in PLANK Vision**. Open a desktop
-   and try the pen. **Test Tablet** is optional.
+3. Check the **PLANK** tab for **Selected in PLANK Vision**. You can now close
+   Relay Setup. Open the desktop and choose **Pen → Connect Wacom**. For
+   automatic attachment, enable **Use Wacom tablet** in the bookmark's
+   **Connection** tab. **Test Tablet** is optional.
 
 If you have a paired tablet from an earlier version, choose **Finish Setup**
 on the PLANK tab. If the two-minute request expires, open Vision and choose
@@ -20,18 +22,31 @@ relay keeps the current selection, including **Off**. Finish any active
 desktop session before changing the drawing setup.
 
 PLANK Vision offers Automatic, Bluetooth or Network for each registered relay.
-Automatic tries saved network routes and then Bluetooth. Explicit Bluetooth
+Automatic looks up the selected relay with Bonjour, then tries saved network
+addresses and finally Bluetooth. Explicit Bluetooth
 and Network selections do not fall back to the other transport. To add a
 Bluetooth route, open the relay over Bluetooth in Setup and choose
 **PLANK → Connection Details → Verify Again**.
 A Bluetooth-only handoff can work without a relay network address.
 
-The labels distinguish three links:
+The **Tablet** tab shows how the Wacom connects to the Linux relay.
+**Tests and Diagnostics** checks Setup's own connection and headset authorization.
+The **PLANK** tab shows available drawing connections. During a session the
+Vision **Pen** menu shows which connection actually authenticated.
 
-- Setup connection: the verified Bluetooth or network management connection.
-- Tablet connection: USB or Bluetooth between the Wacom and Linux.
-- Drawing connection: authenticated Bluetooth or network between the relay and
-  PLANK Vision, carrying raw HID and reverse workstation controls.
+### Test a USB Wacom with Bluetooth drawing
+
+1. If the relay has one USB host port, connect a powered USB data hub to it.
+   Plug the Wacom and the Bluetooth adapter into the hub. Keep the headset on
+   Wi-Fi for the desktop. The Wacom does not need Bluetooth pairing.
+2. With the desktop disconnected, select the relay over Bluetooth in Setup.
+   Verify that **Tablet** shows USB. Stop **Test Tablet** if it is running.
+3. If Vision only knows the network route, use **PLANK → Connection Details
+   → Verify Again** in Setup with Vision open. Keep the existing pairing.
+4. In Vision choose **Settings → Tablet Relay → Drawing connection → Bluetooth**.
+   Close Setup. Connect to the desktop with Wacom enabled and check that
+   **Pen** shows **Bluetooth**. Try hover, pressure and tip clicks. Disconnect
+   and repeat to verify that the saved choice works without reopening Setup.
 
 ## Matching components and installation
 
