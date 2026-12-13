@@ -186,6 +186,18 @@ int32_t plank_transport_native_video_receive(
         uint8_t *payload, size_t payload_capacity,
         size_t *payload_size_out, uint32_t timeout_ms);
 
+/* Only linked by receiver-timing builds. A single video reader passes
+ * NULL to turn off timing. The regular receive ABI remains unchanged. */
+#if defined(PLANK_TRANSPORT_RECEIVER_TIMING) && PLANK_TRANSPORT_RECEIVER_TIMING
+#include "plank_transport_video_timing.h"
+int32_t plank_transport_native_video_receive_timed(
+        PlankTransportNativeEndpoint *endpoint,
+        PlankTransportNativeVideoFrameInfo *info,
+        uint8_t *payload, size_t payload_capacity,
+        size_t *payload_size_out, uint32_t timeout_ms,
+        PlankTransportVideoTiming *timing);
+#endif
+
 int32_t plank_transport_native_audio_send(
         PlankTransportNativeEndpoint *endpoint,
         const PlankTransportNativeAudioPacketInfo *info,

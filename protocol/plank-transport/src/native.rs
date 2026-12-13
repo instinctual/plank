@@ -503,6 +503,11 @@ mod tests {
         .await
         .expect("reverse audio delivery timeout");
 
+        #[cfg(feature = "receiver-timing")]
+        client_connection
+            .video_timing(VIDEO_ENDPOINT_ID)
+            .unwrap()
+            .set_active(true);
         server_video
             .send(AVPacket::Codec(CodecPacket {
                 header: CodecPacketHeader {
@@ -541,7 +546,7 @@ mod tests {
             video_payload.clone(),
         )));
         #[cfg(feature = "sender-timing")]
-        let result = {
+        let (result, marks) = {
             let before = std::time::Instant::now();
             let (result, m) = kynet::sender_timing::measure(submission).await;
             let at = m.sources_submitted_at.expect("originals submitted");
@@ -549,7 +554,9 @@ mod tests {
             assert!(m.source_datagrams > 0 && m.source_datagrams < m.datagrams);
             assert!(m.source_quinn_ns > 0 && m.source_quinn_ns <= m.quinn_ns);
             assert!(m.source_quinn_ns <= kynet::sender_timing::ns(at - before));
-            result
+            assert_eq!(m.video_seq, 1);
+            assert_eq!(m.expected_sources, m.source_datagrams);
+            (result, m.release)
         };
         #[cfg(not(feature = "sender-timing"))]
         let result = submission.await;
@@ -584,6 +591,19 @@ mod tests {
         assert!(received_video.header.is_key);
         assert_eq!(received_video.header.pts, 90_000);
         assert_eq!(received_video.payload, video_payload);
+        #[cfg(feature = "sender-timing")]
+        assert!(marks.first.get().unwrap() <= marks.last.get().unwrap());
+        #[cfg(feature = "receiver-timing")]
+        {
+            assert!(received_video_config.reception.is_none());
+            let sample = received_video.reception.unwrap();
+            assert_eq!(sample.sequence, 1);
+            assert!(sample.first.unwrap() <= sample.assembled);
+            assert!(sample.assembled <= sample.released);
+            assert!(sample.sources > 0);
+            assert_eq!(sample.skipped_total, 0);
+            assert_eq!(sample.router_drops, 0);
+        }
         let video_protocol_stats = client_connection.protocol_stats();
         eprintln!("native_roundtrip_receive_buffer={:?}",
             client_connection.stats_provider().connection_stats().await.udp_receive_buffer);

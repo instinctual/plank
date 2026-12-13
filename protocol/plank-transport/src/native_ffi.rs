@@ -150,6 +150,8 @@ impl<T> VideoQueue<T> {
 }
 
 struct NativeVideoFrame {
+    #[cfg(feature = "receiver-timing")]
+    timing: Option<(Box<kymux_types::av::VideoReception>, Instant)>,
     codec: u32,
     flags: u32,
     frame_number: u64,
@@ -278,6 +280,8 @@ struct NativeStatus {
 }
 
 struct NativeShared {
+    #[cfg(feature = "receiver-timing")]
+    video_timing: std::sync::OnceLock<kyproto::video_timing::VideoTiming>,
     #[cfg(feature = "sender-timing")]
     sender_trace: sender_trace::Trace,
     status: Mutex<NativeStatus>,
@@ -314,6 +318,8 @@ impl NativeShared {
         Self {
             #[cfg(feature = "sender-timing")]
             sender_trace: sender_trace::Trace::default(),
+            #[cfg(feature = "receiver-timing")]
+            video_timing: std::sync::OnceLock::new(),
             status: Mutex::new(NativeStatus {
                 state: EndpointState::Idle,
                 error: String::new(),
@@ -680,6 +686,8 @@ async fn receive_video(
                 push_video_receive(
                     &shared,
                     NativeVideoFrame {
+                        #[cfg(feature = "receiver-timing")]
+                        timing: packet.reception.map(|sample| (sample, Instant::now())),
                         codec,
                         flags: if packet.header.is_key {
                             VIDEO_FLAG_KEY
@@ -999,6 +1007,13 @@ async fn hold_server(shared: Arc<NativeShared>, protocols: NativeServerProtocols
 }
 
 async fn hold_client(shared: Arc<NativeShared>, protocols: NativeClientProtocols) -> Result<()> {
+    #[cfg(feature = "receiver-timing")]
+    if let Some(timing) = protocols
+        .connection()
+        .video_timing(native::VIDEO_ENDPOINT_ID)
+    {
+        let _ = shared.video_timing.set(timing);
+    }
     let stats_provider = protocols.connection().stats_provider();
     if let Some(buffer) = stats_provider.connection_stats().await.udp_receive_buffer {
         let _ = shared.udp_receive_buffer.set(buffer);
@@ -1619,12 +1634,79 @@ pub unsafe extern "C" fn plank_transport_native_video_receive(
     payload_size_out: *mut usize,
     timeout_ms: u32,
 ) -> i32 {
+    video_receive(
+        endpoint,
+        info,
+        payload,
+        payload_capacity,
+        payload_size_out,
+        timeout_ms,
+        #[cfg(feature = "receiver-timing")]
+        ptr::null_mut(),
+    )
+}
+
+#[cfg(feature = "receiver-timing")]
+#[repr(C)]
+#[derive(Default)]
+pub struct PlankTransportVideoTiming {
+    video_seq: u64,
+    first_age_ns: u64,
+    assembled_age_ns: u64,
+    released_age_ns: u64,
+    native_age_ns: u64,
+    sources: u64,
+    missing: u64,
+    skipped_total: u64,
+    unrecovered_total: u64,
+    retired_total: u64,
+    router_drops: u64,
+    native_drops: u64,
+}
+
+/// # Safety
+/// Same pointer rules as video_receive. Non-null timing must be writable.
+#[cfg(feature = "receiver-timing")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plank_transport_native_video_receive_timed(
+    endpoint: *mut PlankTransportNativeEndpoint,
+    info: *mut PlankTransportNativeVideoFrameInfo,
+    payload: *mut u8,
+    payload_capacity: usize,
+    payload_size_out: *mut usize,
+    timeout_ms: u32,
+    timing: *mut PlankTransportVideoTiming,
+) -> i32 {
+    video_receive(
+        endpoint,
+        info,
+        payload,
+        payload_capacity,
+        payload_size_out,
+        timeout_ms,
+        timing,
+    )
+}
+
+fn video_receive(
+    endpoint: *mut PlankTransportNativeEndpoint,
+    info: *mut PlankTransportNativeVideoFrameInfo,
+    payload: *mut u8,
+    payload_capacity: usize,
+    payload_size_out: *mut usize,
+    timeout_ms: u32,
+    #[cfg(feature = "receiver-timing")] timing: *mut PlankTransportVideoTiming,
+) -> i32 {
     catch_result(|| {
         let Some(endpoint) = (unsafe { endpoint.as_ref() }) else {
             return PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT;
         };
         if endpoint.mode != 2 || info.is_null() || payload_size_out.is_null() {
             return PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT;
+        }
+        #[cfg(feature = "receiver-timing")]
+        if let Some(state) = endpoint.shared.video_timing.get() {
+            state.set_active(!timing.is_null());
         }
         let Some(frame) = wait_pop(
             &endpoint.shared,
@@ -1656,6 +1738,32 @@ pub unsafe extern "C" fn plank_transport_native_video_receive(
         let result = copy_bytes_out(&frame.payload, payload, payload_capacity, payload_size_out);
         if result != PLANK_TRANSPORT_OK {
             return result;
+        }
+        #[cfg(feature = "receiver-timing")]
+        if let Some(out) = unsafe { timing.as_mut() } {
+            *out = PlankTransportVideoTiming::default();
+            if let Some((sample, native)) = frame.timing {
+                let now = Instant::now();
+                let age = |at| now.saturating_duration_since(at).as_nanos() as u64;
+                *out = PlankTransportVideoTiming {
+                    video_seq: sample.sequence,
+                    first_age_ns: sample.first.map_or(0, age),
+                    assembled_age_ns: age(sample.assembled),
+                    released_age_ns: age(sample.released),
+                    native_age_ns: age(native),
+                    sources: sample.sources,
+                    missing: sample.missing,
+                    skipped_total: sample.skipped_total,
+                    unrecovered_total: sample.unrecovered_total,
+                    retired_total: sample.retired_total,
+                    router_drops: sample.router_drops,
+                    native_drops: endpoint
+                        .shared
+                        .stats
+                        .video_receive_drops
+                        .load(Ordering::Relaxed),
+                };
+            }
         }
         unsafe {
             *info = PlankTransportNativeVideoFrameInfo {
@@ -1936,6 +2044,10 @@ pub unsafe extern "C" fn plank_transport_native_data_receive(
                 let packet = queues.data_receive.front()?;
                 let result = copy_bytes_out(packet, payload, payload_capacity, payload_size_out);
                 if result == PLANK_TRANSPORT_OK {
+                    #[cfg(feature = "sender-timing")]
+                    if endpoint.mode == 1 {
+                        endpoint.shared.sender_trace.control(packet);
+                    }
                     queues.data_receive.pop_front();
                 }
                 // Peeking, copying and removing share the queue lock. A short

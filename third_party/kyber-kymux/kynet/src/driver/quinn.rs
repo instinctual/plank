@@ -271,6 +271,8 @@ impl ConnectionDriver for QuinnConnectionDriver {
 
     async fn send_datagram(&self, data: Bytes) -> Result<(), SendDatagramError> {
         #[cfg(feature = "sender-timing")]
+        let data = crate::sender_timing::mark(data);
+        #[cfg(feature = "sender-timing")]
         let timing = crate::sender_timing::active().then(std::time::Instant::now);
         #[cfg(feature = "sender-timing")]
         let bytes = data.len();
@@ -283,6 +285,14 @@ impl ConnectionDriver for QuinnConnectionDriver {
                 m.quinn_max_ns = m.quinn_max_ns.max(elapsed);
                 m.datagrams += 1;
                 m.datagram_bytes += bytes as u64;
+                // One connection snapshot at the end of the originals, before repairs.
+                if m.datagrams == m.expected_sources
+                    && let Some(stats) = self.conn.stats().plank_telemetry
+                {
+                    m.queued = stats.queue_datagrams as u64;
+                    m.evictions = stats.queue_evicted_datagrams;
+                    m.mtu_drops = stats.mtu_dropped_datagrams;
+                }
             });
         }
         result?;

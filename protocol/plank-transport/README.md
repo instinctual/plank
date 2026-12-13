@@ -109,6 +109,58 @@ frame. Failed frames and rows with zero original datagrams do not contribute
 to those comparisons. Match the same IDs on the receiver and compare elapsed
 intervals within each clock.
 
+### Optional packet timing
+
+The Host adds the raw KyPacket sequence in `video_seq`. Config records use
+sequence numbers too. Add `first_release_ns` or `source_release_ns` to
+`dequeue_ns` to locate the last reference release of the first or last
+original symbol. Zero means no mark at flush. Quinn can release bytes while
+packing an outgoing packet or discarding it. These marks do not establish
+UDP egress or delivery. `quinn_queued` is connection depth after the last
+original. `quinn_evictions` and `quinn_mtu_drops` are cumulative connection
+counts at that point. A snapshot costs one extra connection stats call.
+The first successful Host read of an empty REQUEST_IDR after a video
+dequeue is recorded at the next dequeue as `idr_age_ns` before that dequeue.
+`idr_requests` includes repeats. Requests outside those boundaries are absent.
+
+The optional `receiver-timing` Cargo feature adds a single-reader timed
+receive entry point. Define `PLANK_TRANSPORT_RECEIVER_TIMING=1` to use it.
+Passing a null timing pointer turns collection off. Each successful read
+returns local ages at copy completion. Subtract the later age from the
+earlier one to measure a stage.
+
+| Field | Event |
+| --- | --- |
+| `first_age_ns` | First observed video datagram at router dispatch after Quinn, before bounded queue admission |
+| `assembled_age_ns` | Frame reconstruction complete |
+| `released_age_ns` | Ordered delivery to the protocol channel begins |
+| `native_age_ns` | Native queue insertion begins, including any subsequent wait and payload copy in this age |
+
+Zero sources indicates an untimed frame. The first mark can be missing at
+activation or after collision in the 256-entry sequence ring. The receiver
+counts original symbols missing at successful reconstruction separately
+from unrecovered symbols on discarded objects. Cumulative counts include
+skipped KyPackets, unrecovered sources, budget retirements, video router
+datagram drops and native frame queue drops. A wholly absent object adds
+no known symbol count. Samples contain no packet contents or addresses.
+Neither trace changes wire data, queue limits, recovery deadlines or pacing.
+
+Compare a completed Host trace and the iPad CSV from the same connection
+with the following command.
+
+```sh
+python3 scripts/test/analyze-sender-timing.py sender.log --receiver timing.csv
+```
+
+`longest_presentation_gaps` includes gaps across absent or filtered frames.
+`compared_stalls` counts consecutive frame pairs with both marks at each
+stage among presentation gaps over 40 ms. Compare `also_over_40ms` with
+those counts. A missing receiver entry alone cannot establish packet loss.
+Quinn may release a buffer before the submission snapshot, producing a
+negative release-minus-submit interval. For the timed native loopback,
+build the library with `--features sender-timing,receiver-timing` and compile
+the C probe with `-DPLANK_TRANSPORT_RECEIVER_TIMING=1`.
+
 ## Native wire generation and RaptorQ
 
 The native QUIC ALPN is **`plank-native/2`**. This generation pins RaptorQ

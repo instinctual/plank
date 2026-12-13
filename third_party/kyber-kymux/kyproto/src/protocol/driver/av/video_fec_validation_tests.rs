@@ -46,6 +46,8 @@ async fn video_drains_completed_media_after_late_config_without_another_datagram
         rx,
         client_tx,
         KyArc::new(KyMutex::new(ProtocolStats::default())),
+        #[cfg(feature = "receiver-timing")]
+        None,
     ));
     for index in 0..4 {
         let packet = tokio::time::timeout(Duration::from_secs(1), client_rx.recv())
@@ -61,6 +63,65 @@ async fn video_drains_completed_media_after_late_config_without_another_datagram
     }
     drop(tx);
     assert!(task.await.unwrap().is_ok());
+}
+
+#[cfg(feature = "receiver-timing")]
+#[tokio::test]
+async fn timing_separates_missing_objects_from_repaired_and_held_media() {
+    let (tx, rx) = mpsc::channel(32);
+    let (client_tx, mut client_rx) = mpsc::channel(16);
+    let timing = crate::video_timing::VideoTiming::default();
+    timing.set_active(true);
+    let task = tokio::spawn(VideoUnreliableFecProtocolRecvDriver::process(
+        rx,
+        client_tx,
+        KyArc::new(KyMutex::new(ProtocolStats::default())),
+        Some(timing.clone()),
+    ));
+    tx.send(Ok(RecvMsg::Stream(StreamMsg {
+        raw_kypacket_seq: 0,
+        raw_group_seq: 1,
+        packet: config(),
+    })))
+    .await
+    .unwrap();
+    // Sequence 1 never arrives. Sequence 2 loses its first original and
+    // recovers using repair symbols, then waits for the ordering deadline.
+    let encoder = raptorq::Encoder::with_defaults(&media_bytes(512), 128);
+    for packet in encoder.get_encoded_packets(5).into_iter().skip(1) {
+        timing.observe(&[0, 0, 0, 0, 0, 2]);
+        let (payload_id, data) = packet.split();
+        tx.send(Ok(RecvMsg::Datagram(DatagramMsg {
+            data: Bytes::from(data),
+            raw_kypacket_seq: 2,
+            raw_group_seq: 1,
+            oti: encoder.get_config(),
+            payload_id,
+        })))
+        .await
+        .unwrap();
+    }
+    let sample = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if let AVPacket::Media(media) = client_rx.recv().await.unwrap().unwrap()
+                && !media.header.is_config
+            {
+                break media.reception.unwrap();
+            }
+        }
+    })
+    .await
+    .unwrap();
+    assert_eq!(sample.sequence, 2);
+    assert_eq!(sample.skipped_total, 1);
+    assert_eq!(sample.missing, 1);
+    assert_eq!(sample.unrecovered_total, 0);
+    assert!(sample.first.unwrap() <= sample.assembled);
+    assert!(
+        sample.released - sample.assembled >= VideoUnreliableFecProtocolRecvDriver::MAX_BUFFERING
+    );
+    drop(tx);
+    task.await.unwrap().unwrap();
 }
 
 fn config() -> AVPacket {
@@ -363,6 +424,8 @@ async fn video_process_returns_protocol_error_not_a_panic_or_hang() {
             rx,
             client_tx,
             KyArc::new(KyMutex::new(ProtocolStats::default())),
+            #[cfg(feature = "receiver-timing")]
+            None,
         ),
     )
     .await
