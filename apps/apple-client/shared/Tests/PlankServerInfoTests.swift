@@ -108,7 +108,7 @@ struct PlankServerInfoTests {
             precondition(PlankLinuxGreeter(authentication: login, features: 0x10000, launch: launch) == nil)
             precondition(PlankLinuxGreeter(authentication: login, features: 0x70000, launch: launchMac) == nil)
             let budget = PlankSessionStartupDeadline(now: .now, waitingForRelease: false)
-            // Original worker, a 503, then a new UUID. No auth during any probe.
+            // Original worker, a 503, a replacement still starting video, then ready.
             try await budget.waitForReplacement(pause: .zero) {
                 try await session.desktopWorkerReady(after: greeter)
             }

@@ -120,8 +120,9 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(503)
                 return
             fields = dict(uniqueid="fixture", PlankAuth=1, PlankFeatureFlags=0x70000,
+                          PlankEncoderBackends="" if count == 4 else "nvenc-direct",
                           PlankWorkerInstance=GREETER if count < 4 else DESKTOP)
-            if count == 4 and self.server.mode == "greeter-rotated":
+            if count == 5 and self.server.mode == "greeter-rotated":
                 # Same trusted machine key, new leaf between the probe and PAM.
                 self.server.context = self.server.next_context
         else:
@@ -199,7 +200,7 @@ def main(executable):
         wrong, _, _ = worker(directory, 3, dns="unrelated.example")
         info, start, answer = "/serverinfo", "/plank/auth/start", "/plank/auth/respond"
         resume = [info] + ["/plank/auth/wake"] * 3
-        login = [info, start, answer, "/launch", info, info, info]
+        login = [info, start, answer, "/launch", info, info, info, info]
         # Each transition uses a single bookmark and port, including the
         # change between two credentials. Record only paths, never bodies.
         scenarios = [

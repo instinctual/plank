@@ -362,7 +362,10 @@ final class PlankHTTPClient: @unchecked Sendable {
         try trustStore.requireKnown(endpoint: endpoint, key: key)
         try trust.bindLinuxLeaf(greeter.certificate)
         let fields = try await serverInfoFields()
-        return try greeter.replaced(by: fields, hostID: identity.uniqueID)
+        guard try greeter.replaced(by: fields, hostID: identity.uniqueID) else { return false }
+        // The Linux HTTPS listener can start before the video backend.
+        // A topology request in that interval would reject the new session.
+        return fields["PlankEncoderBackends"] == "nvenc-direct"
     }
 
     // Only the selected bookmark's explicit, still-current connection may
