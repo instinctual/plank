@@ -24,10 +24,15 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$vision/Sources/PlankWindowSize.swift" "$vision/Tests/PlankWindowSizeTests.swift" \
     -o "$output/window-size"
 "$output/window-size"
-xcrun --sdk macosx swiftc -Onone -parse-as-library \
-    "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
-    "$shared/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration"
-PLANK_HANDOFF_FIXTURES="$repo/../avp-relay/tests/fixtures/plank-drawing-handoff-v1" "$output/drawing-registration"
+for pair in standard development; do
+    compiler=(xcrun --sdk macosx swiftc -Onone -parse-as-library)
+    if [[ "$pair" == development ]]; then compiler+=(-DPLANK_DEVELOPMENT_PAIR); fi
+    "${compiler[@]}" \
+        "$registration/DrawingHandoffContract.swift" \
+        "$registration/DrawingRegistrationRequest.swift" "$registration/DrawingRegistrationReceipt.swift" \
+        "$shared/Tests/DrawingRegistrationTests.swift" -o "$output/drawing-registration-$pair"
+    "$output/drawing-registration-$pair"
+done
 xcrun --sdk macosx clang++ -std=c++17 -Wall -Wextra -Werror \
     -I"$repo/../../protocol/plank-transport/include" -I"$repo/../client/app/streaming/video" \
     -c "$shared/Bridge/PlankVideoSamples.cpp" -o "$output/video-samples.o"

@@ -138,6 +138,11 @@ if(PLANK_DEVELOPMENT_TEAM)
         XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "YES")
 endif()
 
+if(PLANK_DEVELOPMENT_PAIR)
+    plank_development_app(PlankAVPRelay RelaySetupKit "la.instinctual.PLANK.AVPrelay.Dev"
+                          "PLANK AVP Relay Dev" "plank-relay-setup-dev")
+endif()
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     enable_testing()
     add_executable(setup-preview Sources/PreviewMain.swift Sources/AVPRelayView.swift Sources/TabletReadingsView.swift Sources/RelayNetworkSettingsView.swift Sources/RelayWifiView.swift Sources/RelayTestTransportView.swift)

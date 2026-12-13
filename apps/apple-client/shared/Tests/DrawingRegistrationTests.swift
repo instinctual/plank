@@ -19,12 +19,30 @@ enum DrawingRegistrationTests {
         catch { checks += 1 }
     }
     static func main() throws {
-        check(RelaySetupLink.open.absoluteString == "plank-relay-setup://open", "plain Setup launch")
+#if PLANK_DEVELOPMENT_PAIR
+        let suffix = "-dev", other = ""
+        check(DrawingAppLinks.registrationService == "la.instinctual.PLANK.Dev.DrawingRegistration", "development receipt group")
+#else
+        let suffix = "", other = "-dev"
+        check(DrawingAppLinks.registrationService == "la.instinctual.PLANK.DrawingRegistration", "production receipt group")
+#endif
+        check(RelaySetupLink.open.absoluteString == "plank-relay-setup\(suffix)://open", "plain Setup launch")
         refused("launch cannot grant drawing access") { _ = try DrawingRegistrationRequest.parse(RelaySetupLink.open) }
         let request = try DrawingRegistrationRequest(requestID: String(repeating: "1", count: 32),
             clientIdentity: String(repeating: "2", count: 64), handoff: "e30")
         check(try DrawingRegistrationRequest.parse(request.url()) == request, "Setup URL round-trip")
         check(try DrawingRegistrationRequest.parse(request.url(reply: true), reply: true) == request, "reply round-trip")
+        check(request.handoffURL.scheme == "plank-vision" + suffix, "handoff reaches the matching Vision")
+        check(PlankDrawingHandoffContract.maxURLBytes == 5490 + suffix.utf8.count, "preserve the handoff payload limit")
+        for reply in [false, true] {
+            let scheme = reply ? "plank-vision" : "plank-relay-setup"
+            var components = URLComponents(url: request.url(reply: reply), resolvingAgainstBaseURL: false)!
+            check(components.scheme == scheme + suffix, "matching registration app")
+            components.scheme = scheme + other
+            refused("other app pair cannot join enrollment") {
+                _ = try DrawingRegistrationRequest.parse(components.url!, reply: reply)
+            }
+        }
         refused("reply cannot be a request") { _ = try DrawingRegistrationRequest.parse(request.url(reply: true)) }
         for suffix in ["&extra=1", "&requestID=" + request.requestID, "#fragment", "&", "=value"] {
             refused("URL fields remain exact") { _ = try DrawingRegistrationRequest.parse(URL(string: request.url().absoluteString + suffix)!) }

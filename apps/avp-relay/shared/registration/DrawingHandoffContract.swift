@@ -1,15 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Foundation
 
+/// The two development apps can coexist with the TestFlight pair. A build
+/// only ever sends and accepts links in its own namespace.
+public enum DrawingAppLinks {
+#if PLANK_DEVELOPMENT_PAIR
+    public static let vision = "plank-vision-dev"
+    public static let setup = "plank-relay-setup-dev"
+    static let registrationService = "la.instinctual.PLANK.Dev.DrawingRegistration"
+#else
+    public static let vision = "plank-vision"
+    public static let setup = "plank-relay-setup"
+    static let registrationService = "la.instinctual.PLANK.DrawingRegistration"
+#endif
+}
+
 // Shared limits and scalar validation. Status envelopes and app links keep
 // their distinct field sets, rejection ordering and authority checks.
 enum PlankDrawingHandoffContract {
     static let revision = "plank-drawing-handoff-v1+r3"
-    static let scheme = "plank-vision"
+    static let scheme = DrawingAppLinks.vision
     static let host = "handoff"
     static let path = "/v1"
     static let parameter = "d"
-    static let maxURLBytes = 5490
+    static let maxURLBytes = "\(scheme)://handoff/v1?d=".utf8.count + maxEncodedCharacters
     static let maxEncodedCharacters = 5462
     static let maxDecodedBytes = 4096
     static let minDecodedBytes = 2

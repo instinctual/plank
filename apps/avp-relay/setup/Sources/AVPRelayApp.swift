@@ -8,7 +8,7 @@ struct AVPRelayApp: App {
         // Approval must return to the same selected relay and coordinator.
         Window("PLANK AVP Relay", id: "relay-setup") {
             AVPRelayView()
-                .handlesExternalEvents(preferring: ["plank-relay-setup:"], allowing: ["*"])
+                .handlesExternalEvents(preferring: [DrawingAppLinks.setup + ":"], allowing: ["*"])
         }
         .defaultSize(width: 820, height: 760)
     }

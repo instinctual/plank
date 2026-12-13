@@ -8,7 +8,7 @@ import Security
 // Private identity keys keep their original, app-local Keychain services.
 @MainActor
 public enum DrawingRegistrationReceipt {
-    private static let service = "la.instinctual.PLANK.DrawingRegistration"
+    private static let service = DrawingAppLinks.registrationService
     struct Record: Codable {
         let version: Int
         let requestID: String, clientIdentity: String, handoff: String
@@ -21,7 +21,7 @@ public enum DrawingRegistrationReceipt {
     }
     private static func query(account: String) throws -> [String:Any] {
         guard let group = Bundle.main.object(forInfoDictionaryKey: "PLANKRegistrationAccessGroup") as? String,
-              group.hasSuffix(".la.instinctual.PLANK.DrawingRegistration"), !group.contains("$") else {
+              group.hasSuffix("." + service), !group.contains("$") else {
             throw DrawingRegistrationError.invalidRequest
         }
         return [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,

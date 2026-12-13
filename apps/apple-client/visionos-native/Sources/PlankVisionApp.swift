@@ -58,7 +58,7 @@ struct PlankVisionApp: App {
                     // and a deferred picker change is applied.
                     relayHandoff.desktopSessionChanged(active)
                 }
-                .handlesExternalEvents(preferring: ["plank-vision:"], allowing: ["*"])
+                .handlesExternalEvents(preferring: [DrawingAppLinks.vision + ":"], allowing: ["*"])
 #endif
         }
         .defaultSize(width: 980, height: 700)

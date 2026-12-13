@@ -3,7 +3,7 @@ import Foundation
 
 /// Opens the existing Setup window. This carries no enrollment or drawing authority.
 public enum RelaySetupLink {
-    public static let open = URL(string: "plank-relay-setup://open")!
+    public static let open = URL(string: "\(DrawingAppLinks.setup)://open")!
 }
 
 // Shared byte-for-byte with PLANK Client. These app links contain only public
@@ -23,9 +23,12 @@ public struct DrawingRegistrationRequest: Equatable, Sendable {
         }
         self.requestID = requestID; self.clientIdentity = clientIdentity; self.handoff = handoff
     }
+    private static func prefix(reply: Bool) -> String {
+        reply ? "\(DrawingAppLinks.vision)://enrollment/v1?" : "\(DrawingAppLinks.setup)://enroll/v1?"
+    }
     public static func parse(_ url: URL, reply: Bool = false) throws -> Self {
         let text = url.absoluteString
-        let prefix = reply ? "plank-vision://enrollment/v1?" : "plank-relay-setup://enroll/v1?"
+        let prefix = Self.prefix(reply: reply)
         guard text.utf8.count <= 6000, text.hasPrefix(prefix) else { throw DrawingRegistrationError.invalidRequest }
         let fields = text.dropFirst(prefix.count).split(separator: "&", omittingEmptySubsequences: false)
         guard fields.count == 3 else { throw DrawingRegistrationError.invalidRequest }
@@ -46,11 +49,10 @@ public struct DrawingRegistrationRequest: Equatable, Sendable {
         let version = (object?["version"] as? Int) == 2 ? 2 : 1
         // This only selects a URL path; the original bytes still undergo strict
         // version, duplicate-member, identity and route validation afterwards.
-        return URL(string: "plank-vision://handoff/v\(version)?d=\(handoff)")!
+        return URL(string: "\(DrawingAppLinks.vision)://handoff/v\(version)?d=\(handoff)")!
     }
     public func url(reply: Bool = false) -> URL {
-        let prefix = reply ? "plank-vision://enrollment/v1" : "plank-relay-setup://enroll/v1"
-        return URL(string: "\(prefix)?requestID=\(requestID)&clientIdentity=\(clientIdentity)&handoff=\(handoff)")!
+        URL(string: "\(Self.prefix(reply: reply))requestID=\(requestID)&clientIdentity=\(clientIdentity)&handoff=\(handoff)")!
     }
     private static func hex(_ value: String, count: Int) -> Bool {
         value.utf8.count == count && value.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
