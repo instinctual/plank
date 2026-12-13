@@ -29,9 +29,10 @@ While the session is active, **Disconnect** replaces **Connect**.
 Choose **Show Desktop** at the top right to bring the existing session
 back into view. These controls belong to the bookmark that opened it.
 
-A display change can require PLANK to renew sign-in during startup. PLANK
-tries once. If the Host rejects the login or the saved session has expired,
-choose **Show Bookmarks** to sign in again. PLANK never saves your password to disk.
+If you see the Linux login screen, sign in as usual. **Opening your desktop…**
+appears as the Host switches to your desktop. PLANK can renew your sign-in
+once during the first 45 seconds. It never saves your password to disk.
+If sign-in expires, close the window and connect from your bookmark again.
 
 ## Workstation bookmarks
 
@@ -201,7 +202,8 @@ and account. If the Host cannot resume the session or the wait expires,
 open the bookmark and sign in again.
 
 **Disconnect** ends the session and leaves the window in place. Choose
-**Show Bookmarks** to sign in again or switch bookmarks. After an
+**Close Window** to dismiss it without opening the bookmark list. When it is
+the last window, use the visionOS close button below it. After an
 interruption, **Reconnect** is available only while sign-in is still valid.
 Closing the window ends the stream. A restored window never signs in by itself.
 Use visionOS **Lock in Place** to keep the window in a particular room.

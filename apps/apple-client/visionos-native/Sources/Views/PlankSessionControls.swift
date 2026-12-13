@@ -337,7 +337,6 @@ struct PlankPerformanceWindow: View {
     @ObservedObject var metrics: PlankToolbarMetrics
     let controlWindows: PlankSessionControlWindows
     @Environment(\.dismissWindow) private var dismissWindow
-    @Environment(\.openWindow) private var openWindow
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -347,7 +346,8 @@ struct PlankPerformanceWindow: View {
                 PlankPerformanceReadings(reading: metrics.readings)
             } else {
                 // A system can keep the last visible window after dismissal.
-                Button("Show Bookmarks") { openWindow(id: "plank-browser") }
+                Label("Use the close button below the window.", systemImage: "xmark.circle")
+                    .foregroundStyle(.secondary)
             }
         }
         .padding(30)
