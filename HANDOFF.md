@@ -11,7 +11,14 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 ## Build status and next work
 
 The 1.7.6 candidate on `relay-automatic-drawing` includes automatic Wacom
-registration. All six workflows passed at
+registration and a [Vision Video Details correction](https://github.com/instinctual/plank/commit/f4c2dfac5df5c029e3065baf96e553619c3e68fe).
+The [native Apple checks](https://github.com/instinctual/plank/actions/runs/49149262829)
+passed for Vision, iPad and the native Mac pilot at **1.7.6 (118.1)**. Use
+118.1 for the corrected label. The desktop products, Linux relay packages and
+Relay Setup are unchanged. The updated native build receipts are in the
+`49149262829/` subdirectory of the qualification folder below.
+
+All six workflows for the original 1.7.6 candidate passed at
 [`6aecf64374a973b0b817dcdd69c9062931c5cc9e`](https://github.com/instinctual/plank/commit/6aecf64374a973b0b817dcdd69c9062931c5cc9e).
 The 13 external revisions below are unchanged. The
 [desktop checks](https://github.com/instinctual/plank/actions/runs/49145460137)
@@ -19,6 +26,8 @@ produced a Rocky RPM and Ubuntu DEB. Both macOS desktop products passed
 unsigned compilation and tests. The two Linux relay packages, desktop
 Linux packages and native Mac pilot ZIP are verified in
 `artifacts/packages/candidates/1.7.6-relay-automatic-drawing/`.
+The package manifest and checksums match the installers. The matching
+build receipts are under `artifacts/qualification/1.7.6-relay-automatic-drawing/`.
 The ARM64 relay passed a reboot check. See the
 [relay handoff](apps/avp-relay/HANDOFF.md) for Apple builds and remaining
 hardware tests. TestFlight and main remain at 1.7.5.
@@ -37,8 +46,8 @@ from `914cb0172a7a645d58691b3dfeb824ccc3f79b4b` were signed and verified
 on the headset. The [paired Xcode configuration](docs/development/build/apple-native-builds.md#incremental-vision-development)
 keeps each app’s private keys separate and isolates Dev registration from
 TestFlight. Swift checks passed for both native pilots, both registration
-namespaces, relay trust, tablet input and network settings. The last installed
-Linux relay is 1.7.3.
+namespaces, relay trust, tablet input and network settings. Those checks
+used Linux relay 1.7.3.
 
 Vision Dev 1.7.2 (10) from
 [`f1776a10b5766ced83256bbdcf1cc8ad700b7e56`](https://github.com/instinctual/plank/commit/f1776a10b5766ced83256bbdcf1cc8ad700b7e56)
@@ -77,9 +86,7 @@ per app. The default remains internal only.
 
 [Linux relay 1.7.5](https://github.com/instinctual/plank/actions/runs/49078725300)
 passed clean installation and upgrade checks on Debian ARM64 and Ubuntu
-AMD64. Both packages include the Bluetooth startup fix. The last hardware
-upgrade used [1.7.3](https://github.com/instinctual/plank/actions/runs/49074343287)
-and retained both service identities, approvals and network settings.
+AMD64. Both packages include the Bluetooth startup fix.
 
 **Tablet checks** · With the Wacom on USB, no Bluetooth adapter and no
 Ethernet, Dev 19 found the approved relay over the local USB link. Both
@@ -90,7 +97,7 @@ ran temporarily. Recheck on an installed package after a cold boot.
 Dev 21 learned the Bluetooth adapter for the previously registered network
 relay while keeping both saved addresses. The operator reported that the
 pen appeared to work with the 1.7.3 relay after the Bluetooth startup fix.
-On 1.7.5, verify the Bluetooth route in **Pen**, pressure, tip clicks and a
+On the new candidate, verify the Bluetooth route in **Pen**, pressure, tip clicks and a
 reconnect with Setup closed. Keep the existing approval. See the [drawing handoff](apps/avp-relay/docs/plank-drawing-handoff.md).
 
 On the headset, check the fitted Settings and bookmark sheets, the bottom
@@ -122,7 +129,7 @@ the last 256 samples. It closes a management connection once per operation.
 [Earlier verification](https://github.com/instinctual/plank/blob/a06f4d61b9d1ada222475b1c7697903be74d211e/HANDOFF.md)
 covers the original 0.9.1 candidate, internal 0.9.0 builds and the installed
 1.7.1 test Host. The old 0.9.1 candidate folder was retired. Use the
-[1.7.5 catalog](#shared-build-catalog) for current downloads.
+[1.7.5 catalog](#shared-build-catalog) for the last main builds.
 [Installed desktop keyboard acceptance remains open](https://github.com/instinctual/plank/actions/runs/48925119396).
 
 ### Native Apple clients
@@ -247,10 +254,12 @@ All three clients use the [shared QUIC payload policy](https://github.com/instin
 from `f2306b919e3c0da16d181f0654425772e42739ab`. All 13 external pins below are unchanged.
 Both [Qt desktop Clients](https://github.com/instinctual/plank/actions/runs/48929591248)
 passed all 32 network checks, now included in each full build.
-The native clients apply the 1344-byte automatic ceiling to the selected Host's
-measured Apple tunnel route. Verify **Tunnel** and the negotiated payload
-on Tether, then compare a direct Wi-Fi connection. Other active tunnels
-must not affect a direct connection.
+On Vision 1.7.5 the Host confirmed a 1344-byte payload while the toolbar
+also displayed the tunnel interface MTU of 2800. The 1.7.6 display fix
+keeps the interface reading in diagnostics. On the updated headset build,
+check **Video → PLANK QUIC MTU** against the Host's agreed payload. Expect
+**1344 bytes** on that automatic tunnel route. Check direct Wi-Fi and a
+manual limit separately. An unrelated VPN should leave a direct route alone.
 
 On a headset with each updated Host, interrupt the network during active
 use long enough to end the transport. Restore it and verify video, input

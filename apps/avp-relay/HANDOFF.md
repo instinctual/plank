@@ -2,8 +2,9 @@
 
 ## Automatic drawing candidate 1.7.6
 
-Use `6aecf64374a973b0b817dcdd69c9062931c5cc9e` on `relay-automatic-drawing`
-for the 1.7.6 candidate. [Both Linux packages and clean install checks](https://github.com/instinctual/plank/actions/runs/49145460257)
+The 1.7.6 relay packages on `relay-automatic-drawing` use
+`6aecf64374a973b0b817dcdd69c9062931c5cc9e`.
+[Both Linux packages and clean install checks](https://github.com/instinctual/plank/actions/runs/49145460257)
 passed. The ARM64 package was installed over the earlier 1.7.5 candidate.
 After reboot all four services were active and the USB Wacom was detected.
 Service identities, tablet bonds, drawing approvals and configuration matched
@@ -12,8 +13,13 @@ the pre-upgrade state. Keep the main and candidate 1.7.5 packages separate.
 [Relay Setup 78.1](https://github.com/instinctual/plank/actions/runs/49145460185) and
 [Vision and the native pilots 117.1](https://github.com/instinctual/plank/actions/runs/49145460228)
 passed unsigned checks. The archived apps and both relay packages report 1.7.6.
-Existing TestFlight apps remain at 1.7.5 and may still require **Finish Setup**
-on the PLANK tab.
+The [updated native clients 118.1](https://github.com/instinctual/plank/actions/runs/49149262829)
+passed with the MTU display correction. Existing TestFlight apps remain at 1.7.5 and may
+still require **Finish Setup** on the PLANK tab.
+
+With the previous branch package, TestFlight Relay showed the USB Wacom
+and delivered preview samples. Vision reported ready. A saved registration
+and preview do not establish pen delivery in a desktop session.
 
 The Apple changes have only been built. Test the new apps on a fresh
 headset with one USB Wacom, a direct USB link and no Ethernet. Test automatic
@@ -73,7 +79,7 @@ stores survived. The Bluetooth bridge now waits up to five seconds for the
 opening byte. The drawing and enrollment parsers handle the full record.
 Tests cover delayed and split input, cancellation, timeout and peer closure.
 The operator reported that the pen appeared to work with Dev 21 after the
-upgrade. Confirm the route and reconnect behavior on 1.7.5 using the
+upgrade. Confirm the route and reconnect behavior on the current candidate using the
 [Bluetooth drawing procedure](docs/plank-drawing-handoff.md#test-a-usb-wacom-with-bluetooth-drawing).
 
 On paired hardware, upgrade without resetting either service identity.
