@@ -11,7 +11,13 @@ struct PlankNetwork: Sendable {
     let host: String
     let payload: UInt32
     let routeDescription: String
-    var summary: String { "QUIC UDP \(payload) B · \(routeDescription)" }
+    // Keep the interface measurement in diagnostics. Video Details shows
+    // the QUIC payload confirmed by the Host alongside the route description.
+    private let interfaceMTU: UInt32
+    var summary: String {
+        let mtu = interfaceMTU == 0 ? "unknown" : String(interfaceMTU)
+        return "QUIC UDP \(payload) B · \(routeDescription) · interface MTU \(mtu)"
+    }
 
     struct NetworkError: LocalizedError {
         let message: String
@@ -44,11 +50,10 @@ struct PlankNetwork: Sendable {
             }
             throw NetworkError(message: "The manual QUIC UDP payload exceeds the safe limit for this connection. Choose Automatic or a smaller value in Network settings.")
         }
-        let mtu = route.interface_mtu == 0 ? "unknown" : String(route.interface_mtu)
         let mode = configured == 0 ? "Automatic" : "Manual"
         let link = route.zero_tier ? "ZeroTier \(family)" : route.apple_tunnel ? "Tunnel \(family)" : family
         return Self(host: host, payload: UInt32(payload),
-                    routeDescription: "\(mode) · \(link) · MTU \(mtu)")
+                    routeDescription: "\(mode) · \(link)", interfaceMTU: route.interface_mtu)
     }
 
     static func resolve(host: String, port: UInt16, configured: Int32) async throws -> Self {

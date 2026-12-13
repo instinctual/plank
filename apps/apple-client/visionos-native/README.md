@@ -143,8 +143,10 @@ or see a tunnel beyond a gateway. If the interface MTU is unknown, Vision uses
 For a manual limit, turn off Automatic and enter the UDP payload in bytes,
 excluding IP and UDP headers. Known interface limits still apply. The Client
 rejects a link too small to carry the 1200-byte minimum with overhead.
-**Video** on the toolbar displays the active payload, address family
-and interface MTU. These settings apply to the workstation stream only.
+In **Video** on the toolbar, **PLANK QUIC MTU** shows the maximum UDP
+payload agreed with the Host. A tunnel with an interface MTU of 2800 can
+show **1344 bytes** and **Automatic · Tunnel IPv4**. These settings apply
+to the workstation stream only.
 
 ## Session toolbar
 
@@ -156,7 +158,7 @@ window, including when you move it. A pinned bar leaves desktop input active.
 | Control | What it does |
 | --- | --- |
 | FPS | Opens Performance with received video rate, round-trip time, packet loss before and after FEC, decoded fps and decode time. |
-| Video | Shows the active capture source, encoder, profile, color, decoder, desktop dimensions and QUIC payload. |
+| Video | Shows the active capture source, encoder, profile, color, decoder, desktop dimensions and PLANK QUIC MTU. |
 | Encoder Target | Changes the live bitrate from 10 to 150 Mbps when supported. The bookmark retains its starting target. |
 | Speaker | Adjusts volume or mutes workstation audio in the headset. |
 | Pen | Shows Wacom Relay status and iPad image sharing. |

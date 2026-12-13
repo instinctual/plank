@@ -183,7 +183,7 @@ struct PlankSessionControls: View {
                 LabeledContent("Receive drops", value: String(drops))
             }
             if let mtu = client.activePayload {
-                LabeledContent("QUIC payload", value: "\(mtu) bytes")
+                LabeledContent("PLANK QUIC MTU", value: "\(mtu) bytes")
             }
             if let route = client.activeRoute {
                 Text(route).font(.footnote).foregroundStyle(.secondary)
