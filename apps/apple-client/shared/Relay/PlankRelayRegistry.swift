@@ -78,6 +78,17 @@ struct PlankRelayRegistry: Equatable {
         case unknownRelay
     }
 
+    /// An adapter can arrive after approval. Keep the registered name,
+    /// network routes and manual transport preference, even when switched off.
+    mutating func learnBluetooth(_ peripheral: UUID, for identity: String, desktopSessionActive: Bool) -> Bool {
+        guard !desktopSessionActive,
+              peripheral.uuidString != "00000000-0000-0000-0000-000000000000",
+              let index = relays.firstIndex(where: { $0.drawingIdentity == identity }),
+              relays[index].bluetoothIdentifier != peripheral else { return false }
+        relays[index].bluetoothIdentifier = peripheral
+        return true
+    }
+
     init(relays: [PlankRegisteredRelay] = [], selection: PlankRelaySelection = .off,
          pendingSelection: PlankRelaySelection? = nil) {
         self.relays = relays

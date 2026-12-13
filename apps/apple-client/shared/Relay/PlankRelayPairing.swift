@@ -452,6 +452,22 @@ final class PlankRelayHandoffInbox: ObservableObject {
                 publishedClient = client
                 reportSavedRegistrations()
             }
+            if !desktopSessionActive {
+                var current = PlankRelayKeys.relayRegistry()
+                var updated = false
+                for relay in current.relays {
+                    guard let id = DrawingRegistrationReceipt.bluetoothIdentifier(
+                        for: relay.drawingIdentity, client: client),
+                          PlankRelayKeys.pinnedKey(for: relay) != nil else { continue }
+                    if current.learnBluetooth(id, for: relay.drawingIdentity, desktopSessionActive: desktopSessionActive) {
+                        updated = true
+                    }
+                }
+                if updated {
+                    PlankRelayKeys.saveRelayRegistry(current)
+                    registry = current
+                }
+            }
             guard let ticket = try DrawingRegistrationReceipt.pending(for: client).first else { return }
             guard case let .accepted(descriptor) = PlankDrawingHandoffValidator.validateAppLink(
                     ticket.request.handoffURL.absoluteString),

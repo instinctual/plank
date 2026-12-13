@@ -393,7 +393,7 @@ struct AVPRelayView: View {
                       systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 LabeledContent("Drawing preference", value: saved.transport.rawValue.capitalized)
                 if saved.selected {
-                    Text("Vision checks your tablet each time you connect.")
+                    Text("Enable Use Wacom tablet in your bookmark, or choose Connect Wacom from the Pen menu during a session.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     Text("To draw with this relay, select it in PLANK Vision under Settings → Tablet Relay.")

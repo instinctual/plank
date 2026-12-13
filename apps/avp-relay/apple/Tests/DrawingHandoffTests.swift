@@ -565,18 +565,18 @@ enum DrawingHandoffTests {
             fail("a decoded status carries its own validated handoff outcome")
         }
         let setup = SetupCoordinator()
+        let address = RelayAddress(bluetoothIdentifier: UUID(), name: "Relay")
         check(!setup.handoffAction.available, "a fresh coordinator offers nothing")
         // Without the saved relay key the management identity is unconfirmed.
-        setup.acceptTabletStatus(status, relayKey: nil)
+        setup.acceptTabletStatus(status, relayKey: nil, via: address)
         check(!setup.handoffAction.available, "an unconfirmed management identity offers no handoff")
         check(setup.handoffAction.reason == "authorization.required", "unconfirmed reason")
-        setup.acceptTabletStatus(status, relayKey: managementKey)
+        setup.acceptTabletStatus(status, relayKey: managementKey, via: address)
         check(setup.handoffAction.available, "a confirmed ready status offers Vision registration")
 
         setup.registerVision()
         check(setup.visionSetup == .idle && !setup.state.busy, "a status alone cannot authorize a drawing key")
         check(setup.visionRegistration == nil, "a status alone never claims registration")
-        let address = RelayAddress(bluetoothIdentifier: UUID(), name: "Relay")
         check(setup.state.selectRelay(address, trusted: true), "select relay")
         setup.offerVisionRegistration()
         check(setup.automaticRegistration == nil, "a saved key alone does not initiate registration")
@@ -595,7 +595,7 @@ enum DrawingHandoffTests {
         setup.visionRegistration = nil
         setup.offerVisionRegistration()
         let stale = setup.automaticRegistration!
-        setup.acceptTabletStatus(status, relayKey: nil)
+        setup.acceptTabletStatus(status, relayKey: nil, via: address)
         check(!setup.takeRegistrationOffer(stale), "a stale offer cannot outlive the selected identity")
         // A later status without a confirmed identity withdraws the offer, and
         // clearing the status withdraws it too.

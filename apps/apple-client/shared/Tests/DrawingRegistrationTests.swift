@@ -62,6 +62,24 @@ enum DrawingRegistrationTests {
         refused("decode also enforces bounds") { _ = try JSONDecoder().decode(Ticket.self, from: Data(corrupt.utf8)) }
         let saved = DrawingRegistrationReceipt.Saved(identity: identity, transport: .bluetooth, selected: false,
                                                       client: client, requestID: request.requestID)
+        typealias Hint = DrawingRegistrationReceipt.BluetoothHint
+        let peripheral = UUID()
+        let hint = Hint(peripheral, for: saved)!
+        check(try JSONDecoder().decode(Hint.self, from: JSONEncoder().encode(hint)) == hint, "Bluetooth route round trip")
+        check(hint.matches(.init(identity: identity, transport: .network, selected: true,
+                                  client: client, requestID: request.requestID)), "route does not choose a transport")
+        check(!hint.matches(.init(identity: identity, transport: .automatic, selected: true,
+                                   client: client, requestID: nil)), "ignore a route from a different registration")
+        let other = String(repeating: "4", count: 64)
+        check(!hint.matches(.init(identity: other, transport: .automatic, selected: true,
+                                   client: client, requestID: request.requestID)), "wrong relay")
+        check(!hint.matches(.init(identity: identity, transport: .automatic, selected: true,
+                                   client: other, requestID: request.requestID)), "wrong client")
+        check(Hint(UUID(uuidString: "00000000-0000-0000-0000-000000000000")!, for: saved) == nil,
+              "a network address cannot supply a Bluetooth route")
+        refused("a hint cannot enroll a client") {
+            _ = try JSONDecoder().decode(Ticket.self, from: JSONEncoder().encode(hint))
+        }
         let summary = try JSONEncoder().encode(saved)
         check(try JSONDecoder().decode(DrawingRegistrationReceipt.Saved.self, from: summary) == saved,
               "selection and verified receipt survive relaunch")

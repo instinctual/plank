@@ -155,7 +155,7 @@ extension SetupCoordinator {
                                   current.drawingIdentity == target.descriptor.drawingIdentity else {
                                 throw DrawingRegistrationError.wrongRelay
                             }
-                            self.acceptTabletStatus(status, relayKey: key)
+                            self.acceptTabletStatus(status, relayKey: key, via: candidate)
                             guard status.captureBusy != true else {
                                 throw RelaySetupError.rejected(TabletSetupStatus.captureBusyGuidance)
                             }

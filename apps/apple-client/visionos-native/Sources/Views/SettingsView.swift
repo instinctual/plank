@@ -168,7 +168,7 @@ struct SettingsView: View {
                         Text(client.tabletPreflightSummary)
                     }
                     if let relay = relayHandoff.registry.activeRelay, relay.bluetoothIdentifier == nil {
-                        Text("To add Bluetooth drawing, select this relay over Bluetooth in AVP Relay, then choose PLANK → Connection Details → Verify Again.")
+                        Text("To add Bluetooth drawing, select this relay over Bluetooth in PLANK AVP Relay.")
                     }
                     Text("The workstation connection still uses the headset’s network. Discovery, tablet setup and connection tests are in Relay Setup.")
                 }

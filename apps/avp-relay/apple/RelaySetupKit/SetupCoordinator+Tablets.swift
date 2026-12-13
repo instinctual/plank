@@ -35,7 +35,7 @@ extension SetupCoordinator {
                     }, onStatus: { [weak self] status in
                         guard let self, self.state.operation == id else { return }
                         let saved = try? self.keys.relayKey(address)
-                        self.acceptTabletStatus(status, relayKey: saved)
+                        self.acceptTabletStatus(status, relayKey: saved, via: address)
                         self.recordSetupConnection(address)
                         if let saved {
                             self.rememberNetworkRoutes(status, address: address, relayKey: saved)
@@ -132,7 +132,7 @@ extension SetupCoordinator {
                 try Task.checkCancellation()
                 guard self.state.operation == id else { return }
                 self.state.useAddress(address, operation: id)
-                self.acceptTabletStatus(status, relayKey: relayKey)
+                self.acceptTabletStatus(status, relayKey: relayKey, via: address)
                 self.recordSetupConnection(address)
                 self.rememberNetworkRoutes(status, address: address, relayKey: relayKey)
                 if status.headsetAuthorized != true {
@@ -194,7 +194,7 @@ extension SetupCoordinator {
                     privateKey: self.keys.clientKey(), relayKey: relayKey,
                     onStatus: { [weak self] candidate, status in
                         guard let self, self.state.operation == id else { throw CancellationError() }
-                        self.acceptTabletStatus(status, relayKey: relayKey)
+                        self.acceptTabletStatus(status, relayKey: relayKey, via: candidate)
                         self.recordSetupConnection(candidate)
                         self.rememberNetworkRoutes(status, address: candidate, relayKey: relayKey)
                         self.state.updateTabletAvailability(status.canStartReadings, operation: id)

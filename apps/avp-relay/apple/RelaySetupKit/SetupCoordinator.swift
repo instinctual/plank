@@ -85,7 +85,7 @@ public final class SetupCoordinator: ObservableObject {
     /// `managementIdentity` the drawing descriptor carries. Identities never substitute
     /// for one another, so this is kept separate from the drawing identity the
     /// descriptor names (contract §10.3).
-    func acceptTabletStatus(_ status: TabletSetupStatus, relayKey: Data? = nil) {
+    func acceptTabletStatus(_ status: TabletSetupStatus, relayKey: Data?, via address: RelayAddress) {
         let previous = drawingIdentity
         tabletStatus = status
         handoffManagementIdentity = status.headsetAuthorized == true && status.enrollmentIdentity != nil
@@ -94,6 +94,17 @@ public final class SetupCoordinator: ObservableObject {
             visionSetup = .idle
             automaticRegistration = nil
             refreshVisionRegistration()
+        }
+        // Only a verified management exchange on this peripheral can supply
+        // a hint. A matching name or a nearby advertisement proves nothing.
+        if address.linkType == 1, let identity = drawingIdentity,
+           case let .handoffReady(descriptor) = status.drawingHandoff,
+           descriptor.bluetoothAvailable {
+            do {
+                try DrawingRegistrationReceipt.shareBluetooth(address.bluetoothIdentifier, for: identity)
+            } catch {
+                visionSetup = .failed("Couldn’t share the Bluetooth connection. Open PLANK Vision and try again.")
+            }
         }
     }
 

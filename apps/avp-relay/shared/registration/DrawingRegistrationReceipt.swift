@@ -155,6 +155,47 @@ public enum DrawingRegistrationReceipt {
         try save(status, account: "saved-v1-" + status.identity)
     }
 
+    /// Setup can learn a new adapter after Vision has already been approved.
+    /// This hint carries no grant. It belongs to one existing registration,
+    /// independently of the user's current transport and picker choices.
+    struct BluetoothHint: Codable, Equatable, Sendable {
+        let identity: String
+        let client: String
+        let requestID: String?
+        let peripheral: UUID
+
+        init?(_ peripheral: UUID, for registration: Saved) {
+            guard let client = registration.client,
+                  PlankDrawingHandoffContract.isCanonicalIdentity(client),
+                  PlankDrawingHandoffContract.isCanonicalIdentity(registration.identity),
+                  registration.identity != client,
+                  peripheral.uuidString != "00000000-0000-0000-0000-000000000000" else { return nil }
+            self.identity = registration.identity
+            self.client = client
+            self.requestID = registration.requestID
+            self.peripheral = peripheral
+        }
+
+        func matches(_ registration: Saved) -> Bool {
+            self == BluetoothHint(peripheral, for: registration)
+        }
+    }
+
+    public static func shareBluetooth(_ peripheral: UUID, for identity: String) throws {
+        guard let registration = saved(for: identity),
+              let hint = BluetoothHint(peripheral, for: registration) else { return }
+        let account = "bluetooth-v1-" + identity
+        let previous: BluetoothHint? = load(account: account)
+        if previous != hint { try save(hint, account: account) }
+    }
+
+    public static func bluetoothIdentifier(for identity: String, client: String) -> UUID? {
+        guard let hint: BluetoothHint = load(account: "bluetooth-v1-" + identity),
+              hint.client == client, let registration = saved(for: identity),
+              hint.matches(registration) else { return nil }
+        return hint.peripheral
+    }
+
     private static func load<T: Decodable>(account: String, limit: Int = 1024) -> T? {
         guard var q = try? query(account: account) else { return nil }
         q[kSecReturnData as String] = true
