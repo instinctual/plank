@@ -560,11 +560,28 @@ alone run policy checks. [Shared source](apps/avp-relay/shared/) ·
 See the [current package catalog](#current-desktop-packages) for both installers.
 The older packages below remain available for comparison.
 
-The [1.7.2 Mac Host](https://github.com/instinctual/plank/actions/runs/49022899542/artifacts/16638032006)
-was built from `d0db48d1115314a2e4f3d00499f94a47c538a166` on `main`.
-Signing, notarization, stapling and Gatekeeper passed. The downloaded PKG
-matched the runner checksum and the arm64, 26.7 minimum and restart metadata.
-It includes session recovery. Installation and headset testing remain open.
+For the [PR #47](https://github.com/instinctual/plank/pull/47) playback comparison,
+use the [signed Mac Host](https://github.com/instinctual/plank/actions/runs/49061915402/artifacts/16653589655)
+from `43317411bf2b0f098c299442f184eafdde9f043f` on `main`. The
+[signing run](https://github.com/instinctual/plank/actions/runs/49061915402)
+used SDK 27.0 and Rust 1.99.1 with the 13 external revisions listed above.
+The 98 transport tests, encrypted loopbacks, package checks, notarization,
+stapling and Gatekeeper passed. The downloaded arm64 executable targets
+macOS 26.7 and contains the three new sender timing fields.
+
+Both installers have the same name and version. The comparison PKG is
+`artifacts/packages/runs/49061915402/releases/1.7.2/macos/plank-host_1.7.2_arm64.pkg`
+(6,646,395 bytes, SHA-256 `1745b2c42922e0f4d791e3a4b4270005587789f70b3189d7a00c596150e957f4`).
+The [rollback PKG](https://github.com/instinctual/plank/actions/runs/49022899542/artifacts/16638032006)
+from `d0db48d1115314a2e4f3d00499f94a47c538a166` remains in the
+[shared build catalog](#shared-build-catalog). No Host was updated.
+
+Chris owns the 26.7 playback comparison. Match consecutive frame IDs at
+the same playback settings and compare [sender intervals](protocol/plank-transport/README.md)
+with receive and presentation intervals. Installed checks on 26.7 and 27
+and the dedicated Mac performance test remain open. The first local Linux
+loopback timed out on a large frame. The comparison passed on both the PR
+and its base. Strict Clippy reported the same three rustls deprecations on both.
 
 The earlier signed Apple Silicon pair used SDK 27 or newer for macOS 26.7+
 at [`934352c29`](https://github.com/instinctual/plank/commit/934352c29d9a5596b80a5eb74c14cf4045ce3be3).
