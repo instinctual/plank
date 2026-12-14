@@ -25,6 +25,13 @@ credentials or the system fills each field separately, select **Sign In**
 or press Return in the password field. A successful sign-in opens the desktop.
 Switching bookmarks during sign-in cancels that request.
 
+If another client has the workstation open, sign in as the same user.
+In the desktop window, choose **Take Over** to disconnect the previous
+client and continue working, or **Cancel** to leave it connected.
+The prompt expires after two minutes. If the Mac session changes while
+you are deciding, connect again to confirm the new session. An automatic
+reconnect never transfers another client's session.
+
 While the session is active, **Disconnect** replaces **Connect**.
 Choose **Show Desktop** at the top right to bring the existing session
 back into view. These controls belong to the bookmark that opened it.

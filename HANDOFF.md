@@ -1,6 +1,7 @@
 # PLANK handoff
 
-All PLANK applications on `main` share **1.7.13** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications on `dev-native-takeover` share **1.7.14** from
+[packaging/VERSION](packaging/VERSION). The current `main` version is 1.7.13.
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -12,12 +13,13 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 | Channel | Verified state on December 13, 2026 |
 | --- | --- |
+| Native clients | [1.7.14 session takeover](#native-session-takeover) · Dev testing only |
 | Linux relay | [1.7.13 live previews](#live-usb-tests) · installed on the test relay |
 | Last desktop packages | [1.7.9](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
 | Internal TestFlight | [1.7.10](#internal-testflight-1710) · Vision 132.1 and Relay Setup 89.1 |
 | External TestFlight | [1.7.5](#external-testflight-175) · Both builds awaiting Apple review |
-| Local development | Relay Dev 1.7.13 (26) and Vision Dev 1.7.11 (23) |
+| Local development | Relay Dev 1.7.13 (26) and Vision Dev 1.7.14 (24) |
 
 The [plain-text history](CHANGELOG.txt) was added after the 1.7.8 tag.
 It includes all 19 PLANK release tags, the first internal release and the
@@ -27,6 +29,49 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+
+### Native session takeover
+
+The [Vision connection guide](apps/apple-client/visionos-native/README.md#connecting)
+covers the shared prompt. Work started from `83715ec644d50e1ee8eb1d7420009b5b9c0f1f85`.
+Source `345249051acc5b105f9e78f0cdb8926537f9052e` adds **Take Over**
+and **Cancel** in Vision, the iPad pilot and the native Mac pilot.
+The original report involved a macOS Host. Both Host protocols already
+support this feature. No Host upgrade is needed for a supported Host.
+
+The native HTTPS fixtures passed against isolated Mac and Linux responses.
+They checked the stream ID on Mac, negotiated feature and exact launch
+conflict on Linux, cancellation, timeout, stale approvals, a change of
+Host key and repeated conflicts. A recovery attempt has no approval
+callback. Selecting a saved login does not authorize takeover.
+
+Vision Dev 1.7.14 (24) was signed, installed and verified on the paired
+headset. TestFlight delivery remains paused. The existing Relay Dev and
+Linux relay support this test unchanged.
+
+All six push workflows passed. [Native 137.1](https://github.com/instinctual/plank/actions/runs/49235971690)
+verified Vision, the iPad pilot and the native Mac pilot.
+[Setup 96.1](https://github.com/instinctual/plank/actions/runs/49235971486)
+and [both Linux relay packages](https://github.com/instinctual/plank/actions/runs/49235971528)
+passed the shared version checks. The 12 external revisions match the
+[shared catalog](#shared-build-catalog). Check `SHA256SUMS` in both
+`artifacts/packages/candidates/1.7.14-dev-native-takeover/` and
+`artifacts/qualification/1.7.14-dev-native-takeover/`.
+
+| Product | Build or architecture | SHA-256 |
+| --- | --- | --- |
+| Vision, unsigned | 137.1 | `82d312c7632c209f79088b33bca5f2513e0ea3273822b2cf3c703645cf121df9` |
+| iPad, unsigned | 137.1 | `145300ef35acfa8aa7962c5729679cfaff6f6addaa8fa09f3c2394c6b5c71747` |
+| Native Mac pilot, unsigned | 137.1 | `f4f9896ff096b8e92875a7f3e91bde6462e8027ba0c77487a0f1532daa9458f0` |
+| Relay Setup, unsigned | 96.1 | `5bbe39104656a89c39f091fb867c2b65b2a73e77d72637b7ff685bfc2faff0dc` |
+| Debian 13 relay | arm64 | `78f5f332ebd016cc5cca0a2ac4aeb3b5abf2339e0ef46c204a416bddbd8562e5` |
+| Ubuntu 26.04 relay | amd64 | `ad3823ee79886a7b99985f22e76d38600135c82bf53eb4d17bfc152a9da31221` |
+
+**Pending live check** · Keep a desktop open on a second client. Use the same
+account to connect from Vision Dev and cancel. The other client must keep
+streaming. Sign in again, confirm the transfer and check the original
+desktop and apps. The displaced client should report the transfer and
+stay disconnected. Repeat independently on Linux.
 
 ### Live USB tests
 
