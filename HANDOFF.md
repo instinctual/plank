@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All PLANK applications share **1.7.8** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications share **1.7.9** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 

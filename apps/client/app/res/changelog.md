@@ -1,3 +1,14 @@
+## 1.7.9 — Workstation bookmarks
+
+### Client
+
+- On Ubuntu, macOS and PLANK Vision, use Add Bookmark to enter a workstation's hostname or IP address. The Client checks saved bookmarks directly and no longer searches the local network for workstations.
+- PLANK Vision still finds nearby tablet relays.
+
+### Host
+
+- The Linux Host no longer advertises itself on the local network. The discovery section has been removed from the default host.conf.
+
 ## 1.7.8 — Wake PC
 
 ### Client
