@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All PLANK applications on `dev-relay-auto-input` share **1.7.13** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications on `main` share **1.7.13** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -30,8 +30,10 @@ before publishing. The 1.7.8 downloads and signed checksums are unchanged.
 
 ### Live USB tests
 
-Use the two Dev apps during this iteration. The operator paused TestFlight
-delivery. The installed ARM64 relay and Relay Dev share version 1.7.13.
+`main` fast-forwarded to `22368293588cb0d205ebd85488dee6d64b8859cb`
+from `dev-relay-auto-input`. Only the handoff notes changed after the
+verified build 26 source. Use the two Dev apps during this iteration.
+TestFlight delivery is paused. The installed ARM64 relay and Relay Dev share version 1.7.13.
 The [relay handoff](apps/avp-relay/HANDOFF.md#live-device-previews-in-1713)
 covers hardware results and remaining checks.
 
