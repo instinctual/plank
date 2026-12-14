@@ -68,9 +68,12 @@ With the toolbar pinned and statistics expanded, the five-minute Ubuntu
 retest recorded 130 queue drops in 17,948 frames (0.72%). The matched
 1.8.1 setup recorded 0.58%. The new layout eliminated repeated draws in
 the trace, but skips still exceeded 0.25%. The earlier 0.23% result was
-with the toolbar unpinned. See the [pinned comparison](docs/development/investigations/qt-presentation-timing.md#pinned-toolbar-and-expanded-statistics)
-for timing differences. Next, compare frame arrival and Qt scene sync
-at similar Host processing times. Capture-to-copy varied from 2.64 to
+with expanded statistics and the toolbar hidden. With both hidden, the
+same session had 56 drops in 17,887 decoded frames (0.31%). All 11 matched
+repeats had fewer drops than with both visible. Host processing time
+varied considerably. See the [hidden comparison](docs/development/investigations/qt-presentation-timing.md#both-overlays-hidden-on-182).
+Next, compare frame arrival and Qt scene sync at similar Host processing
+times with short alternating overlay windows. Capture-to-copy varied from 2.64 to
 8.25 ms on average between runs. NVENC through send submission stayed
 near 5.2 ms. Keep the Host and display timing tests separate from the
 panel regression check.

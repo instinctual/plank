@@ -96,6 +96,28 @@ mean Host processing fell from 9.30 to 7.91 ms. The layout change removed
 the observed redraws. This comparison did not demonstrate fewer dropped
 frames. Varying Host timing makes it hard to isolate the remaining cause.
 
+## Both overlays hidden on 1.8.2
+
+The five-minute follow-up used the same live connection and repeating
+footage. The pin setting was off. There were no visibility changes,
+toolbar or statistics notifications, layout passes or repeated draws.
+The Client counted 56 queue drops in 17,887 decoded frames (0.31%),
+59.79 presented fps and no receive overflows. The independent trace
+captured 53 skips, all when a second frame arrived at the video item
+before Qt synchronized the scene.
+
+Six network frames went missing in one reporting interval. There was
+one queue drop in that interval. Excluding it and the two seconds on
+either side left 52 queue drops (0.30%). The full result includes it.
+
+Compared with the pinned toolbar and expanded panel on 1.8.2, all 11
+bitrate-aligned repeats had fewer skips with both overlays hidden.
+The mean Host processing times were 8.48 ms with both visible and
+10.94 ms with both hidden. Only four hidden-pass reports were in the
+7–10.1 ms range covering the visible pass. Alternate overlay states
+over short intervals to reduce the effect of that timing variation
+before attributing the difference to either overlay.
+
 ## Capture to swap submission
 
 The Linux Host places a capture timestamp in the 90 kHz media clock and
