@@ -2,12 +2,7 @@
 set(PLANK_APPLE_SHARED "${CMAKE_CURRENT_LIST_DIR}")
 include("${CMAKE_CURRENT_LIST_DIR}/../../avp-relay/shared/registration/Sources.cmake")
 
-set(PLANK_APPLE_UIKIT_SOURCES
-    "${PLANK_APPLE_SHARED}/Input/PlankKeyboardMapping.swift"
-)
-
 set(PLANK_APPLE_HEADSET_SOURCES
-    "${PLANK_APPLE_SHARED}/Input/PlankMouseCapture.swift"
     "${PLANK_APPLE_SHARED}/Session/PlankSessionFocus.swift"
     "${PLANK_APPLE_SHARED}/Video/PlankDesktopCanvas.swift"
 )
@@ -30,6 +25,9 @@ set(PLANK_APPLE_PENCIL_RECEIVER_SOURCES
 )
 
 set(PLANK_APPLE_CORE_SOURCES
+    "${PLANK_APPLE_SHARED}/Input/PlankKeyboardMapping.swift"
+    "${PLANK_APPLE_SHARED}/Input/PlankMouseCapture.swift"
+    "${PLANK_APPLE_SHARED}/Input/PlankRelayInput.swift"
     "${PLANK_APPLE_SHARED}/Audio/PlankAudioFormat.swift"
     "${PLANK_APPLE_SHARED}/Audio/PlankAudioLevel.swift"
     "${PLANK_APPLE_SHARED}/Audio/PlankAudioOutput.swift"
@@ -87,6 +85,7 @@ set(PLANK_APPLE_DRAWING_SOURCES
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayDiscovery.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayEnrollment.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayLiveLink.swift"
+    "${PLANK_APPLE_SHARED}/Relay/PlankRelayHub.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayPairing.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankRelayWriteQueue.swift"
     "${PLANK_APPLE_SHARED}/Relay/PlankTabletAvailability.swift"

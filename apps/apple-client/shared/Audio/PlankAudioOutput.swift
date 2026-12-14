@@ -23,6 +23,38 @@ final class PlankAudioOutput: @unchecked Sendable {
     private var configurationObserver: NSObjectProtocol?
     private var ring: PlankAudioRingHandle?
     private var sceneActive = true
+#if os(visionOS)
+    private var sessions: [UUID: PlankAudioRingHandle] = [:]
+    private var selected: UUID?
+
+    func focus(_ id: UUID, active: Bool) {
+        queue.async { [self] in
+            if active {
+                guard selected != id else { return }
+                selected = id
+            } else {
+                guard selected == id else { return }
+                selected = nil
+            }
+            switchOutput(to: selected.flatMap { sessions[$0] })
+        }
+    }
+
+    private func switchOutput(to next: PlankAudioRingHandle?) {
+        guard ring !== next else { return }
+        if let ring {
+            plank_audio_ring_request_flush(ring.pointer)
+            tearDownEngine(deactivate: next == nil)
+        }
+        ring = next
+        lastError = nil
+        if let next {
+            // Discard everything decoded while another desktop owned playback.
+            plank_audio_ring_request_flush(next.pointer)
+            startIfPossible()
+        }
+    }
+#endif
     private var interrupted = false
     private var volume = PlankAudioPreferences.volume()
     private var muted = PlankAudioPreferences.muted()
@@ -66,12 +98,17 @@ final class PlankAudioOutput: @unchecked Sendable {
     }
 
     /// Starts playback of a new session's queue, replacing any previous one.
-    func begin(_ ring: PlankAudioRingHandle) {
+    func begin(_ ring: PlankAudioRingHandle, owner: UUID) {
         queue.sync {
+#if os(visionOS)
+            sessions[owner] = ring
+            if selected == owner { switchOutput(to: ring) }
+#else
             if self.ring != nil { tearDownEngine(deactivate: false) }
             self.ring = ring
             interrupted = false
             startIfPossible()
+#endif
         }
     }
 
@@ -79,6 +116,9 @@ final class PlankAudioOutput: @unchecked Sendable {
     /// session never stops a newer one.
     func end(_ ring: PlankAudioRingHandle) {
         queue.sync {
+#if os(visionOS)
+            sessions = sessions.filter { $0.value !== ring }
+#endif
             guard self.ring === ring else { return }
             plank_audio_ring_request_flush(ring.pointer)
             tearDownEngine(deactivate: true)

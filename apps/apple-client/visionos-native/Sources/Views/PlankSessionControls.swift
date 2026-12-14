@@ -147,7 +147,7 @@ struct PlankSessionControls: View {
             PlankPerformanceReadings(reading: reading)
             Button {
                 if toolbar.openPerformanceWindow(sessionActive: client.hasActiveDesktopSession) {
-                    openWindow(id: PlankSessionToolbar.performanceWindowID)
+                    openWindow(id: PlankSessionToolbar.performanceWindowID, value: host.id)
                 }
             } label: {
                 Label("Open in Window", systemImage: "macwindow.on.rectangle")
@@ -252,6 +252,10 @@ struct PlankSessionControls: View {
 
     @ViewBuilder private var tablet: some View {
 #if PLANK_TABLET_RELAY
+        if !client.usbInputStatus.isEmpty {
+            Text(client.usbInputStatus).font(.callout)
+            Divider()
+        }
         LabeledContent("Wacom tablet", value: client.tabletStatusTitle)
         if let transport = client.tabletRelayTransport {
             LabeledContent("Connection", value: transport)
@@ -340,6 +344,7 @@ struct PlankPerformanceWindow: View {
     @ObservedObject var client: PlankCoreClient
     @ObservedObject var metrics: PlankToolbarMetrics
     let controlWindows: PlankSessionControlWindows
+    let bookmarkID: UUID
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.scenePhase) private var scenePhase
 
@@ -363,7 +368,7 @@ struct PlankPerformanceWindow: View {
             }
         }
         .onChange(of: client.hasActiveDesktopSession, initial: true) { _, active in
-            if !active { dismissWindow(id: PlankSessionToolbar.performanceWindowID) }
+            if !active { dismissWindow(id: PlankSessionToolbar.performanceWindowID, value: bookmarkID) }
         }
     }
 }

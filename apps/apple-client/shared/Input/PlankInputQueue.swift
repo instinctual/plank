@@ -22,6 +22,7 @@ enum PlankInputEvent: Sendable {
 }
 
 final class PlankInputQueue: @unchecked Sendable {
+    let audioID = UUID()
     private let lock = NSLock()
     // A session-local request. Only the video worker touches its endpoint.
     private var pictureRequested = false
@@ -78,6 +79,32 @@ final class PlankInputQueue: @unchecked Sendable {
         _ = enqueue(event, accessory: false)
     }
 
+    // Local and relayed physical devices can hold the same control. Only
+    // the last owner releases it. Accessed under the queue lock.
+    private var keys: [UInt16: UInt8] = [:]
+    private var buttons: [UInt8: UInt8] = [:]
+    private var inputEnabled = true
+
+    func appendUSB(_ event: PlankInputEvent) {
+        _ = enqueue(event, accessory: false, usb: true)
+    }
+
+    func setDesktopInput(_ enabled: Bool) {
+        lock.lock()
+        guard !stopped, enabled != inputEnabled else { lock.unlock(); return }
+        inputEnabled = enabled
+        guard !enabled else { lock.unlock(); return }
+        let wake = events.isEmpty
+        for button in buttons.keys.sorted() { events.append(.button(number: button, pressed: false)) }
+        for code in keys.keys.sorted() { events.append(.key(code: code, pressed: false, modifiers: 0)) }
+        buttons.removeAll()
+        keys.removeAll()
+        let notify = wake && !events.isEmpty
+        if notify { oldestEnqueueTime = DispatchTime.now().uptimeNanoseconds }
+        lock.unlock()
+        if notify { wakeupContinuation.yield(()) }
+    }
+
     // Rejection is handled by the producer, before accepting more reports
     // from that generation. No arbitrary raw report can be coalesced.
     func offerRelayFrame(_ frame: Data) -> Bool {
@@ -85,9 +112,38 @@ final class PlankInputQueue: @unchecked Sendable {
     }
 
     private func enqueue(_ event: PlankInputEvent, accessory: Bool,
-                         observeSource: Bool = true) -> Bool {
+                         observeSource: Bool = true, usb: Bool = false) -> Bool {
         lock.lock()
         guard !stopped else { lock.unlock(); return false }
+        var event = event
+        if case .rawHid = event {
+            // Raw control and terminal contact release still cross a focus barrier.
+        } else if !inputEnabled {
+            lock.unlock()
+            return true
+        }
+        let source: UInt8 = usb ? 2 : 1
+        switch event {
+        case let .key(code, down, flags):
+            let old = keys[code] ?? 0
+            let next = down ? old | source : old & ~source
+            keys[code] = next == 0 ? nil : next
+            if down ? old != 0 && old & source == 0 : next != 0 {
+                lock.unlock()
+                return true
+            }
+            let combined = keys.keys.reduce(flags) { $0 | PlankControlKeyCatalog.modifierMask($1) }
+            event = .key(code: code, pressed: down, modifiers: combined)
+        case let .button(number, down):
+            let old = buttons[number] ?? 0
+            let next = down ? old | source : old & ~source
+            buttons[number] = next == 0 ? nil : next
+            if down ? old != 0 : next != 0 {
+                lock.unlock()
+                return true
+            }
+        default: break
+        }
         let bytes: Int
         switch event {
         case .text(let data), .rawHid(let data): bytes = data.count

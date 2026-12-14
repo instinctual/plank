@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HostDetailView: View {
+    @EnvironmentObject private var sessions: PlankVisionSessions
     let host: HostBookmark
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
@@ -23,7 +24,7 @@ struct HostDetailView: View {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if session == .currentDesktop {
                     Button("Show Desktop", systemImage: "macwindow.on.rectangle") {
-                        openWindow(id: "plank-desktop")
+                        showDesktop()
                     }
                     .labelStyle(.titleAndIcon)
                 }
@@ -104,8 +105,18 @@ struct HostDetailView: View {
             .controlSize(.large)
             .buttonStyle(.bordered)
         case .noDesktop:
-            connectionControls
-            PlankWakeButton(host: host)
+            if let other = store.hosts.first(where: {
+                $0.id != host.id && $0.endpoint == host.endpoint && sessions.live.contains($0.id)
+            }) {
+                Text("Already connected using “\(other.name)”.")
+                primaryButton("Show Desktop", systemImage: "macwindow.on.rectangle") {
+                    sessions.activate(other.id)
+                    openWindow(id: "plank-desktop", value: other.id)
+                }
+            } else {
+                connectionControls
+                PlankWakeButton(host: host)
+            }
         }
     }
 
@@ -131,7 +142,7 @@ struct HostDetailView: View {
                 if client.canResumeDesktop(for: host) {
                     primaryButton("Retry Session", systemImage: "arrow.clockwise") {
                         client.resumeDesktop(for: host)
-                        if session == .currentDesktop { openWindow(id: "plank-desktop") }
+                        if session == .currentDesktop { showDesktop() }
                     }
                 } else {
                     primaryButton("Try Again", systemImage: "arrow.clockwise", action: connect)
@@ -177,6 +188,11 @@ struct HostDetailView: View {
         .tint(.blue)
     }
 
+    private func showDesktop() {
+        sessions.activate(host.id)
+        openWindow(id: "plank-desktop", value: host.id)
+    }
+
     private func connect() {
         Task { await client.connect(to: host) }
     }
@@ -191,7 +207,7 @@ struct HostDetailView: View {
             await client.signInAndStart(username: suppliedUsername, password: suppliedPassword, for: host,
                                         store: store, stillSelected: { client.matchesDestination(host) }) {
                 username = ""
-                openWindow(id: "plank-desktop")
+                showDesktop()
             }
         }
     }

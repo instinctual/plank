@@ -20,6 +20,8 @@ struct RemoteDesktopView: View {
     @State private var toolbar = PlankSessionToolbar()
     @State private var toolbarFocusGeneration = 0
     private var showingSessionControls: Bool { toolbar.panel != nil || adjustment.isAdjusting }
+    @EnvironmentObject private var sessions: PlankVisionSessions
+    private var ownsInput: Bool { sessions.selected == host.id }
     @EnvironmentObject private var controlWindows: PlankSessionControlWindows
     @StateObject private var mouseCapture = PlankMouseCaptureRequest()
     @AppStorage(PlankMouseSensitivity.storageKey) private var mouseSensitivity = PlankMouseSensitivity.defaultValue
@@ -38,7 +40,14 @@ struct RemoteDesktopView: View {
                     .allowsHitTesting(false)
             }
 
-            keyboardSurface
+            if ownsInput {
+                keyboardSurface
+            } else if !client.waitingForWorkstation {
+                // Activation is local. Never turn a selection pinch into a Host click.
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture { sessions.activate(host.id) }
+                    .accessibilityLabel("Control \(host.name)")
+            }
 
             if client.waitingForWorkstation {
                 VStack(spacing: 12) {
@@ -54,7 +63,7 @@ struct RemoteDesktopView: View {
             }
 
 #if PLANK_TABLET_RELAY
-            tabletWaitOverlay
+            if ownsInput { tabletWaitOverlay }
 #endif
         }
         .ignoresSafeArea()
@@ -67,16 +76,19 @@ struct RemoteDesktopView: View {
             toolbar.restore(pinned: toolbarPinned)
             mouseCapture.beginDesktop()
             applyAudioVolume()
-            PlankAudioOutput.shared.setSceneActive(scenePhase != .background)
             PlankTimingCapture.shared.setEnabled(timingCapture)
-            client.setTabletActive(scenePhase == .active)
-            requestKeyboardFocus()
+            handleScenePhase(scenePhase)
+        }
+        .onChange(of: ownsInput) { _, owns in
+            if !owns { toolbar.restore(pinned: toolbarPinned) }
+            handleScenePhase(scenePhase)
         }
         .onChange(of: showingSessionControls) { _, shown in
             NSLog("PLANK session controls: %@", shown ? "opened" : "closed")
             if shown { mouseReleaseGeneration &+= 1 }
             else { requestKeyboardFocus() }
         }
+        .onChange(of: mouseSensitivity) { _, _ in client.refreshRelayCanvas() }
         .onChange(of: audioVolume) { _, _ in applyAudioVolume() }
         .onChange(of: audioMuted) { _, _ in applyAudioVolume() }
         .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }
@@ -92,6 +104,7 @@ struct RemoteDesktopView: View {
         }
 #endif
         .onDisappear {
+            client.setTabletActive(false)
             mouseCapture.endDesktop()
         }
     }
@@ -100,7 +113,7 @@ struct RemoteDesktopView: View {
             GeometryReader { proxy in
                 ZStack {
                     VideoSurface(client: client)
-                    if let frame = client.frameDimensions {
+                    if ownsInput, let frame = client.frameDimensions {
                         RemoteInputSurface(
                             releaseGeneration: mouseReleaseGeneration,
                             trackingGeneration: mouseTrackingGeneration,
@@ -134,7 +147,7 @@ struct RemoteDesktopView: View {
                                 // window without a SwiftUI scene-phase change.
                                 // PLANK's own session controls keep the tablet.
                                 if let active = effects.tabletActive {
-                                    client.setTabletActive(active)
+                                    client.setTabletActive(active && ownsInput && scenePhase == .active)
                                 }
                                 if effects.releaseMouse { mouseReleaseGeneration &+= 1 }
                                 if effects.reacquireDesktop { requestKeyboardFocus() }
@@ -226,29 +239,25 @@ struct RemoteDesktopView: View {
 #endif
 
     private func handleScenePhase(_ phase: ScenePhase) {
-            // Audio follows visibility, not focus: looking at another window
-            // keeps the stream audible.
-            PlankAudioOutput.shared.setSceneActive(phase != .background)
-            if phase == .active {
-                client.setTabletActive(true)
-                mouseTrackingGeneration &+= 1
-                requestKeyboardFocus()
-            } else {
-                mouseReleaseGeneration &+= 1
-                // An ornament can move keyboard focus to its own UIWindow
-                // without moving away from this session. The input coordinator
-                // evaluates the registered window instead of treating every
-                // inactive notification as a departure.
-                if phase == .background {
-                    toolbar.restore(pinned: toolbarPinned)
-                    client.setTabletActive(false)
-                }
-            }
+        if phase == .active && ownsInput && UIApplication.shared.isProtectedDataAvailable {
+            client.setTabletActive(true)
+            mouseTrackingGeneration &+= 1
+            requestKeyboardFocus()
+        } else {
+            mouseReleaseGeneration &+= 1
+            client.setTabletActive(false)
+            if phase == .background { toolbar.restore(pinned: toolbarPinned) }
+        }
     }
 
     private var sessionControlsOrnament: some View {
         Group {
-            if adjustment.isAdjusting {
+            if !ownsInput {
+                Button("Control \(host.name)", systemImage: "cursorarrow.click") {
+                    sessions.activate(host.id)
+                }
+                .glassBackgroundEffect(in: Capsule())
+            } else if adjustment.isAdjusting {
                 HStack(spacing: 16) {
                     if adjustment == .moveOnly {
                         Text("Drag the bar to move. Resizing is unavailable.")

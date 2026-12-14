@@ -34,9 +34,18 @@ struct PlankBookmarkFields: View {
         }
 #endif
 #if PLANK_TABLET_RELAY
+        Text("Relay Devices").font(.headline)
         Toggle("Use Wacom tablet", isOn: $draft.host.useWacomRelay)
             .accessibilityHint("Connect the selected tablet relay when opening this bookmark.")
             .accessibilityIdentifier("plank.bookmark.useWacomRelay")
+        Toggle("USB Keyboard", isOn: $draft.host.useRelayKeyboard)
+            .accessibilityIdentifier("plank.bookmark.useRelayKeyboard")
+        Toggle("USB Mouse", isOn: $draft.host.useRelayMouse)
+            .accessibilityIdentifier("plank.bookmark.useRelayMouse")
+        if draft.host.usbInputMask != 0 {
+            Text("Allow the device in AVP Relay → Devices. Input goes to the active desktop only.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
 #endif
     }
 }

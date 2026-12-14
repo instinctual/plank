@@ -2,7 +2,8 @@ import SwiftUI
 
 struct HostBrowserView: View {
     @ObservedObject var store: HostStore
-    @ObservedObject var client: PlankCoreClient
+    @ObservedObject var sessions: PlankVisionSessions
+    private var client: PlankCoreClient { selection.map { sessions.client($0) } ?? sessions.idle }
     @State private var selection: HostBookmark.ID?
     @State private var showingAddHost = false
     @State private var editingHost: HostBookmark?
@@ -33,9 +34,11 @@ struct HostBrowserView: View {
                     } else {
                         ForEach(store.hosts) { host in
                             PlankBookmarkRow(host: host)
+                                .badge(sessions.live.contains(host.id) ? Text("Live") : nil)
                                 .tag(host.id)
                                 .contextMenu {
                                     PlankBookmarkActions(host: host, menu: true) { editingHost = host }
+                                        .environmentObject(sessions.client(host.id))
                                 }
                         }
                     }
@@ -68,19 +71,25 @@ struct HostBrowserView: View {
                 )
             }
         }
-        .plankBookmarkBrowser(store: store, client: client, selection: $selection)
+        .plankBookmarkBrowser(store: store, client: client, selection: $selection,
+                              owner: { sessions.client($0.id) })
+        .onChange(of: selection) { old, _ in
+            if let host = store.hosts.first(where: { $0.id == old }) {
+                sessions.client(host.id).cancelPendingSignIn(for: host)
+            }
+        }
         .plankHostIdentity(client, selection: selectedHost)
         .sheet(isPresented: $showingAddHost) {
             AddHostView(store: store, client: client)
                 .plankSettingsSheet()
         }
         .sheet(item: $editingHost) { host in
-            AddHostView(store: store, client: client, host: host)
+            AddHostView(store: store, client: sessions.client(host.id), host: host)
                 .plankSettingsSheet()
         }
         .sheet(isPresented: $showingSettings) {
             NavigationStack {
-                SettingsView(client: client)
+                SettingsView(client: sessions.selected.map { sessions.client($0) } ?? client)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { showingSettings = false }

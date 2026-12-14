@@ -95,7 +95,7 @@ final class PlankAudioReceiver: @unchecked Sendable {
 
     deinit { plank_audio_decoder_destroy(decoder) }
 
-    func start() {
+    func start(owner: UUID) {
         lock.lock()
         guard !started, !stopping else {
             lock.unlock()
@@ -103,7 +103,7 @@ final class PlankAudioReceiver: @unchecked Sendable {
         }
         started = true
         lock.unlock()
-        output.begin(ring)
+        output.begin(ring, owner: owner)
         let thread = Thread { [self] in
             run()
             finished.signal()

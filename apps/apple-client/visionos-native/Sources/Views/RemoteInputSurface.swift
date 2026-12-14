@@ -202,6 +202,9 @@ struct RemoteInputSurface: UIViewControllerRepresentable {
         private var rawCount = 0
         private var absoluteCount = 0
         private var mouseObservers: [NSObjectProtocol] = []
+        // GameController provides one set of callbacks per physical mouse.
+        // A retiring window must never clear its successor's handlers.
+        private static weak var trackingOwner: Coordinator?
         private var trackedMice: [GCMouse] = []
         private var mouseGeneration = 0
         private var sawPhysicalMouseMotion = false
@@ -232,6 +235,8 @@ struct RemoteInputSurface: UIViewControllerRepresentable {
         }
 
         func beginMouseMotionTracking() {
+            if let old = Self.trackingOwner, old !== self { old.stopMouseMotionTracking() }
+            Self.trackingOwner = self
             trackMice()
             let center = NotificationCenter.default
             for name in [NSNotification.Name.GCMouseDidConnect, NSNotification.Name.GCMouseDidDisconnect,
@@ -384,7 +389,10 @@ struct RemoteInputSurface: UIViewControllerRepresentable {
             departureCheck?.cancel()
             departureCheck = nil
             mouseGeneration &+= 1
-            for mouse in trackedMice { clearRawHandlers(mouse) }
+            if Self.trackingOwner === self {
+                for mouse in trackedMice { clearRawHandlers(mouse) }
+                Self.trackingOwner = nil
+            }
             trackedMice.removeAll()
             for observer in mouseObservers {
                 NotificationCenter.default.removeObserver(observer)
@@ -402,6 +410,7 @@ struct RemoteInputSurface: UIViewControllerRepresentable {
         }
 
         private func trackMice() {
+            guard Self.trackingOwner === self else { return }
             var discovered = GCMouse.mice()
             if let current = GCMouse.current, !discovered.contains(where: { $0 === current }) {
                 discovered.append(current)

@@ -191,6 +191,9 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
     var address: String
     var port: UInt16
     var useWacomRelay = false
+    var useRelayKeyboard = false
+    var useRelayMouse = false
+    var usbInputMask: UInt8 { (useRelayKeyboard ? 2 : 0) | (useRelayMouse ? 4 : 0) }
     var lastConnectedAt: Date?
 
     var endpoint: String {
@@ -248,7 +251,7 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case id, name, address, port, lastConnectedAt, spatialDisplaySize, streamFrameRate
-        case videoBitrateKbps, secondDisplaySize, video, profileTargets, useWacomRelay
+        case videoBitrateKbps, secondDisplaySize, video, profileTargets, useWacomRelay, useRelayKeyboard, useRelayMouse
     }
 
     init(from decoder: Decoder) throws {
@@ -257,6 +260,8 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
         name = try values.decode(String.self, forKey: .name)
         address = try values.decode(String.self, forKey: .address)
         port = try values.decode(UInt16.self, forKey: .port)
+        useRelayKeyboard = try values.decodeIfPresent(Bool.self, forKey: .useRelayKeyboard) ?? false
+        useRelayMouse = try values.decodeIfPresent(Bool.self, forKey: .useRelayMouse) ?? false
         useWacomRelay = try values.decodeIfPresent(Bool.self, forKey: .useWacomRelay) ?? false
         lastConnectedAt = try values.decodeIfPresent(Date.self, forKey: .lastConnectedAt)
         spatialDisplaySize = try values.decodeIfPresent(
@@ -324,7 +329,7 @@ enum PlankBookmarkSessionPolicy: Equatable {
             StreamFrameRate.normalized(edited.streamFrameRate) !=
                 StreamFrameRate.normalized(connected.streamFrameRate) ||
             edited.video != connected.video ||
-            edited.useWacomRelay != connected.useWacomRelay ||
+            edited.useWacomRelay != connected.useWacomRelay || edited.usbInputMask != connected.usbInputMask ||
             edited.endpoint != connected.endpoint
     }
 }

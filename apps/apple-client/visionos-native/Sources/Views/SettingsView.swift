@@ -12,7 +12,8 @@ struct SettingsView: View {
     @State private var setupLaunch = SetupLaunch.idle
 #endif
 
-    private var desktopSessionActive: Bool { client.hasActiveDesktopSession }
+    @EnvironmentObject private var sessions: PlankVisionSessions
+    private var desktopSessionActive: Bool { !sessions.live.isEmpty }
 
     private enum Page: String, CaseIterable {
         case general = "General"

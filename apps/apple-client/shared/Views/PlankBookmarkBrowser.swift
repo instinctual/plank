@@ -10,6 +10,8 @@ private struct PlankBookmarkBrowser: ViewModifier {
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
     @Binding var selection: UUID?
+    let owner: ((HostBookmark) -> PlankCoreClient)?
+    private func ownerOf(_ host: HostBookmark) -> PlankCoreClient { owner?(host) ?? client }
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var monitor = PlankBookmarkMonitor()
     @StateObject private var wake = PlankRelayWake()
@@ -55,11 +57,12 @@ private struct PlankBookmarkBrowser: ViewModifier {
                 get: { removing != nil }, set: { if !$0 { removing = nil } }
             ), titleVisibility: .visible, presenting: removing) { host in
                 Button("Remove Bookmark", role: .destructive) {
-                    guard client.sessionPolicy(for: host).allowsRemoval,
-                          store.remove(host, protecting: client.liveBookmarkID) else { return }
-                    client.invalidateBookmark(host)
+                    let target = ownerOf(host)
+                    guard target.sessionPolicy(for: host).allowsRemoval,
+                          store.remove(host, protecting: target.liveBookmarkID) else { return }
+                    target.invalidateBookmark(host)
                 }
-                .disabled(!client.sessionPolicy(for: host).allowsRemoval)
+                .disabled(!ownerOf(host).sessionPolicy(for: host).allowsRemoval)
                 Button("Cancel", role: .cancel) {}
             } message: { host in
                 Text("Remove “\(host.name)” (\(host.endpoint)) from this device? Other bookmarks and the workstation are unaffected.")
@@ -68,8 +71,9 @@ private struct PlankBookmarkBrowser: ViewModifier {
 }
 
 extension View {
-    func plankBookmarkBrowser(store: HostStore, client: PlankCoreClient, selection: Binding<UUID?>) -> some View {
-        modifier(PlankBookmarkBrowser(store: store, client: client, selection: selection))
+    func plankBookmarkBrowser(store: HostStore, client: PlankCoreClient, selection: Binding<UUID?>,
+                              owner: ((HostBookmark) -> PlankCoreClient)? = nil) -> some View {
+        modifier(PlankBookmarkBrowser(store: store, client: client, selection: selection, owner: owner))
     }
 }
 

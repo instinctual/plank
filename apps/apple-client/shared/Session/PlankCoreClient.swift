@@ -196,6 +196,13 @@ final class PlankCoreClient: ObservableObject {
     @Published private(set) var tabletConnectionCheck: PlankTabletAvailability?
     private var tabletCheckTask: Task<Void, Never>?
     private var skipRelayForDesktop = false
+    @Published private(set) var usbInputStatus = ""
+    func refreshRelayCanvas() {
+        guard let size = frameDimensions else { return }
+        let speed = UserDefaults.standard.object(forKey: PlankMouseSensitivity.storageKey) as? Double ?? 1.0
+        tabletBridge?.updateCanvas(width: size.width, height: size.height, sensitivity: speed)
+    }
+
     @Published private(set) var checkingTabletAgain = false
     @Published private(set) var tabletRelayStatus = "Choose a Tablet Relay in Settings."
     @Published private(set) var tabletPreflightSummary = "No active Wacom preflight."
@@ -470,6 +477,10 @@ final class PlankCoreClient: ObservableObject {
         let wasActive = tabletSceneActive
         tabletSceneActive = active
         tabletBridge?.setActive(active)
+#if os(visionOS)
+        inputQueue.setDesktopInput(active)
+        PlankAudioOutput.shared.focus(inputQueue.audioID, active: active)
+#endif
 #if PLANK_PENCIL_RELAY_RECEIVER
         pencilRelay.sync()
 #endif
@@ -583,6 +594,7 @@ final class PlankCoreClient: ObservableObject {
     func invalidateBookmark(_ old: HostBookmark, replacingWith edited: HostBookmark? = nil) {
         guard activeHostID == old.id, !hasActiveDesktopSession,
               edited?.sameDestination(as: connectedHost) != true || edited?.video != connectedHost?.video ||
+              edited?.usbInputMask != connectedHost?.usbInputMask ||
               edited?.useWacomRelay != connectedHost?.useWacomRelay else { return }
         reset()
     }
@@ -656,6 +668,10 @@ final class PlankCoreClient: ObservableObject {
         tabletTimeoutNotice = nil
         tabletWaitTimeoutID = UUID()
         showingTabletWaitScreen = false
+#endif
+#if os(visionOS)
+        inputQueue.setDesktopInput(tabletSceneActive)
+        if tabletSceneActive { PlankAudioOutput.shared.focus(inputQueue.audioID, active: true) }
 #endif
         let sessionInputQueue = inputQueue
         streamGeneration = UUID()
@@ -749,8 +765,17 @@ final class PlankCoreClient: ObservableObject {
             }
         )
         let startRelay = tabletInputPolicy.waitsForTablet
+        let usbMask = connectedHost.usbInputMask
+        usbInputStatus = usbMask == 0 ? "" : "Waiting for relay devices…"
+
         let sessionTabletBridge = PlankRelaySessionBridge(
-            inputQueue: inputQueue, preflight: preflight,
+            inputQueue: inputQueue, preflight: preflight, usbMask: usbMask,
+            reportUSB: { [weak self] status in
+                Task { @MainActor [weak self] in
+                    guard let self, self.streamGeneration == generation, usbMask != 0 else { return }
+                    self.usbInputStatus = status
+                }
+            },
             reportLink: { [weak self] event in
                 Task { @MainActor [weak self] in
                     guard let self, self.streamGeneration == generation, self.tabletBridge != nil else { return }
@@ -773,8 +798,8 @@ final class PlankCoreClient: ObservableObject {
         let localSource = sessionNativeSource
         let localWacom = localSource.usesUSB ? PlankMacWacomSession(input: inputQueue, preflight: preflight) : nil
         nativeWacom = localWacom
-        tabletBridge = localSource.usesRegisteredRelay ? sessionTabletBridge : nil
-        if localSource.usesRegisteredRelay { sessionTabletBridge.setActive(tabletSceneActive) }
+        tabletBridge = localSource.usesRegisteredRelay || usbMask != 0 ? sessionTabletBridge : nil
+        tabletBridge?.setActive(tabletSceneActive)
         let sourceDiagnostics: @Sendable () -> String = { localWacom != nil ? "local USB Wacom" : sessionTabletBridge.diagnosticSummary() }
         let closePhysicalCapture: @Sendable () -> Void = { localWacom?.closeSynchronously() }
 #else
@@ -899,7 +924,12 @@ final class PlankCoreClient: ObservableObject {
                             width: newest.width, height: newest.height
                         )
                         let changed = self.frameDimensions != dimensions
-                        if changed { self.frameDimensions = dimensions }
+                        if changed {
+                            self.frameDimensions = dimensions
+#if PLANK_TABLET_RELAY
+                            self.refreshRelayCanvas()
+#endif
+                        }
                         self.videoSurfaces.frame(newest)
                         if case .streaming = self.phase {
                             guard changed else { return }
@@ -932,6 +962,9 @@ final class PlankCoreClient: ObservableObject {
                             switch update {
                             case let .position(cursor):
                                 self.remoteCursor = cursor
+#if PLANK_TABLET_RELAY
+                                sessionTabletBridge.cursor(x: Int(cursor.x), y: Int(cursor.y))
+#endif
                                 self.videoSurfaces.cursor(cursor)
                             case let .shape(shape):
                                 self.remoteCursorShape = shape
@@ -947,9 +980,13 @@ final class PlankCoreClient: ObservableObject {
                     focusSuspend: flags & PlankHostFeature.rawHidFocusSuspend != 0
                 )
 #if PLANK_NATIVE_MAC_WACOM
-                if localSource.usesRegisteredRelay && startRelay { sessionTabletBridge.startIfPaired(hostFeatures: flags) }
+                if (localSource.usesRegisteredRelay && startRelay) || usbMask != 0 {
+                    sessionTabletBridge.startIfPaired(hostFeatures: flags, tablet: localSource.usesRegisteredRelay && startRelay)
+                }
 #else
-                if startRelay { sessionTabletBridge.startIfPaired(hostFeatures: flags) }
+                if startRelay || usbMask != 0 {
+                    sessionTabletBridge.startIfPaired(hostFeatures: flags, tablet: startRelay)
+                }
 #endif
 #endif
                 Task { @MainActor [weak self] in
@@ -1354,6 +1391,7 @@ final class PlankCoreClient: ObservableObject {
         stoppingTabletBridge = closingTabletBridge
         tabletBridge = nil
         tabletSceneActive = false
+        usbInputStatus = ""
         tabletRelayStatus = "Tablet link idle; start a desktop session to connect."
         applyRelayLink(.sessionEnded)
         tabletPreflightSummary = "No active Wacom preflight."

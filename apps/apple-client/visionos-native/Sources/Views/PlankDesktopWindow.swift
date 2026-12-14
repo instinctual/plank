@@ -6,8 +6,9 @@ import UIKit
 struct PlankDesktopWindow: View {
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
-    @SceneStorage("plank.vision.desktopBookmark") private var previousBookmark: String?
-    @Binding var adjustment: PlankWindowAdjustment
+    let bookmarkID: UUID
+    @EnvironmentObject private var sessions: PlankVisionSessions
+    @State private var adjustment = PlankWindowAdjustment.inactive
     let browserOpen: Bool
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismissWindow) private var dismissWindow
@@ -15,8 +16,7 @@ struct PlankDesktopWindow: View {
     private var liveID: UUID? { client.liveBookmarkID }
 
     var body: some View {
-        let id = liveID ?? previousBookmark.flatMap(UUID.init(uuidString:))
-                        ?? (client.canRetrySession ? client.activeHostID : nil)
+        let id = bookmarkID
         ZStack {
             if let host = store.hosts.first(where: { $0.id == id }) {
                 desktop(for: host)
@@ -24,10 +24,11 @@ struct PlankDesktopWindow: View {
                 disconnected(host: nil)
             }
         }
+        .persistentSystemOverlays(adjustment.systemOverlays)
         .onChange(of: liveID, initial: true) { _, id in
             // Never persist a login or begin a connection during scene restoration.
             adjustment = id == nil ? .disconnected : .inactive
-            if let id { previousBookmark = id.uuidString }
+            if id == nil { sessions.resign(bookmarkID) }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             updateActivity(phase, unlocked: UIApplication.shared.isProtectedDataAvailable)
@@ -39,6 +40,7 @@ struct PlankDesktopWindow: View {
             updateActivity(scenePhase, unlocked: true)
         }
         .onDisappear {
+            sessions.resign(bookmarkID)
             adjustment = .inactive
             // A user closing the window must release the Host. Replacing the
             // live content with the reconnect controls must not close it twice.
@@ -48,6 +50,7 @@ struct PlankDesktopWindow: View {
 
     private func updateActivity(_ phase: ScenePhase, unlocked: Bool) {
         if adjustment.isAdjusting && (phase == .background || !unlocked) { adjustment = .inactive }
+        if !unlocked || phase == .background { client.setTabletActive(false) }
         client.desktopActivity(active: phase == .active && unlocked,
                                background: phase == .background || !unlocked)
     }
@@ -101,11 +104,14 @@ struct PlankDesktopWindow: View {
             }
             HStack {
                 if let host, client.canResumeDesktop(for: host) {
-                    Button("Reconnect") { client.resumeDesktop(for: host) }
+                    Button("Reconnect") {
+                        client.resumeDesktop(for: host)
+                        sessions.activate(host.id)
+                    }
                         .buttonStyle(.borderedProminent)
                 }
                 if browserOpen {
-                    Button("Close Window") { dismissWindow(id: "plank-desktop") }
+                    Button("Close Window") { dismissWindow(id: "plank-desktop", value: bookmarkID) }
                 }
             }
             // visionOS requires the system close control for the last window.

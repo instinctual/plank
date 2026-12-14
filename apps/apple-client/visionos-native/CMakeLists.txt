@@ -16,7 +16,7 @@ endif()
 include(../shared/Sources.cmake)
 
 add_executable(PlankVision MACOSX_BUNDLE
-    ${PLANK_APPLE_BRIDGE_SOURCES} ${PLANK_APPLE_UIKIT_SOURCES}
+    ${PLANK_APPLE_BRIDGE_SOURCES}
     ${PLANK_APPLE_CORE_SOURCES}
     Sources/PlankVisionApp.swift
     Sources/PlankSessionToolbar.swift

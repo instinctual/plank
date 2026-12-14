@@ -333,7 +333,7 @@ struct PlankSessionEngine: Sendable {
                 shouldReportProgress: shouldReportProgress, onProgress: onAudioProgress
             )
             defer { audio.stop() }
-            audio.start()
+            audio.start(owner: inputQueue.audioID)
             onHostFeatures(hostFeatures)
             liveBitrate?.setSupported(
                 PlankLiveBitrateState.hostSupportsChanges(hostFeatures)

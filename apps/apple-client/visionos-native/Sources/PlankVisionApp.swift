@@ -1,11 +1,68 @@
 import SwiftUI
+import Combine
+
+/// Each bookmark owns its stream, sign-in and playback state. The browser
+/// and inspector windows never create another stream for an open bookmark.
+@MainActor
+final class PlankVisionSessions: ObservableObject {
+    private struct Entry {
+        let client: PlankCoreClient
+        let controls: PlankSessionControlWindows
+        let observation: AnyCancellable
+    }
+    private var entries: [UUID: Entry] = [:]
+    let idle = PlankCoreClient()
+    @Published private(set) var selected: UUID?
+    @Published private(set) var live = Set<UUID>()
+
+    func client(_ id: UUID) -> PlankCoreClient {
+        if let current = entries[id] { return current.client }
+        let client = PlankCoreClient()
+        let observer = client.$phase.sink { [weak self] _ in
+            Task { @MainActor [weak self] in self?.refresh() }
+        }
+        entries[id] = Entry(client: client, controls: PlankSessionControlWindows(), observation: observer)
+        return client
+    }
+
+    func controls(_ id: UUID) -> PlankSessionControlWindows {
+        _ = client(id)
+        return entries[id]!.controls
+    }
+
+    private func refresh() {
+        let active = Set(entries.compactMap { $0.value.client.hasActiveDesktopSession ? $0.key : nil })
+        if live != active { live = active }
+        if let selected, !active.contains(selected) { resign(selected) }
+    }
+
+    func prune(_ hosts: [HostBookmark]) {
+        let retained = Set(hosts.map(\.id))
+        for id in Array(entries.keys) where !retained.contains(id) {
+            resign(id)
+            _ = entries.removeValue(forKey: id)?.client.reset()
+        }
+        refresh()
+    }
+
+    func activate(_ id: UUID) {
+        guard let next = entries[id]?.client, next.hasActiveDesktopSession else { return }
+        if let old = selected, old != id { entries[old]?.client.setTabletActive(false) }
+        if selected != id { selected = id }
+        next.setTabletActive(true)
+    }
+
+    func resign(_ id: UUID) {
+        guard selected == id else { return }
+        entries[id]?.client.setTabletActive(false)
+        selected = nil
+    }
+}
 
 @main
 struct PlankVisionApp: App {
     @StateObject private var store = HostStore(onRemove: { PlankWindowSize.forgetBookmark($0) })
-    @StateObject private var client = PlankCoreClient()
-    @StateObject private var controlWindows = PlankSessionControlWindows()
-    @State private var adjustment = PlankWindowAdjustment.inactive
+    @StateObject private var sessions = PlankVisionSessions()
     @State private var browserOpen = false
 #if PLANK_TABLET_RELAY
     // Both windows share a single owner for tablet registration.
@@ -40,14 +97,16 @@ struct PlankVisionApp: App {
     }
 
 #if PLANK_TABLET_RELAY
-    private var desktopSessionActive: Bool { client.hasActiveDesktopSession }
+    private var desktopSessionActive: Bool { !sessions.live.isEmpty }
 #endif
 
     var body: some Scene {
         // There is one workstation browser. Reopening it must reveal that
         // browser instead of creating another owner of its local UI state.
         Window("PLANK", id: "plank-browser") {
-            HostBrowserView(store: store, client: client)
+            HostBrowserView(store: store, sessions: sessions)
+                .environmentObject(sessions)
+                .onChange(of: store.hosts) { _, hosts in sessions.prune(hosts) }
                 .onAppear { browserOpen = true }
                 .onDisappear { browserOpen = false }
 #if PLANK_TABLET_RELAY
@@ -71,39 +130,31 @@ struct PlankVisionApp: App {
         .defaultSize(width: 980, height: 700)
         .defaultLaunchBehavior(.presented)
 
-        // Show Desktop reveals this single window for either Host layout.
-        Window("PLANK Desktop", id: "plank-desktop") {
-            PlankDesktopWindow(store: store, client: client, adjustment: $adjustment, browserOpen: browserOpen)
-                .environmentObject(controlWindows)
+        WindowGroup("PLANK Desktop", id: "plank-desktop", for: UUID.self) { $id in
+            if let id {
+                PlankDesktopWindow(store: store, client: sessions.client(id), bookmarkID: id, browserOpen: browserOpen)
+                    .environmentObject(sessions)
+                    .environmentObject(sessions.controls(id))
 #if PLANK_TABLET_RELAY
-            // The bookmark window can close while streaming. Keep the same
-            // session boundary in force if a proof is still running.
-            .onChange(of: desktopSessionActive) { _, active in
-                if !browserOpen { relayHandoff.desktopSessionChanged(active) }
-            }
-            .onOpenURL { relayHandoff.receive($0, desktopSessionActive: desktopSessionActive) }
+                    .onChange(of: desktopSessionActive) { _, active in
+                        if !browserOpen { relayHandoff.desktopSessionChanged(active) }
+                    }
+                    .onOpenURL { relayHandoff.receive($0, desktopSessionActive: desktopSessionActive) }
 #endif
+            }
         }
         .defaultSize(width: PlankWindowSize.defaultWidth, height: 720)
         .windowStyle(.plain)
-        .persistentSystemOverlays(adjustment.systemOverlays)
-        // Let visionOS restore the scene and offer Lock in Place.
         .defaultLaunchBehavior(.suppressed)
 
-        // A single movable viewer of the existing session counters. It never
-        // creates a stream, restores a previous connection or owns input.
-        Window("Performance", id: PlankSessionToolbar.performanceWindowID) {
-            PlankPerformanceWindow(client: client, metrics: client.toolbarMetrics,
-                                   controlWindows: controlWindows)
-        }
-        .windowResizability(.contentSize)
-        .defaultWindowPlacement { _, context in
-            if let desktop = context.windows.first(where: { $0.id == "plank-desktop" }) {
-                WindowPlacement(.trailing(desktop))
-            } else {
-                WindowPlacement()
+        WindowGroup("Performance", id: PlankSessionToolbar.performanceWindowID, for: UUID.self) { $id in
+            if let id {
+                let client = sessions.client(id)
+                PlankPerformanceWindow(client: client, metrics: client.toolbarMetrics,
+                                       controlWindows: sessions.controls(id), bookmarkID: id)
             }
         }
+        .windowResizability(.contentSize)
         .defaultLaunchBehavior(.suppressed)
         .restorationBehavior(.disabled)
     }

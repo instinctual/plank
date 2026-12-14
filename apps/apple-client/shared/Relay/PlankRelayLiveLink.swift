@@ -14,29 +14,30 @@ final class PlankRelayLiveLink: @unchecked Sendable {
         static let ping: UInt16 = 10
         static let pong: UInt16 = 11
         static let goodbye: UInt16 = 12
+        static let route: UInt16 = 13
+        static let routeAck: UInt16 = 14
+        static let input: UInt16 = 15
     }
 
-    private let queue = DispatchQueue(label: "la.instinctual.plank.tablet-relay.session")
+    private let queue: DispatchQueue
     private let connection: any PlankRelayByteTransport
     private let bluetooth: Bool
-    private let hostFeatures: UInt32
-    private let preflight: PlankWacomPreflight
-    private let deliverTabletFrame: @Sendable (Data) -> Bool
-    private let reportState: @Sendable (String) -> Void
-    private let onReady: @Sendable () -> Void
+    private let label: String
     private let onUnexpectedClose: @Sendable (PlankRelayCloseReason) -> Void
-    private let acceptGeneration: @Sendable (UInt16) -> Bool
+    private var target: PlankRelaySessionBridge?
+    private var route = PlankRelayRoute()
+    private var version = ""
+    private var routed = false
+    private var acceptsReports: Bool { target != nil && (!routed || route.acknowledged) }
+    private func reportState(_ text: String) { target?.reportState(text) }
     private var codec: OpaquePointer?
     private var heartbeat: DispatchSourceTimer?
     private var connectionReady = false
     private var sessionReady = false
-    private var active = false
     private var closed = false
     private var closeCompleted = false
     private var closeWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastReceive = DispatchTime.now().uptimeNanoseconds
-    private var pendingHostFrames: [Data] = []
-    private var pendingHostBytes = 0
     private var invalidTabletFrames = 0
     private var attachedGeneration: UInt16?
     // Aggregate transport diagnostics, never report contents or pen coordinates.
@@ -47,14 +48,9 @@ final class PlankRelayLiveLink: @unchecked Sendable {
     private var lastHostControl: UInt64 = 0
     private var lastFlowLog = DispatchTime.now().uptimeNanoseconds
 
-    init(endpoint: NWEndpoint?, hostFeatures: UInt32, bluetoothIdentifier: UUID? = nil,
-         preflight: PlankWacomPreflight,
+    init(queue: DispatchQueue, endpoint: NWEndpoint?, label: String, bluetoothIdentifier: UUID?,
          clientPrivateKey: Data, relayPublicKey: Data,
-         deliverTabletFrame: @escaping @Sendable (Data) -> Bool,
-         reportState: @escaping @Sendable (String) -> Void,
-         onReady: @escaping @Sendable () -> Void,
-         onUnexpectedClose: @escaping @Sendable (PlankRelayCloseReason) -> Void,
-         acceptGeneration: @escaping @Sendable (UInt16) -> Bool) throws {
+         onUnexpectedClose: @escaping @Sendable (PlankRelayCloseReason) -> Void) throws {
         let bluetooth = bluetoothIdentifier != nil
         guard clientPrivateKey.count == 32, relayPublicKey.count == 32, bluetooth || endpoint != nil else {
             throw PlankRelayLiveError.invalidConfiguration
@@ -79,13 +75,9 @@ final class PlankRelayLiveLink: @unchecked Sendable {
             throw PlankRelayLiveError.invalidConfiguration
         }
         self.bluetooth = bluetooth
-        self.hostFeatures = hostFeatures
-        self.preflight = preflight
-        self.deliverTabletFrame = deliverTabletFrame
-        self.reportState = reportState
-        self.onReady = onReady
+        self.queue = queue
+        self.label = label
         self.onUnexpectedClose = onUnexpectedClose
-        self.acceptGeneration = acceptGeneration
     }
 
     func start() {
@@ -117,46 +109,84 @@ final class PlankRelayLiveLink: @unchecked Sendable {
         }
     }
 
-    func forwardHostFrame(_ frame: Data) {
-        queue.async { [self] in
-            guard !closed else { return }
-            let valid = frame.withUnsafeBytes { bytes in
-                plank_vision_raw_hid_frame_valid(
-                    bytes.bindMemory(to: UInt8.self).baseAddress,
-                    frame.count, PLANK_VISION_RAW_HID_FROM_HOST
-                )
+    func forwardHostFrame(_ frame: Data, from source: PlankRelaySessionBridge) {
+        guard !closed, source === target, acceptsReports, source.wantsTablet else { return }
+        let valid = frame.withUnsafeBytes { bytes in
+            plank_vision_raw_hid_frame_valid(
+                bytes.bindMemory(to: UInt8.self).baseAddress,
+                frame.count, PLANK_VISION_RAW_HID_FROM_HOST
+            )
+        }
+        guard valid == 1 else { closeOnQueue(reason: .invalidHostFrame); return }
+        guard frame.count >= 12,
+              (UInt16(frame[10]) | (UInt16(frame[11]) << 8)) == attachedGeneration else { return }
+        let type = UInt16(frame[6]) | (UInt16(frame[7]) << 8)
+        returnedHostTypes[type, default: 0] &+= 1
+        lastHostControl = DispatchTime.now().uptimeNanoseconds
+        if frame.count >= 24, frame[6] == 10 {
+            let generation = UInt16(frame[10]) | (UInt16(frame[11]) << 8)
+            let result = frame[20..<24].contains { $0 != 0 }
+            if result && attachedGeneration == generation {
+                attachedGeneration = nil
             }
-            guard valid == 1 else { closeOnQueue(reason: .invalidHostFrame); return }
-            let type = UInt16(frame[6]) | (UInt16(frame[7]) << 8)
-            returnedHostTypes[type, default: 0] &+= 1
-            lastHostControl = DispatchTime.now().uptimeNanoseconds
-            if frame.count >= 24, frame[6] == 10 {
-                let generation = UInt16(frame[10]) | (UInt16(frame[11]) << 8)
-                let result = frame[20..<24].contains { $0 != 0 }
-                if result && attachedGeneration == generation {
-                    attachedGeneration = nil
+        }
+        send(Message.hostFrame, frame)
+    }
+
+    // Called on the same serial queue as accept(). Any older reports arriving
+    // between a switch and its acknowledgement belong to the previous Host.
+    func select(_ next: PlankRelaySessionBridge?) {
+        guard !closed else { return }
+        retire()
+        target = next
+        if sessionReady { routeTarget() }
+    }
+
+    private func retire() {
+        if let previous = target {
+            if let generation = attachedGeneration {
+                var suspend = [UInt8](repeating: 0, count: 20)
+                if plank_vision_raw_hid_make_suspend(generation, &suspend, suspend.count) == 1 {
+                    previous.inputQueue.append(.rawHid(Data(suspend)))
                 }
             }
-            if sessionReady {
-                send(Message.hostFrame, frame)
-            } else {
-                guard pendingHostFrames.count < 64,
-                      frame.count <= 64 * 1024 - pendingHostBytes else {
-                    closeOnQueue(reason: .pendingHostOverflow)
-                    return
-                }
-                pendingHostFrames.append(frame)
-                pendingHostBytes += frame.count
+            previous.releaseDevices()
+            previous.preflight.beginRelayConnection()
+        }
+        attachedGeneration = nil
+        target = nil
+    }
+
+    private func routeTarget() {
+        if routed {
+            guard let payload = route.select(target?.devices ?? 0) else {
+                closeOnQueue(reason: .invalidStatus)
+                return
             }
+            send(Message.route, payload)
+        } else {
+            // Older drawing servers only understand a single tablet owner.
+            guard let target, target.wantsTablet, route.id == 0 else {
+                target?.reportUSB("Update the Linux relay to use USB devices.")
+                closeOnQueue(reason: .sessionReplaced)
+                return
+            }
+            _ = route.select(1)
+            if target.usbMask != 0 { target.reportUSB("Update the Linux relay for keyboard and mouse.") }
+            var payload = Data(repeating: 0, count: 5)
+            for i in 0..<4 { payload[i] = UInt8(truncatingIfNeeded: target.features >> (i * 8)) }
+            payload[4] = 1
+            send(Message.sessionReady, payload)
+            ready()
         }
     }
 
-    func setActive(_ next: Bool) {
-        queue.async { [self] in
-            guard !closed else { return }
-            active = next
-            if sessionReady { send(Message.sessionActive, Data([next ? 1 : 0])) }
-        }
+    private func ready() {
+        guard let target else { return }
+        target.preflight.relayAuthenticated(version: version)
+        target.reportLink(.authenticatedRoute(label))
+        target.reportLink(.ready)
+        target.updateUSBStatus()
     }
 
     func close(reason: PlankRelayCloseReason) {
@@ -185,7 +215,7 @@ final class PlankRelayLiveLink: @unchecked Sendable {
             }
             NSLog("PLANK Relay flow: transport=%@ generation=%@ active=%d ready=%d receivedTypes=[%@] lastReport=%@ hostTypes=[%@] lastHostControl=%@",
                   bluetooth ? "Bluetooth" : "TCP", attachedGeneration.map(String.init) ?? "none",
-                  active ? 1 : 0, preflight.snapshot.ready ? 1 : 0,
+                  target == nil ? 0 : 1, target?.preflight.snapshot.ready == true ? 1 : 0,
                   counts(receivedTabletTypes), age(lastTabletReport), counts(returnedHostTypes), age(lastHostControl))
             lastFlowLog = nowNanos
         }
@@ -250,35 +280,29 @@ final class PlankRelayLiveLink: @unchecked Sendable {
             case Message.status:
                 guard payloadSize >= 8 else { closeOnQueue(reason: .invalidStatus); return }
                 if !sessionReady {
-                    let version = pltr_client_link_peer_version(codec).map {
-                        String(cString: $0)
-                    } ?? ""
-                    preflight.relayAuthenticated(version: version)
-                }
-                preflight.observeRelayStatus(body)
-                switch body[0] {
-                case 0: reportState("Relay authenticated; waiting for the tablet.")
-                case 1: reportState("Relay owns the tablet; attaching to the Host…")
-                case 2: reportState("Tablet attachment in progress…")
-                case 3: reportState("Wacom tablet attached to the Host.")
-                case 4: reportState(active ? "Waiting for the tablet to reconnect." :
-                                    "Tablet suspended while PLANK is inactive.")
-                default: reportState("Relay reported a tablet error (\(body[0])).")
-                }
-                if !sessionReady {
-                    var ready = Data(repeating: 0, count: 5)
-                    for i in 0..<4 {
-                        ready[i] = UInt8(truncatingIfNeeded: hostFeatures >> (i * 8))
-                    }
-                    ready[4] = active ? 1 : 0
-                    send(Message.sessionReady, ready)
+                    version = pltr_client_link_peer_version(codec).map { String(cString: $0) } ?? ""
+                    routed = pltr_client_link_supports_routing(codec) == 1
                     sessionReady = true
-                    onReady()
-                    for frame in pendingHostFrames { send(Message.hostFrame, frame) }
-                    pendingHostFrames.removeAll()
-                    pendingHostBytes = 0
+                    routeTarget()
+                    continue
                 }
+                guard acceptsReports, let target, target.wantsTablet else { continue }
+                target.preflight.observeRelayStatus(body)
+                switch body[0] {
+                case 0: reportState("Waiting for the tablet.")
+                case 1, 2: reportState("Attaching the Wacom to the Host…")
+                case 3: reportState("Wacom tablet attached to the Host.")
+                case 4: reportState("Waiting for the tablet to reconnect.")
+                default: reportState("The relay could not attach the tablet.")
+                }
+            case Message.routeAck:
+                guard routed, route.acknowledge(body) else { closeOnQueue(reason: .invalidStatus); return }
+                if route.acknowledged { ready() }
+            case Message.input:
+                guard routed, acceptsReports, let target else { continue }
+                if !target.receiveUSB(body) { closeOnQueue(reason: .invalidClientFrame); return }
             case Message.clientFrame:
+                guard acceptsReports, let target, target.wantsTablet else { continue }
                 guard sessionReady, body.count > 8 else { closeOnQueue(reason: .invalidClientFrame); return }
                 let frame = Data(body.dropFirst(8))
                 let valid = frame.withUnsafeBytes { bytes in
@@ -293,12 +317,12 @@ final class PlankRelayLiveLink: @unchecked Sendable {
                     receivedTabletTypes[type, default: 0] &+= 1
                     if type == 3 { lastTabletReport = DispatchTime.now().uptimeNanoseconds }
                     if type == 1 {
-                        guard generation != 0, acceptGeneration(generation) else {
+                        guard generation != 0, target.acceptGeneration(generation) else {
                             closeOnQueue(reason: .generationRejected)
                             return
                         }
                     }
-                    guard deliverTabletFrame(frame) else {
+                    guard target.deliverTabletFrame(frame) else {
                         // Preserve the accepted prefix. Suspend the attached
                         // generation, then use the normal fresh Relay handshake.
                         closeOnQueue(reason: .inputBackpressure)
@@ -365,31 +389,20 @@ final class PlankRelayLiveLink: @unchecked Sendable {
         guard !closed else { return }
         // One line per link, recorded before teardown changes the state.
         NSLog("PLANK Relay link closed: reason=%@ sessionReady=%d active=%d attached=%d sinceReceive=%.0fms",
-              reason.rawValue, sessionReady ? 1 : 0, active ? 1 : 0,
+              reason.rawValue, sessionReady ? 1 : 0, target == nil ? 0 : 1,
               attachedGeneration == nil ? 0 : 1,
               Double(DispatchTime.now().uptimeNanoseconds - lastReceive) / 1_000_000)
-        if !sendEnd, let attachedGeneration {
-            var suspend = [UInt8](repeating: 0, count: 20)
-            if plank_vision_raw_hid_make_suspend(
-                attachedGeneration, &suspend, suspend.count
-            ) == 1 {
-                _ = deliverTabletFrame(Data(suspend))
-            }
-        }
-        attachedGeneration = nil
+        retire()
         var finalRecord: Data?
         if sendEnd && sessionReady {
-            if let suspend = encode(Message.sessionActive, Data([0])) {
+            if !routed, let suspend = encode(Message.sessionActive, Data([0])) {
                 write(suspend)
             }
             finalRecord = encode(Message.sessionEnd, Data([1]))
         }
         closed = true
-        preflight.beginRelayConnection()
         heartbeat?.cancel()
         heartbeat = nil
-        pendingHostFrames.removeAll()
-        pendingHostBytes = 0
         if let codec { pltr_client_link_destroy(codec) }
         codec = nil
         if let finalRecord {
@@ -443,307 +456,9 @@ enum PlankRelayCloseReason: String, Sendable {
     case encodeFailed
     case writeFailed
     case invalidHostFrame
-    case pendingHostOverflow
     case inputBackpressure
 }
 
 enum PlankRelayLiveError: Error {
     case invalidConfiguration
-}
-
-// The Host transport invokes its feature and control callbacks on a worker
-// thread. This bridge owns exactly one Relay link for that Host stream.
-final class PlankRelaySessionBridge: @unchecked Sendable {
-    private let lock = NSLock()
-    private let retryQueue = DispatchQueue(label: "la.instinctual.plank.tablet-relay.retry")
-    private let inputQueue: PlankInputQueue
-    private let preflight: PlankWacomPreflight
-    private let reportState: @Sendable (String) -> Void
-    private let reportLink: @Sendable (PlankRelayLinkEvent) -> Void
-    private var link: PlankRelayLiveLink?
-    private var closingLink: PlankRelayLiveLink?
-    private var linkID: UUID?
-    /// The link whose authenticated handshake completed, if any.
-    private var readyLinkID: UUID?
-    private var lastGeneration: UInt16?
-    private var retryCount = 0
-    // A pause releases the tablet only. A desktop close is final. Invalidate
-    // both outstanding route lookups and sleeping backoff callbacks on pause.
-    private var attemptID = UUID()
-    private var lookup: Task<Void, Never>?
-    private var paused = false
-    private var ended = false
-    private var active = false
-    private var lastCloseReason: PlankRelayCloseReason?
-    private var lastCloseTime: UInt64 = 0
-
-    init(inputQueue: PlankInputQueue,
-         preflight: PlankWacomPreflight,
-         reportLink: @escaping @Sendable (PlankRelayLinkEvent) -> Void = { _ in },
-         reportState: @escaping @Sendable (String) -> Void) {
-        self.inputQueue = inputQueue
-        self.preflight = preflight
-        self.reportLink = reportLink
-        self.reportState = reportState
-    }
-
-    func startIfPaired(hostFeatures: UInt32, retry: UUID? = nil) {
-        lock.lock()
-        let epoch = attemptID
-        guard !ended, !paused, link == nil, lookup == nil, retry == nil || retry == epoch else {
-            lock.unlock()
-            return
-        }
-        let attempt = retryCount
-        lookup = Task { [weak self] in
-            await self?.connect(hostFeatures: hostFeatures, epoch: epoch, attempt: attempt)
-        }
-        lock.unlock()
-    }
-
-    private func connect(hostFeatures: UInt32, epoch: UUID, attempt: Int) async {
-        defer { lock.withLock { if attemptID == epoch { lookup = nil } } }
-        guard !Task.isCancelled else { return }
-        let registry = PlankRelayKeys.relayRegistry()
-        let selection = registry.selection
-        if selection == .off {
-            reportState("Tablet Relay is off. Choose a Relay in Settings to draw with a tablet.")
-            return
-        }
-        guard hostFeatures & PlankHostFeature.tabletRelayRequired ==
-              PlankHostFeature.tabletRelayRequired else {
-            reportState("Host does not advertise the required tablet controls.")
-            return
-        }
-        // A registered Relay uses only its own pinned identity; each route
-        // candidate is a hint that must still pass the authenticated drawing
-        // handshake. Only an install still on its earlier address/service
-        // pairing uses that legacy lookup.
-        let resolved: (endpoint: NWEndpoint?, routeLabel: String?, bluetoothIdentifier: UUID?)
-        let relayKey: Data
-        switch selection {
-        case .off:
-            return
-        case .relay:
-            guard let relay = registry.activeRelay, let pin = PlankRelayKeys.pinnedKey(for: relay) else {
-                reportState("This relay needs approval. Check the PLANK tab in AVP Relay.")
-                reportLink(.failed)
-                return
-            }
-            let routes = await PlankRelayDiscovery.destinations(for: relay, pin: pin)
-            guard !Task.isCancelled, !routes.isEmpty else { return }
-            let route = routes[attempt % routes.count]
-            relayKey = pin
-            switch route {
-            case let .network(host, port, label): resolved = (.hostPort(host: host, port: port), label, nil)
-            case let .bluetooth(id): resolved = (nil, route.label, id)
-            }
-        case .earlierPairing:
-            guard let saved = PlankRelayKeys.savedConnection(preferManualFallback: attempt % 2 == 1),
-                  let pin = try? PlankRelayKeys.read(saved.account), pin.count == 32 else {
-                reportState("Choose a Tablet Relay in Settings before connecting.")
-                return
-            }
-            relayKey = pin
-            resolved = (saved.endpoint, nil, nil)
-        }
-        guard let privateKey = try? PlankRelayKeys.clientPrivateKey() else {
-            reportState("The selected Relay's approval could not be loaded. Choose it again in Settings.")
-            reportLink(.failed)
-            return
-        }
-        let bluetooth = resolved.bluetoothIdentifier != nil
-        let identifier = UUID()
-        let candidate = try? PlankRelayLiveLink(
-            endpoint: resolved.endpoint, hostFeatures: hostFeatures, bluetoothIdentifier: resolved.bluetoothIdentifier,
-            preflight: preflight,
-            clientPrivateKey: privateKey, relayPublicKey: relayKey,
-            deliverTabletFrame: { [weak self] frame in
-                self?.deliverTabletFrame(frame) ?? false
-            }, reportState: reportState,
-            onReady: { [weak self] in
-                self?.relayReady(identifier, route: resolved.routeLabel ?? "Network")
-            },
-            onUnexpectedClose: { [weak self] reason in
-                self?.relayClosed(identifier, hostFeatures: hostFeatures, reason: reason)
-            }, acceptGeneration: { [weak self] generation in
-                self?.acceptGeneration(generation) ?? false
-            }
-        )
-        guard let candidate else {
-            reportState("The paired Relay identity could not be loaded.")
-            reportLink(.failed)
-            return
-        }
-        let initialActive: Bool? = lock.withLock {
-            guard !ended, !paused, attemptID == epoch, link == nil else { return nil }
-            link = candidate
-            linkID = identifier
-            return active
-        }
-        if let initialActive {
-            preflight.beginRelayConnection()
-            if bluetooth {
-                reportState("Finding the approved Relay for Bluetooth drawing…")
-            } else if let routeLabel = resolved.routeLabel {
-                // The actual route when it is known; never an inferred one.
-                reportState("Connecting to the approved Wacom Relay over \(routeLabel)…")
-            } else if case .hostPort? = resolved.endpoint {
-                reportState("Connecting to the paired Wacom Relay by address…")
-            } else {
-                reportState("Finding the paired Wacom Relay nearby…")
-            }
-            candidate.setActive(initialActive)
-            candidate.start()
-        } else {
-            candidate.close(reason: .sessionReplaced)
-        }
-    }
-
-    func forwardHostFrame(_ frame: Data) {
-        lock.lock()
-        let current = link
-        lock.unlock()
-        current?.forwardHostFrame(frame)
-    }
-
-    private func deliverTabletFrame(_ frame: Data) -> Bool {
-        lock.lock()
-        let canDeliver = !ended && !paused
-        let canForwardReports = active
-        lock.unlock()
-        guard canDeliver, frame.count >= 8 else { return false }
-        let type = UInt16(frame[6]) | UInt16(frame[7]) << 8
-        // Attachment and control messages must pass to make the tablet ready.
-        // Pen reports are user input and wait for the Host's attach result.
-        guard type != 3 || (canForwardReports && preflight.snapshot.ready) else { return true }
-        if type == 9 || type == 13 {
-            inputQueue.append(.rawHid(frame))
-            return !inputQueue.isStopped
-        }
-        return inputQueue.offerRelayFrame(frame)
-    }
-
-    func setActive(_ next: Bool, reason: PlankRelayCloseReason = .focusChange) {
-        lock.lock()
-        let changed = active != next
-        active = next
-        let current = link
-        lock.unlock()
-        if changed {
-            NSLog("PLANK Relay activity: active=%d reason=%@ link=%d",
-                  next ? 1 : 0, reason.rawValue, current == nil ? 0 : 1)
-        }
-        current?.setActive(next)
-    }
-
-    func pause() {
-        stop(reason: .continueWithoutTablet, permanent: false)
-    }
-
-    func resume(hostFeatures: UInt32) {
-        let resume = lock.withLock {
-            guard paused, !ended, closingLink == nil else { return false }
-            paused = false
-            retryCount = 0
-            return true
-        }
-        if resume { startIfPaired(hostFeatures: hostFeatures) }
-    }
-
-    func close(reason: PlankRelayCloseReason) {
-        stop(reason: reason, permanent: true)
-    }
-
-    private func stop(reason: PlankRelayCloseReason, permanent: Bool) {
-        lock.lock()
-        let firstClose = !ended && (permanent || !paused)
-        if permanent { ended = true }
-        paused = true
-        attemptID = UUID()
-        let pending = lookup
-        lookup = nil
-        let current = link
-        link = nil
-        linkID = nil
-        readyLinkID = nil
-        if let current { closingLink = current }
-        if firstClose {
-            lastCloseReason = reason
-            lastCloseTime = DispatchTime.now().uptimeNanoseconds
-        }
-        lock.unlock()
-        pending?.cancel()
-        if firstClose {
-            NSLog("PLANK Relay close requested: reason=%@ link=%d",
-                  reason.rawValue, current == nil ? 0 : 1)
-        }
-        current?.close(reason: reason)
-    }
-
-    /// A bounded, content-free summary for the session failure snapshot.
-    func diagnosticSummary() -> String {
-        lock.lock()
-        defer { lock.unlock() }
-        let state = ended ? "ended" : paused ? "paused" : link == nil ? "none" :
-            readyLinkID == linkID ? "ready" : "connecting"
-        var summary = "link=\(state) active=\(active) retries=\(retryCount)"
-        if let lastGeneration { summary += " generation=\(lastGeneration)" }
-        if let lastCloseReason {
-            let age = Double(DispatchTime.now().uptimeNanoseconds - lastCloseTime) / 1_000_000_000
-            summary += String(format: " lastClose=%@ %.1fs ago", lastCloseReason.rawValue, age)
-        }
-        return summary
-    }
-
-    func waitForClose() async {
-        let current = lock.withLock { closingLink }
-        await current?.waitForClose()
-        lock.withLock {
-            if closingLink === current { closingLink = nil }
-        }
-    }
-
-    private func relayReady(_ identifier: UUID, route: String) {
-        lock.lock()
-        let current = !ended && linkID == identifier
-        if current {
-            retryCount = 0
-            readyLinkID = identifier
-        }
-        lock.unlock()
-        if current { reportLink(.authenticatedRoute(route)); reportLink(.ready) }
-    }
-
-    private func acceptGeneration(_ generation: UInt16) -> Bool {
-        lock.lock()
-        defer { lock.unlock() }
-        guard !ended, !paused, lastGeneration != generation else { return false }
-        lastGeneration = generation
-        return true
-    }
-
-    private func relayClosed(_ identifier: UUID, hostFeatures: UInt32,
-                             reason: PlankRelayCloseReason) {
-        lock.lock()
-        guard !ended, linkID == identifier else {
-            lock.unlock()
-            return
-        }
-        lastCloseReason = reason
-        lastCloseTime = DispatchTime.now().uptimeNanoseconds
-        link = nil
-        linkID = nil
-        let wasReady = readyLinkID == identifier
-        readyLinkID = nil
-        let epoch = attemptID
-        let delay = min(1 << min(retryCount, 4), 16)
-        retryCount += 1
-        lock.unlock()
-        reportLink(.closed(wasReady: wasReady))
-        reportState("Tablet Relay disconnected; reconnecting…")
-        retryQueue.asyncAfter(deadline: .now() + .seconds(delay)) { [weak self] in
-            self?.startIfPaired(hostFeatures: hostFeatures, retry: epoch)
-        }
-    }
 }

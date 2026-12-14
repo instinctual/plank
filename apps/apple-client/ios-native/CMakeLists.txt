@@ -18,7 +18,7 @@ endforeach()
 include(../shared/Sources.cmake)
 add_executable(PlankIPad MACOSX_BUNDLE
     ${PLANK_APPLE_CORE_SOURCES} ${PLANK_APPLE_DRAWING_SOURCES}
-    ${PLANK_APPLE_BRIDGE_SOURCES} ${PLANK_APPLE_UIKIT_SOURCES}
+    ${PLANK_APPLE_BRIDGE_SOURCES}
     Sources/PlankIPadApp.swift Sources/PlankIPadInput.swift
     Sources/PlankIPadInputPolicy.swift Sources/PlankIPadVideo.swift
     Sources/PlankIPadKeyboardViewport.swift ${VISION}/PrivacyInfo.xcprivacy)
