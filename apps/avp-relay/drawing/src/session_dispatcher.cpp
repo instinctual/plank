@@ -15,55 +15,46 @@ PltrSessionDispatcher::PltrSessionDispatcher(
 
 PltrSessionDispatcher::~PltrSessionDispatcher() { close(); }
 
+bool PltrSessionDispatcher::startTablet(bool active, bool wait_if_busy) {
+    int lease_error = 0;
+    const auto acquired = capture_lease_.acquire(&lease_error);
+    if (acquired == PltrCaptureLease::AcquireResult::Busy && wait_if_busy) {
+        // Let keyboard and mouse work during a temporary Setup tablet test.
+        retry_at_ = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+        return true;
+    }
+    if (acquired != PltrCaptureLease::AcquireResult::Acquired) {
+        std::fprintf(stderr, "Wacom capture lease unavailable (%s)\n",
+                     acquired == PltrCaptureLease::AcquireResult::Busy ? "busy" : std::strerror(lease_error));
+        return false;
+    }
+    try {
+        worker_ = std::make_unique<PltrWorkerBridge>(wake_, generation_provider_);
+        worker_->setActive(active);
+        return true;
+    } catch (const std::exception &error) {
+        std::fprintf(stderr, "Wacom worker failed to start: %s\n", error.what());
+    } catch (...) {
+        std::fputs("Wacom worker failed to start\n", stderr);
+    }
+    worker_.reset();
+    capture_lease_.release();
+    return false;
+}
+
 bool PltrSessionDispatcher::accept(const PltrFrame &frame) {
     if (ended_) return false;
     switch (frame.type) {
-    case PLTR_ROUTE: {
+    case PLTR_ROUTE:
         if (frame.payload_size != 5) return false;
         // Stop the old reader and discard its queued reports before ACK.
         // The next Host gets fresh descriptors and a new generation.
         worker_.reset();
         capture_lease_.release();
-        if (!(frame.payload[0] & PLTR_DEVICE_WACOM)) return true;
-        const std::uint8_t ready[] = {0x24, 0, 0, 0, 1};
-        // An occupied Wacom must not strand a keyboard or mouse.
-        if (!accept({PLTR_SESSION_READY, 0, ready, sizeof(ready)}))
-            return (frame.payload[0] & (PLTR_DEVICE_KEYBOARD | PLTR_DEVICE_MOUSE)) != 0;
-        return true;
-    }
+        retry_at_ = {};
+        return !(frame.payload[0] & PLTR_DEVICE_WACOM) || startTablet(true, true);
     case PLTR_SESSION_READY:
-        if (worker_ != nullptr || frame.payload_size != 5) return false;
-        {
-            int lease_error = 0;
-            const auto acquired = capture_lease_.acquire(&lease_error);
-            if (acquired != PltrCaptureLease::AcquireResult::Acquired) {
-                if (acquired == PltrCaptureLease::AcquireResult::Busy) {
-                    std::fputs("Wacom capture busy: another tablet service owns "
-                               "the tablet; refusing PLANK session\n", stderr);
-                } else {
-                    std::fprintf(stderr, "Wacom capture lease unavailable (%s); "
-                                 "refusing PLANK session\n",
-                                 std::strerror(lease_error));
-                }
-                return false;
-            }
-        }
-        try {
-            worker_ = std::make_unique<PltrWorkerBridge>(wake_, generation_provider_);
-            worker_->setActive(frame.payload[4] != 0);
-        } catch (const std::exception &error) {
-            std::fprintf(stderr, "Wacom worker failed to start: %s\n", error.what());
-            worker_.reset();
-            capture_lease_.release();
-            return false;
-        } catch (...) {
-            std::fputs("Wacom worker failed to start; refusing PLANK session\n",
-                       stderr);
-            worker_.reset();
-            capture_lease_.release();
-            return false;
-        }
-        return true;
+        return !worker_ && frame.payload_size == 5 && startTablet(frame.payload[4] != 0, false);
     case PLTR_SESSION_ACTIVE:
         if (!worker_ || frame.payload_size != 1) return false;
         worker_->setActive(frame.payload[0] != 0);
@@ -95,9 +86,14 @@ bool PltrSessionDispatcher::accept(const PltrFrame &frame) {
 int PltrSessionDispatcher::next(PltrLink &link, std::uint8_t *out,
                                  std::size_t capacity, std::size_t *written) {
     if (out == nullptr || written == nullptr || ended_ || failed()) return -1;
-    if (!worker_ && link.relay_session.route) { *written = 0; return 0; }
-    if (!worker_) return -1;
     *written = 0;
+    if (!worker_ && link.relay_session.route) {
+        if (!(link.relay_session.devices & PLTR_DEVICE_WACOM) ||
+            std::chrono::steady_clock::now() < retry_at_) return 0;
+        if (!startTablet(true, true)) return -1;
+        if (!worker_) return 0;
+    }
+    if (!worker_) return -1;
     PltrQueuedTabletFrame frame;
     if (!worker_->pop(frame)) return 0;
     // The queue is single-use. A failed encryption must close the link rather

@@ -10,6 +10,7 @@ private final class PlankRelayHub: @unchecked Sendable {
     private var sessions: [UUID: PlankRelaySessionBridge] = [:]
     private var owner: PlankRelaySessionBridge?
     private var link: PlankRelayLiveLink?
+    var hasLink: Bool { queue.sync { link != nil } }
     private var lookup: Task<Void, Never>?
     private var epoch = UUID()
     private var retries = 0
@@ -76,7 +77,8 @@ private final class PlankRelayHub: @unchecked Sendable {
                         self.owner?.ready = false
                         self.owner?.reportLink(.closed(wasReady: wasReady))
                         self.owner?.reportState("Relay disconnected. Reconnecting…")
-                        self.owner?.reportUSB("Relay disconnected")
+                        self.owner?.reportUSB(reason == .sessionReplaced
+                            ? "Update the Linux relay for keyboard and mouse." : "Relay disconnected")
                         if reason != .sessionReplaced || self.owner?.wantsTablet == true { self.retry(request) }
                     }
                 ) else {
@@ -140,6 +142,7 @@ private final class PlankRelayHub: @unchecked Sendable {
 /// A single desktop owns only its own input queue and device state. Only the
 /// active desktop is eligible to receive records on the shared encrypted link.
 final class PlankRelaySessionBridge: @unchecked Sendable {
+    static var hasOpenLink: Bool { PlankRelayHub.shared.hasLink }
     private let hub = PlankRelayHub.shared
     fileprivate let id = UUID()
     let inputQueue: PlankInputQueue
@@ -236,10 +239,14 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         return !inputQueue.isStopped
     }
 
-    func updateUSBStatus() {
+    func updateUSBStatus(routed: Bool = true) {
         ready = true
         hub.connected(self)
         guard usbMask != 0 else { return }
+        guard routed else {
+            reportUSB("Update the Linux relay for keyboard and mouse.")
+            return
+        }
         var labels: [String] = []
         if usbMask & 2 != 0 { labels.append(usb.present & 2 != 0 ? "Keyboard connected" : "Keyboard unavailable") }
         if usbMask & 4 != 0 { labels.append(usb.present & 4 != 0 ? "Mouse connected" : "Mouse unavailable") }

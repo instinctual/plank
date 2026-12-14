@@ -18,7 +18,12 @@ final class PlankVisionSessions: ObservableObject {
     func client(_ id: UUID) -> PlankCoreClient {
         if let current = entries[id] { return current.client }
         let client = PlankCoreClient()
-        let observer = client.$phase.sink { [weak self] _ in
+        let observer = client.$phase.map { phase in
+            switch phase {
+            case .startingSession, .streaming: true
+            default: false
+            }
+        }.removeDuplicates().sink { [weak self] _ in
             Task { @MainActor [weak self] in self?.refresh() }
         }
         entries[id] = Entry(client: client, controls: PlankSessionControlWindows(), observation: observer)
@@ -46,10 +51,11 @@ final class PlankVisionSessions: ObservableObject {
     }
 
     func activate(_ id: UUID) {
-        guard let next = entries[id]?.client, next.hasActiveDesktopSession else { return }
-        if let old = selected, old != id { entries[old]?.client.setTabletActive(false) }
-        if selected != id { selected = id }
-        next.setTabletActive(true)
+        guard entries[id]?.client.hasActiveDesktopSession == true, selected != id else { return }
+        if let old = selected { entries[old]?.client.setTabletActive(false) }
+        // Selection alone never authorizes input. The visible, unlocked
+        // desktop must confirm activity after its scene has opened.
+        selected = id
     }
 
     func resign(_ id: UUID) {

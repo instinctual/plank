@@ -76,10 +76,6 @@ struct HostDetailView: View {
         switch session {
         case .closing:
             ProgressView("Disconnecting…")
-        case .otherDesktop:
-            Label("Disconnect the current desktop before starting another session.",
-                  systemImage: "display.trianglebadge.exclamationmark")
-                .foregroundStyle(.secondary)
         case .currentDesktop:
             if client.waitingForWorkstation {
                 ProgressView(client.workstationStatus)
@@ -104,7 +100,7 @@ struct HostDetailView: View {
             }
             .controlSize(.large)
             .buttonStyle(.bordered)
-        case .noDesktop:
+        case .noDesktop, .otherDesktop:
             if let other = store.hosts.first(where: {
                 $0.id != host.id && $0.endpoint == host.endpoint && sessions.live.contains($0.id)
             }) {

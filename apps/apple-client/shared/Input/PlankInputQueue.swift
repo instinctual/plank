@@ -84,25 +84,43 @@ final class PlankInputQueue: @unchecked Sendable {
     private var keys: [UInt16: UInt8] = [:]
     private var buttons: [UInt8: UInt8] = [:]
     private var inputEnabled = true
+    private var tabletEnabled = true
 
     func appendUSB(_ event: PlankInputEvent) {
         _ = enqueue(event, accessory: false, usb: true)
     }
 
-    func setDesktopInput(_ enabled: Bool) {
+    func setDesktopInput(_ active: Bool, controlsPresented: Bool = false) {
         lock.lock()
+        tabletEnabled = active
+        let enabled = active && !controlsPresented
         guard !stopped, enabled != inputEnabled else { lock.unlock(); return }
         inputEnabled = enabled
         guard !enabled else { lock.unlock(); return }
+        guard events.count + buttons.count + keys.count <= Self.maximumReports + 32 else {
+            // Use the same fail-closed policy as regular queue overflow.
+            overloadLocked()
+            lock.unlock()
+            wakeupContinuation.finish()
+            return
+        }
         let wake = events.isEmpty
         for button in buttons.keys.sorted() { events.append(.button(number: button, pressed: false)) }
         for code in keys.keys.sorted() { events.append(.key(code: code, pressed: false, modifiers: 0)) }
         buttons.removeAll()
         keys.removeAll()
+        highWaterDepth = max(highWaterDepth, events.count)
         let notify = wake && !events.isEmpty
         if notify { oldestEnqueueTime = DispatchTime.now().uptimeNanoseconds }
         lock.unlock()
         if notify { wakeupContinuation.yield(()) }
+    }
+
+    private func overloadLocked() {
+        overflow = true
+        stopped = true
+        events.removeAll()
+        dataBytes = 0
     }
 
     // Rejection is handled by the producer, before accepting more reports
@@ -116,8 +134,13 @@ final class PlankInputQueue: @unchecked Sendable {
         lock.lock()
         guard !stopped else { lock.unlock(); return false }
         var event = event
-        if case .rawHid = event {
-            // Raw control and terminal contact release still cross a focus barrier.
+        if case let .rawHid(frame) = event {
+            // Always allow descriptor/control traffic and the terminal SUSPEND.
+            // A report racing the asynchronous route change belongs to the old desktop.
+            if !tabletEnabled && frame.count >= 8 && frame[6] == 3 && frame[7] == 0 {
+                lock.unlock()
+                return true
+            }
         } else if !inputEnabled {
             lock.unlock()
             return true
@@ -160,10 +183,7 @@ final class PlankInputQueue: @unchecked Sendable {
             if !accessory {
                 // Losing a terminal edge could leave a key held on the Host.
                 // Halt this generation and let session teardown release input.
-                overflow = true
-                stopped = true
-                events.removeAll()
-                dataBytes = 0
+                overloadLocked()
             }
             lock.unlock()
             if !accessory { wakeupContinuation.finish() }

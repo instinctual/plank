@@ -85,6 +85,7 @@ struct RemoteDesktopView: View {
         }
         .onChange(of: showingSessionControls) { _, shown in
             NSLog("PLANK session controls: %@", shown ? "opened" : "closed")
+            client.setSessionControlsPresented(shown)
             if shown { mouseReleaseGeneration &+= 1 }
             else { requestKeyboardFocus() }
         }
@@ -105,6 +106,7 @@ struct RemoteDesktopView: View {
 #endif
         .onDisappear {
             client.setTabletActive(false)
+            client.setSessionControlsPresented(false)
             mouseCapture.endDesktop()
         }
     }
@@ -147,13 +149,14 @@ struct RemoteDesktopView: View {
                                 // window without a SwiftUI scene-phase change.
                                 // PLANK's own session controls keep the tablet.
                                 if let active = effects.tabletActive {
-                                    client.setTabletActive(active && ownsInput && scenePhase == .active)
+                                    client.setTabletActive(active && ownsInput && scenePhase == .active
+                                                           && UIApplication.shared.isProtectedDataAvailable)
                                 }
                                 if effects.releaseMouse { mouseReleaseGeneration &+= 1 }
                                 if effects.reacquireDesktop { requestKeyboardFocus() }
                             }
                         )
-                    } else if !client.waitingForWorkstation {
+                    } else if client.frameDimensions == nil && !client.waitingForWorkstation {
                         VStack(spacing: 18) {
                             ProgressView()
                             Text("Starting secure stream from \(host.name)…")

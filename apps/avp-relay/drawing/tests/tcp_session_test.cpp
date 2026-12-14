@@ -106,9 +106,23 @@ int main(int argc, char **) {
                                     reply.size(), reply_size);
     assert(frame.type == PLTR_STATUS && frame.payload[0] == 0);
     const std::uint8_t ready[] = {0x24, 0, 0, 0, 0};
-    assert(pltr_link_send(&client, PLTR_SESSION_READY, ready, sizeof(ready),
-                          output.data(), output.size(), &size) == 0);
-    send_bytes(sockets[0], output.data(), size);
+    // Keep a synthetic owner throughout so these tests never open a tablet.
+    PltrCaptureLease reserved(lease_name);
+    assert(reserved.acquire() == PltrCaptureLease::AcquireResult::Acquired);
+    assert(client.routing);
+    for (std::uint8_t id = 1; id <= 4; ++id) {
+        // Rapid switches between two destinations and no selected desktop
+        // must work on the same encrypted TCP or Bluetooth stream.
+        const std::uint8_t route[] = {static_cast<std::uint8_t>(id & 1), id, 0, 0, 0};
+        assert(pltr_link_send(&client, PLTR_ROUTE, route, sizeof(route),
+                              output.data(), output.size(), &size) == 0);
+        send_bytes(sockets[0], output.data(), size);
+        frame = receive_link(sockets[0], client, reply.data(), reply.size(), reply_size);
+        assert(frame.type == PLTR_ROUTE_ACK && frame.payload_size == sizeof(route));
+        assert(std::memcmp(frame.payload, route, sizeof(route)) == 0);
+        assert(reserved.held());
+    }
+    reserved.release();
     // The drawing stream stays connected and no further client data arrives.
     // Setup must still obtain the public endpoint within its usual deadline.
     int probe_fd = socket(AF_UNIX, SOCK_STREAM, 0);

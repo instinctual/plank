@@ -129,6 +129,11 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$shared/Input/PlankInputQueue.swift" "$shared/Input/PlankControlKeyOwnership.swift" \
     "$shared/Tests/PlankInputPressureTests.swift" -o "$output/input-pressure"
 "$output/input-pressure"
+xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
+    "$shared/Bookmarks/HostBookmark.swift" \
+    "$shared/Input/Plank"{InputQueue,ControlKeyOwnership,KeyboardMapping,MouseCapture,RelayInput}.swift \
+    "$shared/Tests/PlankRelayInputTests.swift" -o "$output/relay-input"
+"$output/relay-input"
 for suite in PlankRawHidSessionBridgeTests PlankControlBridgeTests PlankPenBridgeTests; do
     xcrun --sdk macosx clang -std=c11 -D_DARWIN_C_SOURCE -DPLANK_NATIVE_TRANSPORT=1 \
         -I "$repo/../../protocol/plank-transport/include" "$vision/Tests/$suite.c" \

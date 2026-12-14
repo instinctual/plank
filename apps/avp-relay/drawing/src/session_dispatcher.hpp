@@ -4,6 +4,7 @@
 #include "link.h"
 #include "worker_bridge.hpp"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -11,7 +12,7 @@
 #include <string>
 
 // Applies already authenticated and validated Client frames to the Linux
-// tablet worker. Owns one worker only between SESSION_READY and SESSION_END.
+// tablet worker. Routed sessions release the worker on every handoff.
 class PltrSessionDispatcher {
 public:
     explicit PltrSessionDispatcher(
@@ -32,6 +33,8 @@ public:
     PltrWorkerStatus status() const;
 
 private:
+    bool startTablet(bool active, bool wait_if_busy);
+    std::chrono::steady_clock::time_point retry_at_{};
     std::function<void()> wake_;
     LinuxRawWacomInput::GenerationProvider generation_provider_;
     PltrCaptureLease capture_lease_;

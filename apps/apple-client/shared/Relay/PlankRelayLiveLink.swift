@@ -139,6 +139,7 @@ final class PlankRelayLiveLink: @unchecked Sendable {
         guard !closed else { return }
         retire()
         target = next
+        next?.ready = false
         if sessionReady { routeTarget() }
     }
 
@@ -167,12 +168,10 @@ final class PlankRelayLiveLink: @unchecked Sendable {
         } else {
             // Older drawing servers only understand a single tablet owner.
             guard let target, target.wantsTablet, route.id == 0 else {
-                target?.reportUSB("Update the Linux relay to use USB devices.")
                 closeOnQueue(reason: .sessionReplaced)
                 return
             }
             _ = route.select(1)
-            if target.usbMask != 0 { target.reportUSB("Update the Linux relay for keyboard and mouse.") }
             var payload = Data(repeating: 0, count: 5)
             for i in 0..<4 { payload[i] = UInt8(truncatingIfNeeded: target.features >> (i * 8)) }
             payload[4] = 1
@@ -186,7 +185,7 @@ final class PlankRelayLiveLink: @unchecked Sendable {
         target.preflight.relayAuthenticated(version: version)
         target.reportLink(.authenticatedRoute(label))
         target.reportLink(.ready)
-        target.updateUSBStatus()
+        target.updateUSBStatus(routed: routed)
     }
 
     func close(reason: PlankRelayCloseReason) {

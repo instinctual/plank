@@ -472,13 +472,22 @@ final class PlankCoreClient: ObservableObject {
     }
 #endif
 
+#if os(visionOS)
+    private var controlsPresented = false
+
+    func setSessionControlsPresented(_ presented: Bool) {
+        controlsPresented = presented
+        inputQueue.setDesktopInput(tabletSceneActive, controlsPresented: presented)
+    }
+#endif
+
     func setTabletActive(_ active: Bool) {
 #if PLANK_TABLET_RELAY
         let wasActive = tabletSceneActive
         tabletSceneActive = active
         tabletBridge?.setActive(active)
 #if os(visionOS)
-        inputQueue.setDesktopInput(active)
+        inputQueue.setDesktopInput(active, controlsPresented: controlsPresented)
         PlankAudioOutput.shared.focus(inputQueue.audioID, active: active)
 #endif
 #if PLANK_PENCIL_RELAY_RECEIVER
@@ -543,7 +552,9 @@ final class PlankCoreClient: ObservableObject {
 #if PLANK_TABLET_RELAY
             // Do not collect a password or spend the greeter handoff budget
             // while a paired Wacom sleeps. Reconnects do not repeat this gate.
-            if !skipRelayForDesktop {
+            // A second desktop reuses this app's authenticated drawing link.
+            // Its own lease would otherwise look like a busy external client.
+            if !skipRelayForDesktop && !PlankRelaySessionBridge.hasOpenLink {
                 let check = Task { [weak self] in
                     if PlankTabletStatusProbe.selectedRelay() == nil {
                         await PlankRelayHandoffInbox.shared.connectFirstUSB()
@@ -670,7 +681,7 @@ final class PlankCoreClient: ObservableObject {
         showingTabletWaitScreen = false
 #endif
 #if os(visionOS)
-        inputQueue.setDesktopInput(tabletSceneActive)
+        inputQueue.setDesktopInput(tabletSceneActive, controlsPresented: controlsPresented)
         if tabletSceneActive { PlankAudioOutput.shared.focus(inputQueue.audioID, active: true) }
 #endif
         let sessionInputQueue = inputQueue

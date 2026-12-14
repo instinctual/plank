@@ -101,11 +101,15 @@ class Reports:
                                bounded(a.get(11, a.get(8, 0) * 120)), bounded(a.get(12, a.get(6, 0) * 120)))
 
 
-def open_device(entry):
+def open_device(entry, token, scan):
     fd = os.open(entry[3], os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
     try:
         st = os.fstat(fd)
         if not stat.S_ISCHR(st.st_mode) or f'{os.major(st.st_rdev)}:{os.minor(st.st_rdev)}' != entry[4]:
+            raise OSError('Device changed')
+        # Linux can reuse both the event number and the device number on
+        # hotplug. Recheck the full approved identity after opening the fd.
+        if scan().get(token) != entry:
             raise OSError('Device changed')
         fcntl.ioctl(fd, 0x40044590, 1)  # EVIOCGRAB, exclusive while explicitly routed
         return fd
@@ -153,11 +157,14 @@ class USBDevices:
                     raise ValueError('Select a keyboard or mouse.')
                 if action == 'forget':
                     self.grants.pop(kind, None)
+                    self.detected = None
                     self.test = None
                 elif action in ('allow', 'test') and selected in devices and devices[selected][0] == kind:
                     if action == 'allow':
                         if not client or not int(client, 16):
                             raise ValueError('Open PLANK Vision on this headset first.')
+                        self.test = None
+                        self.detected = None
                         self.grants[kind] = [selected, client]
                     else:
                         if self.busy or self.grants.get(kind) != [selected, client]:
@@ -244,7 +251,7 @@ class USBDevices:
                     for k,token in desired.items():
                         if k not in opened and token in devices and devices[token][0] == k:
                             try:
-                                fd = open_device(devices[token])
+                                fd = open_device(devices[token], token, self.scan)
                             except OSError:
                                 continue
                             opened[k] = (fd, token, Reports(k))
