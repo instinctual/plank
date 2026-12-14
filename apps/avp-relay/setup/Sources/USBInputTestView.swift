@@ -233,7 +233,7 @@ struct MouseTestDisplay: View {
 
 /// Interpolate the full wheel distance before wrapping the repeating
 /// pattern, so crossing a revolution never reverses visual direction.
-private struct WheelGrooves: View, Animatable {
+nonisolated private struct WheelGrooves: View, Animatable {
     var ticks: Double
     var animatableData: Double {
         get { ticks }
