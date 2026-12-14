@@ -1,14 +1,17 @@
 # AVP relay handoff
 
-## PLANK 1.7.8 builds
+## PLANK 1.7.8 release
 
-The [Linux packages](https://github.com/instinctual/plank/actions/runs/49185412731) passed clean installation
-and removal on both architectures at `9b5ef84e637e87bf344473a958054c60dc837c5e`.
-[Relay Setup 82.1](https://github.com/instinctual/plank/actions/runs/49185412674) and
-[Vision 123.1](https://github.com/instinctual/plank/actions/runs/49185412615) passed unsigned build checks.
-The [desktop Wake PC update](../../HANDOFF.md#build-status-and-next-work)
-leaves tablet pairing and drawing unchanged. Internal TestFlight remains
-on 1.7.7.
+The [GitHub release](https://github.com/instinctual/plank/releases/tag/v1.7.8) includes both
+[Linux packages](https://github.com/instinctual/plank/actions/runs/49189785046) from `7282e5cb05c207a39fbf74ce1cab010e99bcd0c8`.
+Fresh install and removal passed on Ubuntu 26.04 AMD64 and Debian 13
+ARM64. The downloaded packages match the published checksums.
+
+[Relay Setup 83.1](https://github.com/instinctual/plank/actions/runs/49189785142) and
+[Vision 124.1](https://github.com/instinctual/plank/actions/runs/49189796570) passed unsigned build checks.
+The [Wake PC update](../../HANDOFF.md#build-status-and-next-work) belongs to
+the Qt desktop Clients. Tablet pairing and drawing are unchanged.
+Internal TestFlight remains on 1.7.7.
 
 ## Internal TestFlight and Linux relay 1.7.7
 
