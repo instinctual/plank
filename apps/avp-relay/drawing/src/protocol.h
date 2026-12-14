@@ -10,6 +10,12 @@ extern "C" {
 
 #define PLTR_MAGIC 0x504c5452u
 #define PLTR_VERSION 1u
+// Keep the envelope stable. HELLO advertises the supported feature range.
+#define PLTR_ROUTING_VERSION 2u
+#define PLTR_DEVICE_WACOM 1u
+#define PLTR_DEVICE_KEYBOARD 2u
+#define PLTR_DEVICE_MOUSE 4u
+#define PLTR_INPUT_SIZE 10u
 #define PLTR_HEADER_SIZE 16u
 #define PLTR_MAX_PAYLOAD_SIZE 8192u
 #define PLTR_MAX_FRAME_SIZE (PLTR_HEADER_SIZE + PLTR_MAX_PAYLOAD_SIZE)
@@ -28,6 +34,9 @@ typedef enum PltrType {
     PLTR_PING = 10,
     PLTR_PONG = 11,
     PLTR_GOODBYE = 12,
+    PLTR_ROUTE = 13,
+    PLTR_ROUTE_ACK = 14,
+    PLTR_INPUT = 15,
     PLTR_OPEN = 16,
     PLTR_NOISE = 17,
     PLTR_PAIR_START = 32,

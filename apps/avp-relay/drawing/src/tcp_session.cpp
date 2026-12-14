@@ -2,6 +2,7 @@
 
 #include "link.h"
 #include "session_dispatcher.hpp"
+#include "usb_input.hpp"
 #include "tcp_io.hpp"
 
 #include <array>
@@ -79,6 +80,7 @@ int pltr_run_stream_session(int socket_fd, PltrIdentityStore &store, int stop_fd
             return pltr_identity_store_next_generation(&store, &generation) == 0 ?
                 generation : std::uint16_t{0};
         }, std::move(capture_lease_name));
+        PltrUsbInput usb;
         auto last_receive = Clock::now();
         auto last_ping = last_receive;
         bool hello_seen = false;
@@ -105,6 +107,17 @@ int pltr_run_stream_session(int socket_fd, PltrIdentityStore &store, int stop_fd
                     sent_status_epoch = current_status.epoch;
                 }
                 bool output_failed = false;
+                usb.refresh(link.noise.remote_static);
+                // Bound each turn. Never starve tablet control, route changes or heartbeat.
+                for (unsigned i = 0; i < 32; ++i) {
+                    std::uint8_t event[PLTR_INPUT_SIZE]{};
+                    if (!usb.next(event)) break;
+                    if (!send_frame(link, socket_fd, PLTR_INPUT, event, sizeof(event))) {
+                        output_failed = true;
+                        break;
+                    }
+                }
+                if (output_failed) break;
                 for (unsigned i = 0; i < 256; ++i) {
                     std::size_t written = 0;
                     const int next = dispatcher.next(link, output.data(),
@@ -117,9 +130,9 @@ int pltr_run_stream_session(int socket_fd, PltrIdentityStore &store, int stop_fd
                 }
                 if (output_failed) break;
             }
-            pollfd fds[3] = {{socket_fd, POLLIN, 0}, {wake_fd, POLLIN, 0},
-                             {stop_fd, POLLIN, 0}};
-            const nfds_t count = stop_fd >= 0 ? 3 : 2;
+            pollfd fds[4] = {{socket_fd, POLLIN, 0}, {wake_fd, POLLIN, 0},
+                             {stop_fd, POLLIN, 0}, {usb.fd(), POLLIN, 0}};
+            const nfds_t count = 4;
             const int ready = poll(fds, count, 100);
             if (ready < 0 && errno == EINTR) continue;
             if (ready < 0 || (stop_fd >= 0 && fds[2].revents != 0) ||
@@ -171,6 +184,14 @@ int pltr_run_stream_session(int socket_fd, PltrIdentityStore &store, int stop_fd
                     invalid = true;
                 }
                 if (invalid) break;
+                if (frame.type == PLTR_ROUTE) {
+                    sent_status_epoch = 0;
+                    usb.select(frame.payload[0]);
+                    if (!send_frame(link, socket_fd, PLTR_ROUTE_ACK, frame.payload, frame.payload_size)) {
+                        invalid = true;
+                        break;
+                    }
+                }
                 if (link.stage == PLTR_LINK_CLOSED) {
                     result = 0;
                     break;

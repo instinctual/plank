@@ -73,3 +73,7 @@ const char *pltr_client_link_peer_version(const PltrClientLink *client) {
     if (client == NULL || client->link.stage != PLTR_LINK_READY) return NULL;
     return client->link.peer_version;
 }
+
+int pltr_client_link_supports_routing(const PltrClientLink *client) {
+    return client && client->link.stage == PLTR_LINK_READY && client->link.routing;
+}

@@ -146,5 +146,18 @@ int main(void) {
     const uint8_t oversized[] = {0xff, 0xff};
     assert(pltr_record_reader_push(&reader, oversized, sizeof(oversized),
                                    &consumed, &body, &body_size) == -1);
+    // Shared vectors with PlankRelayInputTests. Shift down, invalid repeat,
+    // horizontal scroll and truncated/unauthenticated data.
+    uint8_t key_packet[10] = {2, 1, 225};
+    check(PLTR_INPUT, PLTR_RELAY_TO_CLIENT, PLTR_SECURE, key_packet, 10, 1);
+    check(PLTR_INPUT, PLTR_CLIENT_TO_RELAY, PLTR_SECURE, key_packet, 10, 0);
+    check(PLTR_INPUT, PLTR_RELAY_TO_CLIENT, PLTR_PRE_AUTH, key_packet, 10, 0);
+    check(PLTR_INPUT, PLTR_RELAY_TO_CLIENT, PLTR_SECURE, key_packet, 9, 0);
+    key_packet[1] = 2;
+    check(PLTR_INPUT, PLTR_RELAY_TO_CLIENT, PLTR_SECURE, key_packet, 10, 0);
+    uint8_t mouse_packet[] = {4, 2, 3, 0, 254, 255, 0, 0, 120, 0};
+    check(PLTR_INPUT, PLTR_RELAY_TO_CLIENT, PLTR_SECURE, mouse_packet, 10, 1);
+    mouse_packet[1] = 8;
+    check(PLTR_INPUT, PLTR_RELAY_TO_CLIENT, PLTR_SECURE, mouse_packet, 10, 0);
     return 0;
 }

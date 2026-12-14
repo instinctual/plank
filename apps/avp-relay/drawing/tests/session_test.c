@@ -65,5 +65,22 @@ int main(void) {
     assert(session.stage == PLTR_RELAY_ENDED && session.active == 0);
     n = make(bytes, 8, PLTR_PING, (const uint8_t[16]){0}, 16);
     assert(pltr_relay_session_accept(&session, bytes, n, &frame) != 0);
+    // Same envelope, explicitly negotiated v2. Never route on a v1 HELLO.
+    for (unsigned max = 1; max <= 2; ++max) {
+        pltr_relay_session_init(&session, 1);
+        le16(hello + 2, max);
+        n = make(bytes, 1, PLTR_HELLO, hello, sizeof(hello));
+        assert(pltr_relay_session_accept(&session, bytes, n, &frame) == 0);
+        uint8_t route[] = {6, 1, 0, 0, 0};
+        n = make(bytes, 2, PLTR_ROUTE, route, 5);
+        assert((pltr_relay_session_accept(&session, bytes, n, &frame) == 0) == (max == 2));
+        if (max == 1) continue;
+        assert(session.active && session.devices == 6);
+        route[0] = 0; route[1] = 2;
+        n = make(bytes, 3, PLTR_ROUTE, route, 5);
+        assert(pltr_relay_session_accept(&session, bytes, n, &frame) == 0 && !session.active);
+        n = make(bytes, 4, PLTR_ROUTE, route, 5);
+        assert(pltr_relay_session_accept(&session, bytes, n, &frame) < 0);
+    }
     return 0;
 }

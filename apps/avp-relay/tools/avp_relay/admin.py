@@ -59,6 +59,7 @@ def main():
             if (STATE / name).exists():
                 shutil.copy2(STATE / name, backup / name)
         if args.operation == 'reset-headsets':
+            (STATE / 'usb-devices.json').unlink(missing_ok=True)
             native.reset_clients()
             print('Headset approvals revoked. Relay identity and tablet bonds retained.')
             print('Open tablet setup in the app and pair or reconnect a tablet to authorize the replacement headset.')

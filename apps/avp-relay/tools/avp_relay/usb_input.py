@@ -1,0 +1,286 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Opt-in USB peripherals for a single authenticated PLANK drawing peer."""
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import select
+import socket
+import stat
+import struct
+import threading
+import time
+
+from .drawing_status import resolve_service_uid
+from .tablets import save
+
+ENDPOINT = '\0plank-relay-usb-input-v1'
+KINDS = {'keyboard': 2, 'mouse': 4}
+PACKET = struct.Struct('<BBhhhh')
+EVENT = struct.Struct('@llHHi')
+# Linux evdev key positions -> USB HID keyboard-page usages. No text conversion.
+KEYS = {1: 41, 12: 45, 13: 46, 14: 42, 15: 43, 26: 47, 27: 48, 28: 40, 29: 224,
+        39: 51, 40: 52, 41: 53, 42: 225, 43: 49, 51: 54, 52: 55, 53: 56,
+        54: 229, 55: 85, 56: 226, 57: 44, 58: 57, 69: 83, 70: 71, 74: 86,
+        78: 87, 82: 98, 83: 99, 86: 100, 87: 68, 88: 69, 96: 88, 97: 228,
+        98: 84, 99: 70, 100: 230, 102: 74, 103: 82, 104: 75, 105: 80, 106: 79,
+        107: 77, 108: 81, 109: 78, 110: 73, 111: 76, 119: 72, 125: 227,
+        126: 231, 127: 101}
+for start, sequence in ((2, range(30, 40)), (59, range(58, 68)), (71, range(95, 98)),
+                        (75, range(92, 95)), (79, range(89, 92)), (183, range(104, 116))):
+    KEYS.update(enumerate(sequence, start))
+for start, row in ((16, 'qwertyuiop'), (30, 'asdfghjkl'), (44, 'zxcvbnm')):
+    KEYS.update(enumerate((ord(letter) - ord('a') + 4 for letter in row), start))
+
+
+def inventory():
+    """Only USB HID event nodes classified by udev. No built-in or virtual input."""
+    result = {}
+    for node in sorted(Path('/sys/class/input').glob('event[0-9]*')):
+        try:
+            resolved = node.resolve(strict=True)
+            usb = next(p for p in resolved.parents if (p / 'idVendor').is_file())
+            if (usb / 'idVendor').read_text().strip().lower() == '056a':
+                continue
+            if (node / 'device/id/bustype').read_text().strip() != '0003':
+                continue
+            dev = (node / 'dev').read_text().strip()
+            props = dict(line[2:].split('=', 1) for line in
+                         Path('/run/udev/data/c' + dev).read_text().splitlines()
+                         if line.startswith('E:') and '=' in line)
+            classes = [k for k in KINDS if props.get('ID_INPUT_' + k.upper()) == '1']
+            if len(classes) != 1 or any(props.get('ID_INPUT_' + k) == '1'
+                                        for k in ('TOUCHPAD', 'TABLET', 'TOUCHSCREEN', 'JOYSTICK')):
+                continue
+            kind = classes[0]
+            name = ' '.join((node / 'device/name').read_text().split())[:56]
+            port = usb.name
+            # Bind to the interface and physical port, even for identical keyboards.
+            identity = [kind, port, props.get('ID_PATH', ''), name, props.get('ID_SERIAL', ''),
+                        (usb / 'idVendor').read_text(), (usb / 'idProduct').read_text()]
+            token = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
+            result[token] = (kind, name, port, '/dev/input/' + node.name, dev)
+        except (StopIteration, OSError, UnicodeError, ValueError):
+            continue
+    return result
+
+
+def bounded(n):
+    return max(-32768, min(32767, n))
+
+
+class Reports:
+    """One report per mouse SYN_REPORT. Preserve key and button edges."""
+    def __init__(self, kind):
+        self.kind = kind
+        self.buttons = self.sent = 0
+        self.axes = {}
+        self.down = set()
+
+    def event(self, action, code, value):
+        if action == 0 and code == 3:  # SYN_DROPPED: retire state before reopening
+            raise OSError('Input synchronization lost.')
+        if self.kind == 'keyboard':
+            if action != 1 or code not in KEYS or value not in (0, 1):
+                return
+            if (code in self.down) == bool(value):
+                return
+            (self.down.add if value else self.down.discard)(code)
+            return PACKET.pack(2, value, KEYS[code], 0, 0, 0)
+        if action == 1 and 272 <= code <= 274 and value in (0, 1):
+            bit = (1, 4, 2)[code - 272]
+            self.buttons = self.buttons | bit if value else self.buttons & ~bit
+        elif action == 2 and code in (0, 1, 6, 8, 11, 12):
+            self.axes[code] = self.axes.get(code, 0) + value
+        elif action == 0 and code == 0 and (self.axes or self.buttons != self.sent):
+            a, self.axes = self.axes, {}
+            self.sent = self.buttons
+            return PACKET.pack(4, self.buttons, bounded(a.get(0, 0)), bounded(a.get(1, 0)),
+                               bounded(a.get(11, a.get(8, 0) * 120)), bounded(a.get(12, a.get(6, 0) * 120)))
+
+
+def open_device(entry):
+    fd = os.open(entry[3], os.O_RDONLY | os.O_NONBLOCK | os.O_CLOEXEC | os.O_NOFOLLOW)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISCHR(st.st_mode) or f'{os.major(st.st_rdev)}:{os.minor(st.st_rdev)}' != entry[4]:
+            raise OSError('Device changed')
+        fcntl.ioctl(fd, 0x40044590, 1)  # EVIOCGRAB, exclusive while explicitly routed
+        return fd
+    except Exception:
+        os.close(fd)
+        raise
+
+
+class USBDevices:
+    """Management owns permissions. Drawing must prove the approved client key."""
+    def __init__(self, directory, scan=inventory):
+        self.path = Path(directory) / 'usb-devices.json'
+        self.scan = scan
+        self.grants = {}
+        self.running = threading.Event()
+        self.thread = None
+        self.lock = threading.Lock()
+        self.test = None
+        self.detected = None
+        self.busy = set()
+        try:
+            grants = json.loads(self.path.read_bytes())
+            if isinstance(grants, dict):
+                self.grants = {k: v for k, v in grants.items() if k in KINDS and
+                               isinstance(v, list) and len(v) == 2 and
+                               all(isinstance(x, str) and re.fullmatch('[a-f0-9]{64}', x) for x in v)}
+        except (OSError, ValueError):
+            pass
+
+    def request(self, cmd):
+        if (set(cmd) != {'version', 'id', 'op', 'action', 'kind', 'device', 'clientIdentity'} or
+                cmd['version'] != 1 or type(cmd['version']) is not int or
+                cmd['id'] != 1 or type(cmd['id']) is not int or
+                not all(isinstance(cmd[k], str) for k in ('action', 'kind', 'device', 'clientIdentity'))):
+            raise ValueError('Invalid USB device request.')
+        action, kind, selected, client = (cmd[k] for k in ('action', 'kind', 'device', 'clientIdentity'))
+        if action == 'list' and (kind or selected):
+            raise ValueError('Invalid device list request.')
+        if client and not re.fullmatch('[a-f0-9]{64}', client):
+            raise ValueError('Invalid headset identity.')
+        devices = self.scan()
+        with self.lock:
+            if action != 'list':
+                if kind not in KINDS:
+                    raise ValueError('Select a keyboard or mouse.')
+                if action == 'forget':
+                    self.grants.pop(kind, None)
+                    self.test = None
+                elif action in ('allow', 'test') and selected in devices and devices[selected][0] == kind:
+                    if action == 'allow':
+                        if not client or not int(client, 16):
+                            raise ValueError('Open PLANK Vision on this headset first.')
+                        self.grants[kind] = [selected, client]
+                    else:
+                        if self.busy or self.grants.get(kind) != [selected, client]:
+                            raise ValueError('Allow this device and pause desktop input before testing.')
+                        self.detected = None
+                        self.test = (kind, selected, time.monotonic() + 5)
+                else:
+                    raise ValueError('Reconnect the selected USB device.')
+                if action != 'test':
+                    try:
+                        save(self.path, self.grants)
+                    except OSError:
+                        self.grants.clear()
+                        raise
+            rows = [dict(id=token, kind=k, name=n, port=port,
+                         approved=self.grants.get(k) == [token, client], active=k in self.busy and
+                         self.grants.get(k) == [token, client]) for token,(k,n,port,_,_) in devices.items()]
+            return dict(devices=rows[:8], configured=list(self.grants), tested=self.detected,
+                        testing=self.test[0] if self.test else None)
+
+    def start(self):
+        listener = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        listener.bind(ENDPOINT)
+        listener.listen(1)
+        listener.setblocking(False)
+        self.running.set()
+        self.thread = threading.Thread(target=self._run, args=(listener,), daemon=True)
+        self.thread.start()
+
+    def close(self):
+        self.running.clear()
+        if self.thread:
+            self.thread.join(timeout=2)
+
+    def _run(self, listener):
+        with listener:
+            while self.running.is_set():
+                try:
+                    if select.select([listener], [], [], 0.2)[0]:
+                        channel, _ = listener.accept()
+                        with channel:
+                            uid = struct.unpack('3i', channel.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))[1]
+                            if resolve_service_uid() != (uid, None):
+                                continue
+                            channel.settimeout(0.4)
+                            request = channel.recv(34)
+                            if len(request) == 33 and request[0] in (2, 4, 6):
+                                channel.setblocking(False)
+                                self._serve(channel, request[0], request[1:].hex())
+                    elif self.test:
+                        self._serve(None, 0, '')
+                except (OSError, ValueError):
+                    continue
+
+    def _serve(self, channel, mask, client):
+        opened, next_scan = {}, 0
+        last = -1
+        def drop(k):
+            os.close(opened.pop(k)[0])
+            with self.lock:
+                self.busy.discard(k)
+        try:
+            while self.running.is_set():
+                now = time.monotonic()
+                with self.lock:
+                    if self.test and self.test[2] <= now:
+                        self.test = None
+                    test = self.test
+                    desired = {k: token for k,(token,owner) in self.grants.items()
+                               if owner == client and mask & KINDS[k]}
+                if test and not channel:
+                    desired[test[0]] = test[1]
+                if channel and test and not desired:
+                    # An inactive desktop must not compete with Setup's test.
+                    return
+                if not channel and not test:
+                    return
+                for k in list(opened):
+                    if opened[k][1] != desired.get(k):
+                        drop(k)
+                if now >= next_scan and len(desired) > len(opened):
+                    next_scan = now + 0.5
+                    devices = self.scan()
+                    for k,token in desired.items():
+                        if k not in opened and token in devices and devices[token][0] == k:
+                            try:
+                                fd = open_device(devices[token])
+                            except OSError:
+                                continue
+                            opened[k] = (fd, token, Reports(k))
+                            with self.lock:
+                                self.busy.add(k)
+                state = sum(KINDS[k] for k in opened)
+                if channel and state != last:
+                    channel.sendall(PACKET.pack(0, state, 0, 0, 0, 0))
+                    last = state
+                readers = [f[0] for f in opened.values()]
+                if channel:
+                    readers.append(channel)
+                ready = select.select(readers, [], [], 0.05)[0]
+                if channel and channel in ready:
+                    return
+                for k, (fd, token, report) in list(opened.items()):
+                    if fd not in ready:
+                        continue
+                    try:
+                        events = os.read(fd, EVENT.size * 32)
+                        if not events or len(events) % EVENT.size:
+                            raise OSError('Input disconnected')
+                        packets = [packet for _,_,a,c,v in EVENT.iter_unpack(events)
+                                   if (packet := report.event(a, c, v))]
+                    except OSError:
+                        drop(k)
+                        next_scan = now + 0.5
+                        continue
+                    if not packets:
+                        continue
+                    with self.lock:
+                        if channel and self.grants.get(k) == [token, client]:
+                            for packet in packets:
+                                channel.sendall(packet)
+                        elif not channel and test == self.test:
+                            self.detected, self.test = k, None
+        finally:
+            for k in list(opened):
+                drop(k)

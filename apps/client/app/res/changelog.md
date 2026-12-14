@@ -1,3 +1,10 @@
+## 1.7.10 — Relay devices
+
+### Client
+
+- In PLANK AVP Relay, use Devices to manage your Wacom and approve a USB keyboard or mouse for this headset.
+- In PLANK Vision, open workstations in separate windows. Choose the relay devices for each bookmark. Only the active desktop receives input.
+
 ## 1.7.9 — Workstation bookmarks
 
 ### Client

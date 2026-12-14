@@ -27,6 +27,8 @@ public final class SetupCoordinator: ObservableObject {
     /// The last Setup → Relay management exchange that actually completed.
     @Published public private(set) var setupConnectionVerified: RelayVerifiedConnection?
     @Published public private(set) var tabletStatus: TabletSetupStatus?
+    @Published public internal(set) var usbStatus: RelayUSBStatus?
+    @Published public internal(set) var usbMessage = ""
     public var canAdminister: Bool {
         state.hasTrust && tabletStatus?.headsetAuthorized == true && tabletStatus?.canManage == true
     }
@@ -112,6 +114,8 @@ public final class SetupCoordinator: ObservableObject {
     }
 
     func clearTabletStatus() {
+        usbStatus = nil
+        usbMessage = ""
         tabletStatus = nil
         handoffManagementIdentity = nil
         visionSetup = .idle

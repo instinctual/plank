@@ -20,6 +20,9 @@ typedef struct PltrRelaySession {
     uint32_t expected_sequence;
     PltrRelayStage stage;
     uint8_t active;
+    uint8_t routing;
+    uint8_t devices;
+    uint32_t route;
 } PltrRelaySession;
 
 void pltr_relay_session_init(PltrRelaySession *session,

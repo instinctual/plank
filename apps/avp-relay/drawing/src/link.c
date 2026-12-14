@@ -71,7 +71,13 @@ static int send_hello(PltrLink *link, uint8_t *out, size_t capacity,
     _Static_assert(sizeof(version) <= 64, "Software version exceeds HELLO limit");
     uint8_t hello[13 + sizeof(version) - 1] = {0};
     le16(hello, PLTR_VERSION);
-    le16(hello + 2, PLTR_VERSION);
+    // Only the Linux accessory appliance implements routed input as a server.
+    int supports_routing = link->role == PLTR_NOISE_INITIATOR;
+#ifdef __linux__
+    supports_routing = 1;
+#endif
+    link->routing = (uint8_t)supports_routing;
+    le16(hello + 2, supports_routing ? PLTR_ROUTING_VERSION : PLTR_VERSION);
     hello[4] = link->role == PLTR_NOISE_INITIATOR ? 2 : 1;
     le32(hello + 8, 1); // RAW_HID_V2
     hello[12] = sizeof(version) - 1;
@@ -199,12 +205,15 @@ int pltr_link_receive(PltrLink *link, const uint8_t *bytes, size_t size,
         if (link->role == PLTR_NOISE_RESPONDER &&
             pltr_relay_session_accept(&link->relay_session, body,
                                        body_size, frame) != 0) return fail(link);
+        link->routing = link->routing && (frame->payload[2] >= PLTR_ROUTING_VERSION || frame->payload[3]);
+        link->relay_session.routing = link->routing;
         const size_t version_size = frame->payload[12];
         memcpy(link->peer_version, frame->payload + 13, version_size);
         link->peer_version[version_size] = '\0';
         link->stage = PLTR_LINK_READY;
     } else if (link->stage == PLTR_LINK_READY) {
-        if (frame->type == PLTR_HELLO ||
+        if ((!link->routing && frame->type >= PLTR_ROUTE && frame->type <= PLTR_INPUT) ||
+            frame->type == PLTR_HELLO ||
             (link->role == PLTR_NOISE_RESPONDER &&
              pltr_relay_session_accept(&link->relay_session, body,
                                         body_size, frame) != 0)) return fail(link);
@@ -227,6 +236,10 @@ int pltr_link_send(PltrLink *link, uint16_t type,
         (link->role == PLTR_NOISE_RESPONDER &&
          type == PLTR_CLIENT_FRAME &&
          link->relay_session.stage != PLTR_RELAY_READY)) return -1;
+    if ((!link->routing && type >= PLTR_ROUTE && type <= PLTR_INPUT) ||
+        (type == PLTR_INPUT && (!link->relay_session.route || !link->relay_session.active ||
+         !payload || !payload_size || (payload[0] && !(link->relay_session.devices & payload[0])))) ||
+        (type == PLTR_ROUTE_ACK && !link->relay_session.route)) return -1;
     if (send_secure(link, type, payload, payload_size,
                     out, capacity, written) != 0) return fail(link);
     if (type == PLTR_GOODBYE || type == PLTR_SESSION_END)

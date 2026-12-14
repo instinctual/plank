@@ -1,8 +1,15 @@
 plank-avp-relay (@VERSION@) experimental; urgency=medium
 
-  * Match the PLANK client version. Relay behavior is unchanged.
+  * Forward approved USB keyboards and mice to the active desktop alongside
+    a Wacom. Keep the existing tablet connection available to older clients.
 
  -- PLANK contributors <625982+alatteri@users.noreply.github.com>  @DATE@
+
+plank-avp-relay (1.7.9) experimental; urgency=medium
+
+  * Match the PLANK client version. Relay behavior is unchanged.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Sun, 13 Dec 2026 18:40:21 -0800
 
 plank-avp-relay (1.7.8) experimental; urgency=medium
 

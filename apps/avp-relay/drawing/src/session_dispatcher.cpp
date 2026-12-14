@@ -18,6 +18,19 @@ PltrSessionDispatcher::~PltrSessionDispatcher() { close(); }
 bool PltrSessionDispatcher::accept(const PltrFrame &frame) {
     if (ended_) return false;
     switch (frame.type) {
+    case PLTR_ROUTE: {
+        if (frame.payload_size != 5) return false;
+        // Stop the old reader and discard its queued reports before ACK.
+        // The next Host gets fresh descriptors and a new generation.
+        worker_.reset();
+        capture_lease_.release();
+        if (!(frame.payload[0] & PLTR_DEVICE_WACOM)) return true;
+        const std::uint8_t ready[] = {0x24, 0, 0, 0, 1};
+        // An occupied Wacom must not strand a keyboard or mouse.
+        if (!accept({PLTR_SESSION_READY, 0, ready, sizeof(ready)}))
+            return (frame.payload[0] & (PLTR_DEVICE_KEYBOARD | PLTR_DEVICE_MOUSE)) != 0;
+        return true;
+    }
     case PLTR_SESSION_READY:
         if (worker_ != nullptr || frame.payload_size != 5) return false;
         {
@@ -81,8 +94,9 @@ bool PltrSessionDispatcher::accept(const PltrFrame &frame) {
 
 int PltrSessionDispatcher::next(PltrLink &link, std::uint8_t *out,
                                  std::size_t capacity, std::size_t *written) {
-    if (out == nullptr || written == nullptr || ended_ || !worker_ ||
-        worker_->failed()) return -1;
+    if (out == nullptr || written == nullptr || ended_ || failed()) return -1;
+    if (!worker_ && link.relay_session.route) { *written = 0; return 0; }
+    if (!worker_) return -1;
     *written = 0;
     PltrQueuedTabletFrame frame;
     if (!worker_->pop(frame)) return 0;

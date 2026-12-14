@@ -105,6 +105,19 @@ static int valid_payload(uint16_t type, const uint8_t *bytes, size_t size,
                bytes[4] == (direction == PLTR_CLIENT_TO_RELAY ? 2 : 1) &&
                bytes[5] == 0 && bytes[6] == 0 && bytes[7] == 0 &&
                read_le32(bytes + 8) == 1;
+    case PLTR_ROUTE:
+    case PLTR_ROUTE_ACK:
+        return size == 5 && !(bytes[0] & ~7u) && read_le32(bytes + 1) != 0;
+    case PLTR_INPUT:
+        if (size != PLTR_INPUT_SIZE) return 0;
+        // Presence mask, physical key transition, or mouse packet.
+        if (bytes[0] == 0) return !(bytes[1] & ~6u) && !read_le32(bytes + 2) && !read_le32(bytes + 6);
+        if (bytes[0] == PLTR_DEVICE_KEYBOARD) {
+            const uint16_t usage = read_le16(bytes + 2);
+            return bytes[1] <= 1 && ((usage >= 4 && usage <= 115) ||
+                   (usage >= 224 && usage <= 231)) && !read_le16(bytes + 4) && !read_le32(bytes + 6);
+        }
+        return bytes[0] == PLTR_DEVICE_MOUSE && !(bytes[1] & ~7u);
     case PLTR_SESSION_READY:
         return size == 5 && (read_le32(bytes) & 0x24u) == 0x24u && bytes[4] <= 1;
     case PLTR_SESSION_ACTIVE:
@@ -164,10 +177,11 @@ static int allowed_type(uint16_t type, PltrDirection direction, PltrPhase phase)
         return 1;
     }
     if (direction == PLTR_CLIENT_TO_RELAY) {
-        return type >= PLTR_SESSION_READY && type <= PLTR_HOST_FRAME;
+        return (type >= PLTR_SESSION_READY && type <= PLTR_HOST_FRAME) || type == PLTR_ROUTE;
     }
     if (direction == PLTR_RELAY_TO_CLIENT) {
-        return type == PLTR_CLIENT_FRAME || type == PLTR_STATUS;
+        return type == PLTR_CLIENT_FRAME || type == PLTR_STATUS ||
+               type == PLTR_ROUTE_ACK || type == PLTR_INPUT;
     }
     return 0;
 }

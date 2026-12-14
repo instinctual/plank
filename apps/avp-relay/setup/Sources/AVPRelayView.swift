@@ -10,6 +10,8 @@ struct AVPRelayView: View {
     @State private var selectedTab = "relay"
     @State private var editingWifi = false
     @State private var forgettingRelay = false
+    @State private var tabletExpanded = true
+    @State private var pendingUSB: RelayUSBDevice?
     @State private var testingTablet = false
     @State private var launchFailed = false
     @State private var resetRegistration = false
@@ -48,17 +50,30 @@ struct AVPRelayView: View {
                       }.padding(22)
                   }
               }
-              Tab("Tablet", systemImage: "pencil.tip", value: "tablet") {
+              Tab("Devices", systemImage: "keyboard", value: "tablet") {
               ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if setup.state.activity == .managingTablets {
                         tabletManagementPage
                     } else {
-                        Text(setup.state.step.title).font(.largeTitle.bold())
+                        Text("Devices").font(.largeTitle.bold())
+                        DisclosureGroup(isExpanded: $tabletExpanded) {
+                            VStack(alignment: .leading, spacing: 18) {
                         switch setup.state.step {
                         case .relay: Text("Select a relay to set up your tablet.")
                         case .tablet: tabletPage
                         case .complete: completePage
+                        }
+                            }.padding(.top, 12)
+                        } label: {
+                            Label("Wacom tablet", systemImage: "pencil.tip")
+                        }
+                        Divider()
+                        peripheral("keyboard", title: "USB Keyboard", symbol: "keyboard")
+                        Divider()
+                        peripheral("mouse", title: "USB Mouse", symbol: "computermouse")
+                        if !setup.usbMessage.isEmpty {
+                            Text(setup.usbMessage).font(.callout).foregroundStyle(.secondary)
                         }
                     }
                     if setup.relayIdentityChanged {
@@ -133,6 +148,7 @@ struct AVPRelayView: View {
             }
             .onChange(of: selectedTab) { _, tab in
                 if tab == "plank" { setup.refreshVisionRegistration() }
+                if tab == "tablet" { setup.usbDevices() }
             }
             .task {
                 for await _ in DrawingRegistrationReceipt.changes() {
@@ -148,7 +164,12 @@ struct AVPRelayView: View {
             .onChange(of: selectedTab != "tablet" && setup.state.activity == .observing) { _, shouldStop in
                 if shouldStop { testingTablet = false; setup.stopTesting() }
             }
+            .onChange(of: setup.canAdminister && !setup.state.busy && setup.usbStatus == nil &&
+                       setup.usbMessage.isEmpty && selectedTab == "tablet") { _, refresh in
+                if refresh { setup.usbDevices() }
+            }
             .onChange(of: setup.state.address) { _, address in
+                pendingUSB = nil
                 if address == nil { selectedTab = "relay" }
                 launchFailed = false
                 resetRegistration = false
@@ -192,6 +213,16 @@ struct AVPRelayView: View {
         .sheet(isPresented: $testingTablet, onDismiss: { setup.stopTesting() }) {
             TabletTestingView(setup: setup, test: setup.tabletTest)
         }
+        .confirmationDialog("Allow this USB device in PLANK Vision?", isPresented: Binding(
+            get: { pendingUSB != nil }, set: { if !$0 { pendingUSB = nil } }),
+            titleVisibility: .visible, presenting: pendingUSB) { device in
+                Button("Allow on This Headset") {
+                    setup.usbDevices("allow", kind: device.kind, device: device.id)
+                }
+                Button("Cancel", role: .cancel) {}
+        } message: { device in
+            Text("This replaces the previous \(device.kind) approval. While enabled in a bookmark, \(device.name) will control the active remote desktop, including its login screen.")
+        }
         .confirmationDialog("Remove this tablet from the relay?", isPresented: Binding(
             get: { tabletToRemove != nil }, set: { if !$0 { tabletToRemove = nil } }), titleVisibility: .visible) {
             if let tablet = tabletToRemove {
@@ -210,6 +241,51 @@ struct AVPRelayView: View {
             Button("Forget saved relay", role: .destructive) { setup.forgetSelectedRelay() }
         } message: {
             Text("Use this after reinstalling or replacing the relay. You will need to set up a tablet on it again. Other saved relays are retained.")
+        }
+    }
+
+    private func peripheral(_ kind: String, title: String, symbol: String) -> some View {
+        let rows = (setup.usbStatus?.devices ?? []).filter { $0.kind == kind }
+        let configured = setup.usbStatus?.configured?.contains(kind) == true
+        return DisclosureGroup {
+            VStack(alignment: .leading, spacing: 12) {
+                if setup.canAdminister {
+                    ForEach(rows) { device in
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(device.name)
+                                Text("USB \(device.port)").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if device.approved {
+                                Button("Test") { setup.usbDevices("test", kind: kind, device: device.id) }
+                                    .disabled(device.active)
+                            } else {
+                                Button("Allow…") { pendingUSB = device }
+                            }
+                        }
+                    }
+                    HStack {
+                        Button("Refresh") { setup.usbDevices() }
+                        if configured {
+                            Button("Stop Sharing", role: .destructive) { setup.usbDevices("forget", kind: kind) }
+                        }
+                    }
+                    Text("Enable this device in the Vision bookmark to use it. Test checks for activity only.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else {
+                    Text("Use the original authorized Setup app to manage USB devices.")
+                }
+            }.disabled(setup.state.busy).padding(.top, 12)
+        } label: {
+            HStack {
+                Label(title, systemImage: symbol)
+                Spacer()
+                Text(rows.contains(where: { $0.active }) ? "In use" :
+                     rows.contains(where: { $0.approved }) ? "Allowed" :
+                     setup.usbStatus == nil ? "Check devices" : rows.isEmpty ? "Disconnected" : "Connected")
+                    .foregroundStyle(.secondary).font(.callout)
+            }
         }
     }
 
@@ -400,7 +476,7 @@ struct AVPRelayView: View {
                       systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 LabeledContent("Drawing preference", value: saved.transport.rawValue.capitalized)
                 if saved.selected {
-                    Text("Enable Use Wacom tablet in your bookmark, or choose Connect Wacom from the Pen menu during a session.")
+                    Text("Choose Relay Devices in the bookmark. You can also connect a Wacom from the Pen menu during a session.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     Text("To draw with this relay, select it in PLANK Vision under Settings → Tablet Relay.")

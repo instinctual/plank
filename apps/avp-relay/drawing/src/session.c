@@ -3,6 +3,8 @@
 void pltr_relay_session_init(PltrRelaySession *session,
                              uint32_t first_client_sequence) {
     if (session == NULL) return;
+    session->route = 0;
+    session->devices = session->routing = 0;
     session->expected_sequence = first_client_sequence;
     session->active = 0;
     session->stage = first_client_sequence ? PLTR_RELAY_WAIT_HELLO : PLTR_RELAY_BROKEN;
@@ -18,9 +20,21 @@ int pltr_relay_session_accept(PltrRelaySession *session, const uint8_t *bytes,
         session->stage = PLTR_RELAY_BROKEN;
         return -1;
     }
-    switch (session->stage) {
+    if (out->type == PLTR_ROUTE) {
+        const uint8_t *p = out->payload;
+        const uint32_t route = (uint32_t)p[1] | ((uint32_t)p[2] << 8) |
+                               ((uint32_t)p[3] << 16) | ((uint32_t)p[4] << 24);
+        if (!session->routing || route <= session->route ||
+            (session->stage != PLTR_RELAY_WAIT_READY &&
+             !(session->stage == PLTR_RELAY_READY && session->route))) goto invalid;
+        session->route = route;
+        session->devices = p[0];
+        session->active = p[0] != 0;
+        session->stage = PLTR_RELAY_READY;
+    } else switch (session->stage) {
     case PLTR_RELAY_WAIT_HELLO:
         if (out->type != PLTR_HELLO) goto invalid;
+        session->routing = out->payload[2] >= PLTR_ROUTING_VERSION || out->payload[3] != 0;
         session->stage = PLTR_RELAY_WAIT_READY;
         break;
     case PLTR_RELAY_WAIT_READY:
@@ -32,6 +46,9 @@ int pltr_relay_session_accept(PltrRelaySession *session, const uint8_t *bytes,
                    out->type != PLTR_SESSION_END) goto invalid;
         break;
     case PLTR_RELAY_READY:
+        if (session->route && (out->type == PLTR_SESSION_ACTIVE ||
+            out->type == PLTR_RECONNECT_BEGIN || (out->type == PLTR_HOST_FRAME &&
+            !(session->devices & PLTR_DEVICE_WACOM)))) goto invalid;
         if (out->type == PLTR_SESSION_ACTIVE) {
             session->active = out->payload[0];
         } else if (out->type == PLTR_RECONNECT_BEGIN) {

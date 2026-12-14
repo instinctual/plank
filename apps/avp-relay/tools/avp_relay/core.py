@@ -8,6 +8,7 @@ from .capture_lease import CaptureBusy
 from . import drawing_status, drawing_enrollment
 from .native import Native, ProtocolError
 from .tablets import Tablets
+from .usb_input import USBDevices
 from .gadget_client import GadgetClient, GadgetBusy
 from .wifi_protocol import FIELDS as WIFI_FIELDS, unavailable as wifi_unavailable
 
@@ -35,6 +36,12 @@ class RelayCore:
             enroll_headset=self.enroll_headset, usb_status=self.capture.usb_status,
             select_usb=self.capture.use_usb, require_capture=self.capture.require_lease,
             capture_active=lambda: self.capture.attached, capture_busy=lambda: self.capture.capture_busy)
+        self.usb = USBDevices(args.state_dir)
+        if getattr(args, 'notify_systemd', False):
+            try:
+                self.usb.start()
+            except OSError:
+                print('USB keyboard and mouse service unavailable.', flush=True)
         self.native.on_management = self.encrypted_request
         self.last_sample = 0
         self.transport = None
@@ -106,6 +113,21 @@ class RelayCore:
         # Only the encrypted request callback supplies a role. Discovery is
         # read-only even while a different connection is authorized.
         can_draw = (authenticated or drawing_only) and self.owner is not None and peer == self.owner
+        if isinstance(command, dict) and command.get('op') == 'usb-input':
+            reply = dict(version=1, id=1, ok=False)
+            try:
+                if not authenticated or not can_draw or drawing_only or enrolling or len(data) > 1024:
+                    raise ValueError('Use the original authorized Setup app to manage USB devices.')
+                result = self.usb.request(json.loads(data, object_pairs_hook=drawing_enrollment.unique))
+                reply.update(result, ok=True)
+            except ValueError as error:
+                reply.update(error=str(error)[:128])
+            except OSError:
+                reply.update(error='USB device settings unavailable.')
+            data = json.dumps(reply, ensure_ascii=False, separators=(',', ':')).encode()
+            if len(data) > 4096:
+                return b'{"version":1,"id":1,"ok":false,"error":"Too many USB devices."}'
+            return data
         if isinstance(command, dict) and command.get('op') == 'drawing-enrollment':
             return drawing_enrollment.handle(data, peer, self.owner, can_draw, enrolling)
         if drawing_only and isinstance(command, dict) and command.get('op') != 'status':
@@ -280,5 +302,6 @@ class RelayCore:
 
     def close(self):
         self.release(self.owner)
+        self.usb.close()
         self.capture.close()
         self.native.close()
