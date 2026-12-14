@@ -248,7 +248,7 @@ struct AVPRelayView: View {
 
     private func peripheral(_ kind: String, title: String, symbol: String) -> some View {
         let rows = (setup.usbStatus?.devices ?? []).filter { $0.kind == kind }
-        HStack(spacing: 16) {
+        return HStack(spacing: 16) {
             Label(title, systemImage: symbol)
             Spacer()
             if let device = rows.first, rows.count == 1 {

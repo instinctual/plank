@@ -71,15 +71,15 @@ private final class PlankRelayHub: @unchecked Sendable {
                 guard let candidate = try? PlankRelayLiveLink(
                     queue: self.queue, endpoint: result.endpoint, label: result.label,
                     bluetoothIdentifier: result.bluetooth, clientPrivateKey: result.key, relayPublicKey: result.pin,
-                    onUnexpectedClose: { [weak self] reason in
-                        guard let self, self.epoch == request else { return }
-                        self.link = nil
-                        let wasReady = self.owner?.ready == true
-                        self.owner?.ready = false
-                        self.owner?.reportLink(.closed(wasReady: wasReady))
-                        self.owner?.reportState("Relay disconnected. Reconnecting…")
-                        self.owner?.reportUSB(reason == .sessionReplaced ? .needsUpdate : .unavailable)
-                        if reason != .sessionReplaced || self.owner?.wantsTablet == true { self.retry(request) }
+                    onUnexpectedClose: { [weak hub = self] reason in
+                        guard let hub, hub.epoch == request else { return }
+                        hub.link = nil
+                        let wasReady = hub.owner?.ready == true
+                        hub.owner?.ready = false
+                        hub.owner?.reportLink(.closed(wasReady: wasReady))
+                        hub.owner?.reportState("Relay disconnected. Reconnecting…")
+                        hub.owner?.reportUSB(reason == .sessionReplaced ? .needsUpdate : .unavailable)
+                        if reason != .sessionReplaced || hub.owner?.wantsTablet == true { hub.retry(request) }
                     }
                 ) else {
                     target.reportUSB(.unavailable)
