@@ -58,6 +58,29 @@ private slots:
         // Ordinary Command-Q belongs to the remote app, not local disconnect.
         QCOMPARE(qtSessionShortcut(12, Qt::Key_Q, Qt::MetaModifier), 0);
     }
+    void redirectedSceneUpdatesReadoutsOnLiveDelivery()
+    {
+        QWindow host;
+        Control control(&host);
+        QtSessionWindow scene(&host, &control);
+        QCOMPARE(scene.status(), QQmlComponent::Ready);
+        scene.setLiveSession(true);
+        scene.setPinned(true);
+        scene.setStatisticsVisible(true);
+        scene.setTelemetry({{"fps", 59.0}});
+        QSignalSpy toolbar(&scene, &QtSessionWindow::telemetryChanged);
+        QSignalSpy statistics(&scene, &QtSessionWindow::statisticsChanged);
+        scene.setTelemetry({{"fps", 60.0}});
+        scene.setStatistics({{"renderedFps", 60.0}});
+        QVERIFY(toolbar.isEmpty() && statistics.isEmpty());
+        scene.flushVideoReadouts();
+        QCOMPARE(toolbar.count(), 1);
+        QCOMPARE(statistics.count(), 1);
+        scene.setStatistics({{"renderedFps", 0.0}});
+        QTRY_COMPARE_WITH_TIMEOUT(statistics.count(), 2, 1000);
+        QCOMPARE(toolbar.count(), 1);
+    }
+
     void redirectedSceneKeepsControlsAndRemoteInputSeparate()
     {
         QWindow host;

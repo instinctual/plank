@@ -1,3 +1,9 @@
+## 1.8.1 — Desktop playback
+
+### Client
+
+- Refresh toolbar and performance readings with video frames on Ubuntu and macOS. Hidden readouts no longer trigger redraws.
+
 ## 1.8.0 — Desktop streaming
 
 ### Client

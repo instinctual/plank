@@ -86,6 +86,7 @@ private slots:
     {
         QQuickWindow window;
         QtVideoPresenter presenter;
+        QSignalSpy delivered(&presenter, &QtVideoPresenter::liveFrameDelivered);
         presenter.addOutput(&window, {}, true);
         auto* item = dynamic_cast<QtEglVideoItem*>(window.contentItem()->childItems().value(0));
         QVERIFY(item);
@@ -116,9 +117,11 @@ private slots:
         };
         QVERIFY(swap(probe));
         QVERIFY(qualification.get());
+        QVERIFY(delivered.isEmpty());
         QVERIFY(!presenter.hasPresentedLiveFrame());
         QVERIFY(delivery.submit(live));
         QCoreApplication::processEvents();
+        QCOMPARE(delivered.count(), 1);
         QVERIFY(!presenter.hasPresentedLiveFrame()); // submission is not presentation
         QVERIFY(swap(live));
         QVERIFY(presenter.hasPresentedLiveFrame());
@@ -130,6 +133,7 @@ private slots:
         QVERIFY(!delivery.submit(live));
         QVERIFY(reconnected.submit(live));
         QCoreApplication::processEvents();
+        QCOMPARE(delivered.count(), 2);
         QVERIFY(swap(live));
         QVERIFY(presenter.hasPresentedLiveFrame());
         presenter.stop();

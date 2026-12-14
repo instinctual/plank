@@ -16,6 +16,7 @@
 namespace {
 constexpr int EdgeDwellMs = 1000;
 constexpr int HideDelayMs = 5000;
+constexpr int IdleReadoutDelayMs = 50;
 constexpr int FullscreenRevealHeight = 3;
 constexpr int WindowedRevealHeight = 12;
 constexpr int SideDockTopRevealHeight = 16;
@@ -83,6 +84,9 @@ QtSessionWindow::QtSessionWindow(QWindow* parent, QQuickRenderControl* renderCon
     m_RevealTimer.setInterval(EdgeDwellMs);
     m_HideTimer.setSingleShot(true);
     m_HideTimer.setInterval(HideDelayMs);
+    m_ReadoutDeadline.setSingleShot(true);
+    m_ReadoutDeadline.setInterval(IdleReadoutDelayMs);
+    connect(&m_ReadoutDeadline, &QTimer::timeout, this, &QtSessionWindow::flushVideoReadouts);
     connect(&m_RevealTimer, &QTimer::timeout, this, [this] {
         const auto edge = toolbarRevealEdge();
         if (edge != Qt::Edge{} && edge == m_PendingRevealEdge) {
@@ -194,6 +198,7 @@ void QtSessionWindow::setWaiting(bool waiting)
     cancelInput();
     m_Waiting = waiting;
     m_RevealTimer.stop();
+    flushVideoReadouts();
     updateCursor();
     emit waitingChanged();
 }
@@ -259,14 +264,56 @@ void QtSessionWindow::setDisplayMode(bool canSpan, bool spanning)
 void QtSessionWindow::setTelemetry(const QVariantMap& values)
 {
     if (m_Telemetry == values) return;
-    // The stationary details panel should only relayout when its contents change.
-    const auto detailsKey = QStringLiteral("videoDetails");
-    const auto bookmarkKey = QStringLiteral("bookmarkCapture");
-    const bool changed = m_Telemetry.value(detailsKey) != values.value(detailsKey) ||
-                         m_Telemetry.value(bookmarkKey) != values.value(bookmarkKey);
+    const auto changed = [&](const QString& key) { return m_Telemetry.value(key) != values.value(key); };
+    const bool detailsChanged = changed(QStringLiteral("videoDetails")) || changed(QStringLiteral("bookmarkCapture"));
+    // User actions and capability changes still update visible controls immediately.
+    const bool controlsChanged = m_ToolbarVisible && (m_Telemetry.isEmpty() ||
+        changed(QStringLiteral("bitrateEnabled")) || changed(QStringLiteral("bitrateConfirmed")) ||
+        changed(QStringLiteral("microphoneSupported")) || changed(QStringLiteral("microphoneState")) ||
+        changed(QStringLiteral("cameraSupported")) || changed(QStringLiteral("cameraState")));
     m_Telemetry = values;
-    emit telemetryChanged();
-    if (changed) emit videoDetailsChanged();
+    m_TelemetryPending = true;
+    if (detailsChanged) emit videoDetailsChanged();
+    if (controlsChanged) flushVideoReadouts();
+    else scheduleVideoReadouts();
+}
+
+void QtSessionWindow::setStatistics(const QVariantMap& stats)
+{
+    if (m_Statistics == stats) return;
+    m_Statistics = stats;
+    m_StatisticsPending = true;
+    scheduleVideoReadouts();
+}
+
+void QtSessionWindow::scheduleVideoReadouts()
+{
+    // Keep only the latest values. Redrawing the old picture for a counter
+    // change can cost the next video frame its display interval.
+    if (m_Waiting || (!m_ToolbarVisible && !m_StatisticsVisible)) return;
+    if (!m_LiveSession) {
+        flushVideoReadouts();
+    } else if (!m_ReadoutDeadline.isActive() &&
+               ((m_ToolbarVisible && m_TelemetryPending) || (m_StatisticsVisible && m_StatisticsPending))) {
+        // A stationary desktop may have no incoming frame. Further updates
+        // must not postpone this deadline.
+        m_ReadoutDeadline.start();
+    }
+}
+
+void QtSessionWindow::flushVideoReadouts()
+{
+    if (!m_TelemetryPending && !m_StatisticsPending) return;
+    if (m_ReadoutDeadline.isActive()) m_ReadoutDeadline.stop();
+    if (m_Waiting) return;
+    if (m_ToolbarVisible && m_TelemetryPending) {
+        m_TelemetryPending = false;
+        emit telemetryChanged();
+    }
+    if (m_StatisticsVisible && m_StatisticsPending) {
+        m_StatisticsPending = false;
+        emit statisticsChanged();
+    }
 }
 
 void QtSessionWindow::setToolbarPopupOpen(bool open)
@@ -303,7 +350,7 @@ void QtSessionWindow::setStatisticsVisible(bool visible)
     if (m_StatisticsVisible == visible) return;
     m_StatisticsVisible = visible;
     emit statisticsVisibilityChanged(visible);
-    if (visible) emit statisticsChanged();
+    flushVideoReadouts();
     updateCursor();
 }
 
@@ -318,6 +365,7 @@ void QtSessionWindow::setToolbarVisible(bool visible)
 {
     if (m_ToolbarVisible == visible) return;
     m_ToolbarVisible = visible;
+    flushVideoReadouts();
     emit toolbarChanged();
     updateCursor();
 }

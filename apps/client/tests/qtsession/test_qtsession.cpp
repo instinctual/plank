@@ -376,6 +376,67 @@ private slots:
         QVERIFY(buttons.isEmpty());
     }
 
+    void liveReadoutsShareVideoFrames()
+    {
+        QtSessionWindow window;
+        QCOMPARE(window.status(), QQmlComponent::Ready);
+        window.setLiveSession(true);
+        QSignalSpy toolbar(&window, &QtSessionWindow::telemetryChanged);
+        QSignalSpy statistics(&window, &QtSessionWindow::statisticsChanged);
+        auto* panel = window.rootObject()->findChild<QQuickItem*>("performanceStatistics");
+        auto* fps = window.rootObject()->findChild<QQuickItem*>("fpsStat");
+        QVERIFY(panel && fps);
+
+        // Neither a frame nor the idle deadline should redraw a hidden overlay.
+        window.setTelemetry({{"fps", 57.0}});
+        window.setStatistics({{"renderedFps", 57.0}});
+        window.flushVideoReadouts();
+        QTest::qWait(90);
+        QVERIFY(toolbar.isEmpty() && statistics.isEmpty());
+        window.setPinned(true);
+        QCOMPARE(toolbar.count(), 1);
+        QCOMPARE(fps->property("value").toString(), QStringLiteral("57.0"));
+        QVERIFY(statistics.isEmpty());
+        window.setStatisticsVisible(true);
+        QCOMPARE(statistics.count(), 1);
+        QCOMPARE(panel->property("snapshot").toMap().value("renderedFps").toDouble(), 57.0);
+
+        for (double rate : {58.0, 59.0, 60.0}) {
+            window.setTelemetry({{"fps", rate}});
+            window.setStatistics({{"renderedFps", rate}});
+        }
+        QCOMPARE(toolbar.count(), 1);
+        QCOMPARE(statistics.count(), 1);
+        window.flushVideoReadouts();
+        QCOMPARE(fps->property("value").toString(), QStringLiteral("60.0"));
+        QCOMPARE(panel->property("snapshot").toMap().value("renderedFps").toDouble(), 60.0);
+        window.flushVideoReadouts();
+        QTest::qWait(90);
+        QCOMPARE(toolbar.count(), 2);
+        QCOMPARE(statistics.count(), 2);
+
+        // A stationary desktop still gets fresh values without another frame.
+        window.setTelemetry({{"fps", 1.0}});
+        window.setStatistics({{"renderedFps", 1.0}});
+        QTRY_COMPARE_WITH_TIMEOUT(toolbar.count(), 3, 1000);
+        QCOMPARE(statistics.count(), 3);
+        window.setTelemetry({{"fps", 1.0}, {"microphoneState", 2}});
+        QCOMPARE(toolbar.count(), 4);
+
+        window.setStatistics({{"renderedFps", 2.0}});
+        window.setStatisticsVisible(false);
+        window.flushVideoReadouts();
+        QCOMPARE(statistics.count(), 3);
+        window.setWaiting(true);
+        window.setStatisticsVisible(true);
+        window.setStatistics({{"renderedFps", 3.0}});
+        window.flushVideoReadouts();
+        QCOMPARE(statistics.count(), 3);
+        window.setWaiting(false);
+        QCOMPARE(statistics.count(), 4);
+        QCOMPARE(panel->property("snapshot").toMap().value("renderedFps").toDouble(), 3.0);
+    }
+
     void performanceStatisticsShowReportedDetails()
     {
         QtSessionWindow window;
