@@ -47,7 +47,7 @@ GridView {
     }
 
     StackView.onDeactivating: {
-        computerModel.clearRelayWake()
+        computerModel?.clearRelayWake()
         ComputerManager.computerAddCompleted.disconnect(addComplete)
     }
 
@@ -170,8 +170,8 @@ GridView {
         anchors.bottomMargin: theme.spaceMedium
         width: Math.min(480, Math.max(0, parent.width - 2 * pcGrid.sideMargin))
         z: 2
-        feedback: computerModel.relayWake
-        onDismissed: computerModel.clearRelayWake()
+        feedback: computerModel?.relayWake ?? ({})
+        onDismissed: computerModel?.clearRelayWake()
     }
 
     delegate: NavigableItemDelegate {
