@@ -1,7 +1,7 @@
 # PLANK handoff
 
-All PLANK applications on `main` share **1.7.14** from
-[packaging/VERSION](packaging/VERSION).
+All products on `legacy-modernization` share **1.8.0** from
+[packaging/VERSION](packaging/VERSION). The `main` baseline remains **1.7.14**.
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -13,9 +13,10 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 | Channel | Verified state on December 14, 2026 |
 | --- | --- |
+| Current branch | [1.8.0 desktop candidate](#180-desktop-candidate) · hardware qualification pending |
 | Native clients | [1.7.14 session takeover](#native-session-takeover) · live takeover checks pending |
 | Linux relay | [1.7.14 packages](#current-desktop-packages) · [1.7.13 installed](#live-usb-tests) |
-| Last desktop packages | [1.7.14](#current-desktop-packages), built for testing and unpublished |
+| Main desktop packages | [1.7.14](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
 | Internal TestFlight | [Vision 1.7.14 (139.1)](#internal-testflight-1714) · [Relay Setup 1.7.10 (89.1)](#internal-testflight-1710) |
 | External TestFlight | [1.7.5](#external-testflight-175) · last verified December 13, no new external submission |
@@ -29,6 +30,101 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+
+### 1.8.0 desktop candidate
+
+Branch `legacy-modernization` began at `803b36b998c3f159acfdf1b2950d6b0be5690255`.
+The desktop in-app changelog is updated. The plain-text release history
+stays unchanged until release preparation. No tag, Mac signing, TestFlight
+upload or workstation installation took place.
+
+- The Qt Clients use a single decoder pull path. Input waits for space with a
+  deadline. Disconnect wakes a throttled keyframe request. Startup unwinds only
+  completed stages and leaves caller callback tables intact. The retired
+  connection-quality callback had no producer, so its inactive preference is
+  gone. Live transport statistics and automatic reconnect remain available.
+- The Client retains up to four standard 1 MiB frame buffers per session.
+  Decoder references prevent premature reuse. Oversized frames bypass the
+  cache. The assembler checks the parameter sets and first random-access
+  picture, then retains its remaining slices together.
+- The Linux Host tests the three negotiated NVENC profiles privately and reuses
+  one NvFBC display across probes. Native X11 can independently qualify HEVC
+  10-bit. Linux 4:2:0 probes, unused CUDA conversion code and asynchronous
+  encoder hooks are gone. The macOS Host's 4:2:0 profile is unchanged.
+  CUDA conversion still completes before surface submission. Display readiness
+  now wakes the encoder, event reads are synchronized, and removing a packet
+  no longer shifts every waiting packet.
+- No wire values or encoder quality settings changed. Linux capture fixtures
+  select only the Rocky build. The [architecture notes](docs/architecture/upstream-integration.md)
+  describe the integrated sources.
+
+**Verification** · All 216 CI policy tests and ten standalone streaming
+tests passed. The streaming tests also passed under ASan/UBSan and TSan.
+A local TSan fixture reproduced a race between Host event publication and
+inspection on the baseline and passed after synchronization. Concurrent
+decoder retention and deliberate refreshes ran for 75,000 synthetic frames
+per sanitizer run. The bytes delivered for the five product test bitstreams
+matched 1.7.14. The desktop package checks exercise those same samples.
+
+**Isolated measurements** · The control worker stopped in 76–110 µs with a
+second refresh pending, down from about 974 ms on 1.7.14. During a simulated
+150 ms display startup, the old wait loop used 149.6 ms of thread CPU time
+and the new wait used 0.16 ms. Neither measures a complete session.
+
+The table shows median microseconds per frame across three optimized local
+runs. Each iteration filled a 512 KiB HEVC keyframe or 128 KiB delta and
+submitted, polled and completed it immediately. The 3,600-frame runs used
+one payload allocation after the change, down from 3,600. A live decoder
+can hold multiple frames and require additional allocations.
+
+| Frame mix | 1.7.14 | 1.8.0 |
+| --- | ---: | ---: |
+| 600 keyframes | 625.64 | 18.79 |
+| Keyframe every 120 frames | 7.04 | 4.18 |
+| One initial keyframe in 3,600 frames | 2.05 | 2.89 |
+
+**Build sources** · GitHub checked each affected product on the branch.
+The 12 [external revisions](#shared-build-catalog) match the previous baseline.
+The candidate and verification directories are
+`artifacts/packages/candidates/1.8.0-legacy-modernization/` and
+`artifacts/qualification/1.8.0-legacy-modernization/`. Run
+`sha256sum -c SHA256SUMS` in each.
+
+- [Rocky Host](https://github.com/instinctual/plank/actions/runs/49340193117)
+  used `656a4efa3d7313d20795d9c70d317888ea6246dc`. The
+  [focused Rocky checks](https://github.com/instinctual/plank/actions/runs/49336283663)
+  preceded packaging. The final RPM job ran both normal and sanitized
+  capture tests, including display handoff. USB/IP remains optional.
+- [Qt Clients](https://github.com/instinctual/plank/actions/runs/49340016054)
+  used `f394040156a0892fff9b61f9c46d406f0b0a9912`. Only the Linux
+  Host log message changed afterward. The Ubuntu package and unsigned Mac
+  build ran the shared checks against their own linked streaming library.
+- [Mac Host](https://github.com/instinctual/plank/actions/runs/49336591058/job/151820433865),
+  [native clients 140.1](https://github.com/instinctual/plank/actions/runs/49336400794),
+  [Setup 98.1](https://github.com/instinctual/plank/actions/runs/49336406252)
+  and [Linux relay packages](https://github.com/instinctual/plank/actions/runs/49336395391)
+  used `4db8d80c067ddca2a4565795ed75480dde9aa09d`. The Mac Host job
+  passed in the earlier workflow where the original Rocky check failed.
+  Their application sources are unchanged since that commit. All Apple
+  builds were unsigned.
+
+| Candidate | SHA-256 |
+| --- | --- |
+| Rocky Host x86_64 | `82fb292d205f5d2d0e9e7fe74132d2ed3c6dc1994708bffff2eb59ede181a12b` |
+| Ubuntu Client amd64 | `7a5546d5a5a2aa7fe8088523e8ae5c7b9de1e66cafff0fe7dba97cefe8c643f5` |
+| Native Mac pilot | `bde4a1d8280e694a1d991eb1f444297fbb6cb19a8877bc96c48bab0ea8551b28` |
+| Vision | `730a864d684efc445b2bcdd054282f35d44199d93b3e7afef400c56e07154b45` |
+| iPad | `6a2c3fa0914ea3d9be83fbbe5bfa4fc6ec4d506ebd5f288779894e29a8229bcb` |
+| Relay Setup | `8d21a31e6f54ea77996c78678c152abd30ffd10956a937d3eb0d543d4c2e4ff5` |
+| Debian 13 relay arm64 | `0fe4318752c82a7bb22192694867974be1f61626967ca31af0e860f7b554a242` |
+| Ubuntu relay amd64 | `9b2d5fdf6fafd3451bfa1e84bbfc066798bf4ee7549a503891e74224a056776a` |
+
+**Pending on hardware** · Confirm cold startup, NvFBC and Native X11 including
+login handoff, all three Linux profiles, live bitrate changes, loss recovery
+and reconnects on a qualified NVIDIA 595 Host and Intel Client. Check both
+macOS Host profiles, audio, mouse, keyboard and real Wacom input. Recheck
+the same signed Client on macOS 26.7 and 27 when available. No end-to-end
+latency, GPU load or frame-rate improvement is established by these tests.
 
 ### Internal TestFlight 1.7.14
 
@@ -451,7 +547,7 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions for 1.7.14, including nested dependencies</summary>
+<summary>External Git revisions for 1.7.14 and 1.8.0, including nested dependencies</summary>
 
 ```text
 546895a93a29062bb178367b46c7afb72da9881e  apps/host/linux/third-party/Simple-Web-Server
