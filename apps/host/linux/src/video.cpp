@@ -14,6 +14,7 @@
 #include <utility>
 
 // local includes
+#include "capture_display.h"
 #include "capture_image_pool.h"
 #include "cbs.h"
 #include "config.h"
@@ -25,7 +26,6 @@
 #include "nvenc/nvenc_encoder.h"
 #include "plank_bitrate.h"
 #include "platform/common.h"
-#include "sync.h"
 #include "video.h"
 #ifdef __linux__
   #include "session/session_context.h"
@@ -185,9 +185,8 @@ namespace video {
     std::shared_ptr<safe::queue_t<capture_ctx_t>> capture_ctx_queue;  ///< Capture ctx queue.
     std::jthread capture_thread;  ///< Capture thread.
 
-    safe::signal_t reinit_event;  ///< Reinit event.
     const encoder_t *encoder_p;  ///< Encoder p.
-    sync_util::sync_t<std::weak_ptr<platf::display_t>> display_wp;  ///< Display wp.
+    capture_display_t<platf::display_t> display;  ///< Published capture backend.
   };
 
   /**
@@ -404,19 +403,18 @@ namespace video {
    * @brief Run the shared display capture thread for asynchronous encoding.
    *
    * @param capture_ctx_queue Capture context queue.
-   * @param display_wp Weak pointer holder for the active display.
-   * @param reinit_event Signal raised while the display is being reinitialized.
+   * @param active_display Display shared with encoder threads.
    * @param encoder Selected encoder.
    */
   void captureThread(
     std::shared_ptr<safe::queue_t<capture_ctx_t>> capture_ctx_queue,
-    sync_util::sync_t<std::weak_ptr<platf::display_t>> &display_wp,
-    safe::signal_t &reinit_event,
+    capture_display_t<platf::display_t> &active_display,
     const encoder_t &encoder
   ) {
     std::vector<capture_ctx_t> capture_ctxs;
 
     auto fg = util::fail_guard([&]() {
+      active_display.withdraw();
       capture_ctx_queue->stop();
 
       // Stop all sessions listening to this thread
@@ -451,7 +449,7 @@ namespace video {
     if (!disp) {
       return;
     }
-    display_wp = disp;
+    active_display.publish(disp);
 
     capture_image_pool_t<platf::img_t> images {disp->capture_pool_retention_count()};
     auto pull_free_image_callback = [&](std::shared_ptr<platf::img_t> &img_out) -> bool {
@@ -497,8 +495,8 @@ namespace video {
           return false;
         }
 
-        while (capture_ctx_queue->peek()) {
-          capture_ctxs.emplace_back(std::move(*capture_ctx_queue->pop()));
+        while (auto next = capture_ctx_queue->try_pop()) {
+          capture_ctxs.emplace_back(std::move(*next));
         }
 
         if (switch_display_event->peek() || desktop_reattach_event->peek()) {
@@ -551,13 +549,10 @@ namespace video {
       switch (status) {
         case platf::capture_e::reinit:
           {
-            const bool switch_requested = switch_display_event->peek() || desktop_reattach_event->peek();
-            while (desktop_reattach_event->peek()) {
-              const auto generation = desktop_reattach_event->pop();
-              if (generation) {
-                BOOST_LOG(info) << "Reinitializing video for desktop generation "sv
-                                << *generation;
-              }
+            auto generation = desktop_reattach_event->try_pop();
+            const bool switch_requested = switch_display_event->peek() || generation.has_value();
+            if (generation) {
+              BOOST_LOG(info) << "Reinitializing video for desktop generation "sv << *generation;
             }
 #ifdef __linux__
             const auto new_generation = plank::session::desktop_generation();
@@ -566,14 +561,10 @@ namespace video {
             }
             attached_generation = new_generation;
 #endif
-            reinit_event.raise(true);
-
-            // Some classes of images contain references to the display --> display won't delete unless img is deleted
+            // Stop new acquisitions before releasing pictures that can own
+            // references to this display. The encoder finishes any current use.
+            active_display.withdraw();
             images.clear();
-
-            // Withdraw the display before waiting. An encoder that already passed
-            // the reinit check must not acquire it while its backend is changing.
-            display_wp = std::weak_ptr<platf::display_t> {};
             while (disp.use_count() != 1) {
               // Free images that weren't consumed by the encoders. These can reference the display and prevent
               // the ref count from reaching 1. We do this here rather than on the encoder thread to avoid race
@@ -596,9 +587,8 @@ namespace video {
 
             if (!artificial_reinit && !switch_requested && !switch_display_event->peek() &&
                 !desktop_reattach_event->peek() && disp->activate_prepared_capture()) {
-              display_wp = disp;
               images.set_retention(disp->capture_pool_retention_count());
-              reinit_event.reset();
+              active_display.publish(disp);
               continue;
             }
 
@@ -612,8 +602,8 @@ namespace video {
               refresh_displays(encoder.platform_formats.dev_type, capture_ctxs.front().config.output_name, capture_ctxs.front().config.span_desktop, display_names, display_p);
 
               // Process any pending display switch with the new list of displays
-              if (switch_display_event->peek()) {
-                display_p = std::clamp(*switch_display_event->pop(), 0, static_cast<int>(display_names.size()) - 1);
+              if (auto requested = switch_display_event->try_pop()) {
+                display_p = std::clamp(*requested, 0, static_cast<int>(display_names.size()) - 1);
               }
 
               // reset_display() will sleep between retries
@@ -626,10 +616,9 @@ namespace video {
               return;
             }
 
-            display_wp = disp;
             images.set_retention(disp->capture_pool_retention_count());
+            active_display.publish(disp);
 
-            reinit_event.reset();
             continue;
           }
         case platf::capture_e::error:
@@ -654,7 +643,7 @@ namespace video {
    * @param frame_timestamp Capture timestamp associated with the encoded frame.
    * @return 0 when packets are queued; nonzero when NVENC encoding fails.
    */
-  int encode_nvenc(int64_t frame_nr, nvenc_encode_session_t &session, safe::mail_raw_t::queue_t<packet_t> &packets, void *channel_data, std::optional<std::chrono::steady_clock::time_point> frame_timestamp) {
+  int encode_nvenc(uint64_t frame_nr, nvenc_encode_session_t &session, safe::mail_raw_t::queue_t<packet_t> &packets, void *channel_data, std::optional<std::chrono::steady_clock::time_point> frame_timestamp) {
     auto encoded_frame = session.encode_frame(frame_nr);
     if (encoded_frame.data.empty()) {
       BOOST_LOG(error) << "NvENC returned empty packet";
@@ -697,17 +686,17 @@ namespace video {
    * @param config Video configuration.
    * @param disp Display being encoded.
    * @param encode_device Platform encode device.
-   * @param reinit_event Signal raised while the encoder/display is reinitializing.
+   * @param active_display Current display ownership shared with capture.
    * @param channel_data Opaque channel data passed to packets.
    */
   void encode_run(
-    int &frame_nr,  // Store progress of the frame number
+    uint64_t &frame_nr,
     safe::mail_t mail,
     img_event_t images,
     config_t &config,
     std::shared_ptr<platf::display_t> disp,
     std::unique_ptr<platf::nvenc_encode_device_t> encode_device,
-    safe::signal_t &reinit_event,
+    const capture_display_t<platf::display_t> &active_display,
     void *channel_data
   ) {
     // CUDA context push/pop are thread-local. Release this session on its owning thread.
@@ -730,7 +719,7 @@ namespace video {
     auto applied_events = mail->event<plank::bitrate::applied_target>(mail::video_bitrate_applied);
 
     {
-      // Load a dummy image into the AVFrame to ensure we have something to encode
+      // Initialize the encoder surface so we have something to encode
       // even if we timeout waiting on the first frame. This is a relatively large
       // allocation which can be freed immediately after convert(), so we do this
       // in a separate scope.
@@ -763,8 +752,6 @@ namespace video {
     publish_details();
 
     while (true) {
-      bool requested_idr_frame = false;
-
       if (auto requested = bitrate_events->try_pop()) {
         if (*requested != config.bitrate && session->reconfigure_bitrate(*requested)) {
           BOOST_LOG(info) << "NVENC live bitrate "sv << config.bitrate << " -> "sv << *requested
@@ -775,17 +762,11 @@ namespace video {
         applied_events->raise(plank::bitrate::applied_target {*requested, config.bitrate});
       }
 
-      while (invalidate_ref_frames_events->peek()) {
-        if (auto frames = invalidate_ref_frames_events->pop(0ms)) {
-          session->invalidate_ref_frames(frames->first, frames->second);
-        }
+      while (auto frames = invalidate_ref_frames_events->try_pop()) {
+        session->invalidate_ref_frames(frames->first, frames->second);
       }
 
-      if (idr_events->peek()) {
-        requested_idr_frame = true;
-        idr_events->pop();
-      }
-
+      const bool requested_idr_frame = idr_events->try_pop();
       if (requested_idr_frame) {
         session->request_idr_frame();
       }
@@ -816,17 +797,9 @@ namespace video {
         }
       }
 
-      // Break out of the encoding loop if any of the following are true:
-      // a) The stream is ending
-      // b) Sunshine is quitting
-      // c) The capture side is waiting to reinit and we've encoded at least one frame
-      //
-      // If we have to reinit before we have received any captured frames, we will encode
-      // the blank dummy frame just to let Moonlight know that we're alive.
-      //
-      // Ensure that this check occurs as close as possible to the encode call to prevent packets
-      // in flight after encoder teardown.
-      if (shutdown_event->peek() || !images->running() || (reinit_event.peek() && frame_nr > 1)) {
+      // Allow one startup picture even if capture is already changing.
+      // Otherwise relinquish the display before submitting another frame.
+      if (shutdown_event->peek() || !images->running() || (frame_nr > 1 && active_display.withdrawn())) {
         break;
       }
 
@@ -986,7 +959,7 @@ namespace video {
       return;
     }
 
-    int frame_nr = 1;
+    uint64_t frame_nr = 1;
 
     auto touch_port_event = mail->event<input::touch_port_t>(mail::touch_port);
 
@@ -994,20 +967,11 @@ namespace video {
     platf::adjust_thread_priority(platf::thread_priority_e::high);
 
     while (!shutdown_event->peek() && images->running()) {
-      // Wait for the main capture event when the display is being reinitialized
-      if (ref->reinit_event.peek()) {
-        std::this_thread::sleep_for(20ms);
+      // Publication wakes us immediately. The timeout bounds shutdown while
+      // the backend is starting or being replaced.
+      auto display = ref->display.acquire_for(20ms);
+      if (!display) {
         continue;
-      }
-      // Wait for the display to be ready
-      std::shared_ptr<platf::display_t> display;
-      {
-        auto lg = ref->display_wp.lock();
-        if (ref->display_wp->expired()) {
-          continue;
-        }
-
-        display = ref->display_wp->lock();
       }
 
       auto &encoder = *ref->encoder_p;
@@ -1027,7 +991,7 @@ namespace video {
         config,
         display,
         std::move(encode_device),
-        ref->reinit_event,
+        ref->display,
         channel_data
       );
     }
@@ -1193,15 +1157,14 @@ namespace video {
    */
   int start_capture_async(capture_thread_async_ctx_t &capture_thread_ctx) {
     capture_thread_ctx.encoder_p = chosen_encoder;
-    capture_thread_ctx.reinit_event.reset();
+    capture_thread_ctx.display.withdraw();
 
     capture_thread_ctx.capture_ctx_queue = std::make_shared<safe::queue_t<capture_ctx_t>>(30);
 
     capture_thread_ctx.capture_thread = std::jthread {
       captureThread,
       capture_thread_ctx.capture_ctx_queue,
-      std::ref(capture_thread_ctx.display_wp),
-      std::ref(capture_thread_ctx.reinit_event),
+      std::ref(capture_thread_ctx.display),
       std::ref(*capture_thread_ctx.encoder_p)
     };
 

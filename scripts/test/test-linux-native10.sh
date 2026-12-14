@@ -14,7 +14,7 @@ fi
 "${CXX:-c++}" "${flags[@]}" -I"$root/protocol/plank-transport/include" \
     "$root/tests/video/nvenc-profile-probe.cpp" -o "$output/nvenc-profile-probe"
 "$output/nvenc-profile-probe"
-for fixture in capture registration pool cuda-driver; do
+for fixture in capture registration pool cuda-driver handoff; do
     "${CXX:-c++}" "${flags[@]}" "$root/tests/video/native10/$fixture.cpp" -o "$output/$fixture"
     "$output/$fixture"
 done

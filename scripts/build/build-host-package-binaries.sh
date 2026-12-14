@@ -405,7 +405,7 @@ fi
 if rg -n -i 'miniupnp|upnp' \
   "$source_dir/src" \
   "$source_dir/cmake" \
-  "$source_dir/scripts" \
+  "$repo_dir/scripts/build/host-cuda.sh" \
   "$source_dir/docs" \
   "$source_dir/docker" \
   "$repo_dir/packaging" \
@@ -894,8 +894,9 @@ for required_native_x11_token in \
   'segment_info.shm_perm.mode = 0600' \
   'xcb::shm_attach_checked' \
   'shmctl(img->shm_id, IPC_RMID, nullptr)' \
-  'config_max_ref_frames.capture_source = capture_source_e::nvfbc_8bit' \
-  'config_autoselect.capture_source = capture_source_e::nvfbc_8bit'; do
+  'config.capture_source = source;' \
+  'validate_encoder(nvenc_direct, capture_source_e::nvfbc_8bit)' \
+  'validate_encoder(nvenc_direct, capture_source_e::x11_native10)'; do
   rg -Fq "$required_native_x11_token" \
     "$x11_capture_source" "$source_dir/src/video.cpp" || {
     echo "explicit PLANK capture-source invariant is missing: ${required_native_x11_token}" >&2
