@@ -28,6 +28,9 @@ BUILD_INPUTS = {
         'scripts/ci/test-linux-host-input.sh', 'scripts/ci/host-object-cache.py',
         'scripts/test/test-linux-native10.sh', 'scripts/test/build-linux-native10-probes.sh',
         'scripts/package/build-host-rpm.sh',
+        'tests/packaging/test-encoder-probe-order.py', 'tests/video/test-linux-cuda-scaling.py',
+        'tests/video/nvenc-idr-recovery.cpp', 'tests/video/nvenc-live-bitrate.cpp',
+        'tests/video/nvenc-multipass.cpp', 'tests/video/nvenc-profile-probe.cpp',
     },
     'linux-client': {
         'scripts/build/build-client-package-binaries.sh', 'scripts/build/build-client-ffmpeg.sh',
@@ -162,7 +165,7 @@ def affected(paths):
             result.add('macos-client')
         elif path.startswith('apps/client'):
             result.update(CLIENTS)
-        elif path.startswith(('apps/host/linux', 'packaging/host/linux/')):
+        elif path.startswith(('apps/host/linux', 'packaging/host/linux/', 'tests/video/native10/')):
             result.add('linux-host')
         elif path.startswith(('apps/host/macos/', 'packaging/host/macos/')):
             result.add('macos-host')
