@@ -36,6 +36,7 @@ add_library(RelaySetupKit STATIC
     "${RELAY_ROOT}/apple/RelaySetupKit/SetupState.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/SetupCoordinator.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/USBDevices.swift"
+    "${RELAY_ROOT}/apple/RelaySetupKit/USBInputTest.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/SetupCoordinator+Network.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/SetupCoordinator+Registration.swift"
     "${RELAY_ROOT}/apple/RelaySetupKit/SetupCoordinator+Tablets.swift"
@@ -72,7 +73,7 @@ set_target_properties(CRelayProtocol RelaySetupKit PROPERTIES
     XCODE_ATTRIBUTE_SKIP_INSTALL "YES")
 
 add_executable(PlankAVPRelay MACOSX_BUNDLE
-    Sources/AVPRelayApp.swift Sources/AVPRelayView.swift Sources/TabletReadingsView.swift Sources/RelayNetworkSettingsView.swift Sources/RelayWifiView.swift Sources/RelayTestTransportView.swift)
+    Sources/AVPRelayApp.swift Sources/AVPRelayView.swift Sources/USBInputTestView.swift Sources/TabletReadingsView.swift Sources/RelayNetworkSettingsView.swift Sources/RelayWifiView.swift Sources/RelayTestTransportView.swift)
 configure_file("${PLANK_SODIUM_PREFIX}/share/licenses/libsodium/LICENSE"
     "${CMAKE_CURRENT_BINARY_DIR}/libsodium-LICENSE.txt" COPYONLY)
 set(APP_LICENSES "${RELAY_ROOT}/LICENSE" "${RELAY_ROOT}/apple/NOTICE.md"
@@ -146,7 +147,7 @@ endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     enable_testing()
-    add_executable(setup-preview Sources/PreviewMain.swift Sources/AVPRelayView.swift Sources/TabletReadingsView.swift Sources/RelayNetworkSettingsView.swift Sources/RelayWifiView.swift Sources/RelayTestTransportView.swift)
+    add_executable(setup-preview Sources/PreviewMain.swift Sources/AVPRelayView.swift Sources/USBInputTestView.swift Sources/TabletReadingsView.swift Sources/RelayNetworkSettingsView.swift Sources/RelayWifiView.swift Sources/RelayTestTransportView.swift)
     target_include_directories(setup-preview PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
     target_link_libraries(setup-preview PRIVATE RelaySetupKit "-framework SwiftUI" "-framework AppKit")
     add_executable(setup-state-tests
@@ -176,6 +177,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     add_library(ManagementPeer STATIC "${RELAY_ROOT}/apple/Tests/ManagementPeer/ManagementPeer.c")
     target_include_directories(ManagementPeer PUBLIC "${RELAY_ROOT}/apple/Tests/ManagementPeer")
     target_link_libraries(ManagementPeer PUBLIC CRelayProtocol)
+    add_executable(usb-input-tests "${RELAY_ROOT}/apple/Tests/USBInputTests.swift")
+    target_compile_options(usb-input-tests PRIVATE -parse-as-library)
+    target_include_directories(usb-input-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(usb-input-tests PRIVATE RelaySetupKit)
+    add_test(NAME usb-input-tests COMMAND usb-input-tests)
     add_executable(relay-management-tests "${RELAY_ROOT}/apple/Tests/RelayManagementTests.swift")
     target_include_directories(relay-management-tests PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
     target_link_libraries(relay-management-tests PRIVATE RelaySetupKit ManagementPeer)

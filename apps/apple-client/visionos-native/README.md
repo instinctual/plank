@@ -52,7 +52,7 @@ to resume control. Two bookmarks for the same address and port share a
 
 ### USB keyboard and mouse
 
-Use [Relay Setup → Devices](../../avp-relay/README.md#usb-keyboard-and-mouse)
+Use [the Keyboard and Mouse tabs in Relay Setup](../../avp-relay/README.md#usb-keyboard-and-mouse)
 to check the connected keyboard or mouse. For each bookmark open
 **Connection → Relay Devices** and turn on the devices you want. Both
 USB options start off. They are independent of **Use Wacom tablet**.

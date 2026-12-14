@@ -1,9 +1,16 @@
 plank-avp-relay (@VERSION@) experimental; urgency=medium
 
+  * Provide live keyboard and mouse tests over the existing encrypted
+    Setup connection. Leave desktop input and tablet tests independent.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  @DATE@
+
+plank-avp-relay (1.7.11) experimental; urgency=medium
+
   * Use connected USB keyboards and mice automatically for the paired
     headset. Keep device choices in the Vision bookmark.
 
- -- PLANK contributors <625982+alatteri@users.noreply.github.com>  @DATE@
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Sun, 13 Dec 2026 21:40:43 -0800
 
 plank-avp-relay (1.7.10) experimental; urgency=medium
 

@@ -288,9 +288,10 @@ final class RelayManagementConnection {
                     }
             }
             responses.append(response)
-            // Only fixed operation names and timing; never SSIDs, keys, or payloads.
+            // Only fixed operation names and timing. Avoid a log per live test sample.
             let command = (try? JSONSerialization.jsonObject(with: payload)) as? [String: Any]
             let name = command?["op"] as? String ?? "unknown"
+            if name == "usb-preview" { continue }
             let permitted = ["network-status", "network-mode", "wifi-status", "wifi-list", "wifi-scan", "wifi-enable", "wifi-join", "wifi-connect", "wifi-forget"]
             let operation = permitted.contains(name) ? name : "unknown"
             logger.notice("Management \(operation, privacy: .public) completed, elapsed \(String(describing: start.duration(to: .now)), privacy: .public)")

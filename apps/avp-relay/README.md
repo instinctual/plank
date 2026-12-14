@@ -45,14 +45,14 @@ is needed. Reconnecting Ethernet restores the saved Bridge or Router mode.
 3. Enable **Use Wacom tablet** in the bookmark for automatic connection,
    or leave it off and choose **Pen → Connect Wacom** for a single session.
 
-The **Devices** tab shows how the Wacom connects to the Linux relay. The
+The **Tablet** tab shows how the Wacom connects to the Linux relay. The
 **PLANK** tab shows available routes to Vision. During a session, Vision’s
 **Pen** menu shows the active drawing connection. A USB tablet can send
 input to Vision over Bluetooth. See the [connection and recovery guide](docs/plank-drawing-handoff.md).
 
 ## USB keyboard and mouse
 
-Use version 1.7.11 or later on the Linux relay and both headset apps.
+Live tests require PLANK AVP Relay 1.7.12 or later on the headset and Linux relay.
 Plug one USB keyboard and one USB mouse into the relay. A powered hub
 lets you keep the Wacom connected too. Moving the hub or replacing the
 mouse keeps your settings.
@@ -61,14 +61,19 @@ mouse keeps your settings.
    headset that set it up. You can also connect the headset directly
    to the relay’s USB device port with Ethernet unplugged. For first
    setup without a Wacom, choose **Set Up Relay** if prompted.
-2. **Devices** lists the connected keyboard and mouse. **Test** is
-   optional and reports only whether it detected activity. It does not
-   show or store what you type. Setup can stay closed after registration.
+2. Before connecting a desktop, try **Keyboard → Test Keyboard** to
+   highlight keys and shortcuts. **Mouse → Test Mouse** shows a moving
+   cursor, button presses and scroll wheel motion. **Recenter** resets
+   the cursor and scroll totals. You can close Setup after testing.
 3. In **Vision → Edit Bookmark → Connection**, enable **USB Keyboard**
    and **USB Mouse** as needed. Both start off. Save and reconnect.
 4. To change workstations, select the other desktop. Open the pen icon
    to check each device. **Off in bookmark** means the device is disabled
    for this workstation. **Ready** means Vision has the device.
+
+**Stop Test** clears the display. Tests also end when you change tabs,
+leave the app or reach one minute. Avoid entering passwords. No typed
+text or key history is saved.
 
 Pairing for drawing alone over a shared network does not grant access
 to the keyboard or mouse. Use the original Setup app or connect the

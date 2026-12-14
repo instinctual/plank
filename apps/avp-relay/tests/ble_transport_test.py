@@ -84,6 +84,7 @@ class CaptureTests(unittest.TestCase):
         core.capture = self.capture
         core.owner = 'test'
         core.tablets = MagicMock()
+        core.usb = MagicMock()
         core.native = MagicMock()
         core.native.observing = True
         core.native.tick.return_value = b''

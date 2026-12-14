@@ -273,6 +273,39 @@ class NetworkTests(unittest.TestCase):
             self.core.usb.scan = lambda: {'f'*64: ('keyboard','Test','1-1','','')}
             self.assertTrue(self.core.prepare_usb_drawing(request, '127.0.0.1'))
 
+    def test_input_preview_lives_only_on_its_authorized_setup_connection(self):
+        from avp_relay.usb_input import EVENT
+        self.approve()
+        token = 'f'*64
+        self.core.usb.scan = lambda: {token: ('keyboard', 'Test keyboard', '1-1', '', '')}
+        cmd = dict(action='start', kind='keyboard', device=token, id=1)
+        with patch('avp_relay.usb_input.open_device') as acquire:
+            sock, client, connected = self.connect(private=bytes(range(2,34)))
+            self.assertTrue(connected)
+            self.assertFalse(self.request(sock, client, 'usb-preview', **cmd)['ok'])
+            acquire.assert_not_called()
+            sock.close()
+            self.pump()
+            sock, client, connected = self.connect()
+            self.assertTrue(connected)
+            reader, writer = os.pipe2(os.O_NONBLOCK)
+            self.addCleanup(os.close, writer)
+            acquire.return_value = reader
+            self.assertEqual(self.request(sock, client, 'usb-preview', **cmd)['sample'],
+                             dict(held=[], taps=[]))
+            os.write(writer, EVENT.pack(0,0,1,42,1))
+            self.assertEqual(self.request(sock, client, 'usb-preview', action='read', id=1)['sample'],
+                             dict(held=[225], taps=[225]))
+            self.assertNotIn('sample', self.request(sock, client))
+            sock.close()
+            self.pump()
+            self.assertIsNone(self.core.usb.preview)
+            with self.assertRaises(OSError):
+                os.fstat(reader)
+            sock, client, connected = self.connect()
+            self.assertTrue(connected)
+            self.assertFalse(self.request(sock, client, 'usb-preview', action='read', id=1)['ok'])
+
     def test_authorized_noise_management_and_input(self):
         self.approve()
         sock, client, connected = self.connect()

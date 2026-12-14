@@ -19,13 +19,14 @@ seconds. Replaced services must pass a fresh check. Bluetooth entries expire fiv
 These are expiry bounds, not a fixed startup delay. Saved credentials are retained for reconnection, but offline
 saved relays are not listed. There are no Local or Simulation tabs.
 
-The app has four tabs.
+The app has six tabs.
 
 - **Select Relay** finds a nearby relay over Bluetooth or the network.
-- **Devices** manages the Wacom, USB keyboard and USB mouse. Each has
-  its own section. **Test Tablet** is optional. For keyboards and mice
-  follow [the USB connection steps](../README.md#usb-keyboard-and-mouse).
-  Expand **Tests and Diagnostics** for **Test Relay Connection** and **Check Drawing Access**.
+- **Tablet** manages your Wacom. Expand **Tests and Diagnostics** to
+  check the relay connection and drawing access.
+- **Keyboard** shows key presses and shortcuts during **Test Keyboard**.
+- **Mouse** shows a test cursor, button presses and wheel movement
+  during **Test Mouse**. Choose **Recenter** to reset the display.
 - **Network** manages USB networking and Wi-Fi after headset authorization.
 - **PLANK** shows the saved Vision registration, drawing preference and
   available routes. Expand **Connection Details** to inspect addresses,
@@ -35,10 +36,16 @@ The app has four tabs.
 Unknown Wi-Fi status is never rendered as an off switch, and an unknown USB
 mode is not presented as a selected configuration.
 
-Leaving Devices automatically stops an active or
+For [USB input tests](../README.md#usb-keyboard-and-mouse) use Setup and
+Linux relay 1.7.12 or later. Start one test at a time while disconnected
+from Vision. The display uses physical USB key positions and US key labels.
+It does not type into your apps. The test ends after one minute or as soon
+as you leave the tab, stop testing or close Setup.
+
+Leaving Tablet automatically stops an active or
 connecting tablet test. The destination waits for its connection to close
 before relay selection or network refresh becomes available. The same path handles
-**Stop Testing**, including a test still connecting. Returning to Devices does
+**Stop Testing**, including a test still connecting. Returning to Tablet does
 not restart testing. Relay selection and saved authorization are retained.
 Use the Select Relay tab to change relays; there is no duplicate footer button.
 Network mode is an editable Bridge/Router selector with Apply changes. Its
@@ -118,7 +125,7 @@ resetting the relay identity, network connection or saved Bluetooth bonds.
 Unplugging clears the current readings; replugging restores USB capture and
 removing USB allows the saved Bluetooth tablet to resume when available.
 After connecting a tablet, choose Manage Tablets or Check tablet status
-in Devices. Test Tablet detects new connections automatically.
+in Tablet. Test Tablet detects new connections automatically.
 
 On a host also running the raw PLANK tablet relay, discovery and tablet status
 remain available while PLANK owns input. Setup reports capture as busy and
@@ -219,12 +226,12 @@ disables testing until a tablet is paired or selected again.
 One Done button closes management, including canceling an in-progress setup.
 Progress is shown only while opening, scanning, changing or closing setup;
 idle monitoring does not show a spinner. Connection Diagnostics stays on the
-Devices tab.
+Tablet tab.
 
 The read-only setup endpoint supplies the public relay identity. Changes
 use a restricted Noise session. Tablet verification promotes only the
 initiating headset key to persistent ownership. An unclaimed relay with
-a USB keyboard or mouse can instead use **Set Up USB Keyboard or Mouse**
+a USB keyboard or mouse can instead use **Set Up Relay**
 over the isolated headset cable. Setup verifies ownership on the next
 encrypted status check. A keyboard or mouse on the paired relay is
 available to bookmarks that enable it, even after moving ports.
@@ -340,7 +347,7 @@ not evidence about gaze/pinch, headset behavior or Bluetooth hardware.
 
 ## Direct headset testing
 
-Under **Devices → Tests and Diagnostics**, set **Test connection** to
+Under **Tablet → Tests and Diagnostics**, set **Test connection** to
 Automatic or Bluetooth only. It applies to tablet test
 preflight/readings/retries, Test Relay Connection and Check Headset Authorization.
 Bluetooth-only fails if the selected relay has no Bluetooth route; it never

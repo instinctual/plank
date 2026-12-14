@@ -10,7 +10,6 @@ struct AVPRelayView: View {
     @State private var selectedTab = "relay"
     @State private var editingWifi = false
     @State private var forgettingRelay = false
-    @State private var tabletExpanded = true
     @State private var testingTablet = false
     @State private var launchFailed = false
     @State private var resetRegistration = false
@@ -49,41 +48,17 @@ struct AVPRelayView: View {
                       }.padding(22)
                   }
               }
-              Tab("Devices", systemImage: "keyboard", value: "tablet") {
+              Tab("Tablet", systemImage: "pencil.tip", value: "tablet") {
               ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     if setup.state.activity == .managingTablets {
                         tabletManagementPage
                     } else {
-                        Text("Devices").font(.largeTitle.bold())
-                        DisclosureGroup(isExpanded: $tabletExpanded) {
-                            VStack(alignment: .leading, spacing: 18) {
-                                switch setup.state.step {
-                                case .relay: Text("Select a relay to set up your devices.")
-                                case .tablet: tabletPage
-                                case .complete: completePage
-                                }
-                            }.padding(.top, 12)
-                        } label: {
-                            Label("Wacom tablet", systemImage: "pencil.tip")
-                        }
-                        Divider()
-                        if setup.canUseUSBInput {
-                            peripheral("keyboard", title: "USB Keyboard", symbol: "keyboard")
-                            Divider()
-                            peripheral("mouse", title: "USB Mouse", symbol: "computermouse")
-                            HStack {
-                                Text("Choose which devices to use in Vision → Edit Bookmark → Connection.")
-                                    .font(.callout).foregroundStyle(.secondary)
-                                Spacer()
-                                Button("Refresh") { setup.usbDevices() }.disabled(setup.state.busy)
-                            }
-                        } else if setup.tabletStatus?.drawingOnly == true {
-                            Text("Use a direct headset cable or the original Setup app to connect a keyboard or mouse.")
-                                .foregroundStyle(.secondary)
-                        }
-                        if !setup.usbMessage.isEmpty {
-                            Text(setup.usbMessage).font(.callout).foregroundStyle(.secondary)
+                        Text("Tablet").font(.largeTitle.bold())
+                        switch setup.state.step {
+                        case .relay: Text("Select a relay to set up your tablet.")
+                        case .tablet: tabletPage
+                        case .complete: completePage
                         }
                     }
                     if setup.relayIdentityChanged {
@@ -101,6 +76,12 @@ struct AVPRelayView: View {
                 .padding(22)
                 .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
               }
+              }.disabled(setup.state.address == nil)
+              Tab("Keyboard", systemImage: "keyboard", value: "keyboard") {
+                  USBInputTestView(setup: setup, kind: .keyboard, readings: setup.usbTest)
+              }.disabled(setup.state.address == nil)
+              Tab("Mouse", systemImage: "computermouse", value: "mouse") {
+                  USBInputTestView(setup: setup, kind: .mouse, readings: setup.usbTest)
               }.disabled(setup.state.address == nil)
               Tab("Network", systemImage: "network", value: "network") {
               ScrollView {
@@ -157,8 +138,9 @@ struct AVPRelayView: View {
                 setup.registerVision()
             }
             .onChange(of: selectedTab) { _, tab in
+                if let test = setup.testingUSB, tab != test.rawValue { setup.stopUSBTest() }
                 if tab == "plank" { setup.refreshVisionRegistration() }
-                if tab == "tablet" { setup.usbDevices() }
+                if RelayUSBKind(rawValue: tab) != nil { setup.usbDevices() }
             }
             .task {
                 for await _ in DrawingRegistrationReceipt.changes() {
@@ -193,7 +175,7 @@ struct AVPRelayView: View {
                     do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 }
             }
-            if setup.state.activity != .managingTablets && selectedTab != "plank" &&
+            if RelayUSBKind(rawValue: selectedTab) == nil && setup.state.activity != .managingTablets && selectedTab != "plank" &&
                 !(selectedTab == "tablet" && setup.state.tabletSetupFailure != nil) &&
                 (selectedTab == "network" || !setup.message.isEmpty) {
               HStack(alignment: .top, spacing: 10) {
@@ -206,7 +188,7 @@ struct AVPRelayView: View {
             HStack {
                 Spacer()
                 if setup.state.activity == .managingNetwork { Button("Stop waiting") { setup.cancel() } }
-                else if setup.state.busy && setup.state.activity != .observing && setup.state.activity != .stoppingObservation && setup.state.activity != .managingTablets { Button("Cancel") { setup.cancel() } }
+                else if setup.testingUSB == nil && setup.state.busy && setup.state.activity != .observing && setup.state.activity != .stoppingObservation && setup.state.activity != .managingTablets { Button("Cancel") { setup.cancel() } }
             }
         }
         .padding(28)
@@ -243,26 +225,6 @@ struct AVPRelayView: View {
             Button("Forget saved relay", role: .destructive) { setup.forgetSelectedRelay() }
         } message: {
             Text("Use this after reinstalling or replacing the relay. You will need to set up a tablet on it again. Other saved relays are retained.")
-        }
-    }
-
-    private func peripheral(_ kind: String, title: String, symbol: String) -> some View {
-        let rows = (setup.usbStatus?.devices ?? []).filter { $0.kind == kind }
-        return HStack(spacing: 16) {
-            Label(title, systemImage: symbol)
-            Spacer()
-            if let device = rows.first, rows.count == 1 {
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(device.name).lineLimit(1)
-                    Text(device.active ? "In use" : "Connected")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Button("Test") { setup.usbDevices("test", kind: kind, device: device.id) }
-                    .disabled(setup.state.busy || device.active)
-            } else {
-                Text(setup.usbStatus == nil ? "Checking…" : rows.isEmpty ? "Disconnected" : "Connect only one")
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 
@@ -453,7 +415,7 @@ struct AVPRelayView: View {
                       systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 LabeledContent("Drawing preference", value: saved.transport.rawValue.capitalized)
                 if saved.selected {
-                    Text("Choose Relay Devices in the bookmark. You can also connect a Wacom from the Pen menu during a session.")
+                    Text("Choose Relay Devices in the Vision bookmark. You can also connect a Wacom from the pen menu during a session.")
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     Text("To draw with this relay, select it in PLANK Vision under Settings → Tablet Relay.")
@@ -568,7 +530,7 @@ struct TabletManagementView: View {
                 if !trusted && status.initialSetup && status.canSetUpUSBInput == true {
                     GroupBox {
                         VStack(alignment: .leading, spacing: 10) {
-                            Text("Make this headset the administrator of the directly connected relay. Choose which devices to share in Devices.")
+                            Text("Make this headset the administrator of the directly connected relay. Check your devices in the Keyboard and Mouse tabs.")
                             Button("Set Up Relay") { operation("setup-usb-input", nil) }
                                 .disabled(status.operating || pending)
                         }

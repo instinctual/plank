@@ -120,12 +120,16 @@ class RelayCore:
         # ownership of a physical keyboard. A verified USB cable does.
         usb_manager = can_draw and not enrolling and (authenticated and not drawing_only or
             getattr(self, 'direct_usb', None) and self.direct_usb())
-        if isinstance(command, dict) and command.get('op') == 'usb-input':
+        if isinstance(command, dict) and command.get('op') in ('usb-input', 'usb-preview'):
             reply = dict(version=1, id=1, ok=False)
             try:
                 if not usb_manager or len(data) > 1024:
                     raise ValueError('Use the original authorized Setup app to manage USB devices.')
-                result = self.usb.request(json.loads(data, object_pairs_hook=drawing_enrollment.unique))
+                payload = json.loads(data, object_pairs_hook=drawing_enrollment.unique)
+                if payload['op'] == 'usb-preview':
+                    result = self.usb.preview_request(payload, peer)
+                else:
+                    result = self.usb.request(payload)
                 reply.update(result, ok=True)
             except ValueError as error:
                 reply.update(error=str(error)[:128])
@@ -284,6 +288,7 @@ class RelayCore:
     def release(self, owner):
         if owner != self.owner or owner is None:
             return
+        self.usb.stop_preview()
         self.cancel_setup(owner)
         self.native.disconnect()
         self.capture.observe(False)
@@ -300,6 +305,7 @@ class RelayCore:
             self.emit(self.native.button(code, value))
 
     def tick(self):
+        self.usb.expire_preview()
         try:
             self.tablets.tick()
         except (OSError, RuntimeError, ValueError) as error:

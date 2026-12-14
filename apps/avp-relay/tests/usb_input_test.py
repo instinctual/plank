@@ -85,6 +85,73 @@ class InputTests(unittest.TestCase):
                 self.assertEqual(acquire.call_count, 2)
                 self.assertFalse(self.usb.busy)
 
+    def open_preview(self, kind='keyboard'):
+        reader, writer = os.pipe2(os.O_NONBLOCK)
+        self.addCleanup(os.close, writer)
+        self.addCleanup(self.usb.close)
+        self.usb.scan = lambda: {TOKEN: (kind, 'Synthetic', '1-1', '', '')}
+        self.base = dict(op='usb-preview', version=1, id=1)
+        with patch('avp_relay.usb_input.open_device', return_value=reader):
+            reply = self.usb.preview_request(dict(self.base, action='start', device=TOKEN, kind=kind), 'setup')
+        self.assertEqual(reply['kind'], kind)
+        return reader, writer
+
+    def sample(self, owner='setup'):
+        return self.usb.preview_request(dict(self.base, action='read'), owner)['sample']
+
+    def test_live_keyboard_snapshot_is_ephemeral_and_owner_bound(self):
+        reader, writer = self.open_preview()
+        for code, value in [(42,1), (30,1), (30,2), (30,0)]:
+            os.write(writer, EVENT.pack(0,0,1,code,value))
+        with self.assertRaises(ValueError):
+            self.sample('second connection')
+        self.assertEqual(self.sample(), dict(held=[225], taps=[4,225]))
+        self.assertEqual(self.sample(), dict(held=[225], taps=[]))
+        os.write(writer, EVENT.pack(0,0,1,42,0))
+        self.assertEqual(self.sample(), dict(held=[], taps=[]))
+        self.usb.preview_request(dict(self.base, action='stop'), 'setup')
+        self.assertIsNone(self.usb.preview)
+        with self.assertRaises(OSError):
+            os.fstat(reader)
+        with self.assertRaises(ValueError):
+            self.sample()
+
+    def test_live_mouse_coalesces_axes_and_reports_taps_and_both_wheels(self):
+        _, writer = self.open_preview('mouse')
+        for action, code, value in [(2,0,3), (2,1,-2), (1,272,1), (2,8,1), (2,11,120),
+                                    (0,0,0), (2,0,4), (1,272,0), (1,273,1), (2,6,-1), (0,0,0)]:
+            os.write(writer, EVENT.pack(0,0,action,code,value))
+        self.assertEqual(self.sample(), dict(buttons=4, pressed=5, motion=[7,-2,120,-120]))
+        self.assertEqual(self.sample(), dict(buttons=4, pressed=0, motion=[0,0,0,0]))
+        os.write(writer, EVENT.pack(0,0,0,3,0))
+        with self.assertRaises(ValueError):
+            self.sample()
+        self.assertIsNone(self.usb.preview)
+
+    def test_preview_stops_on_idle_and_absolute_deadlines(self):
+        for absolute in (False, True):
+            reader, _ = self.open_preview()
+            if absolute:
+                self.usb.preview.until = 0
+            else:
+                self.usb.preview.deadline = 0
+            self.usb.expire_preview()
+            self.assertIsNone(self.usb.preview)
+            with self.assertRaises(OSError):
+                os.fstat(reader)
+
+    def test_preview_invalid_device_and_desktop_ownership(self):
+        cmd = dict(op='usb-preview', version=1, id=1, action='start', device=TOKEN, kind='keyboard')
+        with patch('avp_relay.usb_input.open_device') as acquire:
+            for change in [dict(kind='tablet'), dict(id=True), dict(version=2), dict(device='b'*64),
+                           dict(kind=['mouse']), dict(other=True)]:
+                with self.assertRaises(ValueError):
+                    self.usb.preview_request(dict(cmd, **change), 'setup')
+            self.usb.busy.add('mouse')
+            with self.assertRaises(ValueError):
+                self.usb.preview_request(cmd, 'setup')
+            acquire.assert_not_called()
+
     def test_button_motion_scroll_and_keys(self):
         mouse = Reports('mouse')
         for a,c,v in [(1,274,1),(2,0,3),(2,1,-2),(2,6,1),(2,12,120)]:

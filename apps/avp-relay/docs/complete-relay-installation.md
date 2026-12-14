@@ -44,7 +44,9 @@ service. The same installer and ports serve all three device types.
 
 1. Use a powered hub with a Wacom, USB keyboard and mouse. Follow
    [the headset setup steps](../README.md#usb-keyboard-and-mouse), verify
-   the activity tests and close Setup. Use only synthetic test input.
+   keyboard shortcuts, cursor movement, clicks and both scroll axes.
+   Switch tabs while holding a control and confirm the old display clears.
+   Close Setup. Use only synthetic test input.
 2. Open different Linux and Mac workstations on the same headset. Confirm
    that both videos update and that only the selected desktop plays audio.
    Try distinct bookmark device selections and a bookmark with all three off.
@@ -64,7 +66,7 @@ service. The same installer and ports serve all three device types.
 Use a USB data cable between the headset and the relay. The relay may
 power on even if the cable cannot carry data. **Network → USB Ethernet**
 shows the link to the headset. Seeing a keyboard, mouse or Wacom under
-**Devices** confirms the accessory side of the connection. If the relay
+the matching tab confirms the accessory side of the connection. If the relay
 gets power from the headset, shut it down before swapping that cable.
 
 On a fresh headset, leave Setup closed, connect only the headset and one Wacom

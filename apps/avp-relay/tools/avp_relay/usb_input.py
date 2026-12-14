@@ -118,6 +118,48 @@ def open_device(entry, token, scan):
         raise
 
 
+class USBPreview:
+    """One visible Setup test. Only return a snapshot, never a typed string."""
+    def __init__(self, owner, kind, fd, now):
+        self.owner, self.kind, self.fd = owner, kind, fd
+        self.until = now + 60
+        self.deadline = now + 2
+        self.reports = Reports(kind)
+
+    def expired(self, now):
+        return now >= min(self.until, self.deadline)
+
+    def sample(self, now):
+        # Keep short taps visible between polls. Coalesce motion and wheel
+        # deltas here without persisting input or retaining an event history.
+        flashes = set()
+        pressed = 0
+        axes = [0, 0, 0, 0]
+        for _ in range(8):
+            try:
+                data = os.read(self.fd, EVENT.size * 64)
+            except BlockingIOError:
+                break
+            if not data or len(data) % EVENT.size:
+                raise OSError('USB device disconnected')
+            for _, _, action, code, value in EVENT.iter_unpack(data):
+                packet = self.reports.event(action, code, value)
+                if not packet:
+                    continue
+                kind, buttons, x, y, wheel, horizontal = PACKET.unpack(packet)
+                if kind == KINDS['keyboard']:
+                    if buttons:
+                        flashes.add(x)
+                else:
+                    pressed |= buttons
+                    for i, step in enumerate((x, y, wheel, horizontal)):
+                        axes[i] += step
+        self.deadline = now + 2
+        if self.kind == 'keyboard':
+            return dict(held=sorted({KEYS[k] for k in self.reports.down}), taps=sorted(flashes))
+        return dict(buttons=self.reports.sent, pressed=pressed, motion=list(map(bounded, axes)))
+
+
 class USBDevices:
     """The authenticated Vision client owns the route, independent of USB ports."""
     def __init__(self, directory, scan=inventory):
@@ -128,6 +170,7 @@ class USBDevices:
         self.thread = None
         self.lock = threading.Lock()
         self.test = None
+        self.preview = None
         self.detected = None
         self.busy = set()
         try:
@@ -165,6 +208,56 @@ class USBDevices:
         choices = [token for token, entry in devices.items() if entry[0] == kind]
         return choices[0] if len(choices) == 1 else None
 
+    def _end_preview(self):
+        if self.preview:
+            os.close(self.preview.fd)
+            self.preview = None
+
+    def stop_preview(self):
+        with self.lock:
+            self._end_preview()
+
+    def expire_preview(self):
+        if self.preview is not None:
+            with self.lock:
+                if self.preview and self.preview.expired(time.monotonic()):
+                    self._end_preview()
+
+    def preview_request(self, cmd, owner):
+        if (not owner or type(cmd.get('version')) is not int or cmd['version'] != 1 or
+                type(cmd.get('id')) is not int or cmd['id'] != 1 or cmd.get('op') != 'usb-preview'):
+            raise ValueError('Invalid input test.')
+        action = cmd.get('action')
+        fields = {'version', 'id', 'op', 'action'}
+        with self.lock:
+            now = time.monotonic()
+            if self.preview and self.preview.expired(now):
+                self._end_preview()
+            if action == 'start' and set(cmd) == fields | {'kind', 'device'}:
+                kind, token = cmd['kind'], cmd['device']
+                if not isinstance(kind, str) or kind not in KINDS or not self.valid_id(token):
+                    raise ValueError('Choose a connected keyboard or mouse.')
+                if self.preview or self.busy or self.test:
+                    raise ValueError('USB input is in use. Disconnect the desktop or stop the other test.')
+                devices = self.scan()
+                if token != self.connected(devices, kind):
+                    raise ValueError('Connect one device of this type and refresh.')
+                fd = open_device(devices[token], token, self.scan)
+                self.preview = USBPreview(owner, kind, fd, now)
+            elif set(cmd) != fields or action not in ('read', 'stop'):
+                raise ValueError('Unknown input test command.')
+            preview = self.preview
+            if not preview or owner != preview.owner:
+                raise ValueError('Input test ended. Start it again to continue.')
+            if action == 'stop':
+                self._end_preview()
+                return dict(stopped=True)
+            try:
+                return dict(kind=preview.kind, sample=preview.sample(now))
+            except OSError:
+                self._end_preview()
+                raise ValueError('USB device disconnected. Reconnect it and refresh.') from None
+
     def request(self, cmd):
         if (set(cmd) != {'version', 'id', 'op', 'action', 'kind', 'device', 'clientIdentity'} or
                 cmd['version'] != 1 or type(cmd['version']) is not int or
@@ -180,7 +273,7 @@ class USBDevices:
                 self.remember_headset(client)
         elif action == 'test' and kind in KINDS and selected == self.connected(devices, kind):
             with self.lock:
-                if self.busy:
+                if self.busy or self.preview:
                     raise ValueError('Pause desktop input before testing.')
                 self.detected = None
                 self.test = (kind, selected, time.monotonic() + 5)
@@ -190,7 +283,7 @@ class USBDevices:
             rows = [dict(id=token, kind=k, name=n, port=port,
                          approved=client in self.clients, active=k in self.busy and client in self.clients)
                     for token, (k,n,port,_,_) in devices.items()]
-            return dict(devices=rows[:8], tested=self.detected,
+            return dict(devices=rows[:8], previewVersion=1, tested=self.detected,
                         testing=self.test[0] if self.test else None)
 
     def start(self):
@@ -203,6 +296,7 @@ class USBDevices:
         self.thread.start()
 
     def close(self):
+        self.stop_preview()
         self.running.clear()
         if self.thread:
             self.thread.join(timeout=2)
@@ -242,6 +336,9 @@ class USBDevices:
                         self.test = None
                     test = self.test
                     requested = {k for k, bit in KINDS.items() if mask & bit} if client in self.clients else set()
+                    if requested and self.preview:
+                        # A live desktop always takes priority over a test.
+                        self._end_preview()
                 if test and not channel:
                     requested = {test[0]}
                 if channel and test and not requested:

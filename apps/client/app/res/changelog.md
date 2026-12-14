@@ -1,3 +1,10 @@
+## 1.7.12 — Relay input tests
+
+### Client
+
+- PLANK AVP Relay now has separate Tablet, Keyboard and Mouse tabs.
+- Test the keyboard with live key highlights and shortcuts. Move the test cursor, click buttons and turn the scroll wheel to see them respond.
+
 ## 1.7.11 — USB input
 
 ### Client

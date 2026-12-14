@@ -36,7 +36,7 @@ Setup verifies it, Vision learns the adapter automatically. If a desktop is
 already open, the update waits until you disconnect.
 A Bluetooth-only handoff can work without a relay network address.
 
-The **Devices** tab shows how the Wacom connects to the Linux relay.
+The **Tablet** tab shows how the Wacom connects to the Linux relay.
 **Tests and Diagnostics** offers **Test Relay Connection** and **Check Drawing Access**.
 The **PLANK** tab shows available drawing connections. During a session the
 Vision **Pen** menu shows which connection actually authenticated.
@@ -52,7 +52,7 @@ between workstations.
    Plug the Wacom and the Bluetooth adapter into the hub. Keep the headset on
    Wi-Fi for the desktop. The Wacom does not need Bluetooth pairing.
 2. With the desktop disconnected, select the relay over Bluetooth in Setup.
-   Verify that **Devices → Wacom tablet** shows USB. Stop **Test Tablet** if it is running.
+   Verify that **Tablet** shows USB. Stop **Test Tablet** if it is running.
 3. Check that **PLANK** lists Bluetooth under **Relay → PLANK Vision**.
    Keep the existing pairing.
 4. In Vision choose **Settings → Tablet Relay → Drawing connection → Bluetooth**.

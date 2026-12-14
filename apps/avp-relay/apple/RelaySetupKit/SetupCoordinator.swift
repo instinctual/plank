@@ -29,6 +29,8 @@ public final class SetupCoordinator: ObservableObject {
     @Published public private(set) var tabletStatus: TabletSetupStatus?
     @Published public internal(set) var usbStatus: RelayUSBStatus?
     @Published public internal(set) var usbMessage = ""
+    @Published public internal(set) var testingUSB: RelayUSBKind?
+    public let usbTest = RelayUSBTestReadings()
     public var canAdminister: Bool {
         state.hasTrust && tabletStatus?.headsetAuthorized == true && tabletStatus?.canManage == true
     }
@@ -271,6 +273,10 @@ public final class SetupCoordinator: ObservableObject {
     public func cancel() {
         networkRefresh.cancel()
         wifiEnablePending = nil
+        if testingUSB != nil {
+            stopUSBTest()
+            return
+        }
         if state.activity == .testingBluetooth {
             message = "Stopping the connection test…"
             connectionDiagnostic = .running(message)

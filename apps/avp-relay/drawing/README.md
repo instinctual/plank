@@ -28,9 +28,9 @@ the authenticated, ordered stream carries the following messages.
 The management service checks the drawing service’s Unix credentials
 and the Noise client key against the paired headset identities. It opens
 only the USB interfaces requested by the current route or an explicit
-five-second local activity test. Unplug, lost synchronization, revocation
+foreground device test in Setup. Unplug, lost synchronization, revocation
 or loss of the local link clears the device state. The drawing service
-never receives input from the activity test. No typed text or key history
+never receives test input. No typed text or key history
 is stored. The headset sends the ordinary PLANK keyboard, absolute pointer,
 button and scroll events to one Host. Wacom retains its own raw HID
 generation, descriptor exchange and Host acknowledgement.
