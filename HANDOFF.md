@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All products on `legacy-modernization` share **1.8.0** from
+All products on `legacy-modernization` share **1.8.1** from
 [packaging/VERSION](packaging/VERSION). The `main` baseline remains **1.7.14**.
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
@@ -15,7 +15,7 @@ for reviewed feature branches. Between builds `macos-signing` permits only
 
 | Channel | Verified state on December 14, 2026 |
 | --- | --- |
-| Current branch | [1.8.0 desktop candidate](#180-desktop-candidate) · hardware qualification pending |
+| Current branch | [1.8.1 desktop playback](#181-desktop-playback) · Ubuntu loop tested, Mac playback pending |
 | Native clients | [1.7.14 session takeover](#native-session-takeover) · live takeover checks pending |
 | Linux relay | [1.7.14 packages](#current-desktop-packages) · [1.7.13 installed](#live-usb-tests) |
 | Main desktop packages | [1.7.14](#current-desktop-packages), built for testing and unpublished |
@@ -32,6 +32,73 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+
+### 1.8.1 desktop playback
+
+The [desktop build](https://github.com/instinctual/plank/actions/runs/49367651123)
+uses `70276d3408ad8744c4d9512a1a10171ef676d700`. The external revisions
+match [1.8.0](#180-desktop-candidate). Qt's Ubuntu and macOS desktop
+Clients apply updated readouts after a live frame reaches the video items
+and before scene synchronization. Hidden readouts keep the latest values
+for reveal. A single 50 ms deadline handles stationary desktops. New
+samples cannot postpone that deadline. Interactive controls still update
+immediately. Queue capacity, decoding, audio timing and the wire format
+are unchanged.
+
+The 216 policy tests and the hosted desktop jobs passed. The Ubuntu
+readout test ran offscreen, in the compositor checks and with sanitizers.
+The presenter test checks that qualification and retired frames cannot
+trigger live readouts. The Mac tests cover the redirected Qt scene and
+Metal windows. The [signed Mac Client](https://github.com/instinctual/plank/actions/runs/49367824552)
+used the same source revision. Its notarization, stapled ticket, Gatekeeper,
+runner cleanup and checksum checks passed. The exact branch rule was
+removed after admission and signing access was verified as `main` only.
+The automatically built native Mac pilot is a separate ZIP.
+
+The Ubuntu candidate was upgraded in place from 1.8.0 on the authorized
+test Client. The APT transaction only changed PLANK Client. The packaged
+binary matched the running executable, the existing administrator policy
+was unchanged and the Wayland launcher started without a user service.
+The executable SHA-256 is
+`806b08e6daca2b520cacdf62d19a9955eeb0df05978dc4ca77ed3afd4db4497f`.
+
+The local catalog is `artifacts/packages/candidates/1.8.1-legacy-modernization/`.
+
+| Client artifact | SHA-256 |
+| --- | --- |
+| Ubuntu amd64 | `3a12bb0e0c850e3752ef25254ee9ccf86769b7f73cd2da137d29ea0ab35ee4ff` |
+| Signed macOS desktop Client arm64 | `15b8778153883445394e343cc726ca679ae5b27e70b686b7781623d9cac8a855` |
+| [Unsigned native Mac pilot 141.1](https://github.com/instinctual/plank/actions/runs/49367650750) | `89ee488c6b5c58d83f987368536b8a2414b4b7f396da0fb35b7167df78592019` |
+
+**Installed Ubuntu retest** · Three fresh five-minute windows repeated the
+[1.8.0 loop](#180-desktop-candidate) at 5120×2160 and 60 fps using Native
+X11, HEVC 10-bit 4:4:4. The test order was hidden, both visible, then
+toolbar only. All averaged about 72 Mbps and 60 decoded fps with no
+unrecovered loss or receive overflow. One second of Client reporting was
+missing in the both-visible pass. The hidden state was inferred from the
+absence of readout signals and the operator's observation at the end.
+
+| Visible overlays | Decoded | Queue drops | Drop rate | Presented fps | Mean queue ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pinned toolbar and Performance Statistics | 17,879 | 168 | 0.94% | 59.44 | 1.21 |
+| Pinned toolbar only | 17,948 | 39 | 0.22% | 59.87 | 1.74 |
+| Both hidden | 17,925 | 25 | 0.14% | 59.92 | 8.11 |
+
+The independent traces omit startup and teardown. Toolbar-only redraws
+of a previous picture fell from 193 to zero. All 353 toolbar signals
+arrived within 1 ms of the video item receiving a frame. Hidden redraws
+fell from 52 to zero. With both overlays visible, the count fell from
+273 to 137. Each remaining redraw came within 25 ms of a statistics
+update, even though all 297 updates coincided with video delivery.
+Aligning the bitrate pattern across 11 repeats gave fewer drops on 1.8.1
+in all 11 for toolbar-only and hidden playback and in nine with both open.
+
+Host processing time varied. With both overlays hidden, mean queue time
+rose from 1.55 to 8.11 ms while mean Host processing fell from 11.56 to
+6.68 ms. These counters do not establish end-to-end latency. Check the
+statistics layout for a second scene update after changing its text.
+Follow up with real input and idle-desktop checks and with the identical
+signed Client on macOS 26.7 and 27.
 
 ### 1.8.0 desktop candidate
 
@@ -85,29 +152,26 @@ Client counted 673 skipped frames, with no receive overflow or unrecovered
 FEC gaps during that interval. Qt measures the primary window's swap signal.
 Panel scan-out was not measured.
 
-Two five-minute passes in the same session repeated a roughly 26-second clip.
+Three five-minute passes in the same session repeated a roughly 26-second clip.
 Each pass started a new timing trace. The table counts complete Client
 reporting intervals inside each window. One interval of about a second was
-missing in the closed pass. Both decoded about 60 fps at 72 Mbps with no
+missing in the toolbar-only pass. All decoded about 60 fps at 72 Mbps with no
 unrecovered video loss or receive overflow.
 
-| Performance Statistics | Decoded | Queue drops | Drop rate | Presented fps |
+| Visible overlays | Decoded | Queue drops | Drop rate | Presented fps |
 | --- | ---: | ---: | ---: | ---: |
-| Open | 17,930 | 294 | 1.64% | 58.99 |
-| Closed | 17,858 | 217 | 1.22% | 59.24 |
+| Pinned toolbar and Performance Statistics | 17,930 | 294 | 1.64% | 58.99 |
+| Pinned toolbar only | 17,858 | 217 | 1.22% | 59.24 |
+| Both hidden | 17,945 | 90 | 0.50% | 59.70 |
 
-Independent timing traces covered 298.8 seconds per pass, excluding probe
-startup and teardown. All 292 and 221 observed skips happened when two
-frames reached the video item before Qt synchronized the scene. The closed
-pass had 193 redraws of the current image, all within 25 ms of a toolbar
-telemetry update. Aligning the clip by bitrate showed fewer skips with the
-panel closed in 9 of 11 repeats. The Host's mean processing time also
-changed, so the panel's contribution is still an estimate.
-
-Next, test applying statistics and toolbar changes with the next video frame
-and a short timer for idle desktops. Repeat the same loop with the panel open
-and closed. Keep the queue size, decoder and audio clock unchanged for that
-comparison.
+Independent timing traces covered about 299 seconds per pass, excluding
+probe startup and teardown. All 292, 221 and 83 observed skips happened
+when two frames reached the video item before Qt synchronized the scene.
+The toolbar-only and hidden passes redrew the current image 193 and 52
+times respectively, all within 25 ms of toolbar telemetry updates.
+Aligning the clip by bitrate showed fewer skips in 9 of 11 repeats after
+closing the panel and in all 11 after hiding the toolbar. Host processing
+time also varied. These observations are a baseline for testing 1.8.1.
 
 The table shows median microseconds per frame across three optimized local
 runs. Each iteration filled a 512 KiB HEVC keyframe or 128 KiB delta and
