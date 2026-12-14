@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All products on `legacy-modernization` share **1.8.1** from
+All products on `legacy-modernization` share **1.8.2** from
 [packaging/VERSION](packaging/VERSION). The `main` baseline remains **1.7.14**.
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
@@ -15,7 +15,7 @@ for reviewed feature branches. Between builds `macos-signing` permits only
 
 | Channel | Verified state on December 14, 2026 |
 | --- | --- |
-| Current branch | [1.8.1 desktop playback](#181-desktop-playback) · Ubuntu loop tested, Mac playback pending |
+| Current branch | [1.8.2 performance statistics](#182-performance-statistics) · Mac playback pending |
 | Native clients | [1.7.14 session takeover](#native-session-takeover) · live takeover checks pending |
 | Linux relay | [1.7.14 packages](#current-desktop-packages) · [1.7.13 installed](#live-usb-tests) |
 | Main desktop packages | [1.7.14](#current-desktop-packages), built for testing and unpublished |
@@ -32,6 +32,48 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+
+### 1.8.2 performance statistics
+
+The [desktop build](https://github.com/instinctual/plank/actions/runs/49378027886)
+uses `0f03a8ac913b466d3c57694cba6f35c67fb67e1d`. The external revisions
+match 1.8.1. The Qt Clients isolate changing values from the panel layout
+and skip the extra readings while compact. Long text can still wrap.
+Video buffering, hardware decoding, audio synchronization and Host code
+are unchanged. The [UI check](https://github.com/instinctual/plank/actions/runs/49379597173)
+passed and both renders were inspected.
+
+See [Qt playback timing](docs/development/investigations/qt-presentation-timing.md)
+for the baseline, measurements, clock limitations and remaining Host work.
+The [signed Mac Client](https://github.com/instinctual/plank/actions/runs/49378103826)
+passed notarization, stapling, Gatekeeper and cleanup. The original
+signing policy permits only `main` again. Installed tests on macOS 26.7
+and 27 remain pending.
+
+The local catalog is `artifacts/packages/candidates/1.8.2-legacy-modernization/`.
+
+| Client artifact | SHA-256 |
+| --- | --- |
+| Ubuntu amd64 | `7b62385114bd9f8546a9e47541d2565756eba0261aa7c2a9337f64130e023b00` |
+| Signed macOS desktop Client arm64 | `6558231ebbd766e5de56d9a0ee6af3f93c027750011cf808df66c594e0e936c5` |
+| [Unsigned native Mac pilot 142.1](https://github.com/instinctual/plank/actions/runs/49378027830) | `b4959bae1dec92075e55ca60bbcc426ad959a545a3e89ccd644b4c941add2642` |
+
+The 216 policy tests, Ubuntu component, compositor, sanitizer and package
+checks, and the Mac desktop checks passed. The Ubuntu upgrade changed
+only the Client package and preserved the administrator configuration.
+The running binary matched the one in the DEB with SHA-256
+`09ad6e5e24ef46b096c35e1f91118e665abbf2f50c9128dc033a36afcd43466d`.
+
+The installed five-minute test with expanded statistics recorded 41
+queue drops out of 17,946 decoded frames (0.23%). All 296 traced updates
+arrived with a video frame. No layout pass or repeat draw followed.
+The toolbar was unpinned. Repeat with both overlays visible for a direct
+comparison. The following five minutes had 53 drops in 17,903 frames
+(0.30%) and a separate seven-frame network gap. The next Host investigation
+is the Linux compositor handoff. Capture-to-copy varied from 2.64 to
+8.25 ms on average between runs. NVENC through send submission stayed
+near 5.2 ms. Keep the Host and display timing tests separate from the
+panel regression check.
 
 ### 1.8.1 desktop playback
 
@@ -95,10 +137,8 @@ in all 11 for toolbar-only and hidden playback and in nine with both open.
 
 Host processing time varied. With both overlays hidden, mean queue time
 rose from 1.55 to 8.11 ms while mean Host processing fell from 11.56 to
-6.68 ms. These counters do not establish end-to-end latency. Check the
-statistics layout for a second scene update after changing its text.
-Follow up with real input and idle-desktop checks and with the identical
-signed Client on macOS 26.7 and 27.
+6.68 ms. These counters do not establish end-to-end latency. The 1.8.2
+investigation adds frame-level timing and a separate expanded panel pass.
 
 ### 1.8.0 desktop candidate
 

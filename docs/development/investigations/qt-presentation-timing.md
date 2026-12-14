@@ -1,0 +1,122 @@
+# Qt playback timing
+
+## What a queue drop measures
+
+The desktop decoder hands the GUI a retained frame through a one-frame
+mailbox. The GUI assigns it to the video item, then Qt synchronizes its scene,
+draws the picture and submits the swap. A new picture can replace a waiting
+one before scene synchronization even if the GUI drained every mailbox entry.
+The Client counts a retained frame released without a primary-output swap as
+a render drop. Only the first swap of a given frame advances the video clock.
+
+On Ubuntu, the reported queue time starts after VA-API surface synchronization
+and export. It excludes much of the hardware decode wait. Compare the stages
+below before attributing an increase in queue time to added latency.
+
+## How to compare builds
+
+1. Keep the Host, Client, monitor, stream profile and playback segment fixed.
+   The December 14, 2026 test used Native X11, a 5120×2160 desktop at 60 fps,
+   HEVC 10-bit 4:4:4 and a repeating segment of about 26 seconds.
+2. Use independent five-minute windows with both overlays hidden, the toolbar
+   pinned alone, and the toolbar pinned with compact or expanded statistics.
+   Record which layout is visible. Exclude partial measurement intervals at
+   the boundaries. Divide summed render drops by summed decoded frames. Count
+   network gaps, unrecovered FEC symbols and receive-queue overflow separately.
+3. On the authorized test Client, observe timestamps and frame numbers only.
+   Count mailbox submissions and drains, video item assignments, scene syncs
+   and swaps. A sync interval containing two assignments can skip the first.
+   A sync with no new assignment can redraw the previous picture. Check
+   statistics and toolbar notifications, layout invalidations and layout
+   passes preceding those events. Exclude trace startup and teardown.
+4. Compare several full repeats using the received bitrate pattern to align
+   the material. Keep the full five-minute result too. Record missing reports,
+   scene changes and changes in Host timing. Instrumentation can affect timing.
+
+## Expanded statistics on 1.8.1
+
+In five minutes the Client decoded 17,993 pictures and skipped 105 (0.58%).
+It presented 59.65 fps with no network gaps or receive overflows. The trace
+recorded 297 statistics notifications, 2,092 layout invalidations, 455 layout
+passes and 51 redraws of a previous frame. All 51 followed a layout pass
+within 25 ms. In 49 cases a frame replacement followed within 8–24 ms.
+This association motivated isolating changing numbers from the parent layout.
+The [Qt Quick Test layout check](https://doc.qt.io/qt-6/qquicktest.html)
+in the Ubuntu fixture exercises number changes before the next event loop turn.
+Long text can still wrap when the window shrinks.
+
+## Expanded statistics on 1.8.2
+
+The first expanded pass used 1.8.2 on the same Ubuntu Client with the same
+Host and clip. The trace saw statistics signals but no toolbar signals.
+The saved pin setting was off. Keep this test separate from the
+1.8.1 baseline with both overlays visible.
+
+The Client recorded 41 queue drops in 17,946 decoded frames (0.23%) at
+59.86 presented fps. There were no unrecovered video gaps or receive
+overflows. During the independent timing trace all 296 updates arrived
+within 1 ms of a video assignment. There were no layout invalidations,
+layout passes or repeat draws. The trace starts after the probes attach
+and omits startup and teardown. Its counts can differ slightly from the
+application's reporting windows.
+
+The immediately following five minutes had 53 queue drops in 17,903
+decoded frames (0.30%) and seven missing network frames. The latter
+occurred in an interval with zero queue drops. A second 75-second trace
+in this window recorded 74 statistics updates, no layout passes and one
+repeat draw about 815 ms after a panel update. The first pass met the
+0.25% target. The longer observation did not sustain it.
+
+## Capture to swap submission
+
+The Linux Host places a capture timestamp in the 90 kHz media clock and
+reports processing time in tenths of a millisecond. At the Host transport
+send boundary, subtract processing time and media time from the observed
+send timestamp to recover the session epoch. Recheck that epoch throughout
+the measurement and start again after a new transport connection.
+
+At the Client, match `LiSubmitPlankVideoFrame` to the primary swap's
+`PlankAvSync::publishVideoClock` by media timestamp, accounting for the
+conversion to whole milliseconds. Exclude ambiguous matches. Separate
+surface readiness, export, item assignment, scene synchronization and swap.
+Check both machines' clocks before comparing absolute times. The tests
+observed a few milliseconds of possible clock offset. Relative timings on
+the same machine are more precise. Physical panel scan-out and input latency
+require separate measurements.
+
+Two 1.8.1 samples with both overlays hidden captured different timing regimes.
+The Host and Client traces overlapped for each sample. Their boundaries were
+slightly different. Use the cross-machine times as estimates.
+
+| Measurement in ms | Slower sample | Faster sample |
+| --- | ---: | ---: |
+| Host capture to GPU copy start, mean | 8.25 | 2.64 |
+| NVENC start to transport submission, mean | 5.27 | 5.12 |
+| Client VA-API wait, mean | 10.26 | 10.13 |
+| Video item to Qt sync, 95th percentile | 14.55 | 1.68 |
+| Capture to Qt swap submission, median | 27.61 | 22.89 |
+| Capture to Qt swap submission, 95th percentile | 41.96 | 24.50 |
+
+The slower sample included 6,720 matched presentations. Frames waiting
+under 2 ms from item assignment to sync averaged 27.38 ms from capture to
+swap. Frames waiting at least 12 ms averaged 41.56 ms. A separate sample
+with expanded statistics saw similar capture-to-swap times for frames that
+waited under 2 ms and those that waited 2–6 ms. An early arrival can wait
+longer for the same refresh. A missed refresh can cost nearly a full frame.
+
+On the Host, the compositor's first two GPU readiness checks averaged
+4.40 ms apart during a separate trace. The next gap averaged 1.08 ms.
+The second check still found work pending. Measure GPU completion and
+compositor scheduling independently before changing the retry interval.
+Do not block the Shell event loop. These measurements do not establish
+an end-to-end latency change relative to 1.8.0 or a result on Metal.
+
+With the expanded panel on 1.8.2, a separate timing trace matched 4,982
+of 4,983 presentations. The average wait from the video item to scene
+synchronization was 8.14 ms. The median capture-to-swap estimate was
+40.37 ms, with a 95th percentile of 41.12 ms. Within that same trace,
+the 171 frames waiting under 2 ms averaged 25.09 ms from capture to swap,
+and the 4,471 frames waiting 6–12 ms averaged 40.37 ms. Host processing
+also averaged 7.50 and 14.56 ms in those groups. This is consistent with
+missing a refresh. It does not establish that changing the panel caused
+the delay. Similar long waits occurred before the panel changes.
