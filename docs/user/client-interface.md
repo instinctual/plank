@@ -4,6 +4,8 @@
 
 Choose a workstation row to connect. Its address, Host version and connection status appear beside the bookmark name. An occupied Host can also publish its in-session username. Open the three-dot menu or right-click the row to edit the bookmark. An offline manual bookmark offers **Wake PC** when the administrator has enabled the wake service.
 
+When the relay accepts a wake request, the Client shows a confirmation for five seconds. Wait for the bookmark to show **Online** before connecting. If the request fails, the error stays open until you dismiss it.
+
 Use the plus button to add a bookmark. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
 
 The launcher opens at 775 × 730 logical pixels when the screen has room. More bookmark rows can increase its height up to 75% of the current screen’s usable height. The bookmark editor stays centered at its usual height, even when the list is long. On smaller screens, forms and lists scroll and the bookmark action buttons stay visible. You can resize the launcher by hand for the rest of that launch.

@@ -1585,7 +1585,7 @@ mkdir "$wake_test_build"
 qmake6 "$source_dir/tests/relaywakeclient/relaywakeclient.pro" \
   -o "$wake_test_build/Makefile"
 make -C "$wake_test_build" -j"$(nproc)"
-QT_QPA_PLATFORM=offscreen "$wake_test_build/relaywakeclient"
+QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software "$wake_test_build/relaywakeclient"
 echo "client_relay_wake_test=pass"
 
 stage_test_build="$build_dir/tests/stage"

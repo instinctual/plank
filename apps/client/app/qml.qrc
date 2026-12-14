@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/">
+        <file>res/baseline-check_circle_outline-24px.svg</file>
         <file>res/interface/bookmark.svg</file>
         <file>res/interface/monitor.svg</file>
         <file>res/interface/monitor-off.svg</file>
@@ -23,6 +24,7 @@
         <file>gui/PlankLauncherWindow.qml</file>
         <file>gui/PlankSizedDialog.qml</file>
         <file>gui/PcView.qml</file>
+        <file>gui/PlankWakeNotice.qml</file>
         <file>gui/PlankCaptureSourceBox.qml</file>
         <file>gui/PlankEncodingProfileBox.qml</file>
         <file>gui/PlankHostLayoutBox.qml</file>

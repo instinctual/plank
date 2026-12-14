@@ -71,6 +71,7 @@ source "$source_root/scripts/test/parallel-tests.sh"
 desktop_controls() {
     run_shared_client_test launchersizing
     run_shared_client_test plankclientpolicy
+    run_shared_client_test relaywakeclient
     run_shared_client_test macqtsession
     run_shared_client_test macnativeaudio
 }

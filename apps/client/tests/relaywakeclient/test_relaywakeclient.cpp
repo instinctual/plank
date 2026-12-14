@@ -1,5 +1,10 @@
 #include <QtTest>
 
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -14,6 +19,7 @@ class TestRelayWakeClient : public QObject
 private slots:
     void successfulEmptyRequest();
     void relayErrorIsReported();
+    void wakeNotice();
 };
 
 void TestRelayWakeClient::successfulEmptyRequest()
@@ -66,5 +72,80 @@ void TestRelayWakeClient::relayErrorIsReported()
         QStringLiteral("wake MAC is not configured for this forwarding row"));
 }
 
-QTEST_GUILESS_MAIN(TestRelayWakeClient)
+void TestRelayWakeClient::wakeNotice()
+{
+    QQuickStyle::setStyle("Material");
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls
+        import "qrc:/gui"
+        ApplicationWindow {
+            width: 550; height: 440; visible: true
+            property int rowClicks: 0
+            property int dismissals: 0
+            MouseArea { anchors.fill: parent; onClicked: rowClicks++ }
+            PlankWakeNotice {
+                objectName: "notice"
+                width: parent.width - 48
+                anchors.centerIn: parent
+                feedback: ({})
+                onDismissed: { feedback = ({}); dismissals++ }
+            }
+        }
+    )", QUrl("qrc:/wake-test.qml"));
+    QScopedPointer<QObject> root(component.create());
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto* window = qobject_cast<QQuickWindow*>(root.data());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto* notice = window->findChild<QQuickItem*>("notice");
+    auto* status = window->findChild<QQuickItem*>("wakeStatus");
+    auto* close = window->findChild<QQuickItem*>("dismissWake");
+    auto* hold = window->findChild<QObject*>("wakeHold");
+    QVERIFY(notice && status && close && hold);
+    QVERIFY(!notice->isVisible());
+    QCOMPARE(hold->property("duration").toInt(), 5000);
+    // Shorten only the test's wait. Exercise the real fade and dismiss button.
+    QVERIFY(hold->setProperty("duration", 100));
+    QVariantMap wake{{"name", "Studio"}, {"pending", true}, {"online", false}};
+    const auto update = [&] { return notice->setProperty("feedback", wake); };
+    QVERIFY(update());
+    QVERIFY(notice->isVisible() && !close->isVisible());
+    QCOMPARE(status->property("text").toString(), "Studio");
+    wake["pending"] = false;
+    QVERIFY(update());
+    QTRY_VERIFY(close->isVisible() && close->width() > 0);
+    QVERIFY(status->property("text").toString().contains("Waiting for Studio"));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(275, 220));
+    QCOMPARE(window->property("rowClicks").toInt(), 0);
+    wake["online"] = true;
+    QVERIFY(update());
+    QCOMPARE(status->property("text").toString(), "Studio is online.");
+    wake["inSession"] = true;
+    QVERIFY(update());
+    QCOMPARE(status->property("text").toString(), "Studio is online and in a session.");
+    QTRY_VERIFY(!notice->isVisible());
+    QCOMPARE(window->property("dismissals").toInt(), 1);
+
+    // A replacement request must survive the previous confirmation's timeout.
+    QVERIFY(update());
+    wake = {{"name", "Review"}, {"pending", true}};
+    QVERIFY(update());
+    QTest::qWait(450);
+    QVERIFY(notice->isVisible() && !close->isVisible());
+    QCOMPARE(notice->opacity(), 1.0);
+    wake["pending"] = false;
+    QVERIFY(update());
+    QTRY_VERIFY(close->isVisible() && close->width() > 0);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      close->mapToScene(close->boundingRect().center()).toPoint());
+    QTRY_VERIFY(!notice->isVisible());
+    QCOMPARE(window->property("dismissals").toInt(), 2);
+    QCOMPARE(window->property("rowClicks").toInt(), 0);
+    QCOMPARE(warnings.count(), 0);
+}
+
+QTEST_MAIN(TestRelayWakeClient)
 #include "test_relaywakeclient.moc"

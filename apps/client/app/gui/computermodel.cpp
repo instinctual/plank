@@ -329,6 +329,7 @@ void ComputerModel::deleteComputer(int computerIndex)
 {
     Q_ASSERT(computerIndex < m_Computers.count());
 
+    if (m_Computers[computerIndex] == m_WakeComputer) clearRelayWake();
     beginRemoveRows(QModelIndex(), computerIndex, computerIndex);
 
     // m_Computer[computerIndex] will be deleted by this call
@@ -352,39 +353,78 @@ bool ComputerModel::relayWakeEnabled() const
     return PlankClientPolicy().relayWakeEnabled();
 }
 
+QVariantMap ComputerModel::relayWake() const
+{
+    if (!m_WakeComputer) return {};
+
+    QReadLocker lock(&m_WakeComputer->lock);
+    const bool online = m_WakeComputer->state == NvComputer::CS_ONLINE;
+    return {{QStringLiteral("name"), m_WakeComputer->name},
+            {QStringLiteral("pending"), m_WakeRequest != nullptr},
+            {QStringLiteral("online"), online},
+            {QStringLiteral("inSession"), online && m_WakeComputer->plankOccupied}};
+}
+
+void ComputerModel::clearRelayWake()
+{
+    if (!m_WakeComputer) return;
+    if (m_WakeRequest) {
+        m_WakeRequest->disconnect(this);
+        m_WakeRequest->deleteLater();
+        m_WakeRequest = nullptr;
+    }
+    m_WakeComputer = nullptr;
+    emit relayWakeChanged();
+}
+
 void ComputerModel::requestRelayWake(int computerIndex)
 {
+    if (m_WakeRequest) return;
+    clearRelayWake();
+
     // Recheck policy at dispatch, even if an already-open menu is still visible.
     if (!relayWakeEnabled()) {
-        emit relayWakeCompleted(tr("Wake PC is disabled by administrator policy."));
+        emit relayWakeFailed(tr("Wake PC is disabled by administrator policy."));
         return;
     }
 
     if (computerIndex < 0 || computerIndex >= m_Computers.count()) {
-        emit relayWakeCompleted(tr("The selected workstation bookmark is unavailable."));
+        emit relayWakeFailed(tr("The selected workstation bookmark is unavailable."));
         return;
     }
 
     NvComputer* computer = m_Computers[computerIndex];
-    QString address;
     {
         QReadLocker lock(&computer->lock);
         if (!computer->manualBookmark || computer->manualAddress.isNull()) {
-            emit relayWakeCompleted(tr("Wake PC requires a manually configured bookmark."));
+            lock.unlock();
+            emit relayWakeFailed(tr("Wake PC requires a manually configured bookmark."));
             return;
         }
         if (computer->state != NvComputer::CS_OFFLINE) {
-            emit relayWakeCompleted(tr("Wake PC requires an offline workstation."));
+            lock.unlock();
+            emit relayWakeFailed(tr("Wake PC requires an offline workstation."));
             return;
         }
-        address = computer->manualAddress.address();
+        m_WakeAddress = computer->manualAddress;
     }
 
-    auto* request = new RelayWakeClient(
-                address, PlankClientPolicy().relayWakePort(), this);
-    connect(request, &RelayWakeClient::completed,
-            this, &ComputerModel::relayWakeCompleted);
-    request->start();
+    // A relay acknowledgement and an online status are separate observations.
+    // Follow the chosen bookmark even if another row has the same address.
+    m_WakeComputer = computer;
+    m_WakeRequest = new RelayWakeClient(m_WakeAddress.address(), PlankClientPolicy().relayWakePort(), this);
+    connect(m_WakeRequest, &RelayWakeClient::completed, this, [this](const QVariant& error) {
+        m_WakeRequest = nullptr; // RelayWakeClient deletes itself on completion.
+        if (error.isValid()) {
+            clearRelayWake();
+            emit relayWakeFailed(error.toString());
+        }
+        else {
+            emit relayWakeChanged();
+        }
+    });
+    emit relayWakeChanged();
+    if (m_WakeRequest) m_WakeRequest->start();
 }
 
 QString ComputerModel::rememberedUsername(int computerIndex) const
@@ -438,6 +478,17 @@ void ComputerModel::respondToHostTrust(bool accepted)
 void ComputerModel::handleComputerStateChanged(NvComputer* computer)
 {
     QVector<NvComputer*> newComputerList = m_ComputerManager->getComputers();
+
+    if (m_WakeComputer && !newComputerList.contains(m_WakeComputer)) {
+        clearRelayWake();
+    }
+    else if (m_WakeComputer && computer == m_WakeComputer) {
+        QReadLocker lock(&computer->lock);
+        const bool sameTarget = computer->manualAddress == m_WakeAddress;
+        lock.unlock();
+        if (sameTarget) emit relayWakeChanged();
+        else clearRelayWake();
+    }
 
     // Reset the model if the structural layout of the list has changed
     if (m_Computers != newComputerList) {

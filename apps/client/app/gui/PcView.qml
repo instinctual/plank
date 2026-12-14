@@ -47,6 +47,7 @@ GridView {
     }
 
     StackView.onDeactivating: {
+        computerModel.clearRelayWake()
         ComputerManager.computerAddCompleted.disconnect(addComplete)
     }
 
@@ -129,11 +130,9 @@ GridView {
             hostTrustDialog.close()
             loginDialog.close()
         })
-        model.relayWakeCompleted.connect(function(error) {
-            if (error !== undefined) {
-                errorDialog.text = error
-                errorDialog.open()
-            }
+        model.relayWakeFailed.connect(function(error) {
+            errorDialog.text = error
+            errorDialog.open()
         })
         return model
     }
@@ -161,6 +160,19 @@ GridView {
     }
 
     model: computerModel
+
+    PlankWakeNotice {
+        id: wakeNotice
+        // Anchor to the viewport so scrolling or recycling a row leaves the notice visible.
+        parent: pcGrid
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: theme.spaceMedium
+        width: Math.min(480, Math.max(0, parent.width - 2 * pcGrid.sideMargin))
+        z: 2
+        feedback: computerModel.relayWake
+        onDismissed: computerModel.clearRelayWake()
+    }
 
     delegate: NavigableItemDelegate {
         id: pcEntry
@@ -310,6 +322,7 @@ GridView {
                     icon.source: "qrc:/res/interface/activity.svg"
                     visible: computerModel.relayWakeEnabled && model.manualBookmark &&
                              !model.statusUnknown && !model.online
+                    enabled: visible && !wakeNotice.pending
                     onTriggered: computerModel.requestRelayWake(index)
                 }
                 NavigableMenuItem {

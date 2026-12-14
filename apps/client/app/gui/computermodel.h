@@ -3,10 +3,13 @@
 
 #include <QAbstractListModel>
 
+class RelayWakeClient;
+
 class ComputerModel : public QAbstractListModel
 {
     Q_OBJECT
     Q_PROPERTY(bool relayWakeEnabled READ relayWakeEnabled CONSTANT)
+    Q_PROPERTY(QVariantMap relayWake READ relayWake NOTIFY relayWakeChanged)
 
     enum Roles
     {
@@ -45,8 +48,10 @@ public:
     Q_INVOKABLE void renameComputer(int computerIndex, QString name);
 
     Q_INVOKABLE void requestRelayWake(int computerIndex);
+    Q_INVOKABLE void clearRelayWake();
 
     bool relayWakeEnabled() const;
+    QVariantMap relayWake() const;
 
     Q_INVOKABLE Session* createSessionForPlankDesktop(int computerIndex);
 
@@ -90,7 +95,8 @@ signals:
     void authenticationTrustRequested(QString endpoint, QString previousKey, QString replacementKey);
     void authenticationCancelled();
 
-    void relayWakeCompleted(QVariant error);
+    void relayWakeChanged();
+    void relayWakeFailed(QString error);
 
 private slots:
     void handleComputerStateChanged(NvComputer* computer);
@@ -100,6 +106,9 @@ private slots:
 private:
     QVector<NvComputer*> m_Computers;
     ComputerManager* m_ComputerManager;
+    NvComputer* m_WakeComputer = nullptr;
+    NvAddress m_WakeAddress;
+    RelayWakeClient* m_WakeRequest = nullptr;
     NvComputer* m_AuthenticatingComputer = nullptr;
     QSharedPointer<PlankMacDisplayRetry::Wait> m_DisplayWait;
     AuthenticationTakeover m_AuthenticationTakeover;
