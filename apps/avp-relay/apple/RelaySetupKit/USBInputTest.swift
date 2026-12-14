@@ -65,13 +65,13 @@ enum USBPreviewSample: Equatable {
 /// Only currently held keys and a brief flash for a quick tap. No text field,
 /// key history, clipboard, persistent state or logging of any input values.
 public struct USBTestDisplay: Equatable, Sendable {
-    public private(set) var keys = Set<Int>()
-    public private(set) var chord: [Int] = []
-    public private(set) var buttons = 0
-    public private(set) var x = 0.5
-    public private(set) var y = 0.5
-    public private(set) var wheel = 0
-    public private(set) var horizontal = 0
+    public fileprivate(set) var keys = Set<Int>()
+    public fileprivate(set) var chord: [Int] = []
+    public fileprivate(set) var buttons = 0
+    public fileprivate(set) var x = 0.5
+    public fileprivate(set) var y = 0.5
+    public fileprivate(set) var wheel = 0
+    public fileprivate(set) var horizontal = 0
 }
 
 @MainActor
