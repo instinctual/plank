@@ -66,47 +66,41 @@ enum USBPreviewSample: Equatable {
     }
 }
 
-/// The visible field owns the text. The relay only supplies USB positions
+/// Only the active Keyboard preview owns text. The relay supplies USB positions
 /// with Shift (bit 8) for the current poll. Never execute system shortcuts.
 public struct RelayTypingField {
-    public static let limit = 256
+    static let limit = 256
     public private(set) var text = ""
+    public private(set) var caret = 0
     private var capsLock = false
 
     public init() {}
 
-    public mutating func replaceText(_ value: String) {
-        text = String(value.prefix(Self.limit))
-    }
-
-    public mutating func type(_ strokes: [Int], at selection: Range<Int>) -> Int {
+    public mutating func type(_ strokes: [Int]) {
         var characters = Array(text)
-        var start = min(characters.count, max(0, selection.lowerBound))
-        var end = min(characters.count, max(start, selection.upperBound))
         for stroke in strokes {
             let usage = stroke & 255
             switch usage {
-            case 57: capsLock.toggle(); continue
+            case 57: capsLock.toggle()
             case 42: // Backspace
-                if start == end { start = max(0, start - 1) }
-                characters.removeSubrange(start..<end)
+                if caret > 0 {
+                    caret -= 1
+                    characters.remove(at: caret)
+                }
             case 76: // Forward delete
-                if start == end { end = min(characters.count, end + 1) }
-                characters.removeSubrange(start..<end)
-            case 80: start = start == end ? max(0, start - 1) : start
-            case 79: start = start == end ? min(characters.count, end + 1) : end
-            case 74: start = 0
-            case 77: start = characters.count
+                if caret < characters.count { characters.remove(at: caret) }
+            case 80: caret = max(0, caret - 1)
+            case 79: caret = min(characters.count, caret + 1)
+            case 74: caret = 0
+            case 77: caret = characters.count
             default:
-                guard let character = character(usage, shifted: stroke & 256 != 0),
-                      characters.count - (end - start) < Self.limit else { continue }
-                characters.replaceSubrange(start..<end, with: [character])
-                start += 1
+                guard characters.count < Self.limit,
+                      let character = character(usage, shifted: stroke & 256 != 0) else { continue }
+                characters.insert(character, at: caret)
+                caret += 1
             }
-            end = start
         }
         text = String(characters)
-        return start
     }
 
     private func character(_ usage: Int, shifted: Bool) -> Character? {

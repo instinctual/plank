@@ -10,8 +10,8 @@ struct USBInputTestView: View {
     @State private var checked = false
     @State private var attempted = false
     @State private var field = RelayTypingField()
-    @State private var selection: TextSelection?
-    @FocusState private var focused: Bool
+    @State private var fieldVisible = false
+    @ScaledMetric(relativeTo: .largeTitle) private var typeSize: CGFloat = 42
 
     private var devices: [RelayUSBDevice] {
         (setup.usbStatus?.devices ?? []).filter { $0.kind == kind.rawValue }
@@ -23,7 +23,7 @@ struct USBInputTestView: View {
         active && checked && setup.usbStatus?.supportsLivePreview == true &&
             device?.active == false && setup.usbMessage.isEmpty
     }
-    private var wantsInput: Bool { ready && (kind == .mouse || focused) }
+    private var wantsInput: Bool { ready && (kind == .mouse || fieldVisible) }
 
     var body: some View {
         ScrollView {
@@ -50,10 +50,13 @@ struct USBInputTestView: View {
                             ProgressView("Connecting…")
                         } else {
                             let live = testing && readings.live
-                            Label(live ? "Live" : device.active ? "In use" : "Connected",
-                                  systemImage: "circle.fill")
-                                .foregroundStyle(live ? Color.cyan : Color.green)
-                                .fixedSize()
+                            HStack(spacing: 8) {
+                                Circle().fill(device.active ? Color.orange : Color.green)
+                                    .frame(width: 10, height: 10)
+                                Text(live ? "Live" : device.active ? "In use" : "Connected")
+                            }
+                            .fixedSize()
+                            .accessibilityElement(children: .combine)
                         }
                     }
                     if device.active {
@@ -80,7 +83,11 @@ struct USBInputTestView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(22)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
+            .background {
+                if kind == .mouse {
+                    RoundedRectangle(cornerRadius: 22).fill(.regularMaterial)
+                }
+            }
         }
         // TabView can keep an unselected view alive. Wait for the previous
         // connection to unwind and refresh the device identity on entry.
@@ -105,56 +112,67 @@ struct USBInputTestView: View {
         .onDisappear { leaveTab() }
     }
 
+    // The selected tab directs relay input here. A system text responder
+    // would also invite dictation and the visionOS software keyboard.
     private var typingField: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            TextField("Type here with the relay keyboard", text: Binding(
-                get: { field.text }, set: { field.replaceText($0) }), selection: $selection, axis: .vertical)
-                .lineLimit(4...6)
-                .font(.title3.monospaced())
-                .textFieldStyle(.roundedBorder)
-                .autocorrectionDisabled()
-                #if os(visionOS)
-                .textInputAutocapitalization(.never)
-                #endif
-                .privacySensitive()
-                .focused($focused)
-                .onAppear { focused = true }
-                .onReceive(readings.typing) { strokes in
-                    guard wantsInput, testing else { return }
-                    let text = field.text
-                    var range = text.count..<text.count
-                    if case let .selection(selected) = selection?.indices,
-                       let from = selected.lowerBound.samePosition(in: text),
-                       let to = selected.upperBound.samePosition(in: text), from <= to {
-                        range = text.distance(from: text.startIndex, to: from)..<text.distance(from: text.startIndex, to: to)
-                    }
-                    let caret = field.type(strokes, at: range)
-                    selection = TextSelection(insertionPoint: field.text.index(field.text.startIndex, offsetBy: caret))
-                }
+        VStack(alignment: .leading, spacing: 20) {
+            Divider()
+            ScrollView {
+                Text(typingPreview)
+                    .font(.system(size: typeSize, weight: .medium))
+                    .lineSpacing(6)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .privacySensitive()
+                    .accessibilityLabel("Relay keyboard preview")
+            }
+            .defaultScrollAnchor(.bottom, for: .sizeChanges)
+            .frame(height: 244)
+            .padding(.vertical, 20)
+            .onAppear { fieldVisible = true }
+            .onDisappear { fieldVisible = false }
+            .onReceive(readings.typing) { strokes in
+                if wantsInput && testing { field.type(strokes) }
+            }
+            Divider()
             HStack {
-                Text("US key layout. Text clears when you leave the field. Avoid entering passwords.")
-                    .font(.callout).foregroundStyle(.secondary)
-                Spacer()
-                Button("Clear") {
-                    field = RelayTypingField()
-                    selection = nil
-                    focused = true
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("US keyboard layout")
+                    Text("Text clears when you leave this tab.").foregroundStyle(.secondary)
                 }
-                .disabled(field.text.isEmpty)
+                .font(.callout)
+                Spacer()
+                Button("Clear", systemImage: "eraser") { field = RelayTypingField() }
+                    .buttonStyle(.bordered)
+                    .disabled(field.text.isEmpty)
             }
         }
+    }
+
+    private var typingPreview: AttributedString {
+        var result = AttributedString(String(field.text.prefix(field.caret)))
+        var caret = AttributedString("▏")
+        caret.foregroundColor = Color.cyan
+        result.append(caret)
+        if field.text.isEmpty {
+            var prompt = AttributedString("Type on the USB keyboard")
+            prompt.foregroundColor = Color.secondary
+            result.append(prompt)
+        } else {
+            result.append(AttributedString(String(field.text.dropFirst(field.caret))))
+        }
+        return result
     }
 
     private func stopPreview() {
         if testing { setup.stopUSBTest() }
         field = RelayTypingField()
-        selection = nil
         attempted = false
     }
 
     private func leaveTab() {
         checked = false
-        focused = false
+        fieldVisible = false
         stopPreview()
     }
 }

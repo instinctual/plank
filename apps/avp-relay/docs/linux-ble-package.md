@@ -8,7 +8,7 @@ are board-specific, while the ARM relay package is shared.
 The `plank-avp-relay` package includes two services. The management service
 handles discovery, pairing and preview. The drawing service forwards raw
 tablet reports to Vision. Both share one exclusive tablet capture lease.
-Stop **Test Tablet** before drawing in a desktop session.
+A desktop Wacom request takes priority over the live preview.
 See [installation and upgrades](complete-relay-installation.md) and the
 [USB and wireless setup guide](../README.md).
 
@@ -305,9 +305,21 @@ Idle USB/Bluetooth inventory reads sysfs and BlueZ metadata without opening
 `/dev/input/event*`. The managed service binds the Linux abstract AF_UNIX
 datagram address `\0plank-tablet-capture-v1` before any evdev read. The raw
 service uses the same address; only one service can hold it. Its socket stays
-open through an active Test Tablet session, physical button confirmation, or
+open through a live tablet preview, physical button confirmation, or
 tablet scan/pair/selection operation, and closes when that work stops or the
 process exits. The address creates no filesystem lock to clean up.
+
+The drawing worker signals a verified Wacom route over the existing local
+input socket. Setup yields a live preview without interrupting enrollment
+or management. The drawing worker retries the lease before starting its
+reader. USB keyboard and mouse previews use the encrypted management
+connection. The device list advertises `previewVersion=2`. Each
+`usb-preview` command includes this version, and only the connection
+that started the preview can read it. A keyboard reply carries up to 128
+ordered USB positions with Shift in bit 8. Only the headset turns them
+into text for the visible preview. A mouse reply contains buttons and relative motion since the last
+poll. The relay closes the device on disconnect, desktop takeover or
+two seconds without a read.
 
 Setup status still reports physically detected tablets. `attached` and a USB
 row's `active` mean the hardware is present or selected; `captureActive` means

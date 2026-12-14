@@ -40,19 +40,19 @@ is needed. Reconnecting Ethernet restores the saved Bridge or Router mode.
    follow the [pairing instructions](docs/bluetooth-tablet-pairing.md#pair-using-the-headset-app)
    and choose **Find Tablets** and **Pair**.
 2. If prompted, open **PLANK Vision** once. Check the **PLANK** tab for
-   **Selected in PLANK Vision**. Stop **Test Tablet** if you used it.
+   **Selected in PLANK Vision**.
    You can now close Setup.
 3. Enable **Use Wacom tablet** in the bookmark for automatic connection,
    or leave it off and choose **Pen → Connect Wacom** for a single session.
 
-The **Tablet** tab shows how the Wacom connects to the Linux relay. The
+The **Tablet** tab shows the Wacom connection and a live pressure preview. The
 **PLANK** tab shows available routes to Vision. During a session, Vision’s
 **Pen** menu shows the active drawing connection. A USB tablet can send
 input to Vision over Bluetooth. See the [connection and recovery guide](docs/plank-drawing-handoff.md).
 
 ## USB keyboard and mouse
 
-Live tests require PLANK AVP Relay 1.7.12 or later on the headset and Linux relay.
+Use PLANK AVP Relay 1.7.13 or later on the headset and Linux relay for live previews.
 Plug one USB keyboard and one USB mouse into the relay. A powered hub
 lets you keep the Wacom connected too. Moving the hub or replacing the
 mouse keeps your settings.
@@ -61,19 +61,18 @@ mouse keeps your settings.
    headset that set it up. You can also connect the headset directly
    to the relay’s USB device port with Ethernet unplugged. For first
    setup without a Wacom, choose **Set Up Relay** if prompted.
-2. Before connecting a desktop, try **Keyboard → Test Keyboard** to
-   highlight keys and shortcuts. **Mouse → Test Mouse** shows a moving
-   cursor, button presses and scroll wheel motion. **Recenter** resets
-   the cursor and scroll totals. You can close Setup after testing.
+2. Before connecting a desktop, open **Keyboard** and type a few words.
+   Open **Mouse** to see the cursor, buttons and scroll wheel respond.
+   You can close Setup after checking your devices.
 3. In **Vision → Edit Bookmark → Connection**, enable **USB Keyboard**
    and **USB Mouse** as needed. Both start off. Save and reconnect.
 4. To change workstations, select the other desktop. Open the pen icon
    to check each device. **Off in bookmark** means the device is disabled
    for this workstation. **Ready** means Vision has the device.
 
-**Stop Test** clears the display. Tests also end when you change tabs,
-leave the app or reach one minute. Avoid entering passwords. No typed
-text or key history is saved.
+Only the active tab previews input. Keyboard shows text from the USB
+keyboard using a US layout. Leaving the tab clears the text. Avoid
+typing passwords. The app does not save your typing.
 
 Pairing for drawing alone over a shared network does not grant access
 to the keyboard or mouse. Use the original Setup app or connect the

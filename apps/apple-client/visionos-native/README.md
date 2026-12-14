@@ -293,7 +293,7 @@ after approval. The Linux relay must be running.
 
 If the bookmark requests Wacom and the paired tablet is asleep, wake it
 and sign-in will open automatically. If the tablet
-is in use, stop Test Tablet or end the other drawing session. Choose **Continue
+is in use, leave the Tablet tab in Relay Setup or end the other drawing session. Choose **Continue
 without Wacom** to skip the tablet for this desktop, or **Cancel** to stop
 connecting. **Off** skips the check entirely.
 

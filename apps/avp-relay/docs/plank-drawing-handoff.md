@@ -11,7 +11,7 @@
 3. Check the **PLANK** tab for **Selected in PLANK Vision**. You can now close
    Relay Setup. Open the desktop and choose **Pen → Connect Wacom**. For
    automatic attachment, enable **Use Wacom tablet** in the bookmark's
-   **Connection** tab. **Test Tablet** is optional.
+   **Connection** tab.
 
 If both the headset and a single Wacom connect to the relay by USB, disconnect
 Ethernet and keep the headset on Wi-Fi. On a first connection you can skip
@@ -52,7 +52,7 @@ between workstations.
    Plug the Wacom and the Bluetooth adapter into the hub. Keep the headset on
    Wi-Fi for the desktop. The Wacom does not need Bluetooth pairing.
 2. With the desktop disconnected, select the relay over Bluetooth in Setup.
-   Verify that **Tablet** shows USB. Stop **Test Tablet** if it is running.
+   Verify that **Tablet** shows USB and live pen movement.
 3. Check that **PLANK** lists Bluetooth under **Relay → PLANK Vision**.
    Keep the existing pairing.
 4. In Vision choose **Settings → Tablet Relay → Drawing connection → Bluetooth**.

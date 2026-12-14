@@ -22,11 +22,12 @@ saved relays are not listed. There are no Local or Simulation tabs.
 The app has six tabs.
 
 - **Select Relay** finds a nearby relay over Bluetooth or the network.
-- **Tablet** manages your Wacom. Expand **Tests and Diagnostics** to
-  check the relay connection and drawing access.
-- **Keyboard** shows key presses and shortcuts during **Test Keyboard**.
-- **Mouse** shows a test cursor, button presses and wheel movement
-  during **Test Mouse**. Choose **Recenter** to reset the display.
+- **Tablet** shows pen position, pressure and buttons. Choose **Manage
+  Tablets** to pair a Wacom or expand **Tests and Diagnostics** for
+  connection and drawing access checks.
+- **Keyboard** shows what you type on the USB relay keyboard.
+- **Mouse** shows a cursor, buttons and scroll wheel that respond as you
+  move, click or scroll.
 - **Network** manages USB networking and Wi-Fi after headset authorization.
 - **PLANK** shows the saved Vision registration, drawing preference and
   available routes. Expand **Connection Details** to inspect addresses,
@@ -36,17 +37,18 @@ The app has six tabs.
 Unknown Wi-Fi status is never rendered as an off switch, and an unknown USB
 mode is not presented as a selected configuration.
 
-For [USB input tests](../README.md#usb-keyboard-and-mouse) use Setup and
-Linux relay 1.7.12 or later. Start one test at a time while disconnected
-from Vision. The display uses physical USB key positions and US key labels.
-It does not type into your apps. The test ends after one minute or as soon
-as you leave the tab, stop testing or close Setup.
+For [live USB previews](../README.md#usb-keyboard-and-mouse) use Setup
+and Linux relay 1.7.13 or later. Select a device tab while disconnected
+from Vision. Keyboard uses US key positions and is ready as soon as
+the tab opens. The visionOS keyboard stays closed. Choose **Clear** to
+start over. Leaving the tab clears the text.
+Avoid entering passwords.
 
-Leaving Tablet automatically stops an active or
-connecting tablet test. The destination waits for its connection to close
-before relay selection or network refresh becomes available. The same path handles
-**Stop Testing**, including a test still connecting. Returning to Tablet does
-not restart testing. Relay selection and saved authorization are retained.
+Changing tabs or leaving the app closes the preview. The next tab waits
+for that connection to close. Returning to a device tab restarts its
+preview. The desktop takes priority over a preview. Use **Refresh**
+to check new devices or resume after disconnecting a desktop.
+
 Use the Select Relay tab to change relays; there is no duplicate footer button.
 Network mode is an editable Bridge/Router selector with Apply changes. Its
 separate Connection status group uses read-only Ethernet and USB labels/icons,
@@ -54,8 +56,7 @@ with a Refresh status action and automatic refresh ten seconds after each idle
 refresh completes. Failed refreshes retain the last confirmed settings and show
 that the app is reconnecting.
 An authorized headset can change mode without another pairing step; finish
-tablet setup first on a new relay. Stop readings/other tablet operations before
-network management. Unsupported gadget hardware is reported without changing
+tablet setup first on a new relay. Finish pairing before network management. Unsupported gadget hardware is reported without changing
 its network configuration.
 
 Bluetooth control is preferred when available. After Apply, the app confirms
@@ -96,8 +97,8 @@ the Apple build number. Feature builds also show their source branch.
 The same PLANK version appears in the Linux relay and Client packages.
 
 Setup checks the selected relay's authorization and tablet status
-before enabling **Test Tablet**, then rechecks status before opening
-input. A selected paired tablet may be asleep; an attached USB tablet also
+before opening the live preview. A selected paired tablet may be asleep.
+An attached USB tablet also
 qualifies. A saved headset record alone does not enable readings.
 If an OS reinstall changes the relay identity at the same address, choose
 **Forget saved relay** in the reported identity-change recovery, confirm the
@@ -124,8 +125,8 @@ and saved-tablet actions are unavailable while the adapter is absent, without
 resetting the relay identity, network connection or saved Bluetooth bonds.
 Unplugging clears the current readings; replugging restores USB capture and
 removing USB allows the saved Bluetooth tablet to resume when available.
-After connecting a tablet, choose Manage Tablets or Check tablet status
-in Tablet. Test Tablet detects new connections automatically.
+Open **Tablet** and choose **Refresh** if needed. An active preview
+detects tablet reconnections automatically.
 
 On a host also running the raw PLANK tablet relay, discovery and tablet status
 remain available while PLANK owns input. Setup reports capture as busy and
@@ -211,7 +212,7 @@ With [relay package revision 14 or newer](../docs/linux-ble-package.md),
 select the relay and follow the [Wacom pairing instructions](../docs/bluetooth-tablet-pairing.md#pair-using-the-headset-app)
 under **Add Tablet**. When the blue light blinks, choose **Find Tablets**,
 then **Pair**. The relay verifies the tablet and saves the headset approval.
-Setup then starts Vision registration. **Test Tablet** is optional. Existing
+Setup then starts Vision registration. Existing
 owners use **Manage Tablets** to replace a tablet without losing headset authorization.
 Discovery and saved tablet rows show the Bluetooth MAC address below the name,
 including when a saved tablet is offline. Manage Tablets uses aligned saved
@@ -242,12 +243,10 @@ Additional headsets can test the selected tablet and register Vision. Only the
 original setup identity can administer the relay. See
 [headless setup and recovery](../docs/bluetooth-tablet-pairing.md).
 
-Test Tablet opens a large testing sheet with a pressure-sensitive stroke trail
-and a pen area that preserves the tablet coordinate proportions. Stop Testing
-or dismissing the sheet ends capture; tab changes and inactivity retain the
-existing cancellation/disconnect reservation. A failed connection stays visible
-in the sheet until it is closed. Frequent input updates are observed only by
-the test surface, rather than the surrounding setup pages.
+The **Tablet** tab preserves the tablet’s proportions in the preview
+and draws pressure-sensitive strokes. Opening **Manage Tablets** or
+**Tests and Diagnostics** closes the preview before the next operation.
+Only the preview updates at the tablet report rate.
 
 Reading details show input reports/s and received updates/s. Move the pen
 continuously when comparing them. Input reports count all Linux pen, pad and

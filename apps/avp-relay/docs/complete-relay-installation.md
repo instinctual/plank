@@ -44,9 +44,13 @@ service. The same installer and ports serve all three device types.
 
 1. Use a powered hub with a Wacom, USB keyboard and mouse. Follow
    [the headset setup steps](../README.md#usb-keyboard-and-mouse), verify
-   keyboard shortcuts, cursor movement, clicks and both scroll axes.
-   Switch tabs while holding a control and confirm the old display clears.
-   Close Setup. Use only synthetic test input.
+   that Keyboard takes USB input immediately without opening the visionOS
+   keyboard. Try Shift, repeated letters, Backspace and Clear. Check cursor
+   movement, clicks and both scroll axes in Mouse.
+   Confirm Tablet shows pressure. Change tabs mid-press and verify the
+   old display clears. Leave Keyboard and confirm its text clears.
+   Check that Vision can take the Wacom while a preview is active. Use
+   synthetic input and close Setup before the next test.
 2. Open different Linux and Mac workstations on the same headset. Confirm
    that both videos update and that only the selected desktop plays audio.
    Try distinct bookmark device selections and a bookmark with all three off.
@@ -82,8 +86,8 @@ For the saved relay and transport switching checks, use the following steps.
    Network for drawing. Leave the saved LAN addresses in place.
 2. Plug the Wacom into the relay's USB host port and the headset into its
    USB device port. Disconnect Ethernet. The relay needs no Bluetooth adapter.
-3. Confirm Setup discovers the relay and lists the USB tablet. Stop any tablet
-   test, close Setup and keep it closed for the next two steps.
+3. Confirm Setup discovers the relay and lists the USB tablet. Close Setup
+   and keep it closed for the next two steps.
 4. Leave **Use Wacom tablet** off. Connect in Vision. Sign-in should proceed
    without a relay check. Use **Pen → Connect Wacom**. Verify hover, pressure
    and tip clicks on the workstation. Disconnect.
