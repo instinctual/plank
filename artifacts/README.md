@@ -3,12 +3,12 @@
 Generated packages are ignored by Git. Published GitHub release assets are a
 separate, explicit publication step; collecting a package does not publish it.
 
-For [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), the
-local catalog contains six installers and the native Mac pilot ZIP. The
-public manifest lists only the six installers and uses flat download names.
-The public checksum list covers those installers and the manifest. Keep it
-with the download proof under `artifacts/qualification/1.7.8/publication/`.
-The [signed record](../docs/releases/1.7.8.sha256) contains the same checksums.
+For [1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2), the
+local catalog contains six installers and the unsigned native Mac pilot ZIP.
+The public manifest lists the six installers using flat download names.
+The [signed record](../docs/releases/1.8.2.sha256) matches the public
+`SHA256SUMS` and covers the installers, manifest and plain-text changelog.
+Keep the publication evidence under `artifacts/qualification/1.8.2/publication/`.
 
 For a same-version comparison, keep the earlier catalog under
 `artifacts/packages/runs/<run-id>/releases/<version>/` with its original

@@ -2,7 +2,8 @@
 
 All products share **1.8.2** from [packaging/VERSION](packaging/VERSION).
 The desktop modernization series began on the 1.7.14 main baseline.
-The installable 1.8.2 Clients below are branch candidates.
+The [1.8.2 release](#current-desktop-packages) supersedes the branch packages.
+The playback measurements below were made with candidates.
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -16,27 +17,26 @@ for reviewed feature branches. Between builds `macos-signing` permits only
 
 | Channel | Verified state on December 14, 2026 |
 | --- | --- |
-| Current source | [1.8.2 performance statistics](#182-performance-statistics) · Mac playback pending |
-| Native clients | [1.7.14 session takeover](#native-session-takeover) · live takeover checks pending |
-| Linux relay | [1.7.14 packages](#current-desktop-packages) · [1.7.13 installed](#live-usb-tests) |
-| Previous main desktop packages | [1.7.14](#current-desktop-packages), built for testing and unpublished |
-| Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
+| Published release | [1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2) · [six installers and three records verified](#current-desktop-packages) |
+| Desktop checks | [Ubuntu playback](#182-performance-statistics) · installed Mac playback pending |
+| Native clients | 1.8.2 unsigned checks passed · [live takeover checks pending](#native-session-takeover) |
+| Linux relay | [1.8.2 packages](#current-desktop-packages) · [1.7.13 installed](#live-usb-tests) |
 | Internal TestFlight | [Vision 1.7.14 (139.1)](#internal-testflight-1714) · [Relay Setup 1.7.10 (89.1)](#internal-testflight-1710) |
 | External TestFlight | [1.7.5](#external-testflight-175) · last verified December 13, no new external submission |
 | Local development | Relay Dev 1.7.13 (26) and Vision Dev 1.7.14 (24) |
 
-The [plain-text history](CHANGELOG.txt) was added after the 1.7.8 tag.
-It includes all 19 PLANK release tags, the first internal release and the
-three standalone AVP Relay releases. The publication records for
+The [plain-text history](CHANGELOG.txt) is now a separate release download.
+It includes all 20 PLANK tags, the first internal release and the three
+standalone relay releases. The records for
 [1.0.121](https://github.com/instinctual/plank/blob/424204b40/HANDOFF.md)
 and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
-confirm both releases even though their GitHub release pages are missing.
-For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
-before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+confirm those releases despite their missing GitHub release pages.
+Use the [release recording steps](docs/development/build/release-build-runbook.md#release-recording)
+for each publication.
 
 ### 1.8.2 performance statistics
 
-The [desktop build](https://github.com/instinctual/plank/actions/runs/49378027886)
+The [candidate build](https://github.com/instinctual/plank/actions/runs/49378027886)
 uses `0f03a8ac913b466d3c57694cba6f35c67fb67e1d`. The external revisions
 match 1.8.1. The Qt Clients isolate changing values from the panel layout
 and skip the extra readings while compact. Long text can still wrap.
@@ -511,50 +511,68 @@ paired tablet relay still connects with the Setup app closed.
 
 ### Current desktop packages
 
-The [1.7.14 merge](https://github.com/instinctual/plank/commit/86818c5372a95f5b95c3d34a5470e681b097a333)
-brought `dev-native-takeover` into `main` at `86818c5372a95f5b95c3d34a5470e681b097a333`.
-All six push workflows and three dispatches passed on that commit.
-The 12 external revisions match the [shared catalog](#shared-build-catalog).
-GitHub checked out this commit on clean workers. No local source bundle was used.
+[PLANK 1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2) was published on December 14, 2026.
+The annotated tag `v1.8.2` and all six installers use
+[`36d49071c26ec72b4f2ecd24b347605fb08506eb`](https://github.com/instinctual/plank/commit/36d49071c26ec72b4f2ecd24b347605fb08506eb)
+on `main`. GitHub Actions used fresh checkouts with the 12 external
+revisions in the [shared catalog](#shared-build-catalog). No local source
+bundle was used. The [release notes](docs/releases/1.8.2.md) include the
+bookmark change and Rocky kernel guidance.
 
-The six installers and unsigned pilot ZIP are under
-`artifacts/packages/releases/1.7.14/`. Run `sha256sum -c SHA256SUMS` there
-and in `artifacts/qualification/1.7.14/` to check the packages, receipts,
-Actions artifact digests, recursive Git revisions and Qt test evidence.
-No public release or hardware installation was performed for this build.
+- [Client checks](https://github.com/instinctual/plank/actions/runs/49397214821)
+  passed for Ubuntu 26.04 and macOS. Ubuntu exercised the Qt session,
+  compositor, sanitizer and package upgrades. Both use Qt 6.10.2.
+- [Rocky Host](https://github.com/instinctual/plank/actions/runs/49397274294)
+  passed the transport, NVENC, Native10 and package checks on Rocky 9.7
+  with GCC 14.2.1. The RPM has no USB/IP driver dependency.
+- [Mac Host](https://github.com/instinctual/plank/actions/runs/49397268130)
+  and [Mac Client](https://github.com/instinctual/plank/actions/runs/49397261333)
+  passed signing, notarization, stapling, Gatekeeper and cleanup.
+  Both target macOS 26.7+ on Apple Silicon with SDK 27.0.
+- [Linux AVP relay](https://github.com/instinctual/plank/actions/runs/49397279531)
+  passed clean installation, upgrade and removal on Ubuntu 26.04 AMD64
+  with GCC 15.2.0 and Debian 13 ARM64 with GCC 14.2.0.
+- [Policy](https://github.com/instinctual/plank/actions/runs/49397214821),
+  [clipboard](https://github.com/instinctual/plank/actions/runs/49397214820)
+  and [privacy checks](https://github.com/instinctual/plank/actions/runs/49397214875)
+  passed. [Installed hardware checks](#hardware-checks-still-open) remain open.
 
-- [Desktop builds](https://github.com/instinctual/plank/actions/runs/49238613466)
-  passed for the Rocky Linux Host, Ubuntu Client, macOS Host and macOS Client.
-- The [Mac Client](https://github.com/instinctual/plank/actions/runs/49238716505)
-  and [Mac Host](https://github.com/instinctual/plank/actions/runs/49238721314)
-  passed signing, notarization, stapling and Gatekeeper checks. Both PKGs
-  target Apple Silicon on macOS 26.7 and newer.
-- [Both relay packages](https://github.com/instinctual/plank/actions/runs/49238613643)
-  passed installation, upgrade and removal on Debian 13 ARM64 and Ubuntu 26.04 AMD64.
-- [Native 138.1](https://github.com/instinctual/plank/actions/runs/49238613475)
-  passed on Vision, iPad and native Mac. [Relay Setup 97.1](https://github.com/instinctual/plank/actions/runs/49238613673)
-  passed on the headset target, simulator and Mac preview. These were unsigned.
-  The native clients used Xcode 27.1, Rust 1.99.1, SDK 27.0 for Mac
-  and Vision and SDK 27.1 for iPad. The relay builds used GCC 14.2.0
-  on Debian and GCC 15.2.0 on Ubuntu.
-  The separate [internal Vision delivery](#internal-testflight-1714) uses its own headset archive.
-- [Privacy checks](https://github.com/instinctual/plank/actions/runs/49238613579)
-  and [clipboard tests](https://github.com/instinctual/plank/actions/runs/49238613604)
-  passed. Installed streaming, input and hardware acceptance remain open.
+The draft and published downloads matched the expected SHA-256 values.
+The plain-text download matched the tagged file byte for byte.
+The [GitHub-signed record](https://github.com/instinctual/plank/commit/e11924772e595f0a1eb222ec44680f434324a6ba)
+matches [SHA256SUMS](docs/releases/1.8.2.sha256). The Linux installers have
+no embedded package-manager signatures.
 
-| Package | Bytes | SHA-256 |
+| Public download | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `linux/plank-avp-relay_1.7.14_amd64.deb` | 607,128 | `880b9a2ce8a8f89291b1bfdb94fdbd2939a9b7d1aa07ba90c8235cfdfa5bd04e` |
-| `linux/plank-avp-relay_1.7.14_arm64.deb` | 524,568 | `f534356f768d582ca7c679c74240a6357c98aeda0faf4f8f26f43ebe2bb34b01` |
-| `linux/plank-client_1.7.14_amd64.deb` | 15,072,496 | `d01ff305265c4a44a66955ff2d642d34a182e3099769187183b52d54b7083717` |
-| `linux/plank-host-1.7.14-1.el9.x86_64.rpm` | 5,498,503 | `54f9adb7afea60eab0423a87a5a68aea62ce9f2587ce9c99c877e5ea0f4f69e3` |
-| `macos/plank-client_1.7.14_arm64.pkg` | 71,083,267 | `fc466a1b86b5f8e4f4b8bb842bd0a0014c3ff022b035ffea66f59e7d028f2bb3` |
-| `macos/plank-host_1.7.14_arm64.pkg` | 6,652,367 | `0f4e5ec1da0deedc05b91dd764752fd46327501f39ee3ed1186737cece407d65` |
-| `macos/plank-native-macos-1.7.14-main-138.1-unsigned.zip` | 8,145,397 | `05b2b825322958c2c06a4052aaf1567f9e3f43d5156e45b562c95b87b74ca0f0` |
+| `CHANGELOG.txt` | 11,226 | `60885bc5a664bf58eeabe5177355ea65344685f889a6ccc3e453d3ac7b01c1b0` |
+| `SHA256SUMS` | 739 | `c41545a7820a7ab3a0aa03705701ccb5e6b44638bb9350fc1938a74b36e11275` |
+| `manifest.json` | 8,359 | `89fe3b96b5c23b41f89311e03a6b1e114cd00c1031bfef7c22eb5cfd0061dcfc` |
+| `plank-avp-relay_1.8.2_amd64.deb` | 607,032 | `e283b0d9651d48beb22cfac26a8feaeac68ab2c8847dfea57aff1746c6ca7e82` |
+| `plank-avp-relay_1.8.2_arm64.deb` | 524,936 | `135e0994c6ef55deced678b00314a2bceb311f7b8865f7024664ea79a2cb5908` |
+| `plank-client_1.8.2_amd64.deb` | 15,065,896 | `86a17aeef31e2273c6cbe1b4fc789199f5bd0377ffe41bb5fb5eb52516044445` |
+| `plank-client_1.8.2_arm64.pkg` | 71,082,914 | `77bd217e32ae3fe207215ebae456b9200a5080a079b2028d76fb65d93bb14307` |
+| `plank-host-1.8.2-1.el9.x86_64.rpm` | 5,478,662 | `326f26496e282ff522363eae46edd12cd5421002684cc870a4f34de5eeab4afc` |
+| `plank-host_1.8.2_arm64.pkg` | 6,653,517 | `31e72548f7543816dd388b0d9384cefb2243f2f5ff1d01ad02f6d634133c63dc` |
 
-The [1.7.9 package record](https://github.com/instinctual/plank/blob/86818c5372a95f5b95c3d34a5470e681b097a333/HANDOFF.md#current-desktop-packages)
-retains prior package checksums. The [signed checksums](https://github.com/instinctual/plank/commit/2a738836a160bb0ed5b6bb9c3ecd36b8a42c6d05)
-cover the published 1.7.8 downloads.
+The local catalog is `artifacts/packages/releases/1.8.2/`.
+The evidence is in `artifacts/qualification/1.8.2/`, including the
+release manifest and download checks under `publication/`. Run
+`sha256sum -c SHA256SUMS` in each version directory. The local package
+manifest also includes the unsigned native Mac pilot.
+
+[Native 143.1](https://github.com/instinctual/plank/actions/runs/49393851263) and
+[Relay Setup 101.1](https://github.com/instinctual/plank/actions/runs/49393851129)
+passed at `c36c9d84c629ee9fd556d303c3dafe89a8d0afdf`. Only the changelogs and release notes changed
+after this merge. The unsigned builds covered Vision, iPad, the Mac pilot
+and the Setup device, simulator and Mac preview. Native used Xcode 27.1,
+Rust 1.99.1, SDK 27.0 for Vision and Mac, and 27.1 for iPad.
+`macos/plank-native-macos-1.8.2-main-143.1-unsigned.zip` (8,145,397 bytes,
+SHA-256 `045bdd5137a1a7793341eb739419b9e53395697917ff67157c72f0ef689d8576`) stays in the local catalog.
+TestFlight is unchanged.
+
+See the [1.7.14 build record](https://github.com/instinctual/plank/blob/36d49071c26ec72b4f2ecd24b347605fb08506eb/HANDOFF.md#current-desktop-packages)
+for the previous main installers and their checksums.
 
 ### Internal TestFlight 1.7.9
 
@@ -712,7 +730,7 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions for 1.7.14 and 1.8.0, including nested dependencies</summary>
+<summary>External Git revisions for 1.7.14 through 1.8.2, including nested dependencies</summary>
 
 ```text
 546895a93a29062bb178367b46c7afb72da9881e  apps/host/linux/third-party/Simple-Web-Server
