@@ -1,6 +1,28 @@
 # AVP relay handoff
 
-## Automatic device selection
+## Live USB tests in 1.7.12
+
+[Build and installation record](../../HANDOFF.md#live-usb-tests).
+Relay Dev 1.7.12 (24) and the ARM64 relay are installed. Vision Dev
+remains on 1.7.11 (23). The other headset apps did not change. Pairings,
+device selections and settings survived the upgrade. The management
+service reported the keyboard, mouse, Wacom and both Ethernet links.
+
+Use **Keyboard → Test Keyboard** or **Mouse → Test Mouse** before
+connecting a desktop. The selected test is visible and exclusive. The
+existing encrypted management connection negotiates `previewVersion=1`.
+The relay reads only the chosen device for the active test. Snapshot
+replies contain held keys and brief key highlights, or mouse buttons and
+accumulated deltas. They carry no text history. The relay ends the test
+on loss of the owning connection, device removal, desktop input takeover,
+two seconds without a read, or the one-minute limit. Leaving the tab or
+app immediately clears the on-screen readings.
+
+**Pending hardware checks** · Test short taps and held modifiers, scroll
+in both directions, press all three buttons and use **Recenter**. Change
+tabs mid-press, then reconnect Vision to check normal desktop input.
+
+## Automatic device selection in 1.7.11
 
 See the [1.7.11 candidate record](../../HANDOFF.md#automatic-relay-input)
 for package and source verification. Setup has inline device status and
@@ -11,7 +33,7 @@ still enable each input in its own bookmark.
 
 The operator confirmed keyboard and mouse input on Dev 22 after enabling
 both switches. A cable change broke the old port-specific selections.
-Dev 23 and the Linux 1.7.11 candidate are installed. The relay recognized
+The previous pair was Dev 23 and Linux 1.7.11. The relay recognized
 the existing input identity, a USB keyboard, a USB mouse and a USB Wacom.
 All four services were active, all 75 files under `/usr` matched, and all
 nine saved configuration and identity checksums were unchanged at upgrade.
@@ -24,8 +46,8 @@ feedback. It does not apply the headset mouse speed slider to USB counts.
 ## Relay input 1.7.10
 
 [Vision 132.1 and Relay Setup 89.1](../../HANDOFF.md#internal-testflight-1710)
-are available to internal TestFlight groups. Both Dev apps are installed
-and verified as 1.7.10 (22). Test with one matching pair at a time.
+are available to internal TestFlight groups. Both Dev apps were previously
+verified as 1.7.10 (22). Test with one matching pair at a time.
 
 The verified Debian 13 ARM64 package upgraded the test relay from 1.7.6
 in place. All 75 packaged files checked under `/usr` matched. Eight

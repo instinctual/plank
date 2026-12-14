@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All PLANK applications on `dev-relay-auto-input` share **1.7.11** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications on `dev-relay-auto-input` share **1.7.12** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -12,12 +12,12 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 | Channel | Verified state on December 13, 2026 |
 | --- | --- |
-| Linux relay | [1.7.11 automatic device selection](#automatic-relay-input) · installed on the test relay |
+| Linux relay | [1.7.12 input tests](#live-usb-tests) · installed on the test relay |
 | Last desktop packages | [1.7.9](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
 | Internal TestFlight | [1.7.10](#internal-testflight-1710) · Vision 132.1 and Relay Setup 89.1 |
 | External TestFlight | [1.7.5](#external-testflight-175) · Both builds awaiting Apple review |
-| Local development | Vision Dev and Relay Dev 1.7.11 (23), installed together |
+| Local development | Relay Dev 1.7.12 (24) and Vision Dev 1.7.11 (23) |
 
 The [plain-text history](CHANGELOG.txt) was added after the 1.7.8 tag.
 It includes all 19 PLANK release tags, the first internal release and the
@@ -27,6 +27,35 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+
+### Live USB tests
+
+[Relay Setup](https://github.com/instinctual/plank/actions/runs/49224442671)
+passed the device, simulator and Mac checks at
+`23f6b7faf64441caa6fc96dfc1411b6817b8c8a9`. Build 93.1 was unsigned.
+The separate signed Relay Dev 24 installation passed device inventory and
+provisioning checks. [Both Linux packages](https://github.com/instinctual/plank/actions/runs/49224255895)
+passed build, installation, upgrade and removal at
+`45cdb2720a01f06f3b62c158582149c4adc1c1bd`. Only Setup Swift files
+changed after that commit. External revisions match the [shared catalog](#shared-build-catalog).
+
+The installed ARM64 upgrade preserved all nine checked settings and identity
+files. All 75 packaged files under `/usr` matched. Four services were active,
+and the relay advertised the live test protocol. The
+[relay handoff](apps/avp-relay/HANDOFF.md#live-usb-tests-in-1712)
+lists physical input checks. No TestFlight submission or publication for
+this candidate.
+
+[Native builds 135.1](https://github.com/instinctual/plank/actions/runs/49224255799)
+passed on Vision, iPad and the native Mac pilot. Verify `SHA256SUMS`
+in `artifacts/packages/candidates/1.7.12-dev-relay-auto-input/` and
+`artifacts/qualification/1.7.12-dev-relay-auto-input/`.
+
+| Candidate | SHA-256 |
+| --- | --- |
+| `linux/plank-avp-relay_1.7.12_amd64.deb` | `87458260d46b182109ae2e5f23b70102becad14c442e8cb14026d6f473aa378f` |
+| `linux/plank-avp-relay_1.7.12_arm64.deb` | `f1044e53fd9504f03e2688497c28b79a9b6fa3ff91ddf1969f07b5eb7e3fbc2d` |
+| `macos/plank-native-macos-1.7.12-dev-relay-auto-input-135.1-unsigned.zip` | `be61096016cf8070e2fe3fa415b2539cd49a3db8b61580fa91fc6857a0189a9b` |
 
 ### Automatic relay input
 
@@ -53,7 +82,7 @@ Installed and verified the two matching Dev apps and ARM64 relay.
 The headset owner can move a device between ports without repeating
 approval. In Vision the bookmark still opts in separately for each USB
 device. The pen icon opens **Devices**. The headset mouse slider no
-longer changes USB relay mouse movement. See [the relay checks](apps/avp-relay/HANDOFF.md#automatic-device-selection).
+longer changes USB relay mouse movement. See [the relay checks](apps/avp-relay/HANDOFF.md#automatic-device-selection-in-1711).
 No TestFlight delivery or publication for 1.7.11.
 
 ### Internal TestFlight 1.7.10
