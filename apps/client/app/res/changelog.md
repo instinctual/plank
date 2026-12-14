@@ -1,3 +1,9 @@
+## 1.7.8 — Wake PC
+
+### Client
+
+- On Ubuntu and macOS, Wake PC now shows a five-second confirmation when the relay accepts your request. If the workstation comes online during that time, the message updates.
+
 ## 1.7.7 — Connecting to a Mac
 
 ### Client

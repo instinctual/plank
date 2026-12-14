@@ -53,6 +53,11 @@ Wake PC defaults off. Qt desktop Clients require administrator policy. The
 three native Apple clients use the same opt-in control. Only an explicit
 action on an offline saved workstation may contact the PLANK Relay wake
 service. Keep magic packets and MAC addresses out of all Clients.
+Keep Wake PC feedback consistent across the Qt and native Apple Clients.
+Show the selected bookmark while sending. A relay acknowledgement starts a
+five-second confirmation. Only the normal status check can report the Host
+online. Status updates must leave the original timer running. Keep errors
+visible until dismissed. Test with a loopback relay and simulated bookmarks.
 
 Linux Host and desktop Client source is tracked directly at `apps/host/linux` and
 `apps/client`. Preserve the old component checkouts and their public refs for
