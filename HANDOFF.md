@@ -56,6 +56,12 @@ workstation installation was part of this packaging run.
   CUDA conversion still completes before surface submission. Display readiness
   now wakes the encoder, event reads are synchronized, and removing a packet
   no longer shifts every waiting packet.
+- The [macOS Host](docs/architecture/macos-native-video.md) tries live
+  VideoToolbox rate changes and verifies both limits before using the result.
+  It can rebuild the selected hardware profile if needed. A full control queue
+  delays the latest bitrate confirmation. An idle keyframe request can reuse
+  the last complete image. A transport failure during authorized input or key
+  repeat follows the existing one-use recovery path.
 - No wire values or encoder quality settings changed. Linux capture fixtures
   select only the Rocky build. The [architecture notes](docs/architecture/upstream-integration.md)
   describe the integrated sources.
@@ -72,6 +78,36 @@ matched 1.7.14. The desktop package checks exercise those same samples.
 second refresh pending, down from about 974 ms on 1.7.14. During a simulated
 150 ms display startup, the old wait loop used 149.6 ms of thread CPU time
 and the new wait used 0.16 ms. Neither measures a complete session.
+
+**Ubuntu presentation** · A 5120×2160 60 fps Native X11 HEVC 10-bit 4:4:4
+loop delivered 60 decoded and 59.26 presented fps over 15 minutes. The
+Client counted 673 skipped frames, with no receive overflow or unrecovered
+FEC gaps during that interval. Qt measures the primary window's swap signal.
+Panel scan-out was not measured.
+
+Two five-minute passes in the same session repeated a roughly 26-second clip.
+Each pass started a new timing trace. The table counts complete Client
+reporting intervals inside each window. One interval of about a second was
+missing in the closed pass. Both decoded about 60 fps at 72 Mbps with no
+unrecovered video loss or receive overflow.
+
+| Performance Statistics | Decoded | Queue drops | Drop rate | Presented fps |
+| --- | ---: | ---: | ---: | ---: |
+| Open | 17,930 | 294 | 1.64% | 58.99 |
+| Closed | 17,858 | 217 | 1.22% | 59.24 |
+
+Independent timing traces covered 298.8 seconds per pass, excluding probe
+startup and teardown. All 292 and 221 observed skips happened when two
+frames reached the video item before Qt synchronized the scene. The closed
+pass had 193 redraws of the current image, all within 25 ms of a toolbar
+telemetry update. Aligning the clip by bitrate showed fewer skips with the
+panel closed in 9 of 11 repeats. The Host's mean processing time also
+changed, so the panel's contribution is still an estimate.
+
+Next, test applying statistics and toolbar changes with the next video frame
+and a short timer for idle desktops. Repeat the same loop with the panel open
+and closed. Keep the queue size, decoder and audio clock unchanged for that
+comparison.
 
 The table shows median microseconds per frame across three optimized local
 runs. Each iteration filled a 512 KiB HEVC keyframe or 128 KiB delta and
@@ -108,20 +144,29 @@ The candidate and verification directories are
   The runner removed temporary signing material. The exact branch permission
   was removed after job admission and the original `main` rule was verified.
   The downloaded Apple Silicon installer targets macOS 26.7 and newer.
-- [Mac Host](https://github.com/instinctual/plank/actions/runs/49336591058/job/151820433865),
-  [native clients 140.1](https://github.com/instinctual/plank/actions/runs/49336400794),
+- [Mac Host checks](https://github.com/instinctual/plank/actions/runs/49360583944)
+  used `089063bbc59fe6d7669b71b7369f1e1290ee6068`. All 12 input and
+  26 session scenarios passed. The capture tests used real pixel buffers
+  and a simulated encoder for live update, partial and rejected rate changes,
+  forced idle recovery, overlapping timestamps and blanking.
+- The [signed macOS Host](https://github.com/instinctual/plank/actions/runs/49362198768)
+  used the same `089063bbc59fe6d7669b71b7369f1e1290ee6068` revision.
+  Its macOS 26.7 installer passed notarization, stapling, Gatekeeper and
+  checksum verification. Signing cleanup passed and the environment again
+  permits only `main`. The installer has not been deployed.
+- [Native clients 140.1](https://github.com/instinctual/plank/actions/runs/49336400794),
   [Setup 98.1](https://github.com/instinctual/plank/actions/runs/49336406252)
   and [Linux relay packages](https://github.com/instinctual/plank/actions/runs/49336395391)
-  used `4db8d80c067ddca2a4565795ed75480dde9aa09d`. The Mac Host job
-  passed in the earlier workflow where the original Rocky check failed.
-  Their application sources are unchanged since that commit. This group
-  used unsigned Apple builds. The Mac Host has no signed candidate in this set.
+  used `4db8d80c067ddca2a4565795ed75480dde9aa09d`. Their application
+  sources are unchanged since that commit. The Apple builds in this group
+  were unsigned.
 
 | Candidate | SHA-256 |
 | --- | --- |
 | Rocky Host x86_64 | `82fb292d205f5d2d0e9e7fe74132d2ed3c6dc1994708bffff2eb59ede181a12b` |
 | Ubuntu Client amd64 | `7a5546d5a5a2aa7fe8088523e8ae5c7b9de1e66cafff0fe7dba97cefe8c643f5` |
 | Signed macOS desktop Client arm64 | `69fddd58d1cc094f2fbfe75d9d259b29095f1d7cf5342972e764a2ab3fc55eca` |
+| Signed macOS Host arm64 | `2254f51679960c494b027277b3129f468036fd0993f9a5916a7877aad4d6d859` |
 | Native Mac pilot | `bde4a1d8280e694a1d991eb1f444297fbb6cb19a8877bc96c48bab0ea8551b28` |
 | Vision | `730a864d684efc445b2bcdd054282f35d44199d93b3e7afef400c56e07154b45` |
 | iPad | `6a2c3fa0914ea3d9be83fbbe5bfa4fc6ec4d506ebd5f288779894e29a8229bcb` |
@@ -131,9 +176,10 @@ The candidate and verification directories are
 
 **Pending on hardware** · Confirm cold startup, NvFBC and Native X11 including
 login handoff, all three Linux profiles, live bitrate changes, loss recovery
-and reconnects on a qualified NVIDIA 595 Host and Intel Client. Check both
-macOS Host profiles, audio, mouse, keyboard and real Wacom input. Recheck
-the same signed Client on macOS 26.7 and 27. No end-to-end
+and reconnects on a qualified NVIDIA 595 Host and Intel Client. On both Mac
+Host profiles, check slider changes during motion and stills, keyframe recovery
+on an idle image, reconnect during key repeat, audio, mouse and Wacom. Check
+the same signed Host and Client packages on macOS 26.7 and 27. No end-to-end
 latency, GPU load or frame-rate improvement is established by these tests.
 
 ### Internal TestFlight 1.7.14

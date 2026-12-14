@@ -1,9 +1,9 @@
 # macOS native video submission
 
-Status: hardware VideoToolbox → Annex-B → existing native QUIC qualification,
-plus a short real authenticated ScreenCaptureKit loopback test. Not yet playback
-in the ordinary Client or a release package.
-The Linux Host, native transport ABI and networking policy are unchanged.
+The macOS Host connects ScreenCaptureKit, hardware VideoToolbox and the shared
+QUIC transport. See [the handoff](../../HANDOFF.md) for current package and
+installed session qualification. The final checklist on this page records
+the earlier video-only preview.
 
 `apps/host/macos/media/native-video.m` accepts one ready HEVC sample with exact
 negotiated even dimensions, no frame reordering and a numeric nonnegative PTS.
@@ -29,13 +29,20 @@ latency retains the existing ABI's tenths-of-millisecond unit. Duplicate or
 decreasing timestamps are rejected. Native enqueue is ordered against explicit
 lease revocation; no later submission succeeds after completed revocation.
 
-The sender starts in needs-keyframe state. Native receiver recovery requests
-must call `requestKeyFrame` on the same serial queue. The owner must force the
-next VideoToolbox keyframe while `needsKeyFrame` is true. Dependent frames are
-withheld and their frame numbers counted. A native send-queue replacement also
-requests a subsequent keyframe; the transport's DROPPED return means it replaced
-an older queued frame, not that the current frame was never enqueued.
-No retry queue is added. Fatal conversion/transport failures require teardown.
+The sender starts with a keyframe request. The serial owner coalesces recovery
+requests while a forced picture is in flight. It withholds dependent frames but
+counts their frame numbers. A native send returning DROPPED accepted the new
+picture and evicted an older one. An accepted keyframe covers that eviction.
+Eviction by a delta requires a fresh keyframe.
+
+After 50 ms without another complete image, the existing session timer can
+submit a requested keyframe from the most recent complete IOSurface once the
+encoder drains. One retained surface suffices, with no CPU pixel copy. Idle
+notifications preserve it. Blank, suspended, stopped and invalid samples
+clear it, as does teardown. Idle submissions are at least a second apart.
+Each uses elapsed monotonic time added to the last source timestamp. If a
+real sample was already on its way, the next encoder timestamp advances by
+at least one 90 kHz tick. Normal capture keeps its source timestamps.
 
 The owner must stop submissions and release the adapter before destroying its
 endpoint. The adapter also invokes the owner's topology-validity predicate before
@@ -45,15 +52,18 @@ sockets; the coordinator below owns that responsibility.
 ## Capture and stream owner
 
 `preview-session.m` validates the exact launch tuple, claims authorization and
-creates one native endpoint. A 20-ms dispatch source on its serial queue checks
-authorization/topology/endpoint state and drains at most eight native control
-records per tick. No per-frame timer or blocking receive thread is added.
+creates one native endpoint. A 20 ms timer (10 ms with microphone or camera)
+checks authorization, topology and endpoint state and drains up to eight
+control records per tick. A separate receiver handles input packets.
 Only authenticated QUIC READY activates capture. Startup has a five-second
-deadline; a static desktop's idle callbacks do not cause ordinary disconnection.
-Capture is driven by SCK rather than a synthesized 60-Hz timestamp sequence.
+deadline. ScreenCaptureKit drives ordinary capture, including idle periods.
 
-Disconnect, desktop/topology replacement, invalid controls, startup failure or
-explicit revocation first revoke the lease, then close the native endpoint.
+If the transport fails while an authorized packet or key repeat is being delivered,
+the owner can park the active lease for the existing one-use reconnect flow.
+An expired lease, changed desktop or missing input permission still denies delivery.
+The Host revokes the lease before closing the native endpoint on explicit
+disconnect, desktop or topology replacement, invalid controls, startup
+failure or explicit revocation.
 Capture/encoder callbacks drain before endpoint memory is released. If a
 framework stop callback stalls, QUIC still closes; the owner remains Stopping
 instead of claiming successful cleanup. Machine-service recovery for permanently
@@ -62,26 +72,32 @@ queues capture drain without a dangling endpoint pointer.
 
 `screen-capture.m` requires existing TCC consent, selects the exact display,
 checks SCK's actual pixel geometry and retains at most three encoder submissions.
-It requests full-range xf20 IOSurfaces, hardware-required HEVC Main10, no reordering, and
-the speed-priority property qualified against mixed idle/motion in probe 42.
-It preserves actual SCK timestamps. The qualified beta SDK-27 xf20 source contract
-is full-range BT.601 matrix/sRGB; VideoToolbox produces full-range BT.709/sRGB output. This
-must be requalified against final macOS 27 and representative content.
-No CPU pixel map/download/color conversion is introduced. The output cursor is
-embedded in pixels for this video-only preview; audio and input remain absent.
+It requests full-range xf20 or xf44 IOSurfaces for the selected 10-bit HEVC
+profile. Hardware encoding is required, reordering is disabled and encoding
+speed is prioritized. The input matrix is BT.601 with sRGB transfer.
+VideoToolbox produces full-range BT.709/sRGB output. Requalify both profiles
+on the supported operating systems. ScreenCaptureKit embeds the cursor.
 
-The bookmark supplies bitrate; live control updates both VT and native QUIC.
-VT's one-second data-rate ceiling is twice the target, and that ceiling is also
-reported as the transport peak budget. It is not a one-second application queue
-or a constant instantaneous rate guarantee. Quality and latency with this ceiling
-need longer content tests. Host-processing metadata currently measures encoder
-submission through transport enqueue, not glass-to-glass or SCK capture age.
+The bookmark supplies the initial bitrate. Live control updates both
+VideoToolbox and native QUIC.
+The owner coalesces slider requests and drains outstanding frames before
+updating the existing encoder off the session queue. It reads back the average
+and peak limits. If the encoder rejects either change or readback differs,
+the Host rebuilds the selected profile and requests a keyframe. A busy reliable
+queue delays the confirmation. Only the latest applied pair is retained and
+retried, without reapplying the change.
+
+VideoToolbox's one-second data-rate ceiling is twice the target, and the
+transport uses the same peak budget. Quality and latency with this ceiling
+need longer content tests. Host processing time runs from encoder submission
+to the start of the send operation.
 
 ## Qualification
 
-`scripts/test/build-macos-native-video.sh` builds with SDK/minimum 27 and warnings as
-errors using the retained verified native Rust archive. It tests actual hardware
-HEVC Main10 at 1080p and 2160p through actual native QUIC loopback. Each case
+`scripts/test/build-macos-native-video.sh` uses SDK 27 or newer and defaults
+to the Host deployment target of macOS 26.7. The hosted job uses
+`--session-only` for synthetic capture and input with real QUIC loopback.
+The full hardware run also tests HEVC Main10 at 1080p and 2160p. Each case
 encodes 12 synthetic frames, deliberately withholds one dependent frame, then
 receives 11 byte-identical payloads, including a forced recovery keyframe.
 It checks timestamps, frame-number gaps, latency, malformed sample rejection,
@@ -97,6 +113,10 @@ These checks prove integration and recovery ordering, not sustained 60-fps
 performance, packet-loss tolerance, hardware Client decode/presentation, input,
 audio or the required LoginWindow lifecycle.
 
+The capture recovery fixture uses real pixel buffers with a simulated encoder
+to check rate changes, fallback, still-frame recovery and blanking. The input
+fixture delivers real QUIC packets and injects a failed endpoint at the
+authorization checks for key delivery and repeat.
 The additional lifecycle suite uses a synthetic capture implementation but actual
 native QUIC. It covers invalid tuples, peer/replay rejection, live bitrate/PLD1
 acknowledgement, disconnect, authority/topology loss, bad controls, startup
