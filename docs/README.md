@@ -51,7 +51,8 @@
   [Private information policy](security/private-information.md) defines the
   boundary between public development material and private operational notes.
 - [Hardware](hardware/): qualified hardware and display data.
-- [Releases](releases/): release notes.
+- [Plain-text changelog](../CHANGELOG.txt) lists released versions, newest first.
+  [Release notes](releases/) include installation and verification details.
 - [Reference](reference/): retained technical reference material.
 
 Shared wire contracts live in [protocol](../protocol/). Current work belongs in

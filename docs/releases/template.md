@@ -2,6 +2,8 @@
 
 <!-- Summarize the changes since the previous public release. -->
 
+[Full PLANK changelog (plain text)](https://raw.githubusercontent.com/instinctual/plank/v@VERSION@/CHANGELOG.txt)
+
 ## Client
 
 <!-- Add user-visible Client changes, or remove this heading. -->

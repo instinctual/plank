@@ -155,6 +155,15 @@ The relay builder renders its Debian changelog in the build snapshot.
 Keep Apple build numbers, package revisions and protocol versions independent.
 Multiple TestFlight builds may share a product version.
 
+For a GitHub release, update [CHANGELOG.txt](CHANGELOG.txt) before tagging.
+Use the exact version, Pacific release date and short, plain-text Client and
+Host summaries. Omit empty sections. Keep candidates, individual TestFlight
+uploads and rollback checkpoints out of this history. Run
+`python3 scripts/test/check-release-changelog.py` and follow the
+[release steps](docs/development/build/release-build-runbook.md#release-recording)
+to include and verify the text file with the downloads. The desktop Client
+still uses `apps/client/app/res/changelog.md` for its offline version dialog.
+
 Use the [native build guide](docs/development/build/apple-native-builds.md)
 and GitHub-hosted runners. Vision delivery requires the headset archive and
 shared tests. Keep Mac and iPad pilot builds out of that dependency chain.

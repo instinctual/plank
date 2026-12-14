@@ -1316,6 +1316,35 @@ retained qualification reports during candidate cleanup.
 
 ## Release recording
 
+### Update the plain-text history
+
+Before tagging a GitHub release, add its entry at the top of
+[CHANGELOG.txt](../../../CHANGELOG.txt). Read the previous release, the
+intervening Client notes and the versioned release notes. Include the
+changes users will see, important upgrade requirements and any known
+compatibility break. Keep test builds, routine rebuilds and individual
+TestFlight uploads out of this file.
+
+Use the exact version from `packaging/VERSION`, including any leading zeros,
+and the release date in Pacific time. Follow the existing plain-text layout.
+Put each change under Client, Host or a relevant product heading. Indent
+the summary four spaces and wrap long sentences at about 76 columns.
+Leave out empty sections, Markdown markup, hashes and build logs.
+
+Run the release check from the root of a checkout with the release tags.
+
+```bash
+git fetch --tags --no-recurse-submodules origin
+python3 scripts/test/check-release-changelog.py
+```
+
+Commit the file with the release preparation so the tagged source includes
+the same history as the download. CI checks known releases independently of
+the current development version. The command above also requires the new
+version to be the first entry.
+
+### Prepare the release notes
+
 For every GitHub release from 1.5.03 onward, start the versioned release notes
 from the [release template](../../releases/template.md). It includes the Rocky
 Host install command with the release's exact RPM filename. Starting with 1.6.7
@@ -1337,6 +1366,27 @@ usual. Commit the finished file and pass `--notes-file "$notes"` to
 `gh release create`. If publishing through the GitHub website, paste that
 file into the release description so the commands appear on the release page.
 
+### Verify the downloads
+
+Include `CHANGELOG.txt` as a standalone download alongside the installers,
+manifest and checksums. Add its SHA-256 to the public `SHA256SUMS` before
+recording the signed checksums. Keep the installer manifest limited to
+installers. Check the template's plain-text link against the tag.
+
+For the draft, download the file to a new empty directory and compare it
+byte for byte with the tagged copy. Repeat after publication. Verify all
+other downloads and record the published asset hashes in the handoff.
+
+```bash
+version=$(cat packaging/VERSION)
+check_dir=$(mktemp -d)
+gh release download "v$version" --pattern CHANGELOG.txt --dir "$check_dir"
+git show "v$version:CHANGELOG.txt" > "$check_dir/tagged.txt"
+cmp "$check_dir/tagged.txt" "$check_dir/CHANGELOG.txt"
+```
+
+### Desktop Client version dialog
+
 Keep the Client's bundled `apps/client/app/res/changelog.md` current. Use short,
 plain-language bullets under separate Client and Host headings for each version;
 omit empty sections. The current candidate's notes may use "This build" until
@@ -1345,6 +1395,8 @@ version and preserve prior release summaries. These are user-facing highlights,
 not a Git log or a validation report. Do not list unmerged fixes or promise
 unqualified hardware support. The version-button dialog uses this bundled file
 offline; both Client build gates exercise its modal, keyboard and scrolling UI.
+
+### Local Mac signing
 
 For macOS PKG signing, keep the authenticated interactive SSH session open
 from `security unlock-keychain` through `build-macos-host-pkg.sh`; enter the

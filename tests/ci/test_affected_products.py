@@ -84,7 +84,10 @@ class AffectedProducts(unittest.TestCase):
                 module.validate_dispatch(values)
 
     def test_documentation_only_skips_packages(self):
-        self.assertEqual(module.affected(['HANDOFF.md', 'docs/development/plans/example.plan']), [])
+        self.assertEqual(module.affected(['HANDOFF.md', 'docs/development/plans/example.plan',
+                                          'CHANGELOG.txt', 'scripts/test/check-release-changelog.py']), [])
+        self.assertEqual(module.affected(['CHANGELOG.txt', 'apps/client/app/res/changelog.md']),
+                         ['linux-client', 'macos-client'])
 
     def test_loader_pins_use_the_dedicated_workflow_even_in_mixed_diffs(self):
         loader = 'apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Loader'

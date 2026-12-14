@@ -17,6 +17,15 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 | External TestFlight | [1.7.5](#external-testflight-175) · Both builds awaiting Apple review |
 | Local development | Vision Dev and Relay Dev 1.7.2 (21), separate from TestFlight |
 
+The [plain-text history](CHANGELOG.txt) was added after the 1.7.8 tag.
+It includes all 19 PLANK release tags, the first internal release and the
+three standalone AVP Relay releases. The publication records for
+[1.0.121](https://github.com/instinctual/plank/blob/424204b40/HANDOFF.md)
+and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
+confirm both releases even though their GitHub release pages are missing.
+For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
+before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+
 ### PLANK 1.7.8 on main
 
 Built from [`7282e5cb05c207a39fbf74ce1cab010e99bcd0c8`](https://github.com/instinctual/plank/commit/7282e5cb05c207a39fbf74ce1cab010e99bcd0c8).

@@ -6,6 +6,7 @@ your Linux or Mac workstation while you work from another computer or
 an Apple Vision Pro.
 
 [Download PLANK](https://github.com/instinctual/plank/releases) ·
+[Changelog (plain text)](CHANGELOG.txt) ·
 [Client guide](docs/user/client-interface.md) ·
 [Documentation](docs/README.md) ·
 [Build from source](docs/development/build/from-source.md) ·

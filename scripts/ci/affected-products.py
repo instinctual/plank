@@ -134,9 +134,10 @@ def affected(paths):
         if path in SHARED_INPUTS:
             result.update(SHARED_INPUTS[path])
             continue
-        if path.startswith('docs/') or path.endswith(('.md', '.plan')):
+        if path == 'CHANGELOG.txt' or path.startswith('docs/') or path.endswith(('.md', '.plan')):
             continue
         if path in ('scripts/ci/affected-products.py', 'scripts/test/check-repository-layout.py',
+                    'scripts/test/check-release-changelog.py',
                     '.github/workflows/compiler-cache-maintenance.yml',
                     'scripts/maintenance/prune-compiler-caches.py') or (
                 path.startswith('tests/ci/test_') and path.endswith('.py')):

@@ -1,0 +1,290 @@
+PLANK release history
+
+Newest releases first. Dates use Pacific time.
+The original standalone AVP Relay releases are listed at the end.
+
+
+PLANK 1.7.8     December 13, 2026
+
+  Before upgrading
+    Both Mac installers now require Apple Silicon and macOS 26.7 or later.
+    On Rocky Linux, only workstations that forward Tangent panels need
+    the separate ELRepo USB/IP driver.
+
+  Client
+    Preview how the remote desktop fits your monitors as you edit a bookmark.
+    The launcher grows with your bookmark list, up to 75% of the screen.
+
+    Dock the toolbar at either side or the top. Hover at the top center to
+    reveal it in place. Click FPS for a movable performance panel.
+
+    Wake PC confirms the request for five seconds. The message updates if
+    the workstation comes online. Errors stay visible until dismissed.
+
+    Return and Enter activate the highlighted button in the Take Over dialog.
+    When a Mac is restoring its displays, PLANK retries display setup
+    without asking you to sign in again. You can cancel the wait.
+
+    Improved video recovery when a large refresh frame arrives all at once.
+
+  Host
+    Linux retries video startup if the GPU takes longer to become available.
+    Headless Macs keep their virtual display ready for the next connection.
+    Macs with physical screens can recover if display restoration stalls.
+
+    Both Hosts can resume a compatible Vision session for up to five minutes
+    after a network interruption or headset sleep.
+
+  Apple Vision Pro and AVP Relay
+    The release includes tablet relay installers for Ubuntu and Debian.
+    A supported relay can connect a USB Wacom directly to the headset
+    while Wi-Fi carries the desktop session. The headset apps are
+    distributed separately through TestFlight.
+
+
+PLANK 1.5.10     December 8, 2026
+
+  Client
+    Each bookmark can start borderless or in a window. Click Video in the
+    toolbar to see the capture source, color depth and encoder settings.
+
+    Ubuntu bookmarks can forward individual Tangent Element panels or a
+    KnobX1. Panels start unselected. Wacom pen input stays automatic.
+
+  Host
+    On supported Linux desktops, Native X11 can capture complete 10-bit
+    frames directly from the GNOME compositor. It can use NvFBC at sign-in
+    and switch to the 10-bit desktop after login.
+
+    Linux now uses NVIDIA hardware for all desktop encoding. Changing the
+    bitrate while playing video no longer forces a full picture refresh.
+
+    The Mac Host reports its capture and encoder settings to the Client.
+
+
+PLANK 1.4.27     December 7, 2026
+
+  Client
+    Fixed a black picture at certain window sizes. The two halves of a
+    session spanning two monitors stay aligned as the window is resized.
+
+  Client and Host
+    Ubuntu can forward Tangent Element Tk, Mf, Kb and Bt panels and the
+    KnobX1 emulator to Rocky Linux. The first session keeps control until
+    it disconnects.
+
+    Added room for short bursts of incoming network traffic on Linux and Mac.
+
+
+PLANK 1.4.18     November 11, 2026
+
+  Host
+    The Mac wakes its display before changing resolution and keeps it awake
+    during a session. If the first attempt fails while the screen is waking,
+    PLANK can recover without restarting the desktop.
+
+
+PLANK 1.4.16     November 9, 2026
+
+  Host
+    Fixed a Mac startup failure after another installer changed permissions
+    on the shared Application Support folder. PLANK keeps its own files
+    protected and identifies the affected directory if startup is blocked.
+
+
+PLANK 1.4.15     November 8, 2026
+
+  Host
+    Fixed a Mac appearing offline when optional metrics settings prevented
+    the Host from starting. Metrics remain off by default.
+
+    Linux reuses Native X11 capture buffers to reduce stalls and logs how
+    long capture takes.
+
+
+PLANK 1.4.12     November 7, 2026
+
+  Client
+    Save multiple bookmarks for the same workstation with different settings.
+    Click the Internet indicator to check connectivity separately from
+    workstation availability.
+
+    The Mac Client adopted the shared Qt toolbar and recovery controls,
+    with Metal for video and Core Audio for sound.
+
+    Improved recovery after video interruptions. HEVC requires hardware
+    decoding. H.264 can still use software for the selected format.
+
+  Host
+    Linux starts sending each frame while it prepares recovery data.
+    Improved login after a Mac reboot, QuickTime selection dragging and
+    optional mirroring of physical Mac displays.
+
+  Client and Host
+    Added optional session metrics for Telegraf and Grafana. Ubuntu can
+    report Wacom activity counts without recording pen coordinates.
+
+
+PLANK 1.2.05     October 30, 2026
+
+  Client
+    Ubuntu switched to Qt session windows and PipeWire audio. Existing
+    bookmarks and trusted workstations carry over.
+
+    Open separate fullscreen sessions on different monitors or span one
+    session across two. New bookmarks use native 1:1 scaling.
+
+    Temporary network interruptions now recover automatically. Fixed Linux
+    scrolling and false waiting messages when the picture was still.
+
+  Host
+    One Mac Host installer supports macOS 26.7 and later. Improved first
+    clicks when switching apps. Linux moved to CUDA 13.2 Update 2.
+
+
+PLANK 1.1.039     October 12, 2026
+
+  Client
+    Improved Wacom recovery after switching apps or reconnecting. Small
+    details stay sharper in resized Mac windows. The Mac Client now comes
+    directly as a PKG installer.
+
+  Host
+    Linux keeps a matching virtual Wacom tablet across reconnects and
+    takeovers. It releases held keys, buttons and pen contact when control
+    changes. Fixed a second pressure adjustment in Xorg.
+
+
+PLANK 1.1.030     September 29, 2026
+
+  Before upgrading
+    Upgrade the Host and Client together. The new RaptorQ 2 recovery
+    format is incompatible with PLANK 1.0.143.
+
+  Client
+    Improved audio synchronization during long sessions with Mac Hosts.
+    Forward a microphone from Ubuntu or Mac, or a supported webcam from
+    Ubuntu, to a Mac Host.
+
+    Bookmarks show when a workstation is in use and can remember a username.
+    PLANK asks before trusting a changed Host identity. Click the version
+    number to read changes offline.
+
+  Host
+    Added PLANK Output, PLANK Microphone and PLANK Camera on Mac.
+    Improved handoffs between the Mac login screen and the desktop.
+    Linux limits how long an unresponsive login service can delay sign-in.
+
+
+PLANK 1.0.143     September 18, 2026
+
+  Client
+    Fixed mouse input along the right and bottom edges of the picture.
+
+  Host
+    Linux delivers mouse button releases immediately. Screen lock alone
+    no longer ends a Mac session. Unlocking still requires macOS sign-in.
+
+
+PLANK 1.0.137     September 18, 2026
+
+  Client and Host
+    Added plain-text copy and paste between two Macs. Supported Mac and
+    Linux connections now share a 512 KiB limit. Interrupted transfers
+    resume from the unsent text.
+
+
+PLANK 1.0.135     September 18, 2026
+
+  Client
+    Mac users can send Command-Tab and Command-Space to the workstation.
+    Shortcut capture resumes after switching back from another Space.
+
+    Added Mac multi-display and Wacom support, a toolbar round-trip time
+    indicator and a fix for flickering toolbar graphics.
+
+  Client and Host
+    Added plain-text copy and paste between a Mac Client and a Linux Host.
+
+
+PLANK 1.0.124     September 16, 2026
+
+  Client
+    Command-Q in a captured Mac session quits only the remote application.
+    Quit from the Mac menu or Dock closes PLANK after session cleanup.
+
+
+PLANK 1.0.121     September 16, 2026
+
+  Client
+    Quitting PLANK on a Mac during a session now disconnects the desktop
+    and releases session resources before the app exits.
+
+
+PLANK 1.0.120     September 16, 2026
+
+  Client
+    Mac fullscreen sessions work with Spaces gestures. Match Client takes
+    Retina scaling and the camera cutout into account.
+
+  Host
+    The Mac Host accepts the requested desktop size and wakes the display
+    before preparing it. Abandoned sign-ins release their resources.
+
+
+PLANK 1.0.106     September 15, 2026
+
+  Host
+    Mac audio follows output volume and mute. Audio capture can restart
+    without interrupting video or input. Improved recovery when a virtual
+    display is asleep.
+
+
+PLANK 1.0.105     September 15, 2026
+
+  Host
+    Mac reconnects can recover an inactive virtual display at its previous
+    resolution. Fixed installer permissions that could prevent users from
+    opening PLANK Host.
+
+
+PLANK 1.0.103     September 14, 2026
+
+  Client and Host
+    First public release of the Linux and Mac applications and source.
+    The Mac installers were signed and notarized.
+
+
+PLANK 1.0.0     September 2026     Internal release
+
+  Client
+    Ubuntu users could save display and video settings per workstation,
+    use a Wacom pen and adjust bitrate during a session.
+
+  Host
+    The first stable Rocky Linux Host supported workstation sign-in,
+    same-account takeover, headless operation and two virtual displays.
+
+
+Earlier standalone PLANK AVP Relay releases
+
+These releases used a separate version number before the tablet relay
+joined PLANK.
+
+
+AVP Relay 0.6.8     October 7, 2026
+
+    One Linux installer now provides tablet setup and drawing over Bluetooth
+    or the network. The headset app became PLANK AVP Relay.
+
+
+AVP Relay 0.6.7     October 1, 2026
+
+    Setup reports when a tablet is busy and remembers network addresses
+    to help reconnect. The new headset app required fresh authorization.
+
+
+AVP Relay 0.6.6     September 30, 2026
+
+    Improved Bluetooth drawing responsiveness and connection testing.
+    Provided Linux packages for Ubuntu AMD64 and Debian ARM64.
