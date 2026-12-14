@@ -1,6 +1,6 @@
 # PLANK handoff
 
-On `dev-relay-input`, all PLANK applications share **1.7.10** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications share **1.7.10** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -12,12 +12,12 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 | Channel | Verified state on December 13, 2026 |
 | --- | --- |
-| Feature branch | [1.7.10 relay input and Vision sessions](#relay-devices-and-vision-sessions) · unsigned checks passed, device testing pending |
-| Mainline packages | [1.7.9](#current-desktop-packages), built for testing and unpublished |
+| Linux relay | [1.7.10 relay input and Vision sessions](#relay-devices-and-vision-sessions) · installed checks passed, paired device tests pending |
+| Last desktop packages | [1.7.9](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
-| Internal TestFlight | [1.7.9](#internal-testflight-179) · Vision 127.1 and Relay Setup 85.2 |
+| Internal TestFlight | [1.7.10](#internal-testflight-1710) · Vision 132.1 and Relay Setup 89.1 |
 | External TestFlight | [1.7.5](#external-testflight-175) · Both builds awaiting Apple review |
-| Local development | Vision Dev and Relay Dev 1.7.2 (21), separate from TestFlight |
+| Local development | Vision Dev and Relay Dev 1.7.10 (22), installed together |
 
 The [plain-text history](CHANGELOG.txt) was added after the 1.7.8 tag.
 It includes all 19 PLANK release tags, the first internal release and the
@@ -27,6 +27,27 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+
+### Internal TestFlight 1.7.10
+
+Both protected workflows used [`be53984f7fc12400841d6fce1b62d0b73481812b`](https://github.com/instinctual/plank/commit/be53984f7fc12400841d6fce1b62d0b73481812b)
+on `main`. Only Markdown changed after the Linux relay candidate build.
+On December 13, 2026, App Store Connect confirmed each exact build as
+`VALID`, `INTERNAL_ONLY` and `IN_BETA_TESTING` in its configured internal
+group. Both upload receipts match the corresponding archive and executable.
+The checksums below cover the archives before signing. See
+`artifacts/qualification/1.7.10/<run-id>/` for the receipts.
+External testing and the published release are unchanged.
+
+| App | Build | Archive SHA-256 |
+| --- | --- | --- |
+| PLANK Vision | [132.1](https://github.com/instinctual/plank/actions/runs/49216052626) | `3291e7c2194a548b34ff08628d50bca6980a95a7e71a2b58b79610287a34231a` |
+| PLANK AVP Relay | [89.1](https://github.com/instinctual/plank/actions/runs/49216055539) | `1fe106deaebe6216d25f8d4de445581036898f5ecceffc5cb1f0c3cee5d61694` |
+
+The two development apps were also signed, installed in place and verified
+on the paired headset as 1.7.10 (22). The installed production apps were
+unchanged. Use matching app pairs. Dev and TestFlight have separate
+identities, and USB approval stays with the selected Vision identity.
 
 ### Relay devices and Vision sessions
 
@@ -64,9 +85,9 @@ with Setup. Existing Wacom preferences are preserved. Neither workstation
 Host requires a new protocol.
 
 **Next check** · Follow the [two-desktop hardware test](apps/avp-relay/docs/complete-relay-installation.md#check-input-across-two-vision-desktops).
-The [relay handoff](apps/avp-relay/HANDOFF.md#relay-input-candidate-1710)
-records the isolated results. No hardware installation, TestFlight delivery
-or release has been made for this branch.
+The [relay handoff](apps/avp-relay/HANDOFF.md#relay-input-1710)
+records the isolated and installed checks. Physical keyboard, mouse and
+Wacom input across two live desktops still needs verification.
 
 ### PLANK 1.7.9 on main
 

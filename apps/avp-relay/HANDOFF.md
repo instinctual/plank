@@ -1,6 +1,18 @@
 # AVP relay handoff
 
-## Relay input candidate 1.7.10
+## Relay input 1.7.10
+
+[Vision 132.1 and Relay Setup 89.1](../../HANDOFF.md#internal-testflight-1710)
+are available to internal TestFlight groups. Both Dev apps are installed
+and verified as 1.7.10 (22). Test with one matching pair at a time.
+
+The verified Debian 13 ARM64 package upgraded the test relay from 1.7.6
+in place. All 75 packaged files checked under `/usr` matched. Eight
+configuration and identity files were unchanged. Four services, the USB
+broker, management status and the drawing listener were ready. Device
+inventory reported a USB keyboard and mouse. No Wacom was attached.
+The install preserved the administrator and both drawing registrations.
+No input was captured and no device approval was granted during verification.
 
 The [build record](../../HANDOFF.md#relay-devices-and-vision-sessions)
 has the exact source, Actions runs, package catalog and checksums.
@@ -27,7 +39,7 @@ physical tablet, keyboard, mouse, headset or Bluetooth radio.
 **Pending** · Use the [device test plan](docs/complete-relay-installation.md#check-input-across-two-vision-desktops)
 with separate Linux and Mac Hosts. Verify hardware decode, active audio,
 selection, held input, end-of-session cleanup, unplug, reconnect and
-approval revocation. TestFlight remains at 1.7.9.
+approval revocation.
 
 ## Internal TestFlight 1.7.9
 
