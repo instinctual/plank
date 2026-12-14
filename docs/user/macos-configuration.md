@@ -8,7 +8,7 @@ is installed. Quit the Client before upgrading, then launch it normally.
 Administrator settings are installed as root-owned, mode0644 files in
 `/etc/plank` (the macOS system alias for `/private/etc/plank`):
 
-- Host: `host.conf`. `[general] host_name` overrides the discovery name. Omit it
+- Host: `host.conf`. `[general] host_name` sets the name returned to Clients. Omit it
   to use the OS hostname, matching Linux. The Host reads `gethostname()` locally
   at startup, not reverse DNS or the signed-in account. Restart the Host after
   renaming the computer; an unusable OS hostname falls back to `PLANK`.
@@ -45,15 +45,15 @@ Administrator settings are installed as root-owned, mode0644 files in
   affect closure. Initial handshakes retain a separate 10-second deadline, and
   the Client's Unreachable host timeout/Wait/Disconnect policy is independent.
   `[security] publish_session_user` accepts `true`/`false`, default false. Opting
-  in exposes the active desktop's short login name to anyone reaching discovery
+  in exposes the active desktop's short login name to anyone checking Host status
   **before authentication**. Locked desktops retain their name; logout and user
   switching retire the old worker's metadata. LoginWindow remains nameless.
   Names must fit the shared 1–64-character ASCII metadata format; an `@realm`
   suffix is omitted and unsupported names are not published. No per-poll account
   lookup, authorization change or automatic takeover is introduced.
-- Client: `client.conf`. `[network] port` controls the default bookmark port;
-  optional `mdns_discovery` controls discovery policy; `[authentication]
-  `remember_username` controls per-bookmark username retention. Restart the app
+- In `client.conf`, `port` under `[network]` sets the default bookmark port.
+  Under `[authentication]`, `remember_username` controls whether the Client
+  saves the username for each bookmark. Restart the app
   after changing policy. User preferences and bookmarks remain per-user settings.
 
 Both templates document all public administrator settings for that product.

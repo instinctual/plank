@@ -1,20 +1,17 @@
 #pragma once
 
-#include <QHostAddress>
+#include <QString>
+#include <cstdint>
 
 class NvAddress
 {
 public:
-    NvAddress();
+    NvAddress() = default;
     explicit NvAddress(QString addr, uint16_t port);
-    explicit NvAddress(QHostAddress addr, uint16_t port);
 
     uint16_t port() const;
-    void setPort(uint16_t port);
 
     QString address() const;
-    void setAddress(QString addr);
-    void setAddress(QHostAddress addr);
 
     bool isNull() const;
     QString toString() const;
@@ -32,5 +29,5 @@ public:
 
 private:
     QString m_Address;
-    uint16_t m_Port;
+    uint16_t m_Port = 0;
 };

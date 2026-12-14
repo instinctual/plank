@@ -236,16 +236,6 @@
         <translation>Натиснете бутона за Помощ, за да разгледате възможните решения.</translation>
     </message>
     <message>
-        <location filename="../gui/PcView.qml" line="100"/>
-        <source>Automatic PC discovery is disabled. Add your PC manually.</source>
-        <translation>Автоматичното откриване на компютри е изключено. Добавете компютъра си ръчно.</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="99"/>
-        <source>Searching for compatible hosts on your local network...</source>
-        <translation>Търсене на съвместими компютри в локалната мрежа…</translation>
-    </message>
-    <message>
         <location filename="../gui/PcView.qml" line="184"/>
         <source>Wake PC</source>
         <translation>Събуждане на компютъра</translation>
@@ -254,11 +244,6 @@
         <location filename="../gui/PcView.qml" line="189"/>
         <source>Test Network</source>
         <translation>Тест на мрежата</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="197"/>
-        <source>Rename PC</source>
-        <translation>Преименуване на компютъра</translation>
     </message>
     <message>
         <location filename="../gui/PcView.qml" line="205"/>
@@ -344,11 +329,6 @@
         <location filename="../gui/PcView.qml" line="324"/>
         <source>PLANK Client is testing your network connection to determine if any required ports are blocked.</source>
         <translation>PLANK Client тества мрежовата връзка, за да определи дали някой от необходимите портове не е блокиран.</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="351"/>
-        <source>Enter the new name for this PC:</source>
-        <translation>Въведете новото име за този компютър:</translation>
     </message>
 </context>
 <context>
@@ -1181,11 +1161,6 @@
         <location filename="../gui/SettingsView.qml" line="1702"/>
         <source>This unlocks extremely high video bitrates for use with Sunshine hosts. It should only be used when streaming over an Ethernet LAN connection.</source>
         <translation>Това отключва много високите побитови скорости, които могат да се ползват със Sunshine. Препоръчително е да се ползва само когато излъчването е в локалната мрежа.</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsView.qml" line="1708"/>
-        <source>Automatically find PCs on the local network (Recommended)</source>
-        <translation>Автоматично откриване на компютри в локалната мрежа (препоръчително)</translation>
     </message>
     <message>
         <location filename="../gui/SettingsView.qml" line="1729"/>

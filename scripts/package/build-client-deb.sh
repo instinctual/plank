@@ -297,10 +297,6 @@ grep -Fxq 'port = 28989' <<<"$client_policy" || {
   echo "client administrator policy does not define the product network port" >&2
   exit 1
 }
-grep -Fxq '# mdns_discovery = false' <<<"$client_policy" || {
-  echo "client administrator policy does not leave mDNS user-configurable by default" >&2
-  exit 1
-}
 control_audit_dir=$(mktemp -d --tmpdir plank-client-control.XXXXXX)
 dpkg-deb --control "$deb_file" "$control_audit_dir"
 grep -Fxq "/etc/plank/$client_config" \

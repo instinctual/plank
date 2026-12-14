@@ -236,16 +236,6 @@
         <translation>Klicka på knappen Hjälp för att hitta möjliga lösningar.</translation>
     </message>
     <message>
-        <location filename="../gui/PcView.qml" line="100"/>
-        <source>Automatic PC discovery is disabled. Add your PC manually.</source>
-        <translation>Automatisk PC-identifiering är inaktiverad. Lägg till datorn manuellt.</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="99"/>
-        <source>Searching for compatible hosts on your local network...</source>
-        <translation>Söker efter kompatibla värdar i ditt lokala nätverk...</translation>
-    </message>
-    <message>
         <location filename="../gui/PcView.qml" line="184"/>
         <source>Wake PC</source>
         <translation>Väck PC</translation>
@@ -254,11 +244,6 @@
         <location filename="../gui/PcView.qml" line="189"/>
         <source>Test Network</source>
         <translation>Testa nätverk</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="197"/>
-        <source>Rename PC</source>
-        <translation>Byt namn på PC</translation>
     </message>
     <message>
         <location filename="../gui/PcView.qml" line="205"/>
@@ -344,11 +329,6 @@
         <location filename="../gui/PcView.qml" line="324"/>
         <source>PLANK Client is testing your network connection to determine if any required ports are blocked.</source>
         <translation>PLANK Client prövar din nätverksanslutning för att avgöra om några nödvändiga portar är blockerade.</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="351"/>
-        <source>Enter the new name for this PC:</source>
-        <translation>Ange ett nytt namn för PCn:</translation>
     </message>
 </context>
 <context>
@@ -1181,11 +1161,6 @@
         <location filename="../gui/SettingsView.qml" line="1702"/>
         <source>This unlocks extremely high video bitrates for use with Sunshine hosts. It should only be used when streaming over an Ethernet LAN connection.</source>
         <translation>Detta låser upp extremt höga videobithastigheter för användning med Sunshine-värdar. Det bör endast användas när man strömma via en Ethernet-LAN-anslutning.</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsView.qml" line="1708"/>
-        <source>Automatically find PCs on the local network (Recommended)</source>
-        <translation>Hitta automatiskt PCer i det lokala nätverket (Rekommenderat)</translation>
     </message>
     <message>
         <location filename="../gui/SettingsView.qml" line="1729"/>

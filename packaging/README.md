@@ -36,8 +36,7 @@ assets, Node/npm build dependency, and legacy RTSP setup listener. Required
 client-facing NVHTTP/HTTPS authentication and native QUIC session, media,
 input, event, and control services remain present. Sunshine's native
 configuration file uses INI-style section headers with one globally scoped
-`key = value` setting per line, including
-`mdns_discovery = false` by default. The complete accepted-option
+`key = value` setting per line. The complete accepted-option
 reference is in `apps/host/linux/docs/configuration.md`.
 
 The RPM loads Linux `uhid` after reloading its udev rules so the active local
@@ -141,13 +140,8 @@ installation does not inspect or modify arbitrary user home directories.
 Administrator-enforced client policy lives only in root-owned
 `/etc/plank/client.conf`; the package registers it as a
 Debian conffile. Its active `network.port` value defines the TCP/UDP port used
-when a bookmark address omits an explicit port. A commented or omitted optional
-preference key leaves the corresponding normal Qt preference user-configurable;
-an explicit supported value takes precedence and disables that UI control. The
-default template leaves mDNS policy commented, so client mDNS discovery defaults
-off but remains editable. The client does not source
-per-user shell configuration and has no network-interface allowlist; apply any
-deployment boundary on the host firewall.
+when a bookmark address omits an explicit port. Clients connect to workstations
+by hostname or IP address. Apply any deployment boundary on the host firewall.
 
 For a direct workstation launch, pass the host and username while supplying
 the password on standard input:

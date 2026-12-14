@@ -33,10 +33,6 @@
 	<string>PLANK uses the local network to connect to a workstation.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>PLANK sends your selected microphone to the connected workstation. You can mute it in the session toolbar.</string>
-	<key>NSBonjourServices</key>
-	<array>
-		<string>_nvstream._tcp</string>
-	</array>
 	<key>CFBundleVersion</key>
 	<string>@VERSION@</string>
 	<key>CFBundleShortVersionString</key>

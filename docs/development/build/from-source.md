@@ -31,22 +31,20 @@ Client, not for a Host-only build.
 
 ## Source and dependencies
 
-Clone your fork, select its intended commit, and initialize the product you want
-to build. The shared transport sources are already in the parent checkout.
+Clone your fork and select the intended commit. The shared transport and
+desktop Client sources are part of the checkout.
 
 ```bash
 git clone --no-recurse-submodules YOUR_FORK_URL plank
 cd plank
-git submodule update --init --recursive -- apps/client
 ```
 
 If your existing clone has separate Host, Client or dependency checkouts, start this
 revision in a fresh clone or Git worktree. This keeps nested checkouts and any
 local edits in your original working copy.
 
-The Client and both Hosts are ordinary source directories. The command fetches
-qmdnsengine. Use `git submodule update --init --recursive -- apps/host/linux`
-for Rocky. The macOS Host can build with all external Git submodules uninitialized.
+For the Rocky Host, run `git submodule update --init --recursive -- apps/host/linux`.
+Both desktop Clients and the macOS Host build without Git submodules.
 Read `.gitmodules`; do not invent new names when overriding clone URLs.
 Required FFmpeg/build-deps patches are tracked source inputs. Missing patches
 are build failures, not optional optimizations.

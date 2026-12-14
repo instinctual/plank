@@ -190,8 +190,6 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
     var name: String
     var address: String
     var port: UInt16
-    // Older saved bookmarks predate tracking the origin of the address.
-    var isDiscovered = false
     var useWacomRelay = false
     var lastConnectedAt: Date?
 
@@ -249,7 +247,7 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, name, address, port, isDiscovered, lastConnectedAt, spatialDisplaySize, streamFrameRate
+        case id, name, address, port, lastConnectedAt, spatialDisplaySize, streamFrameRate
         case videoBitrateKbps, secondDisplaySize, video, profileTargets, useWacomRelay
     }
 
@@ -259,7 +257,6 @@ struct HostBookmark: Identifiable, Codable, Hashable, Sendable {
         name = try values.decode(String.self, forKey: .name)
         address = try values.decode(String.self, forKey: .address)
         port = try values.decode(UInt16.self, forKey: .port)
-        isDiscovered = try values.decodeIfPresent(Bool.self, forKey: .isDiscovered) ?? false
         useWacomRelay = try values.decodeIfPresent(Bool.self, forKey: .useWacomRelay) ?? false
         lastConnectedAt = try values.decodeIfPresent(Date.self, forKey: .lastConnectedAt)
         spatialDisplaySize = try values.decodeIfPresent(
@@ -517,13 +514,4 @@ struct PlankRemoteCursorShape: Equatable, Sendable {
 enum PlankCursorUpdate: Sendable {
     case position(PlankRemoteCursor)
     case shape(PlankRemoteCursorShape)
-}
-
-struct DiscoveredHost: Identifiable, Hashable, Sendable {
-    let serviceName: String
-    let type: String
-    let domain: String
-    let interfaceIndex: UInt32
-
-    var id: Self { self }
 }

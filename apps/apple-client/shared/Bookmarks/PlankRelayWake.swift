@@ -46,7 +46,7 @@ final class PlankRelayWake: ObservableObject {
     init(port: UInt16 = 28988) { self.port = port }
 
     static func target(_ host: HostBookmark, status: PlankBookmarkStatus, enabled: Bool) -> String? {
-        guard enabled, !host.isDiscovered, status.state == .offline else { return nil }
+        guard enabled, status.state == .offline else { return nil }
         var address = host.address
         if address.hasPrefix("["), address.hasSuffix("]") {
             address = String(address.dropFirst().dropLast())

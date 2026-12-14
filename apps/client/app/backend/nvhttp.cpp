@@ -61,11 +61,13 @@ QSslConfiguration negotiatedPlankTls(QNetworkReply* reply)
 #define XML_NAME_EQUALS(x, y) ((x) == (u##y))
 
 NvHTTP::NvHTTP(NvAddress address, QNetworkAccessManager* nam) :
+    m_Address(address),
     m_Nam(nam ? nam : new QNetworkAccessManager(this))
 {
+    Q_ASSERT(!address.isNull());
     m_BaseUrlHttps.setScheme("https");
-
-    setAddress(address);
+    m_BaseUrlHttps.setHost(address.address());
+    m_BaseUrlHttps.setPort(address.port());
     setTrustAddress(address);
 
     // Never use a proxy server
@@ -76,18 +78,8 @@ NvHTTP::NvHTTP(NvAddress address, QNetworkAccessManager* nam) :
 NvHTTP::NvHTTP(NvComputer* computer, QNetworkAccessManager* nam) :
     NvHTTP(computer->activeAddress, nam)
 {
-    setTrustAddress(computer->manualAddress.isNull() ? computer->activeAddress : computer->manualAddress);
+    setTrustAddress(computer->manualAddress);
     setPlankSessionToken(computer->sessionToken, computer->sessionIdentityKey);
-}
-
-void NvHTTP::setAddress(NvAddress address)
-{
-    Q_ASSERT(!address.isNull());
-
-    m_Address = address;
-
-    m_BaseUrlHttps.setHost(address.address());
-    m_BaseUrlHttps.setPort(address.port());
 }
 
 void NvHTTP::setTrustAddress(NvAddress address)

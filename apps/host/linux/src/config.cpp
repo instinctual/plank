@@ -131,7 +131,6 @@ namespace config {
     {},  // cmd args
     28989,  // Base port number
     "/var/log/plank/host.log",  // log file
-    false,  // PLANK mDNS advertisement
     "physical",  // PLANK startup display policy
   };
 
@@ -834,7 +833,6 @@ namespace config {
       input.key_repeat_delay = std::chrono::milliseconds {to};
     }
 
-    bool_f(vars, "mdns_discovery", sunshine.mdns_discovery);
     string_restricted_f(vars, "startup_layout", sunshine.startup_layout, {"physical"sv, "virtual"sv});
 
     int port = sunshine.port;

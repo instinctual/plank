@@ -18,7 +18,7 @@ void ComputerSeeker::start(int timeout)
     m_TimeoutTimer->start(timeout);
 
     // If we don't know this computer by name, address, or UUID, try adding it
-    // manually and see if we can find it by address, hostname, or mDNS.
+    // using the supplied hostname or address.
     //
     // NB: We don't do this unconditionally because it will wipe out the user's
     // manual address if they pass another reachable hostname/address.

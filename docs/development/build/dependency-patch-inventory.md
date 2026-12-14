@@ -93,7 +93,7 @@ package preflight before shipping it.
 - Rust dependencies resolve from committed lockfiles and the retained Cargo
   cache with `--locked --offline`; there is no post-fetch source mutation.
 - Kymux and the Client streaming core are part of the PLANK commit. The
-  [external submodules](../../../.gitmodules) include qmdnsengine and the
+  [external submodules](../../../.gitmodules) supply the
   Rocky Host's upstream inputs. Verify their exact revisions with
   `bash scripts/maintenance/verify-upstream-pins.sh` in a complete checkout.
 - Qt, libplacebo, and the remaining Ubuntu Client development/runtime inputs

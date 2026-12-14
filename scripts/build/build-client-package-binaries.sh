@@ -337,12 +337,6 @@ if [[ -n $(git -C "$source_dir" status --porcelain) ]]; then
   echo "Moonlight source tree is dirty; refusing a package build" >&2
   exit 1
 fi
-submodule_status=$(git -C "$repo_dir" submodule status --recursive -- apps/client)
-if rg -q '^[+-U]' <<<"$submodule_status"; then
-  echo "Client dependencies are missing or differ from their pinned commits:" >&2
-  printf '%s\n' "$submodule_status" >&2
-  exit 1
-fi
 if [[ -d ${build_dir} && -n $(find "$build_dir" -mindepth 1 -maxdepth 1 -print -quit) ]]; then
   echo "package build directory is not empty: ${build_dir}" >&2
   exit 1
@@ -1192,7 +1186,7 @@ echo "client_bookmark_resolution_policy_gate=pass"
 # They retain both the entered address and editable nickname, then bind to the
 # first server identity that successfully answers at that address.
 for required_bookmark_token in \
-  plank-manual-bookmark \
+  manualaddress \
   plank-server-uuid \
   plank-host-layout \
   plank-virtual-mode-1 \
@@ -1242,9 +1236,9 @@ if rg -q 'placeholderText: qsTr\("hardware-test-host(\.plank\.io)?"\)' \
   echo "connection dialog contains misleading workstation example text" >&2
   exit 1
 fi
-rg -U -q 'case AddressRole:(.|\n)*!computer->manualAddress\.isNull\(\)(.|\n)*!computer->activeAddress\.isNull\(\)(.|\n)*return QString\(\);' \
+rg -U -q 'case AddressRole:\s+return computer->manualAddress\.toString\(\);' \
   "$source_dir/app/gui/computermodel.cpp" || {
-  echo "workstation rows can expose a null manual address" >&2
+  echo "workstation rows must show the saved bookmark address" >&2
   exit 1
 }
 echo "client_offline_bookmark_gate=pass"
@@ -1390,7 +1384,7 @@ for required_relay_wake_token in \
   requestRelayWake \
   relayWakePort \
   'connectToHost(m_Address, m_Port)' \
-  'manualBookmark &&' \
+  'computer->state != NvComputer::CS_OFFLINE' \
   'relay_wake_port'; do
   rg -Fq "$required_relay_wake_token" \
     "$source_dir/app" "$repo_dir/packaging/client/config/plank-client.conf" || {
@@ -1434,26 +1428,8 @@ rg -Uq 'CategorySection \{\s+categoryIndex: 4\s+objectName: "transportPreference
 echo "client_network_mtu_gate=pass"
 python3 "$repo_dir/tests/packaging/test-client-interface-mtu.py" "$source_dir"
 
-# mDNS discovery is opt-in. Only the root-owned client policy may take
-# precedence over the user preference and lock the corresponding UI control.
-rg -Fq 'settings.value(SER_MDNS, false)' \
-  "$source_dir/app/settings/streamingpreferences.cpp" || {
-  echo "client mDNS discovery does not default to disabled" >&2
-  exit 1
-}
-for required_mdns_token in \
-  PlankClientPolicy \
-  'network/mdns_discovery' \
-  '/etc/plank/client.conf' \
-  mdnsDiscoveryManaged \
-  '!StreamingPreferences.mdnsDiscoveryManaged'; do
-  rg -Fq "$required_mdns_token" "$source_dir/app" || {
-    echo "client managed mDNS invariant is missing: ${required_mdns_token}" >&2
-    exit 1
-  }
-done
-if rg -n 'PLANK_MDNS_DISCOVERY|client\.env' "$source_dir/app"; then
-  echo "client retains the deprecated user-controlled mDNS environment policy" >&2
+if rg -n 'client\.env' "$source_dir/app"; then
+  echo "client retains the deprecated environment policy" >&2
   exit 1
 fi
 [[ ! -e ${repo_dir}/packaging/client/linux/bin/plank-client ]] || {
@@ -1478,10 +1454,11 @@ if rg -q 'relay_wake_(enabled|port)' "$client_policy"; then
   echo "public administrator policy must not advertise optional wake settings" >&2
   exit 1
 fi
-rg -Fq 'computerModel.relayWakeEnabled && model.manualBookmark' "$source_dir/app/gui/PcView.qml"
+rg -Fq 'computerModel.relayWakeEnabled && !model.statusUnknown && !model.online' "$source_dir/app/gui/PcView.qml"
 rg -Fq 'if (!relayWakeEnabled())' "$source_dir/app/gui/computermodel.cpp"
 rg -Fq 'network/relay_wake_enabled' "$source_dir/app/settings/plankclientpolicy.cpp"
 for required_port_token in \
+  '/etc/plank/client.conf' \
   'network/port' \
   'policy.networkPort()' \
   'PlankClientPolicy().networkPort()'; do
@@ -1499,19 +1476,6 @@ for required_wake_port_token in \
     exit 1
   }
 done
-rg -Fxq '# mdns_discovery = false' "$client_policy" || {
-  echo "client administrator policy does not document the optional managed value" >&2
-  exit 1
-}
-if rg -Fq 'Automatically find PCs on the local network (Recommended)' \
-  "$source_dir/app/gui/SettingsView.qml"; then
-  echo "obsolete mDNS recommendation label remains" >&2
-  exit 1
-fi
-if rg -q '^[[:space:]]*mdns_discovery[[:space:]]*=' "$client_policy"; then
-  echo "client administrator policy locks mDNS in the default package" >&2
-  exit 1
-fi
 for policy_test_file in \
   tests/plankclientpolicy/plankclientpolicy.pro \
   tests/plankclientpolicy/test_plankclientpolicy.cpp \
@@ -1522,7 +1486,7 @@ for policy_test_file in \
     exit 1
   }
 done
-echo "client_mdns_default_off_gate=pass"
+echo "client_administrator_policy_gate=pass"
 
 # Linux client diagnostics must survive a reboot and remain readable without
 # root access. Keep the redacted output in a private XDG state log without

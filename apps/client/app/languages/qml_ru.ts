@@ -236,16 +236,6 @@
         <translation>Нажмите кнопку Помощь для возможных вариантов решения проблемы.</translation>
     </message>
     <message>
-        <location filename="../gui/PcView.qml" line="100"/>
-        <source>Automatic PC discovery is disabled. Add your PC manually.</source>
-        <translation>Автоматические обнаружение ПК отключено. Добавьте свой ПК вручную.</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="99"/>
-        <source>Searching for compatible hosts on your local network...</source>
-        <translation>Поиск совместимых устройств в вашей локальной сети...</translation>
-    </message>
-    <message>
         <location filename="../gui/PcView.qml" line="184"/>
         <source>Wake PC</source>
         <translation>Разбудить ПК</translation>
@@ -254,11 +244,6 @@
         <location filename="../gui/PcView.qml" line="189"/>
         <source>Test Network</source>
         <translation>Проверить сеть</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="197"/>
-        <source>Rename PC</source>
-        <translation>Переименовать ПК</translation>
     </message>
     <message>
         <location filename="../gui/PcView.qml" line="205"/>
@@ -344,11 +329,6 @@
         <location filename="../gui/PcView.qml" line="324"/>
         <source>PLANK Client is testing your network connection to determine if any required ports are blocked.</source>
         <translation>PLANK Client проверяет ваше сетевое соединение, чтобы определить, заблокированы ли какие-либо необходимые порты.</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="351"/>
-        <source>Enter the new name for this PC:</source>
-        <translation>Введите новое имя для этого ПК:</translation>
     </message>
 </context>
 <context>
@@ -1181,11 +1161,6 @@
         <location filename="../gui/SettingsView.qml" line="1702"/>
         <source>This unlocks extremely high video bitrates for use with Sunshine hosts. It should only be used when streaming over an Ethernet LAN connection.</source>
         <translation>Это позволяет использовать чрезвычайно высокие битрейты видео для хостов Sunshine. Его следует использовать только при потоковой передаче через Ethernet LAN-соединение.</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsView.qml" line="1708"/>
-        <source>Automatically find PCs on the local network (Recommended)</source>
-        <translation>Автоматически найти хост-ПК в локальной сети (Рекомендуется)</translation>
     </message>
     <message>
         <location filename="../gui/SettingsView.qml" line="1729"/>

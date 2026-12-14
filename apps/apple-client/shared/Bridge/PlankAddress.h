@@ -31,7 +31,7 @@ static inline uint16_t plank_vision_quic_payload(int32_t configured, PlankVision
 }
 
 #ifdef __APPLE__
-// Resolve a selected Bonjour service, without making a connection to the Host.
+// Resolve a tablet relay’s Bonjour service on the selected interface.
 int plank_vision_resolve_service(const char *name, const char *type, const char *domain,
                                  uint32_t interface_index, char *target, size_t capacity,
                                  uint16_t *port, int timeout_ms);

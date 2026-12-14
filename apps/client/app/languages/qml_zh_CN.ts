@@ -236,16 +236,6 @@
         <translation>单击帮助按钮以获取可能的解决方案。</translation>
     </message>
     <message>
-        <location filename="../gui/PcView.qml" line="99"/>
-        <source>Searching for compatible hosts on your local network...</source>
-        <translation>在你的本地网络中搜索兼容的主机...</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="100"/>
-        <source>Automatic PC discovery is disabled. Add your PC manually.</source>
-        <translation>已禁用计算机自动发现。需要手动添加计算机。</translation>
-    </message>
-    <message>
         <location filename="../gui/PcView.qml" line="170"/>
         <source>PC Status: %1</source>
         <translation>计算机状态: %1</translation>
@@ -274,11 +264,6 @@
         <location filename="../gui/PcView.qml" line="189"/>
         <source>Test Network</source>
         <translation>网络测试</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="197"/>
-        <source>Rename PC</source>
-        <translation>重命名计算机</translation>
     </message>
     <message>
         <location filename="../gui/PcView.qml" line="205"/>
@@ -344,11 +329,6 @@
         <location filename="../gui/PcView.qml" line="339"/>
         <source>The following network ports were blocked:</source>
         <translation>下列网络端口被阻止:</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="351"/>
-        <source>Enter the new name for this PC:</source>
-        <translation>输入这台计算机的新名称:</translation>
     </message>
 </context>
 <context>
@@ -1181,11 +1161,6 @@
         <location filename="../gui/SettingsView.qml" line="1702"/>
         <source>This unlocks extremely high video bitrates for use with Sunshine hosts. It should only be used when streaming over an Ethernet LAN connection.</source>
         <translation>这可解锁极高的视频码率供 Sunshine 主机使用。仅限于局域网串流时使用。</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsView.qml" line="1708"/>
-        <source>Automatically find PCs on the local network (Recommended)</source>
-        <translation>自动在本地网络上查找计算机 (推荐)</translation>
     </message>
     <message>
         <location filename="../gui/SettingsView.qml" line="1729"/>

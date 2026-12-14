@@ -33,6 +33,3 @@
 	url = https://github.com/KhronosGroup/Vulkan-Loader.git
 	branch = main
 	shallow = true
-[submodule "apps/client/qmdnsengine/qmdnsengine"]
-	path = apps/client/qmdnsengine/qmdnsengine
-	url = https://github.com/cgutman/qmdnsengine.git

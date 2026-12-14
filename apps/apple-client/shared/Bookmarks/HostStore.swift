@@ -34,20 +34,9 @@ final class HostStore: ObservableObject {
         sortAndSave()
     }
 
-    func add(discoveredHost: HostBookmark) -> UUID {
-        if let known = hosts.first(where: { $0.endpoint == discoveredHost.endpoint }) { return known.id }
-        var saved = discoveredHost
-        saved.isDiscovered = true
-        hosts.append(saved)
-        sortAndSave()
-        return discoveredHost.id
-    }
-
     func update(_ host: HostBookmark) {
         guard let index = hosts.firstIndex(where: { $0.id == host.id }) else { return }
-        var edited = host
-        edited.isDiscovered = hosts[index].isDiscovered && hosts[index].address == host.address
-        hosts[index] = edited
+        hosts[index] = host
         sortAndSave()
     }
 

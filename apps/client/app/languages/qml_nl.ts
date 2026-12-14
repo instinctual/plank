@@ -236,16 +236,6 @@
         <translation>Klik op de hulp-knop voor mogelijke oplossingen.</translation>
     </message>
     <message>
-        <location filename="../gui/PcView.qml" line="100"/>
-        <source>Automatic PC discovery is disabled. Add your PC manually.</source>
-        <translation>Automatisch PC &apos;s vinden staat uitgeschakeld. Voeg uw PC handmatig toe.</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="99"/>
-        <source>Searching for compatible hosts on your local network...</source>
-        <translation>Zoeken naar compatibele hosts op uw lokale netwerk...</translation>
-    </message>
-    <message>
         <location filename="../gui/PcView.qml" line="184"/>
         <source>Wake PC</source>
         <translation>PC ontwaken</translation>
@@ -254,11 +244,6 @@
         <location filename="../gui/PcView.qml" line="189"/>
         <source>Test Network</source>
         <translation>Netwerk testen</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="197"/>
-        <source>Rename PC</source>
-        <translation>PC hernoemen</translation>
     </message>
     <message>
         <location filename="../gui/PcView.qml" line="205"/>
@@ -344,11 +329,6 @@
         <location filename="../gui/PcView.qml" line="324"/>
         <source>PLANK Client is testing your network connection to determine if any required ports are blocked.</source>
         <translation>PLANK Client test uw netwerkverbinding om te bepalen of er vereiste poorten geblokkeerd zijn.</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="351"/>
-        <source>Enter the new name for this PC:</source>
-        <translation>Voer de nieuwe naam in voor deze PC:</translation>
     </message>
 </context>
 <context>
@@ -1181,11 +1161,6 @@
         <location filename="../gui/SettingsView.qml" line="1702"/>
         <source>This unlocks extremely high video bitrates for use with Sunshine hosts. It should only be used when streaming over an Ethernet LAN connection.</source>
         <translation>Dit maakt extreem hoge videobitsnelheden mogelijk voor gebruik met Sunshine-hosts. Gebruik dit alleen bij streaming via een Ethernet LAN-verbinding.</translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsView.qml" line="1708"/>
-        <source>Automatically find PCs on the local network (Recommended)</source>
-        <translation>Ontdek automatisch PCs op het lokale netwerk (Aanbevolen)</translation>
     </message>
     <message>
         <location filename="../gui/SettingsView.qml" line="1729"/>

@@ -9,7 +9,7 @@ the source of truth, not a dependency repository's newest branch tip.
 | PLANK manifest | Proposals against `main` |
 | --- | --- |
 | GitHub workflows | Grouped Actions updates |
-| Root `.gitmodules` | qmdnsengine, GoogleTest, LizardByte common, Simple-Web-Server, FFmpeg, NV codec headers and paired Vulkan Headers/Loader |
+| Root `.gitmodules` | GoogleTest, LizardByte common, Simple-Web-Server, FFmpeg, NV codec headers and paired Vulkan Headers/Loader |
 | PLANK transport and Kymux Cargo manifests | Rust dependencies, with the repaired Quinn pair qualified separately |
 
 ### Integrated source origins

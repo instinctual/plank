@@ -54,14 +54,12 @@ class DependencyPolicyTests(unittest.TestCase):
         modules = configparser.ConfigParser()
         modules.read(ROOT / '.gitmodules')
         paths = {modules[s]['path'] for s in modules.sections()}
-        self.assertTrue(all('/third-party/' in p or p == 'apps/client/qmdnsengine/qmdnsengine'
-                            for p in paths))
+        self.assertTrue(all(p.startswith('apps/host/linux/third-party/') for p in paths))
         proposed = set(re.findall(r'^      - dependency-name: (apps/\S+)$',
                                   self.policy, re.MULTILINE))
         unused = {'apps/host/linux/third-party/doxyconfig'}
         self.assertFalse(any('SVT-AV1' in path for path in paths))
         self.assertEqual(proposed, paths - unused)
-        self.assertIn('apps/client/qmdnsengine/qmdnsengine', proposed)
         pair = set(re.findall(r'^          - (apps/\S+)$', self.policy, re.MULTILINE))
         self.assertEqual(pair, {p for p in proposed if '/Vulkan-' in p})
         self.assertEqual(len(pair), 2)

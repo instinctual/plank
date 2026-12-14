@@ -10,6 +10,12 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 ## Build status and next work
 
+Workstation selection now uses saved bookmarks. Check Host status, sign-in,
+Wake PC and per-bookmark preferences using the saved address. The Linux Host
+no longer advertises a workstation service. The desktop Clients have no Git
+submodules. Vision, iPad and the native Mac pilot retain tablet and Pencil
+relay discovery. The published 1.7.8 packages below predate these changes.
+
 | Channel | Verified state on December 13, 2026 |
 | --- | --- |
 | Mainline packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
@@ -244,7 +250,7 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions for these builds, including nested dependencies</summary>
+<summary>External Git revisions used to build 1.7.8, including nested dependencies</summary>
 
 ```text
 920c097ffa742e2968290f15d4dde6693aec02e5  apps/client/qmdnsengine/qmdnsengine

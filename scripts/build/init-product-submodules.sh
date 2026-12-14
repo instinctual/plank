@@ -2,8 +2,8 @@
 # Seed an unpublished candidate's external sources from a prepared public checkout.
 set -euo pipefail
 
-if [[ $# != 3 || ( $3 != apps/host/linux && $3 != apps/client ) ]]; then
-  echo "Usage: $0 CANONICAL_ROOT CANDIDATE_ROOT {apps/host/linux|apps/client}" >&2
+if [[ $# != 3 || $3 != apps/host/linux ]]; then
+  echo "Usage: $0 CANONICAL_ROOT CANDIDATE_ROOT apps/host/linux" >&2
   exit 2
 fi
 canonical=$(realpath "$1")

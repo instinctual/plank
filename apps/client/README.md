@@ -36,7 +36,7 @@ qualification requirements.
   one Host. Each remembers its window mode, display choices, capture source,
   encoding profile and per-profile bitrate.
 - Use [Wake PC](../../docs/user/client-interface.md#wake-an-offline-workstation)
-  on an offline manual bookmark when enabled by your administrator. The
+  on an offline bookmark when enabled by your administrator. The
   confirmation fades after five seconds. Wait for **Online** before signing in.
 - Run fullscreen on [one or two monitors](../../docs/user/client-displays.md)
   or use a resizable window. Dock the session toolbar at the top or either side.
@@ -90,8 +90,8 @@ and optional data purge are documented in the
 Use the [PLANK checkout](../../README.md) and the
 [hosted build guide](../../docs/development/build/github-builds.md). The
 desktop app, [streaming core](streaming-core/), shared transport and
-packaging are tracked in this repository. The Client's external Git
-dependency is qmdnsengine. Commit related changes together in PLANK.
+packaging are tracked in this repository. The desktop Clients require
+no Git submodules. Commit related changes together in PLANK.
 
 Follow the [contributor guide](../../CONTRIBUTING.md) and preserve the
 pinned FFmpeg patches and exact-format decoder checks.

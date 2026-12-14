@@ -94,8 +94,7 @@ class DependencyCacheTests(unittest.TestCase):
         self.assertLess(host.index(command), host.index('Restore and verify dependencies'))
         self.assertNotIn('clean_bootstrap', host.split(command)[0])
         bootstrap = (ROOT / 'scripts/ci/bootstrap.sh').read_text()
-        self.assertEqual(bootstrap.count('submodule update'), 1)
-        self.assertIn('--depth 1 -- apps/client/qmdnsengine/qmdnsengine', bootstrap)
+        self.assertNotIn('submodule update', bootstrap)
 
     def test_output_plan_tracks_mixed_hits_per_key_not_whole_product(self):
         root, deps = ROOT, Path('/dependencies')

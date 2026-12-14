@@ -340,8 +340,8 @@ complete source provenance.
 An accepted Linux release has:
 
 1. a clean, pushed PLANK commit containing both products, the streaming core
-   and Kymux, with exact recursive Git revisions for qmdnsengine and all
-   other external submodules,
+   and Kymux, with exact recursive Git revisions for the Rocky Host’s external
+   submodules,
 2. reproducible, hash-recorded Host RPM and Client DEB artifacts;
 3. passing repository, Host, Client, protocol, negative-security, package, and
    qualification tests applicable to the candidate;

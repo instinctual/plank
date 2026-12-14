@@ -1,7 +1,6 @@
 #include "streamingpreferences.h"
 #include "streaming/camera/camera.h"
 #include "backend/planknetwork.h"
-#include "plankclientpolicy.h"
 #include <QSettings>
 #include <QTranslator>
 #include <QCoreApplication>
@@ -18,7 +17,6 @@
 #define SER_MICROPHONE_AUTOMATIC "microphone-automatic"
 #define SER_MICROPHONE_AUTOMATIC_INPUT "microphone-automatic-host-input"
 #define SER_PLANK_TOOLBAR_PINNED "planktoolbarpinned"
-#define SER_MDNS "mdns"
 #define SER_CONNWARNINGS "connwarnings"
 #define SER_QUIC_UDP_PAYLOAD_MTU "plank-quic-udp-payload-mtu"
 #define SER_PLANK_UNREACHABLE_TIMEOUT "plank-unreachable-timeout-seconds"
@@ -36,11 +34,6 @@ StreamingPreferences::StreamingPreferences(QQmlEngine *qmlEngine)
     : m_QmlEngine(qmlEngine)
 {
     reload();
-}
-
-QString StreamingPreferences::policyConfigPath() const
-{
-    return PlankClientPolicy::defaultConfigPath();
 }
 
 StreamingPreferences* StreamingPreferences::get(QQmlEngine *qmlEngine)
@@ -92,14 +85,6 @@ void StreamingPreferences::reload()
     cameraDevice = settings.value(SER_CAMERA_DEVICE, QString()).toString();
     microphoneAutomatic = settings.value(SER_MICROPHONE_AUTOMATIC, false).toBool();
     microphoneAutomaticInput = settings.value(SER_MICROPHONE_AUTOMATIC_INPUT, true).toBool();
-    enableMdns = settings.value(SER_MDNS, false).toBool();
-    const PlankClientPolicy systemPolicy;
-    mdnsDiscoveryManaged = systemPolicy.managedBoolean(
-                QStringLiteral("network/mdns_discovery"), &enableMdns);
-    if (mdnsDiscoveryManaged) {
-        qInfo() << "mDNS discovery is managed by"
-                << PlankClientPolicy::defaultConfigPath();
-    }
     connectionWarnings = settings.value(SER_CONNWARNINGS, true).toBool();
     showPerformanceOverlay = settings.value(SER_SHOWPERFOVERLAY, false).toBool();
     quicUdpPayloadMtu = settings.value(SER_QUIC_UDP_PAYLOAD_MTU, 0).toInt();
@@ -247,9 +232,6 @@ void StreamingPreferences::save()
     settings.setValue(SER_CAMERA_DEVICE, cameraDevice);
     settings.setValue(SER_MICROPHONE_AUTOMATIC, microphoneAutomatic);
     settings.setValue(SER_MICROPHONE_AUTOMATIC_INPUT, microphoneAutomaticInput);
-    if (!mdnsDiscoveryManaged) {
-        settings.setValue(SER_MDNS, enableMdns);
-    }
     settings.setValue(SER_CONNWARNINGS, connectionWarnings);
     settings.setValue(SER_QUIC_UDP_PAYLOAD_MTU, quicUdpPayloadMtu);
     settings.setValue(SER_PLANK_UNREACHABLE_TIMEOUT,

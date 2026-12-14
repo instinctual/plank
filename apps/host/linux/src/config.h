@@ -148,7 +148,6 @@ namespace config {
     std::uint16_t port;  ///< TCP port used by Sunshine services.
 
     std::string log_file;  ///< Path to the configured log file.
-    bool mdns_discovery;  ///< Advertise this PLANK host with mDNS.
     std::string startup_layout;  ///< PLANK physical or virtual display policy applied before the display manager starts.
   };
 

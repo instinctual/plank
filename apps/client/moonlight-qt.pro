@@ -1,11 +1,6 @@
 TEMPLATE = subdirs
-SUBDIRS = \
-    streaming-core \
-    qmdnsengine \
-    app
-
-# Build the dependencies in parallel before the final app
-app.depends = qmdnsengine streaming-core
+SUBDIRS = streaming-core app
+app.depends = streaming-core
 
 # Support debug and release builds from command line for CI
 CONFIG += debug_and_release

@@ -1,23 +1,11 @@
 #include "nvaddress.h"
 
 #include <QHostAddress>
-
-NvAddress::NvAddress()
-{
-    setAddress(nullptr);
-    setPort(0);
-}
+#include <utility>
 
 NvAddress::NvAddress(QString addr, uint16_t port)
+    : m_Address(std::move(addr)), m_Port(port)
 {
-    setAddress(addr);
-    setPort(port);
-}
-
-NvAddress::NvAddress(QHostAddress addr, uint16_t port)
-{
-    setAddress(addr);
-    setPort(port);
 }
 
 uint16_t NvAddress::port() const
@@ -28,21 +16,6 @@ uint16_t NvAddress::port() const
 QString NvAddress::address() const
 {
     return m_Address;
-}
-
-void NvAddress::setPort(uint16_t port)
-{
-    m_Port = port;
-}
-
-void NvAddress::setAddress(QString addr)
-{
-    m_Address = addr;
-}
-
-void NvAddress::setAddress(QHostAddress addr)
-{
-    m_Address = addr.toString();
 }
 
 bool NvAddress::isNull() const

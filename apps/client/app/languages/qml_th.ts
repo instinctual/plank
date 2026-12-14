@@ -236,16 +236,6 @@
         <translation>กดปุ่มวิธีใช้เพื่อดูแนวทางแก้ไขที่อาจจะเป็นไปได้</translation>
     </message>
     <message>
-        <location filename="../gui/PcView.qml" line="100"/>
-        <source>Automatic PC discovery is disabled. Add your PC manually.</source>
-        <translation>การค้นหาคอมพิวเตอร์อัตโนมัติได้ถูกปิดใช้งานไว้ โปรดเพิ่มคอมพิวเตอร์ของคุณด้วยตัวเอง</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="99"/>
-        <source>Searching for compatible hosts on your local network...</source>
-        <translation>กำลังหาโฮสต์ที่สามารถเชื่อมต่อได้ในเครือข่ายนี้...</translation>
-    </message>
-    <message>
         <location filename="../gui/PcView.qml" line="184"/>
         <source>Wake PC</source>
         <translation>ปลุกคอมพิวเตอร์</translation>
@@ -254,11 +244,6 @@
         <location filename="../gui/PcView.qml" line="189"/>
         <source>Test Network</source>
         <translation>ทดสอบเครือข่าย</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="197"/>
-        <source>Rename PC</source>
-        <translation>เปลี่ยนชื่อคอมพิวเตอร์</translation>
     </message>
     <message>
         <location filename="../gui/PcView.qml" line="205"/>
@@ -344,11 +329,6 @@
         <location filename="../gui/PcView.qml" line="324"/>
         <source>PLANK Client is testing your network connection to determine if any required ports are blocked.</source>
         <translation>PLANK Client กำลังทดสอบเครื่อข่ายเพื่อหาว่า port ไหนถูกบล็อคใว้บ้าง</translation>
-    </message>
-    <message>
-        <location filename="../gui/PcView.qml" line="351"/>
-        <source>Enter the new name for this PC:</source>
-        <translation>ใส่ชื่อใหม่สำหรับคอมพิวเตอร์นี้:</translation>
     </message>
 </context>
 <context>
@@ -1180,11 +1160,6 @@
     <message>
         <location filename="../gui/SettingsView.qml" line="1702"/>
         <source>This unlocks extremely high video bitrates for use with Sunshine hosts. It should only be used when streaming over an Ethernet LAN connection.</source>
-        <translation type="unfinished"></translation>
-    </message>
-    <message>
-        <location filename="../gui/SettingsView.qml" line="1708"/>
-        <source>Automatically find PCs on the local network (Recommended)</source>
         <translation type="unfinished"></translation>
     </message>
     <message>

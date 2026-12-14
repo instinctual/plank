@@ -147,10 +147,8 @@ public:
     // Persisted traits
     NvAddress localAddress;
     NvAddress remoteAddress;
-    NvAddress ipv6Address;
     NvAddress manualAddress;
     QString name;
-    bool hasCustomName;
     QString uuid;
     QVector<NvApp> appList;
     QString plankScalingMode;
@@ -164,7 +162,6 @@ public:
     int plankCaptureSource = 0;
     QVector<int> plankProfileBitratesKbps =
             StreamingPreferences::plankDefaultProfileBitrates();
-    bool manualBookmark = false;
     QString serverUuid;
     // Remember to update isEqualSerialized() when adding fields here!
 

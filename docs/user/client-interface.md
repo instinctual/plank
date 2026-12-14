@@ -4,7 +4,7 @@
 
 Choose a workstation row to connect. Its address, Host version and connection status appear beside the bookmark name. An occupied Host can also publish its in-session username. Open the three-dot menu or right-click the row to edit the bookmark.
 
-Use the plus button to add a bookmark. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
+Use the plus button to add a bookmark by hostname or IP address. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
 
 The launcher opens at 775 × 730 logical pixels when the screen has room. More bookmark rows can increase its height up to 75% of the current screen’s usable height. The bookmark editor stays centered at its usual height, even when the list is long. On smaller screens, forms and lists scroll and the bookmark action buttons stay visible. You can resize the launcher by hand for the rest of that launch.
 
@@ -30,7 +30,7 @@ For help choosing a layout, see [Host display and video options](bookmark-host-o
 ## Wake an offline workstation
 
 If your administrator enabled **Wake PC**, open the three-dot menu on a
-manually saved **Offline** bookmark and choose **Wake PC**.
+saved **Offline** bookmark and choose **Wake PC**.
 
 Starting in 1.7.8, the Ubuntu and Mac desktop Clients show the bookmark name
 while sending the request. The relay’s confirmation fades after five seconds.

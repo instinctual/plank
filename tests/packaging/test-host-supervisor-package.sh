@@ -184,17 +184,13 @@ rg -Fq '/run/plank/host/pulse-cookie' \
   "$repo_dir/apps/host/linux/src/session/session_context.cpp"
 rg -Fq 'PLANK_SESSION_CONTROL_FD' \
   "$repo_dir/apps/host/linux/src/session/host_supervisor.cpp"
-if rg -q 'PLANK_(HOST_OPTIONS|MDNS_DISCOVERY)' \
+if rg -q 'PLANK_HOST_OPTIONS' \
   "$repo_dir/apps/host/linux/src/session/host_supervisor.cpp" \
   "$repo_dir/apps/host/linux/src/main.cpp" \
   "$repo_dir/packaging/host/linux/bin/plank-host"; then
   echo 'legacy host environment configuration remains' >&2
   exit 1
 fi
-rg -Fq 'mdns_discovery' \
-  "$repo_dir/apps/host/linux/src/config.cpp"
-rg -Fxq 'mdns_discovery = false' \
-  "$repo_dir/packaging/host/linux/config/plank-host.conf"
 rg -Fq '/etc/plank/host.conf' \
   "$repo_dir/packaging/host/linux/bin/plank-host"
 [[ ! -e ${repo_dir}/packaging/host/linux/config/plank.conf ]]

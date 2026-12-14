@@ -66,7 +66,7 @@ TEST(ConfigParserTest, AcceptsIniSectionsAndGlobalKeys) {
   const auto values = config::parse_config(R"(
 # PLANK host profile
 [network]
-mdns_discovery = false
+port = 28989
 
 [nvenc-encoder]
 nvenc_vbv_increase = 150
@@ -74,7 +74,7 @@ nvenc_preset = 4
 )");
 
   ASSERT_EQ(values.size(), 3);
-  EXPECT_EQ(values.at("mdns_discovery"), "false");
+  EXPECT_EQ(values.at("port"), "28989");
   EXPECT_EQ(values.at("nvenc_vbv_increase"), "150");
   EXPECT_EQ(values.at("nvenc_preset"), "4");
   EXPECT_FALSE(values.contains("network"));
@@ -139,7 +139,6 @@ TEST(ConfigConsistencyTest, RuntimeOptionsMatchPlankProductPolicy) {
     "port",
     "publish_session_user",
     "startup_layout",
-    "mdns_discovery",
     "host_name",
   };
 

@@ -42,13 +42,12 @@ grep -Fq '\$$ORIGIN/../lib/$$PLANK_PRIVATE_LIB_NAME' "${client_project}" || {
 }
 
 grep -Fxq 'transport_peak_percentage = 150' "${host_profile}"
-grep -Fxq 'mdns_discovery = false' "${host_profile}"
 grep -Fxq 'ping_timeout = 10000' "${host_profile}"
 if rg -n '^[#[:space:]]*(address_family|bind_address)[[:space:]]*=' "${host_profile}"; then
   echo 'host profile contains removed listener-binding options' >&2
   exit 1
 fi
-for section in network nvenc-encoder security discovery; do
+for section in network nvenc-encoder security; do
   grep -Fxq "[${section}]" "${host_profile}"
 done
 if grep -Eq '^\[(x264|software)-encoder\]$' "${host_profile}"; then
@@ -64,12 +63,7 @@ if rg -q '^[[:space:]]*[A-Z][A-Z0-9_]*=' "${host_profile}"; then
   exit 1
 fi
 grep -Fxq '[network]' "${client_policy}"
-grep -Fxq '# mdns_discovery = false' "${client_policy}"
 grep -Fxq 'port = 28989' "${client_policy}"
-if rg -q '^[[:space:]]*mdns_discovery[[:space:]]*=' "${client_policy}"; then
-  echo 'Packaged client policy locks mDNS instead of leaving it user-configurable' >&2
-  exit 1
-fi
 
 for required_log_token in XDG_STATE_HOME '.local/state' 'PlankClientIdentity::logDirectory'; do
   rg -Fq "${required_log_token}" "${client_path}"

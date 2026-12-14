@@ -101,9 +101,8 @@ containing a tap; there is no separate consent request in that workflow.
 See [Apple's Core Audio tap guide](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps).
 
 Local Network prompts are triggered by macOS when the app uses the network.
-Client bookmark discovery/polling normally begins in the launcher, before the
-fullscreen session. PLANK does not send artificial discovery traffic or bypass
-an administrator's discovery policy to force a prompt earlier.
+The Client checks the status of saved bookmarks when the launcher opens.
+PLANK does not send extra requests to force a prompt earlier.
 
 On Linux, input-device access is provisioned by package/administrator policy,
 not a Client privacy dialog. A Wayland compositor may ask about inhibiting

@@ -66,7 +66,7 @@ void TestPlankClientPolicy::omittedValueIsNotManaged()
 
     bool value = true;
     const PlankClientPolicy policy(directory.filePath(QStringLiteral("client.conf")));
-    QVERIFY(!policy.managedBoolean(QStringLiteral("network/mdns_discovery"), &value));
+    QVERIFY(!policy.managedBoolean(QStringLiteral("network/internet_check_enabled"), &value));
     QVERIFY(value);
 }
 
@@ -77,12 +77,12 @@ void TestPlankClientPolicy::explicitFalseIsManaged()
     const QString path = directory.filePath(QStringLiteral("client.conf"));
     {
         QSettings settings(path, QSettings::IniFormat);
-        settings.setValue(QStringLiteral("network/mdns_discovery"), false);
+        settings.setValue(QStringLiteral("network/internet_check_enabled"), false);
     }
 
     bool value = true;
     const PlankClientPolicy policy(path);
-    QVERIFY(policy.managedBoolean(QStringLiteral("network/mdns_discovery"), &value));
+    QVERIFY(policy.managedBoolean(QStringLiteral("network/internet_check_enabled"), &value));
     QVERIFY(!value);
 }
 
@@ -93,12 +93,12 @@ void TestPlankClientPolicy::explicitTrueIsManaged()
     const QString path = directory.filePath(QStringLiteral("client.conf"));
     {
         QSettings settings(path, QSettings::IniFormat);
-        settings.setValue(QStringLiteral("network/mdns_discovery"), true);
+        settings.setValue(QStringLiteral("network/internet_check_enabled"), true);
     }
 
     bool value = false;
     const PlankClientPolicy policy(path);
-    QVERIFY(policy.managedBoolean(QStringLiteral("network/mdns_discovery"), &value));
+    QVERIFY(policy.managedBoolean(QStringLiteral("network/internet_check_enabled"), &value));
     QVERIFY(value);
 }
 
@@ -109,13 +109,13 @@ void TestPlankClientPolicy::invalidValueFailsClosed()
     const QString path = directory.filePath(QStringLiteral("client.conf"));
     {
         QSettings settings(path, QSettings::IniFormat);
-        settings.setValue(QStringLiteral("network/mdns_discovery"),
+        settings.setValue(QStringLiteral("network/internet_check_enabled"),
                           QStringLiteral("sometimes"));
     }
 
     bool value = true;
     const PlankClientPolicy policy(path);
-    QVERIFY(policy.managedBoolean(QStringLiteral("network/mdns_discovery"), &value));
+    QVERIFY(policy.managedBoolean(QStringLiteral("network/internet_check_enabled"), &value));
     QVERIFY(!value);
 }
 

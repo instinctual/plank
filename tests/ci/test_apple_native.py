@@ -27,6 +27,19 @@ delivery = load("native_delivery", ROOT / "scripts/ci/apple-native-testflight.py
 
 
 class NativePolicyTests(unittest.TestCase):
+    def test_bonjour_is_scoped_to_accessories(self):
+        drawing = {'_plank-tablet._tcp', '_plank-pencil._tcp', '_plank-pencil-image._tcp'}
+        for path, expected in [
+            ('client/app/Info.plist', set()),
+            ('apple-client/visionos-native/Info.plist', drawing),
+            ('apple-client/ios-native/Info.plist.in', drawing),
+            ('apple-client/apple-native/Info.plist', drawing | {'_plank-avp-relay._tcp'}),
+        ]:
+            with self.subTest(path=path):
+                info = plistlib.loads((ROOT / 'apps' / path).read_bytes())
+                self.assertTrue(info['NSLocalNetworkUsageDescription'])
+                self.assertCountEqual(info.get('NSBonjourServices', []), expected)
+
     def test_unsigned_workflows_only_rebuild_for_compiled_inputs(self):
         workflows = {}
         for name in ('apple-native', 'avp-relay-setup', 'avp-relay'):

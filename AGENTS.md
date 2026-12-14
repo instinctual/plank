@@ -63,7 +63,9 @@ visible until dismissed. Test with a loopback relay and simulated bookmarks.
 
 Linux Host and desktop Client source is tracked directly at `apps/host/linux` and
 `apps/client`. Commit product changes and integration updates together here.
-Only external dependencies listed in `.gitmodules` need submodule updates.
+Only the Linux Host needs the external Git dependencies in `.gitmodules`.
+Use saved bookmarks for workstations and check their status directly.
+Keep Bonjour discovery for tablet and Pencil relays.
 Preserve the old component checkouts and their public refs for
 historical releases and contributor test branches. Start the consolidated revision
 in a fresh worktree when the old submodule working directories are populated.
@@ -299,7 +301,7 @@ input. A dependency bootstrap must either apply each selected patch or prove
 that the exact patch is already applied; a source/patch mismatch must stop the
 build. The package preflight must independently verify the patched prepared
 source. Never rely on an old builder tree having been patched manually. On a prepared builder, use `scripts/build/init-product-submodules.sh` to seed the
-chosen product’s external dependencies from canonical local copies. Transfer an
+Linux Host’s external dependencies from canonical local copies. Transfer an
 unpublished PLANK revision as one SHA-256-verified Git bundle, fetching with
 `--recurse-submodules=no` before creating the worktree. Set `PLANK_BUILD_BRANCH` explicitly for every detached candidate
 worktree: use `main` for an unqualified release, otherwise use the lowercase

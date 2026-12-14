@@ -7,7 +7,6 @@ set(PLANK_APPLE_UIKIT_SOURCES
 )
 
 set(PLANK_APPLE_HEADSET_SOURCES
-    "${PLANK_APPLE_SHARED}/Bookmarks/HostDiscovery.swift"
     "${PLANK_APPLE_SHARED}/Input/PlankMouseCapture.swift"
     "${PLANK_APPLE_SHARED}/Session/PlankSessionFocus.swift"
     "${PLANK_APPLE_SHARED}/Video/PlankDesktopCanvas.swift"

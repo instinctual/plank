@@ -178,8 +178,6 @@ public:
                            int timeoutMs,
                            NvLogLevel logLevel = NvLogLevel::NVLL_VERBOSE);
 
-    void setAddress(NvAddress address);
-
     void setPlankSessionToken(QString sessionToken, QByteArray identityKey);
     void setTrustAddress(NvAddress address);
     QByteArray hostIdentityKey() const { return m_IdentityKey; }

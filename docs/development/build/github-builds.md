@@ -97,7 +97,7 @@ libraries, Rocky fetches FFmpeg, NV codec headers, Simple-Web-Server,
 lizardbyte-common and the Host's GoogleTest pin. Clean bootstraps use the
 same five sources. Vulkan pin or test changes select the dedicated Vulkan
 job, which fetches the headers, loader and GoogleTest. GoogleTest changes
-select both Rocky and Vulkan. Each desktop Client fetches only qmdnsengine. A full
+select both Rocky and Vulkan. The desktop Clients need no submodules. A full
 recursive checkout is still required to verify every upstream pin.
 
 Linux package artifacts expire after seven days and do not publish releases.

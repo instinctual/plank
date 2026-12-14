@@ -137,26 +137,16 @@ GridView {
         return model
     }
 
-    Row {
+    Label {
+        parent: pcGrid
         anchors.centerIn: parent
-        spacing: theme.spaceMedium
+        width: Math.max(0, parent.width - 2 * pcGrid.sideMargin)
         visible: pcGrid.count === 0
-
-        BusyIndicator {
-            id: searchSpinner
-            visible: StreamingPreferences.enableMdns
-        }
-
-        Label {
-            height: searchSpinner.height
-            elide: Label.ElideRight
-            text: StreamingPreferences.enableMdns ? qsTr("Searching for compatible hosts on your local network...")
-                                                  : qsTr("Automatic PC discovery is disabled. Add your PC manually.")
-            color: theme.textSecondary
-            font.pointSize: 15
-            verticalAlignment: Text.AlignVCenter
-            wrapMode: Text.Wrap
-        }
+        text: qsTr("Add a bookmark with the workstation’s hostname or IP address.")
+        color: theme.textSecondary
+        font.pointSize: 15
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
     }
 
     model: computerModel
@@ -320,8 +310,7 @@ GridView {
                     parentMenu: pcContextMenu
                     text: qsTr("Wake PC")
                     icon.source: "qrc:/res/interface/activity.svg"
-                    visible: computerModel.relayWakeEnabled && model.manualBookmark &&
-                             !model.statusUnknown && !model.online
+                    visible: computerModel.relayWakeEnabled && !model.statusUnknown && !model.online
                     enabled: visible && !wakeNotice.pending
                     onTriggered: computerModel.requestRelayWake(index)
                 }
@@ -330,7 +319,6 @@ GridView {
                     objectName: "editBookmarkAction"
                     text: qsTr("Edit bookmark…")
                     icon.source: "qrc:/res/interface/pencil.svg"
-                    visible: model.manualBookmark
                     onTriggered: {
                         editBookmarkDialog.pcIndex = index
                         editBookmarkDialog.originalAddress = model.address
@@ -350,16 +338,6 @@ GridView {
                                 computerModel.plankProfileBitratesKbps(index)
                         editBookmarkDialog.open()
                     }
-                }
-                NavigableMenuItem {
-                    parentMenu: pcContextMenu
-                    text: qsTr("Rename PC")
-                    onTriggered: {
-                        renamePcDialog.pcIndex = index
-                        renamePcDialog.originalName = model.name
-                        renamePcDialog.open()
-                    }
-                    visible: !model.manualBookmark
                 }
                 NavigableMenuItem {
                     parentMenu: pcContextMenu
@@ -883,52 +861,6 @@ GridView {
 
         onAccepted: {
             computerModel.deleteComputer(pcIndex)
-        }
-    }
-
-    NavigableDialog {
-        id: renamePcDialog
-        property string label: qsTr("Enter the new name for this PC:")
-        property string originalName
-        property int pcIndex : -1;
-
-        standardButtons: Dialog.Ok | Dialog.Cancel
-
-        onOpened: {
-            // Force keyboard focus on the textbox so keyboard navigation works
-            editText.forceActiveFocus()
-        }
-
-        onClosed: {
-            editText.clear()
-        }
-
-        onAccepted: {
-            if (editText.text) {
-                computerModel.renameComputer(pcIndex, editText.text)
-            }
-        }
-
-        contentItem: PlankFormScroll {
-            Label {
-                text: renamePcDialog.label
-                font.bold: true
-            }
-
-            PlankTextField {
-                id: editText
-                placeholderText: renamePcDialog.originalName
-                Layout.fillWidth: true
-                focus: true
-
-                Keys.onReturnPressed: {
-                    renamePcDialog.accept()
-                }
-
-                Keys.onEnterPressed: {
-                    renamePcDialog.accept()
-                }
-            }
         }
     }
 

@@ -32,16 +32,10 @@ enum PlankRelayWakeTests {
         }
         let bracketed = HostBookmark(name: "IPv6", address: "[2001:db8::1]")
         precondition(PlankRelayWake.target(bracketed, status: .offline, enabled: true) == "2001:db8::1")
-        let nearby = HostBookmark(name: "Nearby", address: "nearby.example")
-        let id = store.add(discoveredHost: nearby)
-        var saved = HostStore(defaults: defaults).hosts.first { $0.id == id }!
-        precondition(PlankRelayWake.target(saved, status: .offline, enabled: true) == nil)
-        saved.name = "Renamed"
-        store.update(saved)
-        precondition(store.hosts.first { $0.id == id }!.isDiscovered)
-        saved.address = "manual.example"
-        store.update(saved)
-        precondition(!store.hosts.first { $0.id == id }!.isDiscovered)
+        let unsaved = HostBookmark(name: "Unsaved", address: host.address, port: host.port)
+        await monitor.refresh([host, unsaved]) { _ in .offline }
+        wake.request(unsaved, store: store, monitor: monitor, defaults: defaults)
+        precondition(wake.pendingID == nil)
         // An old menu cannot wake a deleted or retargeted bookmark.
         var changed = host
         changed.address = "new.example"

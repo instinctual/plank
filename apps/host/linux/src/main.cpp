@@ -218,17 +218,6 @@ int main(int argc, char *argv[]) {
     return -1;
   }
 
-  std::unique_ptr<platf::deinit_t> mDNS;
-  const bool mdns_discovery_enabled = config::sunshine.mdns_discovery;
-  if (!mdns_discovery_enabled) {
-    BOOST_LOG(info) << "PLANK mDNS advertisement is disabled"sv;
-  }
-  auto sync_mDNS = std::async(std::launch::async, [&mDNS, mdns_discovery_enabled]() {
-    if (mdns_discovery_enabled) {
-      mDNS = platf::publish::start();
-    }
-  });
-
   // FIXME: Temporary workaround: Simple-Web_server needs to be updated or replaced
   if (shutdown_event->peek()) {
     return lifetime::desired_exit_code;

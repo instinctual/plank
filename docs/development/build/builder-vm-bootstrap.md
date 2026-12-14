@@ -57,7 +57,6 @@ export PLANK_CARGO_ROOT="$PLANK_DEP_ROOT/cargo"
 
 # Client builder only
 export PLANK_CLIENT_FFMPEG_WORK="$PLANK_DEP_ROOT/client-ffmpeg-9.0.3"
-export PLANK_CLIENT_SUBMODULE_CACHE="$PLANK_DEP_ROOT/client-submodules"
 
 # Host builder only
 export PLANK_HOST_FFMPEG_BUILD="$PLANK_CANONICAL_ROOT/apps/host/linux/third-party/build-deps/build"
@@ -99,7 +98,7 @@ Clone from Git. Do not copy the old work folder and do not use an archive:
 git clone --recurse-submodules=no \
   https://github.com/instinctual/plank.git "$PLANK_CANONICAL_ROOT"
 git -C "$PLANK_CANONICAL_ROOT" checkout main
-git -C "$PLANK_CANONICAL_ROOT" submodule update --init --recursive -- apps/host/linux apps/client
+git -C "$PLANK_CANONICAL_ROOT" submodule update --init --recursive -- apps/host/linux
 git -C "$PLANK_CANONICAL_ROOT" status --short
 git -C "$PLANK_CANONICAL_ROOT" submodule status --recursive
 "$PLANK_CANONICAL_ROOT/scripts/maintenance/verify-upstream-pins.sh"
@@ -215,7 +214,7 @@ their VA-API formats. This prepared tree is reusable but reproducible; recreate
 it from the pinned archive and tracked patch rather than copying it from
 another machine.
 
-The parent checkout contains Kymux. The Client checkout contains its streaming core and pins qmdnsengine.
+PLANK tracks Kymux and the Client streaming core directly. Client builds need no Git submodules.
 
 ## Host build inputs
 

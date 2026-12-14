@@ -265,13 +265,6 @@ LIBS += -L$$OUT_PWD/../streaming-core/ -lstreaming-core
 
 DEPENDPATH += $$PWD/../streaming-core/src
 
-LIBS += -L$$OUT_PWD/../qmdnsengine/ -lqmdnsengine
-
-INCLUDEPATH += $$PWD/../qmdnsengine/qmdnsengine/src/include $$PWD/../qmdnsengine
-DEPENDPATH += $$PWD/../qmdnsengine/qmdnsengine/src/include $$PWD/../qmdnsengine
-
-
-
 unix:!macx: {
     # The packaged Linux executable lives in /usr/bin while its qualified
     # FFmpeg runtime remains private to PLANK under /usr/lib/plank. Resolve

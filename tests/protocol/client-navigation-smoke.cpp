@@ -499,9 +499,7 @@ void start()
             settings.setArrayIndex(n);
             settings.setValue("uuid", QStringLiteral("plank-bookmark-example-%1").arg(n));
             settings.setValue("hostname", QStringLiteral("Desktop %1").arg(n + 1));
-            settings.setValue("customname", true);
             settings.setValue("manualaddress", "127.0.0.1");
-            settings.setValue("plank-manual-bookmark", true);
         }
         settings.endArray();
         settings.sync();
@@ -516,9 +514,7 @@ void start()
         settings.setArrayIndex(0);
         settings.setValue("uuid", "plank-bookmark-headless-example");
         settings.setValue("hostname", "Headless finishing workstation");
-        settings.setValue("customname", true);
         settings.setValue("manualaddress", "127.0.0.1");
-        settings.setValue("plank-manual-bookmark", true);
         settings.setValue("plank-host-layout", "physical");
         settings.setValue("plank-output-topology", topology.readAll());
         settings.endArray();

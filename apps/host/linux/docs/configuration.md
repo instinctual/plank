@@ -13,8 +13,8 @@ consumer NAT discovery, and product behaviors fixed by PLANK.
 
 ### host_name
 
-Host name returned during PLANK negotiation and used for mDNS service
-advertisement. Default: the operating-system hostname.
+Sets the name returned when a Client checks this workstation. By default
+the Host uses the operating system hostname.
 
 ### min_log_level
 
@@ -28,12 +28,6 @@ Minimum logged severity. Accepted values: `verbose`, `debug`, `info`,
 
 Base port used by PLANK HTTPS authentication and native QUIC. Default:
 `28989`. Changing it requires matching firewall policy and client reachability.
-
-### mdns_discovery
-
-Publish the host through mDNS/Avahi for automatic client discovery. Accepted
-values: `true` or `false`. Default: `false`. This controls advertisement only;
-manually configured hostname/IP bookmarks continue to work while disabled.
 
 ### transport_peak_percentage
 

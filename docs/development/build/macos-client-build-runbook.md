@@ -87,11 +87,7 @@ workflow.
 
 ## Build and package
 
-Initialize the pinned qmdnsengine dependency for this product.
-
-```bash
-git -C "$PLANK_SOURCE_ROOT" submodule update --init --recursive -- apps/client
-```
+The desktop Client builds from the PLANK checkout without Git submodules.
 
 ```bash
 bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-client.sh" \

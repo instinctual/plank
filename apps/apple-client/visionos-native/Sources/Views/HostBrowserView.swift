@@ -3,8 +3,6 @@ import SwiftUI
 struct HostBrowserView: View {
     @ObservedObject var store: HostStore
     @ObservedObject var client: PlankCoreClient
-    @StateObject private var discovery = HostDiscovery()
-    @State private var browserVisible = false
     @State private var selection: HostBookmark.ID?
     @State private var showingAddHost = false
     @State private var editingHost: HostBookmark?
@@ -30,7 +28,7 @@ struct HostBrowserView: View {
                         ContentUnavailableView(
                             "No Bookmarks",
                             systemImage: "desktopcomputer",
-                            description: Text("Add a bookmark or choose a nearby workstation.")
+                            description: Text("Use the + button to add a workstation by hostname or IP address.")
                         )
                     } else {
                         ForEach(store.hosts) { host in
@@ -39,31 +37,6 @@ struct HostBrowserView: View {
                                 .contextMenu {
                                     PlankBookmarkActions(host: host, menu: true) { editingHost = host }
                                 }
-                        }
-                    }
-                }
-
-                if let message = discovery.resolutionError {
-                    Text(message).font(.footnote).foregroundStyle(.secondary)
-                    if !discovery.isSearching { Button("Retry Discovery") { updateDiscovery() } }
-                }
-                if !discovery.hosts.isEmpty {
-                    Section("Nearby") {
-                        ForEach(discovery.hosts) { host in
-                            Button {
-                                Task {
-                                    if let target = await discovery.resolve(host) {
-                                        selection = store.add(discoveredHost: target)
-                                    }
-                                }
-                            } label: {
-                                HStack {
-                                    Label(host.serviceName, systemImage: "bonjour")
-                                    if discovery.resolving == host { ProgressView() }
-                                }
-                            }
-                            .disabled(discovery.resolving != nil)
-                            .buttonStyle(.plain)
                         }
                     }
                 }
@@ -115,23 +88,6 @@ struct HostBrowserView: View {
                     }
             }
             .plankSettingsSheet()
-        }
-        .task {
-            browserVisible = true
-            updateDiscovery()
-        }
-        .onChange(of: client.hasActiveDesktopSession) { _, _ in updateDiscovery() }
-        .onDisappear {
-            browserVisible = false
-            discovery.stop()
-        }
-    }
-
-    private func updateDiscovery() {
-        if !browserVisible || client.hasActiveDesktopSession {
-            discovery.stop()
-        } else {
-            discovery.start()
         }
     }
 }

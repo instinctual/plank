@@ -51,6 +51,24 @@ private slots:
 
     void init() { QSettings().clear(); }
 
+    void launcherRequiresASavedAddress()
+    {
+        QSettings settings;
+        settings.beginWriteArray("hosts");
+        settings.setArrayIndex(0);
+        settings.setValue("uuid", "example");
+        settings.setValue("hostname", "Unconfigured");
+        settings.setValue("localaddress", "192.0.2.10");
+        settings.endArray();
+        settings.sync();
+
+        ComputerManager manager(nullptr);
+        QVERIFY(manager.getComputers().isEmpty());
+        manager.addNewHostManually(QStringLiteral("studio.example.test"));
+        QCOMPARE(manager.getComputers().size(), 1);
+        QCOMPARE(manager.getComputers().first()->name, QStringLiteral("studio.example.test"));
+    }
+
     void nativeBookmarkDefaultsToHevc()
     {
         QSettings settings;
@@ -148,6 +166,12 @@ private slots:
                 "<PlankHostVersion>test</PlankHostVersion></root>"));
             first->update(advertised);
             second->update(advertised);
+            QVERIFY(first->acceptsServerUuid(advertised.uuid));
+            QVERIFY(!first->acceptsServerUuid(QStringLiteral("other-host")));
+            advertised.uuid = QStringLiteral("other-host");
+            advertised.plankOccupied = true;
+            QVERIFY(!first->update(advertised, first->manualAddress));
+            QVERIFY(!first->plankOccupied);
             manager.clientSideAttributeUpdated(first);
             manager.clientSideAttributeUpdated(second);
         }

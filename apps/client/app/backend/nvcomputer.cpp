@@ -19,10 +19,7 @@
 #define SER_REMOTEPORT "remoteport"
 #define SER_MANUALADDR "manualaddress"
 #define SER_MANUALPORT "manualport"
-#define SER_IPV6ADDR "ipv6address"
-#define SER_IPV6PORT "ipv6port"
 #define SER_APPLIST "apps"
-#define SER_CUSTOMNAME "customname"
 #define SER_PLANK_WINDOW_MODE "plank-window-mode"
 #define SER_PLANK_SCALING_MODE "plank-scaling-mode"
 #define SER_HOSTLAYOUT "plank-host-layout"
@@ -32,7 +29,6 @@
 #define SER_CAPTURESOURCE "plank-capture-source"
 #define SER_PLANK_PROFILE_BITRATES "plank-profile-bitrates-kbps"
 #define SER_OUTPUTTOPOLOGY "plank-output-topology"
-#define SER_MANUALBOOKMARK "plank-manual-bookmark"
 #define SER_SERVERUUID "plank-server-uuid"
 #define SER_AUTH_USERNAME "plank-auth-username"
 
@@ -64,9 +60,7 @@ NvComputer::NvComputer(NvAddress address, QString nickname, int videoProfile,
     this->uuid = QStringLiteral("plank-bookmark-") +
             QUuid::createUuid().toString(QUuid::WithoutBraces);
     this->name = nickname;
-    this->hasCustomName = true;
     this->manualAddress = address;
-    this->manualBookmark = true;
     this->plankVideoProfile = videoProfile;
     this->plankCaptureSource = captureSource;
     this->plankProfileBitratesKbps = profileBitratesKbps;
@@ -93,14 +87,12 @@ bool NvComputer::updateManualBookmark(NvAddress address, QString nickname,
                                       bool startWindowed)
 {
     QWriteLocker writeLocker(&lock);
-    Q_ASSERT(manualBookmark);
 
     const bool addressChanged = manualAddress != address;
     if (addressChanged) {
         manualAddress = address;
         localAddress = NvAddress();
         remoteAddress = NvAddress();
-        ipv6Address = NvAddress();
         activeAddress = NvAddress();
         externalPort = address.port();
         serverUuid.clear();
@@ -127,7 +119,6 @@ bool NvComputer::updateManualBookmark(NvAddress address, QString nickname,
     }
 
     name = nickname;
-    hasCustomName = true;
     plankScalingMode = scalingMode;
     plankStartWindowed = startWindowed;
     plankClientDisplays = clientDisplays;
@@ -156,13 +147,10 @@ NvComputer::NvComputer(QSettings& settings, const PlankClientPolicy& policy)
     }
     this->name = settings.value(SER_NAME).toString();
     this->uuid = settings.value(SER_UUID).toString();
-    this->hasCustomName = settings.value(SER_CUSTOMNAME).toBool();
     this->localAddress = NvAddress(settings.value(SER_LOCALADDR).toString(),
                                    settings.value(SER_LOCALPORT, QVariant(defaultPort)).toUInt());
     this->remoteAddress = NvAddress(settings.value(SER_REMOTEADDR).toString(),
                                     settings.value(SER_REMOTEPORT, QVariant(defaultPort)).toUInt());
-    this->ipv6Address = NvAddress(settings.value(SER_IPV6ADDR).toString(),
-                                  settings.value(SER_IPV6PORT, QVariant(defaultPort)).toUInt());
     this->manualAddress = NvAddress(settings.value(SER_MANUALADDR).toString(),
                                     settings.value(SER_MANUALPORT, QVariant(defaultPort)).toUInt());
     plankStartWindowed = settings.value(SER_PLANK_WINDOW_MODE).toString() == QStringLiteral("windowed");
@@ -220,7 +208,6 @@ NvComputer::NvComputer(QSettings& settings, const PlankClientPolicy& policy)
         this->plankProfileBitratesKbps =
                 StreamingPreferences::plankDefaultProfileBitrates();
     }
-    this->manualBookmark = settings.value(SER_MANUALBOOKMARK, false).toBool();
     this->serverUuid = settings.value(SER_SERVERUUID).toString();
     const QJsonDocument serializedTopology = QJsonDocument::fromJson(
             settings.value(SER_OUTPUTTOPOLOGY).toByteArray());
@@ -262,14 +249,11 @@ void NvComputer::serialize(QSettings& settings, bool serializeApps,
     QReadLocker lock(&this->lock);
 
     settings.setValue(SER_NAME, name);
-    settings.setValue(SER_CUSTOMNAME, hasCustomName);
     settings.setValue(SER_UUID, uuid);
     settings.setValue(SER_LOCALADDR, localAddress.address());
     settings.setValue(SER_LOCALPORT, localAddress.port());
     settings.setValue(SER_REMOTEADDR, remoteAddress.address());
     settings.setValue(SER_REMOTEPORT, remoteAddress.port());
-    settings.setValue(SER_IPV6ADDR, ipv6Address.address());
-    settings.setValue(SER_IPV6PORT, ipv6Address.port());
     settings.setValue(SER_MANUALADDR, manualAddress.address());
     settings.setValue(SER_MANUALPORT, manualAddress.port());
     settings.remove("srvcert");
@@ -286,7 +270,6 @@ void NvComputer::serialize(QSettings& settings, bool serializeApps,
                 SER_PLANK_PROFILE_BITRATES,
                 StreamingPreferences::plankProfileBitratesToVariantList(
                     plankProfileBitratesKbps));
-    settings.setValue(SER_MANUALBOOKMARK, manualBookmark);
     settings.setValue(SER_SERVERUUID, serverUuid);
     if (policy.rememberUsername() && validRememberedUsername(m_RememberedUsername)) {
         settings.setValue(SER_AUTH_USERNAME, m_RememberedUsername);
@@ -331,8 +314,7 @@ void NvComputer::rememberAuthenticatedUsername(const QString& username,
         return;
     }
     // A bookmark may have been edited while authentication was in flight.
-    const NvAddress bookmarkAddress = manualAddress.isNull() ? activeAddress : manualAddress;
-    if (!expectedAddress.isNull() && expectedAddress == bookmarkAddress &&
+    if (!expectedAddress.isNull() && expectedAddress == manualAddress &&
             validRememberedUsername(username)) {
         m_RememberedUsername = username;
     }
@@ -357,11 +339,9 @@ void NvComputer::forgetSavedUsernames(QSettings& settings, const QString& array)
 bool NvComputer::isEqualSerialized(const NvComputer &that) const
 {
     return this->name == that.name &&
-           this->hasCustomName == that.hasCustomName &&
            this->uuid == that.uuid &&
            this->localAddress == that.localAddress &&
            this->remoteAddress == that.remoteAddress &&
-           this->ipv6Address == that.ipv6Address &&
            this->manualAddress == that.manualAddress &&
            this->plankScalingMode == that.plankScalingMode &&
            this->plankStartWindowed == that.plankStartWindowed &&
@@ -374,7 +354,6 @@ bool NvComputer::isEqualSerialized(const NvComputer &that) const
            this->plankCaptureSource == that.plankCaptureSource &&
            this->plankProfileBitratesKbps ==
                that.plankProfileBitratesKbps &&
-           this->manualBookmark == that.manualBookmark &&
            this->serverUuid == that.serverUuid &&
            this->m_RememberedUsername == that.m_RememberedUsername &&
            this->outputTopology.toJson() == that.outputTopology.toJson() &&
@@ -390,10 +369,8 @@ void NvComputer::sortAppList()
 
 NvComputer::NvComputer(NvHTTP& http, QString serverInfo)
 {
-    this->manualBookmark = false;
     this->plankScalingMode = NvOutputTopology::NativeScalingMode;
 
-    this->hasCustomName = false;
     this->name = NvHTTP::getXmlString(serverInfo, "hostname");
     if (this->name.isEmpty()) {
         this->name = "UNKNOWN";
@@ -622,7 +599,6 @@ QVector<NvAddress> NvComputer::uniqueAddresses() const
     uniqueAddressList.append(activeAddress);
     uniqueAddressList.append(localAddress);
     uniqueAddressList.append(remoteAddress);
-    uniqueAddressList.append(ipv6Address);
     uniqueAddressList.append(manualAddress);
 
     // Prune duplicates (always giving precedence to the first)
@@ -657,22 +633,17 @@ bool NvComputer::update(const NvComputer& that, NvAddress expectedAddress)
 
     if (!expectedAddress.isNull() && expectedAddress != activeAddress &&
             expectedAddress != localAddress && expectedAddress != remoteAddress &&
-            expectedAddress != ipv6Address && expectedAddress != manualAddress) {
+            expectedAddress != manualAddress) {
         return false;
     }
 
-    // A manual bookmark has a stable local UUID before its server identity is
-    // known. Bind it to the first server that successfully answers, then reject
-    // any different identity at that saved address.
-    if (manualBookmark) {
-        Q_ASSERT(serverUuid.isEmpty() || serverUuid == that.uuid);
-        if (serverUuid.isEmpty()) {
-            serverUuid = that.uuid;
-            changed = true;
-        }
+    // Each bookmark retains its own ID and name when its Host responds.
+    if (!serverUuid.isEmpty() && serverUuid != that.uuid) {
+        return false;
     }
-    else {
-        Q_ASSERT(this->uuid == that.uuid);
+    if (serverUuid.isEmpty()) {
+        serverUuid = that.uuid;
+        changed = true;
     }
 
 #define ASSIGN_IF_CHANGED(field)       \
@@ -695,14 +666,8 @@ bool NvComputer::update(const NvComputer& that, NvAddress expectedAddress)
         changed = true;                       \
     }
 
-    if (!hasCustomName) {
-        // Only overwrite the name if it's not custom
-        ASSIGN_IF_CHANGED(name);
-    }
     ASSIGN_IF_CHANGED_AND_NONNULL(localAddress);
     ASSIGN_IF_CHANGED_AND_NONNULL(remoteAddress);
-    ASSIGN_IF_CHANGED_AND_NONNULL(ipv6Address);
-    ASSIGN_IF_CHANGED_AND_NONNULL(manualAddress);
     ASSIGN_IF_CHANGED(externalPort);
     ASSIGN_IF_CHANGED(plankAuthentication);
     ASSIGN_IF_CHANGED(plankHostMetadataVersion);
@@ -740,8 +705,5 @@ bool NvComputer::update(const NvComputer& that, NvAddress expectedAddress)
 bool NvComputer::acceptsServerUuid(const QString& candidateUuid) const
 {
     QReadLocker readLocker(&lock);
-    if (manualBookmark) {
-        return serverUuid.isEmpty() || serverUuid == candidateUuid;
-    }
-    return uuid == candidateUuid;
+    return serverUuid.isEmpty() || serverUuid == candidateUuid;
 }

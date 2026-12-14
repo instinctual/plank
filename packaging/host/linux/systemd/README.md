@@ -127,13 +127,8 @@ scoped `key = value` setting per line. The package no longer loads a host
 environment file, and shell environment syntax is not accepted in the host
 configuration.
 
-mDNS is disabled by default on both sides. Set
-`mdns_discovery = true` in the host `plank-host.conf` to publish
-the host with Avahi. The client preference defaults off but remains editable
-while `network.mdns_discovery` is omitted or commented in
-`plank-client.conf`. Set `mdns_discovery = true` or `false` under its
-`[network]` section only to impose an administrator-managed value. Saved and
-manually entered workstations continue to connect when mDNS is disabled.
+Add a bookmark using the workstation's hostname or IP address. The Client
+checks the saved workstation directly for its current status.
 
 The Linux client writes its already-redacted runtime output to private,
 persistent per-user files under `$XDG_STATE_HOME/plank/logs/`, or
@@ -164,8 +159,7 @@ HTTPS authentication and native QUIC session/media/input services run inside
 the packaged Host process.
 
 PLANK uses a dual-stack wildcard HTTPS listener and an IPv4 wildcard
-QUIC listener. When explicitly enabled, mDNS discovery also uses the available
-interfaces. The client does not restrict which local network interface carries
+QUIC listener. The client does not restrict which local network interface carries
 control, credentials, or media. Enforce the intended deployment boundary in
 the host firewall because the process listens on wildcard addresses.
 

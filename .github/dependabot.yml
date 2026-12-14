@@ -26,7 +26,6 @@ updates:
       - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/nv-codec-headers
       - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
       - dependency-name: apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Loader
-      - dependency-name: apps/client/qmdnsengine/qmdnsengine
     groups:
       vulkan:
         patterns:

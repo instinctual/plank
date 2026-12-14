@@ -846,13 +846,6 @@ namespace platf {
    */
   platform_caps::caps_t get_capabilities();
 
-  constexpr auto SERVICE_NAME = "PLANK";  ///< mDNS service instance name advertised for GameStream discovery.
-  constexpr auto SERVICE_TYPE = "_nvstream._tcp";  ///< mDNS service type advertised for GameStream discovery.
-
-  namespace publish {
-    [[nodiscard]] std::unique_ptr<deinit_t> start();
-  }
-
   /**
    * @brief Discover capture sources before the media worker accepts sessions.
    *

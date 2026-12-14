@@ -680,16 +680,7 @@ done
 echo "host_raw_hid_fallback_exclusion_gate=pass"
 
 # PLANK keeps every host runtime setting in one Sunshine config file.
-# mDNS advertisement remains opt-in and defaults to disabled there.
-for required_mdns_token in \
-  mdns_discovery \
-  'PLANK mDNS advertisement is disabled'; do
-  rg -Fq "$required_mdns_token" "$source_dir/src/main.cpp" || {
-    echo "host mDNS default-off invariant is missing: ${required_mdns_token}" >&2
-    exit 1
-  }
-done
-if rg -q 'PLANK_(HOST_OPTIONS|MDNS_DISCOVERY)' \
+if rg -q 'PLANK_HOST_OPTIONS' \
   "$source_dir/src/main.cpp" \
   "$source_dir/src/session/host_supervisor.cpp" \
   "$repo_dir/packaging/host/linux/bin/plank-host" \
@@ -698,23 +689,6 @@ if rg -q 'PLANK_(HOST_OPTIONS|MDNS_DISCOVERY)' \
   echo "legacy host environment configuration is still present" >&2
   exit 1
 fi
-rg -Fxq 'mdns_discovery = false' \
-  "$repo_dir/packaging/host/linux/config/plank-host.conf" || {
-  echo "host mDNS configuration does not default to disabled" >&2
-  exit 1
-}
-for required_mdns_config_doc in \
-  'Accepted values: true or false.' \
-  'The default is false; manually configured hostname/IP bookmarks continue to' \
-  'work when discovery is disabled. Enabling this affects advertisement only'; do
-  rg -Fq "$required_mdns_config_doc" \
-    "$repo_dir/packaging/host/linux/config/plank-host.conf" || {
-    echo "host mDNS configuration documentation is incomplete: ${required_mdns_config_doc}" >&2
-    exit 1
-  }
-done
-echo "host_mdns_default_off_gate=pass"
-
 [[ ! -e ${repo_dir}/packaging/host/linux/config/host.env ]] || {
   echo "legacy host.env remains in the package source" >&2
   exit 1

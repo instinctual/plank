@@ -11,8 +11,8 @@ record earlier versions.
 
 ## Connecting
 
-Choose a nearby workstation or use **+ (Add Bookmark)** to save its
-address and port. PLANK remembers
+Use **+ (Add Bookmark)** to enter the workstation's hostname or IP address
+and port. PLANK remembers
 the public key for each address and port on your first connection. If you
 see **Workstation identity changed**, cancel and verify the new fingerprint
 with your administrator. Only choose **Trust New Key** after verification.
@@ -76,11 +76,8 @@ to open the menu. The relay's confirmation fades after five seconds.
 The bookmark keeps checking the workstation. Wait for **Online** before
 connecting. If the request fails, the error stays visible until dismissed.
 
-Use a manually entered workstation address. New entries from **Nearby** do
-not offer Wake PC. Vision treats older saved bookmarks as manually entered
-because they have no record of how the address was added. The workstation
-relay handles wake requests on TCP port 28988. The AVP tablet relay is
-independent of this feature.
+The workstation relay handles wake requests on TCP port 28988. The AVP
+tablet relay operates independently.
 
 ### Capture and encoding
 

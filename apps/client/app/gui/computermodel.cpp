@@ -96,28 +96,8 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
     case PlankHostVersionRole:
         return computer->plankHostMetadataVersion >= 1 ?
                     computer->plankHostVersion : QString();
-    case ManualBookmarkRole:
-        return computer->manualBookmark;
     case AddressRole:
-        // New PLANK bookmarks have a durable manual address, but
-        // workstation records created before bookmarks do not. Never expose
-        // NvAddress's diagnostic <NULL> sentinel in the main workstation row.
-        if (!computer->manualAddress.isNull()) {
-            return computer->manualAddress.toString();
-        }
-        if (!computer->activeAddress.isNull()) {
-            return computer->activeAddress.toString();
-        }
-        if (!computer->localAddress.isNull()) {
-            return computer->localAddress.toString();
-        }
-        if (!computer->remoteAddress.isNull()) {
-            return computer->remoteAddress.toString();
-        }
-        if (!computer->ipv6Address.isNull()) {
-            return computer->ipv6Address.toString();
-        }
-        return QString();
+        return computer->manualAddress.toString();
     default:
         return QVariant();
     }
@@ -145,7 +125,6 @@ QHash<int, QByteArray> ComputerModel::roleNames() const
     names[InSessionRole] = "inSession";
     names[SessionUserRole] = "sessionUser";
     names[PlankHostVersionRole] = "plankHostVersion";
-    names[ManualBookmarkRole] = "manualBookmark";
     names[AddressRole] = "address";
 
     return names;
@@ -341,13 +320,6 @@ void ComputerModel::deleteComputer(int computerIndex)
     endRemoveRows();
 }
 
-void ComputerModel::renameComputer(int computerIndex, QString name)
-{
-    Q_ASSERT(computerIndex < m_Computers.count());
-
-    m_ComputerManager->renameHost(m_Computers[computerIndex], name);
-}
-
 bool ComputerModel::relayWakeEnabled() const
 {
     return PlankClientPolicy().relayWakeEnabled();
@@ -396,9 +368,9 @@ void ComputerModel::requestRelayWake(int computerIndex)
     NvComputer* computer = m_Computers[computerIndex];
     {
         QReadLocker lock(&computer->lock);
-        if (!computer->manualBookmark || computer->manualAddress.isNull()) {
+        if (computer->manualAddress.isNull()) {
             lock.unlock();
-            emit relayWakeFailed(tr("Wake PC requires a manually configured bookmark."));
+            emit relayWakeFailed(tr("Wake PC requires a bookmark with a workstation address."));
             return;
         }
         if (computer->state != NvComputer::CS_OFFLINE) {

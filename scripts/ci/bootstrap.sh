@@ -11,10 +11,6 @@ case $role in
   macos-host|macos-client) target=aarch64-apple-darwin ;;
   *) exit 2 ;;
 esac
-if [[ $role = *-client ]]; then
-  # The Rocky Host needs its sources earlier, before cache verification.
-  git -C "$PLANK_SOURCE_ROOT" submodule update --init --checkout --depth 1 -- apps/client/qmdnsengine/qmdnsengine
-fi
 export CARGO_HOME="$PLANK_CARGO_ROOT" RUSTUP_HOME="$PLANK_RUSTUP_ROOT"
 export PATH="$CARGO_HOME/bin:$PATH"
 dependency_scripts="$PLANK_SOURCE_ROOT/scripts/ci/dependencies"

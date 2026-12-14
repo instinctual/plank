@@ -642,8 +642,7 @@ has populated it. A focused test pass does not make that occupied directory a
 valid package build tree; keep the test result and start packaging with a
 separate new path.
 
-Initialize qmdnsengine from the Client builder's verified canonical copy before the
-first build. The Client, its streaming core and the parent protocol headers must
+The Client, its streaming core and the parent protocol headers must
 come from the same candidate checkout.
 
 ```bash
@@ -652,8 +651,6 @@ client_worktree="$root_worktree/apps/client"
 client_build="$PLANK_WORK_ROOT/client-build-candidate"
 client_artifacts="$PLANK_WORK_ROOT/client-artifacts-candidate"
 ffmpeg_work="$PLANK_CLIENT_FFMPEG_WORK"
-"$root_worktree/scripts/build/init-product-submodules.sh" \
-  "$PLANK_CANONICAL_ROOT" "$root_worktree" apps/client
 test -z "$(git -C "$root_worktree" status --porcelain)"
 
 "$root_worktree/scripts/build/build-client-package-binaries.sh" \
@@ -738,7 +735,6 @@ Remove the clean, registered candidate worktree and its exact build outputs.
 
 ```bash
 root_worktree="$PLANK_WORK_ROOT/root-candidate"
-git -C "$root_worktree" submodule deinit -- apps/client
 git -C "$PLANK_CANONICAL_ROOT" worktree remove --force "$root_worktree"
 git -C "$PLANK_CANONICAL_ROOT" worktree prune
 
@@ -765,7 +761,6 @@ contain only these persistent classes:
 ```text
 $PLANK_CANONICAL_ROOT
 $PLANK_CLIENT_FFMPEG_WORK
-$PLANK_CLIENT_SUBMODULE_CACHE
 $PLANK_RUSTUP_ROOT
 $PLANK_CARGO_ROOT
 ```
@@ -1017,7 +1012,7 @@ by reusing a dirty build tree or narrowing the CUDA architecture list.
 
 Do not treat an RPM as valid merely because `rpmbuild` produced it. The
 packaging script must pass the runtime, manifest, single-configuration-file,
-mDNS-default-off, and Web-UI-absence gates. The binary must not contain the
+and Web-UI-absence gates. The binary must not contain the
 configuration HTTP server, and the RPM must not contain `/web/` assets or the
 legacy `/etc/plank/host.env`. Copy only that gated artifact to
 `artifacts/packages/`.

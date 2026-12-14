@@ -8,12 +8,12 @@
 #include "settings/plankclientpolicy.h"
 
 #include <plank_client_stream.h>
-#include <QtEndian>
 
 #include <QThread>
 #include <QThreadPool>
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QHostAddress>
 #include <QScreen>
 
 #include <utility>
@@ -121,7 +121,7 @@ private:
             QReadLocker lock(&m_Computer->lock);
             sessionToken = m_Computer->sessionToken;
             sessionIdentity = m_Computer->sessionIdentityKey;
-            trustAddress = m_Computer->manualAddress.isNull() ? address : m_Computer->manualAddress;
+            trustAddress = m_Computer->manualAddress;
         }
         NvHTTP http(address, nam);
         http.setTrustAddress(trustAddress);
@@ -155,10 +155,10 @@ private:
         }
 
         // Ensure the machine that responded is the one we intended to contact.
-        // An unresolved manual bookmark binds to the first identity it reaches.
+        // An unresolved bookmark binds to the first identity it reaches.
         if (!m_Computer->acceptsServerUuid(newState.uuid)) {
             QWriteLocker lock(&m_Computer->lock);
-            if (m_Computer->manualBookmark && address == m_Computer->manualAddress) {
+            if (address == m_Computer->manualAddress) {
                 // This is reachability, not trust. Only authenticated sign-in
                 // below may bind a replacement UUID/update its capabilities.
                 m_Computer->state = NvComputer::CS_ONLINE;
@@ -249,7 +249,6 @@ private:
 ComputerManager::ComputerManager(StreamingPreferences* prefs)
     : m_Prefs(prefs),
       m_PollingRef(0),
-      m_MdnsBrowser(nullptr),
       m_NeedsDelayedFlush(false)
 {
     QSettings settings;
@@ -271,10 +270,14 @@ ComputerManager::ComputerManager(StreamingPreferences* prefs)
         hosts = settings.beginReadArray(SER_HOSTS);
     }
 
-    // Inflate our hosts from QSettings
+    // Only saved bookmarks with an explicit destination can be polled.
     for (int i = 0; i < hosts; i++) {
         settings.setArrayIndex(i);
         NvComputer* computer = new NvComputer(settings);
+        if (computer->manualAddress.isNull() || computer->uuid.isEmpty()) {
+            delete computer;
+            continue;
+        }
         m_KnownHosts[computer->uuid] = computer;
         m_LastSerializedHosts[computer->uuid] = *computer;
     }
@@ -321,17 +324,6 @@ ComputerManager::~ComputerManager()
     }
 
     QWriteLocker lock(&m_Lock);
-
-    // Delete machines that haven't been resolved yet
-    while (!m_PendingResolution.isEmpty()) {
-        MdnsPendingComputer* computer = m_PendingResolution.first();
-        delete computer;
-        m_PendingResolution.removeFirst();
-    }
-
-    // Delete the browser to stop discovery
-    delete m_MdnsBrowser;
-    m_MdnsBrowser = nullptr;
 
     // Interrupt polling
     for (ComputerPollingEntry* entry : std::as_const(m_PollEntries)) {
@@ -426,66 +418,12 @@ void ComputerManager::saveHosts()
     m_DelayedFlushCondition.wakeOne();
 }
 
-QHostAddress ComputerManager::getBestGlobalAddressV6(QVector<QHostAddress> &addresses)
-{
-    for (const QHostAddress& address : addresses) {
-        if (address.protocol() == QAbstractSocket::IPv6Protocol) {
-            if (address.isInSubnet(QHostAddress("fe80::"), 10)) {
-                // Link-local
-                continue;
-            }
-
-            if (address.isInSubnet(QHostAddress("fec0::"), 10)) {
-                qInfo() << "Ignoring site-local address:" << address;
-                continue;
-            }
-
-            if (address.isInSubnet(QHostAddress("fc00::"), 7)) {
-                qInfo() << "Ignoring ULA:" << address;
-                continue;
-            }
-
-            if (address.isInSubnet(QHostAddress("2002::"), 16)) {
-                qInfo() << "Ignoring 6to4 address:" << address;
-                continue;
-            }
-
-            if (address.isInSubnet(QHostAddress("2001::"), 32)) {
-                qInfo() << "Ignoring Teredo address:" << address;
-                continue;
-            }
-
-            return address;
-        }
-    }
-
-    return QHostAddress();
-}
-
 void ComputerManager::startPolling()
 {
     QWriteLocker lock(&m_Lock);
 
     if (++m_PollingRef > 1) {
         return;
-    }
-
-    if (m_Prefs->enableMdns) {
-        // Start an MDNS query for GameStream hosts
-        m_MdnsServer.reset(new QMdnsEngine::Server());
-        m_MdnsBrowser = new QMdnsEngine::Browser(m_MdnsServer.data(), "_nvstream._tcp.local.");
-        connect(m_MdnsBrowser, &QMdnsEngine::Browser::serviceAdded,
-                this, [this](const QMdnsEngine::Service& service) {
-            qInfo() << "Discovered mDNS host:" << service.hostname();
-
-            MdnsPendingComputer* pendingComputer = new MdnsPendingComputer(m_MdnsServer, service);
-            connect(pendingComputer, &MdnsPendingComputer::resolvedHost,
-                    this, &ComputerManager::handleMdnsServiceResolved);
-            m_PendingResolution.append(pendingComputer);
-        });
-    }
-    else {
-        qWarning() << "mDNS is disabled by user preference";
     }
 
     // Start polling threads for each known host
@@ -519,48 +457,6 @@ void ComputerManager::startPollingComputer(NvComputer* computer)
         pollingEntry->setActiveThread(thread);
         thread->start();
     }
-}
-
-void ComputerManager::handleMdnsServiceResolved(MdnsPendingComputer* computer,
-                                                QVector<QHostAddress>& addresses)
-{
-    QHostAddress v6Global = getBestGlobalAddressV6(addresses);
-    bool added = false;
-
-    // Add the host using the IPv4 address
-    for (const QHostAddress& address : std::as_const(addresses)) {
-        if (address.protocol() == QAbstractSocket::IPv4Protocol) {
-            // NB: We don't just call addNewHost() here with v6Global because the IPv6
-            // address may not be reachable (if the user hasn't installed the IPv6 helper yet
-            // or if this host lacks outbound IPv6 capability). We want to add IPv6 even if
-            // it's not currently reachable.
-            addNewHost(NvAddress(address, computer->port()),
-                       true, computer->hostname(),
-                       NvAddress(v6Global, computer->port()));
-            added = true;
-            break;
-        }
-    }
-
-    if (!added) {
-        // If we get here, there wasn't an IPv4 address so we'll do it v6-only
-        for (const QHostAddress& address : std::as_const(addresses)) {
-            if (address.protocol() == QAbstractSocket::IPv6Protocol) {
-                // Use a link-local or site-local address for the "local address"
-                if (address.isInSubnet(QHostAddress("fe80::"), 10) ||
-                        address.isInSubnet(QHostAddress("fec0::"), 10) ||
-                        address.isInSubnet(QHostAddress("fc00::"), 7)) {
-                    addNewHost(NvAddress(address, computer->port()),
-                               true, computer->hostname(),
-                               NvAddress(v6Global, computer->port()));
-                    break;
-                }
-            }
-        }
-    }
-
-    m_PendingResolution.removeOne(computer);
-    computer->deleteLater();
 }
 
 void ComputerManager::saveHost(NvComputer *computer)
@@ -647,19 +543,6 @@ void ComputerManager::deleteHost(NvComputer* computer)
     // Punt to a worker thread to avoid stalling the
     // UI while waiting for the polling thread to die
     QThreadPool::globalInstance()->start(new DeferredHostDeletionTask(this, computer));
-}
-
-void ComputerManager::renameHost(NvComputer* computer, QString name)
-{
-    {
-        QWriteLocker lock(&computer->lock);
-
-        computer->name = name;
-        computer->hasCustomName = true;
-    }
-
-    // Notify the UI of the state change
-    handleComputerStateChanged(computer);
 }
 
 void ComputerManager::clientSideAttributeUpdated(NvComputer* computer)
@@ -756,7 +639,7 @@ private:
             {
                 QReadLocker lock(&m_Computer->lock);
                 address = m_Computer->activeAddress;
-                trustAddress = m_Computer->manualAddress.isNull() ? address : m_Computer->manualAddress;
+                trustAddress = m_Computer->manualAddress;
             }
             NvHTTP http(address);
             http.setTrustAddress(trustAddress);
@@ -771,10 +654,11 @@ private:
             NvComputer authenticated(http, http.getServerInfo(NvHTTP::NVLL_NONE));
             {
                 QWriteLocker lock(&m_Computer->lock);
-                if (m_Computer->manualBookmark) m_Computer->serverUuid = authenticated.uuid;
+                if (m_Computer->manualAddress != trustAddress) {
+                    throw GfeHttpResponseException(409, "The bookmark address changed during sign-in. Please try again.");
+                }
+                m_Computer->serverUuid = authenticated.uuid;
             }
-            if (!m_Computer->acceptsServerUuid(authenticated.uuid))
-                throw GfeHttpResponseException(409, "Workstation identity changed. Recreate its bookmark.");
             m_Computer->update(authenticated, address);
             NvOutputTopology topology;
             bool topologySupported;
@@ -955,18 +839,6 @@ void ComputerManager::stopPollingAsync()
     if (--m_PollingRef > 0) {
         return;
     }
-
-    // Delete machines that haven't been resolved yet
-    while (!m_PendingResolution.isEmpty()) {
-        MdnsPendingComputer* computer = m_PendingResolution.first();
-        computer->deleteLater();
-        m_PendingResolution.removeFirst();
-    }
-
-    // Delete the browser and server to stop discovery and refresh polling
-    delete m_MdnsBrowser;
-    m_MdnsBrowser = nullptr;
-    m_MdnsServer.reset();
 
     // Interrupt all threads, but don't wait for them to terminate
     for (ComputerPollingEntry* entry : std::as_const(m_PollEntries)) {
@@ -1156,9 +1028,6 @@ bool ComputerManager::editManualBookmark(NvComputer* computer, QString address,
     bool addressChanged;
     {
         QReadLocker computerLock(&computer->lock);
-        if (!computer->manualBookmark) {
-            return false;
-        }
         addressChanged = computer->manualAddress != manualAddress;
     }
 
@@ -1195,262 +1064,6 @@ bool ComputerManager::editManualBookmark(NvComputer* computer, QString address,
 
     handleComputerStateChanged(computer);
     return true;
-}
-
-class PendingAddTask : public QObject, public QRunnable
-{
-    Q_OBJECT
-
-public:
-    PendingAddTask(ComputerManager* computerManager, QString name, NvAddress address, NvAddress mdnsIpv6Address, bool mdns)
-        : m_ComputerManager(computerManager),
-          m_Name(name),
-          m_Address(address),
-          m_MdnsIpv6Address(mdnsIpv6Address),
-          m_Mdns(mdns),
-          m_AboutToQuit(false)
-    {
-        connect(this, &PendingAddTask::computerAddCompleted,
-                computerManager, &ComputerManager::computerAddCompleted);
-        connect(this, &PendingAddTask::computerStateChanged,
-                computerManager, &ComputerManager::handleComputerStateChanged);
-        connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit,
-                this, &PendingAddTask::handleAboutToQuit);
-    }
-
-signals:
-    void computerAddCompleted(QVariant success);
-
-    void computerStateChanged(NvComputer* computer);
-
-private:
-    void handleAboutToQuit()
-    {
-        m_AboutToQuit = true;
-    }
-
-    QString fetchServerInfo(NvHTTP& http)
-    {
-        QString serverInfo;
-
-        // Do nothing if we're quitting
-        if (m_AboutToQuit) {
-            return QString();
-        }
-
-        try {
-            // There's a race condition between GameStream servers reporting presence over
-            // mDNS and the HTTPS server being ready to respond to our queries. To work
-            // around this issue, we will issue the request again after a few seconds if
-            // we see a ServiceUnavailableError error.
-            try {
-                serverInfo = http.getServerInfo(NvHTTP::NVLL_VERBOSE);
-            } catch (const QtNetworkReplyException& e) {
-                if (e.getError() == QNetworkReply::ServiceUnavailableError) {
-                    qWarning() << "Retrying request in 5 seconds after ServiceUnavailableError";
-                    QThread::sleep(5);
-                    serverInfo = http.getServerInfo(NvHTTP::NVLL_VERBOSE);
-                    qInfo() << "Retry successful";
-                }
-                else {
-                    // Rethrow other errors
-                    throw e;
-                }
-            }
-            return serverInfo;
-        } catch (...) {
-            if (!m_Mdns) {
-                emit computerAddCompleted(false);
-            }
-            return QString();
-        }
-    }
-
-    void run()
-    {
-        NvHTTP http(m_Address);
-
-        if (m_Mdns) {
-            if (m_MdnsIpv6Address.isNull()) {
-                qInfo() << "Processing new PC" << m_Name << "from mDNS with local address" << m_Address.toString();
-            }
-            else {
-                qInfo() << "Processing new PC" << m_Name << "from mDNS with local address" << m_Address.toString()
-                        << "and IPv6 address" << m_MdnsIpv6Address.toString();
-            }
-        }
-        else {
-            qInfo() << "Processing new PC at" << m_Address.toString() << "from user";
-        }
-
-        // Certificate-profile-validated HTTPS discovers the PLANK identity.
-        QString serverInfo = fetchServerInfo(http);
-        if (serverInfo.isEmpty() && !m_MdnsIpv6Address.isNull()) {
-            // Retry using the global IPv6 address if the IPv4 or link-local IPv6 address fails
-            http.setAddress(m_MdnsIpv6Address);
-            serverInfo = fetchServerInfo(http);
-        }
-        if (serverInfo.isEmpty()) {
-            return;
-        }
-
-        // Create the initial host state from discovery data.
-        NvComputer* newComputer = new NvComputer(http, serverInfo);
-
-        if (!newComputer->plankAuthentication) {
-            qWarning() << "Rejecting a host outside the PLANK protocol";
-            delete newComputer;
-            if (!m_Mdns) {
-                emit computerAddCompleted(false);
-            }
-            return;
-        }
-
-        // Reuse only the in-memory PAM bearer token for this host.
-        NvComputer* existingComputer;
-        {
-            QReadLocker lock(&m_ComputerManager->m_Lock);
-            existingComputer = m_ComputerManager->m_KnownHosts.value(newComputer->uuid);
-            if (existingComputer == nullptr) {
-                for (NvComputer* candidate : m_ComputerManager->m_KnownHosts) {
-                    QReadLocker candidateLock(&candidate->lock);
-                    if (candidate->manualBookmark &&
-                            (candidate->serverUuid == newComputer->uuid ||
-                             (!m_Mdns && candidate->manualAddress == m_Address))) {
-                        existingComputer = candidate;
-                        break;
-                    }
-                }
-            }
-            QString token;
-            QByteArray identityKey;
-            if (existingComputer != nullptr) {
-                QReadLocker computerLock(&existingComputer->lock);
-                token = existingComputer->sessionToken;
-                identityKey = existingComputer->sessionIdentityKey;
-                http.setTrustAddress(existingComputer->manualAddress.isNull() ? m_Address : existingComputer->manualAddress);
-            }
-            newComputer->sessionToken = token;
-            newComputer->sessionIdentityKey = identityKey;
-            if (!token.isEmpty()) {
-                newComputer->authorizationState = NvComputer::AS_AUTHORIZED;
-            }
-            http.setPlankSessionToken(token, identityKey);
-        }
-
-        if (!newComputer->sessionToken.isEmpty()) {
-            serverInfo = fetchServerInfo(http);
-            if (serverInfo.isEmpty()) {
-                delete newComputer;
-                return;
-            }
-
-            NvComputer authenticatedComputer(http, serverInfo);
-            newComputer->update(authenticatedComputer);
-        }
-
-        // Update addresses depending on the context
-        if (m_Mdns) {
-            // Only update local address if we actually reached the PC via this address.
-            // If we reached it via the IPv6 address after the local address failed,
-            // don't store the non-working local address.
-            if (http.address() == m_Address) {
-                newComputer->localAddress = m_Address;
-            }
-
-            if (!m_MdnsIpv6Address.isNull()) {
-                Q_ASSERT(QHostAddress(m_MdnsIpv6Address.address()).protocol() == QAbstractSocket::IPv6Protocol);
-                newComputer->ipv6Address = m_MdnsIpv6Address;
-            }
-        }
-        else {
-            newComputer->manualAddress = m_Address;
-        }
-
-        {
-            // Check if this PC already exists using opportunistic read lock
-            m_ComputerManager->m_Lock.lockForRead();
-            NvComputer* existingComputer = m_ComputerManager->m_KnownHosts.value(newComputer->uuid);
-            if (existingComputer == nullptr) {
-                for (NvComputer* candidate : m_ComputerManager->m_KnownHosts) {
-                    QReadLocker candidateLock(&candidate->lock);
-                    if (candidate->manualBookmark &&
-                            (candidate->serverUuid == newComputer->uuid ||
-                             (!m_Mdns && candidate->manualAddress == m_Address))) {
-                        existingComputer = candidate;
-                        break;
-                    }
-                }
-            }
-
-            // If it doesn't already exist, convert to a write lock in preparation for updating.
-            //
-            // NB: ComputerManager's lock protects the host map itself, not the elements inside.
-            // Those are protected by their individual locks. Since we only mutate the map itself
-            // when the PC doesn't exist, we need the lock in write-mode for that case only.
-            if (existingComputer == nullptr) {
-                m_ComputerManager->m_Lock.unlock();
-                m_ComputerManager->m_Lock.lockForWrite();
-
-                // Since we had to unlock to lock for write, someone could have raced and added
-                // this PC before us. We have to check again whether it already exists.
-                existingComputer = m_ComputerManager->m_KnownHosts.value(newComputer->uuid);
-            }
-
-            if (existingComputer != nullptr) {
-                // Fold it into the existing PC
-                bool changed = existingComputer->update(*newComputer);
-                delete newComputer;
-
-                // Drop the lock before notifying
-                m_ComputerManager->m_Lock.unlock();
-
-                // For non-mDNS clients, let them know it succeeded
-                if (!m_Mdns) {
-                    emit computerAddCompleted(true);
-                }
-
-                // Tell our client if something changed
-                if (changed) {
-                    qInfo() << existingComputer->name << "is now at" << existingComputer->activeAddress.toString();
-                    emit computerStateChanged(existingComputer);
-                }
-            }
-            else {
-                // Store this in our active sets
-                m_ComputerManager->m_KnownHosts[newComputer->uuid] = newComputer;
-
-                // Start polling if enabled (write lock required)
-                m_ComputerManager->startPollingComputer(newComputer);
-
-                // Drop the lock before notifying
-                m_ComputerManager->m_Lock.unlock();
-
-                // For non-mDNS clients, let them know it succeeded
-                if (!m_Mdns) {
-                    emit computerAddCompleted(true);
-                }
-
-                // Tell our client about this new PC
-                emit computerStateChanged(newComputer);
-            }
-        }
-    }
-
-    ComputerManager* m_ComputerManager;
-    QString m_Name;
-    NvAddress m_Address;
-    NvAddress m_MdnsIpv6Address;
-    bool m_Mdns;
-    bool m_AboutToQuit;
-};
-
-void ComputerManager::addNewHost(NvAddress address, bool mdns, QString name, NvAddress mdnsIpv6Address)
-{
-    // Punt to a worker thread to avoid stalling the
-    // UI while waiting for serverinfo query to complete
-    PendingAddTask* addTask = new PendingAddTask(this, name, address, mdnsIpv6Address, mdns);
-    QThreadPool::globalInstance()->start(addTask);
 }
 
 #include "computermanager.moc"

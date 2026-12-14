@@ -20,7 +20,6 @@ class ComputerModel : public QAbstractListModel
         InSessionRole,
         SessionUserRole,
         PlankHostVersionRole,
-        ManualBookmarkRole,
         AddressRole
     };
 
@@ -45,7 +44,6 @@ public:
     Q_INVOKABLE void respondToHostTrust(bool accepted);
     ~ComputerModel() override;
 
-    Q_INVOKABLE void renameComputer(int computerIndex, QString name);
 
     Q_INVOKABLE void requestRelayWake(int computerIndex);
     Q_INVOKABLE void clearRelayWake();
