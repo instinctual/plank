@@ -10,7 +10,8 @@ one USB Wacom, keyboard and mouse, with USB Ethernet and LAN connected.
 
 The operator confirmed all three device tabs started immediately in
 build 25. The native text field also summoned the visionOS keyboard.
-Build 26 displays USB typing on the glass with a caret and Clear button.
+The operator verified that build 26 displays USB typing directly on the
+glass and keeps the visionOS keyboard closed.
 The active Keyboard tab owns the temporary US layout text. Leaving the
 tab or app clears it. Mouse shows movement, button presses and scroll
 direction. Tablet shows pressure and pen position inline.
@@ -20,8 +21,7 @@ uses version 2. Tests with synthetic devices verify rapid presses and
 modifiers, device removal, stale connections and the desktop reclaiming
 the tablet. All 35 management and 27 drawing checks passed.
 
-**Remaining hardware checks** · Confirm build 26 keeps the virtual keyboard
-closed while typing. Change tabs mid-press and verify that
+**Remaining hardware checks** · Change tabs mid-press and verify that
 the previous display clears. Start a Vision desktop during the tablet
 preview and verify normal pen, keyboard and mouse input.
 
