@@ -22,7 +22,9 @@ Mac pilot by default. Check all three callers even when a report names one
 device. Put common behavior, reusable SwiftUI views and regression tests in
 `apps/apple-client/shared/`. Keep platform-specific presentation, OS APIs
 and hardware integration in the relevant target. Verify shared changes on
-all three build targets. The Qt desktop Client has a separate implementation.
+all three build targets. All three use VideoToolbox hardware decoding.
+Keep the native Mac pilot separate from the Qt macOS desktop Client.
+For shared desktop UI changes, check both Ubuntu and macOS.
 
 ## Project Structure & Module Organization
 
@@ -60,7 +62,9 @@ online. Status updates must leave the original timer running. Keep errors
 visible until dismissed. Test with a loopback relay and simulated bookmarks.
 
 Linux Host and desktop Client source is tracked directly at `apps/host/linux` and
-`apps/client`. Preserve the old component checkouts and their public refs for
+`apps/client`. Commit product changes and integration updates together here.
+Only external dependencies listed in `.gitmodules` need submodule updates.
+Preserve the old component checkouts and their public refs for
 historical releases and contributor test branches. Start the consolidated revision
 in a fresh worktree when the old submodule working directories are populated.
 Scripts are grouped under `scripts/build`, `scripts/package`, `scripts/test`
@@ -118,7 +122,7 @@ the current checkout.
 
 Selecting Native X11 in a Client bookmark defaults to H.265 NVENC 10-bit
 4:4:4 identity. Linux desktop video encoding is NVENC only. Stored profile IDs remain stable.
-Decoder selection is internal, not a user preference: test exact-format
+The Qt desktop Clients choose a decoder internally. Test exact-format
 hardware decoding first. H.264 may fall back to the FFmpeg software path for the
 same selected bookmark profile; HEVC requires hardware decoding and must fail
 clearly if the exact hardware path cannot initialize. Apply this by codec,
@@ -186,10 +190,10 @@ them on that Mac only within the operator's authorization.
 Beta results require revalidation against the final
 OS release. This work does not change the supported Linux release gates below.
 
-Experimental macOS Client builds use the same authorized dedicated development
-Mac, Apple Silicon, SDK27 or newer and deployment target 26.7. See
-`docs/development/plans/macos-client.plan` and `docs/development/build/macos-client-build-runbook.md`. This is not
-permission to compile Linux packages on the Mac or restore inherited prebuilts.
+Use the hosted `macos-client` job for desktop Mac builds. Use the authorized
+development Mac for installed checks and specifically approved experiments.
+See the [Mac Client runbook](docs/development/build/macos-client-build-runbook.md).
+Do not compile Linux packages on the Mac or restore inherited prebuilts.
 
 Builder and hardware-test roles are deliberately separate:
 
@@ -199,8 +203,8 @@ Actions, not the retained Ubuntu VM. Use `linux-client` for the component,
 sanitizer, compositor, launcher and package-upgrade gates and the resulting DEB.
 There is no separate Qt product or experimental configuration namespace.
 Preserve existing bookmarks, Host trust, administrator policy and log paths.
-The operator authorized merging the macOS Qt/Metal session frontend into main;
-Mac playback and microphone capture use native Core Audio. Keep platform-specific rendering and audio
+The macOS desktop Client uses Qt with Metal presentation and native Core Audio
+for playback and microphone capture. Keep platform-specific rendering and audio
 backends separate while sharing the Qt session controls. Installed Mac session
 acceptance and remaining parity work are still required before release; see
 `docs/development/plans/macos-qt-session.plan`.
@@ -216,17 +220,25 @@ hosted workers failed it with both the accepted baseline and candidate. Keep
 functional/package checks on GitHub and all loss/latency thresholds unchanged;
 see the release runbook's native transport qualification section.
 
-The workflows in `.github/workflows/build.yml` also authorize disposable
-GitHub-hosted builders for the same target OS/toolchain contracts: Rocky 9.7
-container, Ubuntu 26.04 and Apple Silicon macOS/SDK 27. These are compile/package
-workers, never installation or hardware-test targets. Public pull requests
-must not receive signing/deployment credentials or run on internal machines.
-See `docs/development/build/github-builds.md`; local builders remain qualified
-until the hosted replacements pass their clean-build gates.
+Use [GitHub-hosted builds](docs/development/build/github-builds.md) for ordinary
+desktop work. The Rocky Linux 9.7 container builds the Host RPM. Ubuntu 26.04
+builds the Client DEB with Qt 6.10.2 and the pinned private FFmpeg 9.0.3 tree.
+Apple Silicon runners use macOS 27 and SDK 27 or newer. Public pull requests
+must not receive signing or deployment credentials or run on internal machines.
 
-- Build Host binaries and RPMs only on the Linux Host builder (Rocky Linux 9.7).
-- Build Client binaries and DEBs only on the Linux Client builder (Ubuntu
-  26.04), using Qt 6.10.2 and the pinned private FFmpeg 9.0.3 tree.
+Check the Actions runs for the pushed commit before dispatching more builds.
+A `dev-*` desktop push runs focused checks without installers. A regular push
+that changes `packaging/VERSION` selects the full desktop matrix, native Apple
+clients, Relay Setup and Linux relay packages. Signed desktop Mac installers
+require separate dispatches from `main`. A build request alone does not
+authorize deployment, GitHub publication or TestFlight delivery.
+
+Use Python 3.11 or newer for the repository CI tests, which use
+`hashlib.file_digest`. The native Apple build scripts require Python 3.12+.
+Run `python3 scripts/test/check-repository-layout.py` after documentation
+changes. Keep the public README focused on installation and everyday use.
+Put verified builds, checksums and remaining tests in `HANDOFF.md`.
+
 - Install Host candidates and run NVIDIA/display/input hardware qualification
   on the authorized hardware test Host; do not compile release packages there.
 - Install Client candidates and run interactive video/audio/input/Wacom tests

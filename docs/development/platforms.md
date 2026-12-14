@@ -1,26 +1,38 @@
-# Platform boundaries
+# PLANK platforms
 
-| Product | Platform | Source | Package integration |
+All products use the same [PLANK version](../../packaging/VERSION). Apple build
+numbers advance separately. See the [handoff](../../HANDOFF.md) for verified
+packages, delivery status and open hardware checks.
+
+## Desktop
+
+| Product | Platform | Installer | Source |
 | --- | --- | --- | --- |
-| Host | Rocky/RHEL Linux, NVIDIA | `apps/host/linux` | `packaging/host/linux` |
-| Host | macOS 26.7+, Apple Silicon; built with SDK27+ | `apps/host/macos` | One Host PKG for macOS26.7 and macOS27 |
-| Client | Ubuntu Linux | `apps/client` | `packaging/client/linux` |
-| Client | macOS 26.7+, Apple Silicon; built with SDK27+ | `apps/client` | One Client PKG for macOS 26.7 and macOS 27 |
+| Linux Host | Rocky Linux 9.7, x86-64, NVIDIA and X11 | RPM | [Linux Host](../../apps/host/linux/) |
+| Mac Host | Apple Silicon, macOS 26.7 or later | Signed PKG | [Mac Host](../../apps/host/macos/) |
+| Ubuntu Client | Ubuntu 26.04, x86-64, Wayland | DEB | [Qt Client](../../apps/client/) |
+| Mac Client | Apple Silicon, macOS 26.7 or later | Signed PKG | [Qt Client](../../apps/client/) |
 
-PLANK Vision is developed in [apps/apple-client/visionos-native](../../apps/apple-client/visionos-native/).
-It targets visionOS 26 and builds with SDK 27 or newer. The [native workflow](build/apple-native-builds.md)
-also builds the iPad and Mac pilots. Vision headset acceptance and its protected
-TestFlight delivery are tracked separately from desktop installer releases.
+Use [GitHub-hosted builds](build/github-builds.md) for desktop packages.
+Apple Silicon builds use SDK 27 or newer. For each Mac product, test the same
+signed installer on macOS 26.7 and 27. Chris owns the 26.7 session checks.
+Repeat beta OS checks on the final OS. See the [Mac Client runbook](build/macos-client-build-runbook.md)
+and [Linux acceptance criteria](acceptance-criteria.md).
 
-Chris (cnoellert) owns 26.7 Host session qualification. The identical signed Host
-package must also pass installed macOS27 acceptance; hosted tests run on 27.
-macOS qualification is tracked separately from Linux; beta OS results require
-revalidation on the final release. See [acceptance criteria](acceptance-criteria.md)
-and the [Mac Client qualification gates](build/macos-client-build-runbook.md). The common
-Mac Client package still needs final live qualification on both OS versions;
-this minimum-OS policy is not hardware acceptance. Windows Host/Client remain future work. Do not create
-empty platform trees or claim support before implementing and validating them.
+## Native Apple apps and Wacom accessory
 
-Root CMake builds qualification tools and tests, not every product. Linux-only
-hardware dependencies are optional there; product binaries retain their existing
-native build systems. Use [build runbooks](build/) for actual packages.
+| Product | Target | Delivery |
+| --- | --- | --- |
+| [PLANK Vision](../../apps/apple-client/visionos-native/) | visionOS 26+ | TestFlight |
+| [Native Mac pilot](../../apps/apple-client/apple-native/) | Apple Silicon, macOS 26.7+ | Development ZIP |
+| [iPad pilot](../../apps/apple-client/ios-native/) | iPadOS 26+ | Device archive |
+| [PLANK AVP Relay Setup](../../apps/avp-relay/setup/) | Apple Vision Pro | Separate TestFlight app |
+| [Linux tablet relay](../../apps/avp-relay/) | Ubuntu 26.04 AMD64 or Debian 13 ARM64 | DEB for each architecture |
+
+The three native clients share session, input and media code. The standard
+Mac desktop Client uses Qt. Follow the [native build guide](build/apple-native-builds.md)
+for device builds and TestFlight. Hardware support on ARM boards depends
+on the [relay platform and kernel](../../apps/avp-relay/docs/relay-platforms.md).
+
+Root CMake builds qualification tools and tests. Use the [build runbooks](build/)
+for product binaries. Windows has no qualified Host or Client.

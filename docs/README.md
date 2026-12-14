@@ -1,9 +1,12 @@
 # Documentation
 
-- [User documentation](user/): bookmark behavior and product configuration.
+- [Desktop Client guide](user/client-interface.md) covers bookmarks,
+  [Wake PC](user/client-interface.md#wake-an-offline-workstation),
+  sign-in, session controls and performance statistics.
+- [User documentation](user/) covers configuration and troubleshooting.
   [Host bookmark options](user/bookmark-host-options.md) covers independent
   configurations for the same Host and Host-specific display/profile choices.
-  [Ubuntu Client displays](user/client-displays.md) covers per-bookmark fullscreen
+  [Desktop Client displays](user/client-displays.md) covers per-bookmark fullscreen
   monitor selection and spanning.
   [macOS configuration](user/macos-configuration.md) covers Host/Client INI files,
   installation, upgrade preservation and identity separation.
@@ -19,10 +22,12 @@
 - [Desktop cleanup inventory](development/reviews/desktop-cleanup-inventory.md):
   removed components, retained callers and validation boundaries.
 - [Architecture](architecture/): media, input, authentication and lifecycle.
-- [Apple Vision Pro client and TestFlight](development/build/apple-native-builds.md) covers native Apple clients, the relay Setup app and internal TestFlight delivery.
+- [PLANK Vision](../apps/apple-client/visionos-native/README.md) covers headset use.
+  The [native build guide](development/build/apple-native-builds.md) covers Vision,
+  the Mac and iPad pilots, Relay Setup and TestFlight delivery.
 - [AVP relay installation](../apps/avp-relay/docs/complete-relay-installation.md) covers Linux packages and enrolled tablets.
 - [Development](development/): platform matrix, acceptance, build runbooks and plans.
-  [macOS 15 integration review](development/macos15-integration-review.md)
+  The historical [macOS 15 integration review](development/macos15-integration-review.md)
   covers the experimental fork, evidence, regression risks and linked PR plan.
   [macOS 26.7 Host PR review](development/reviews/macos26-host-pr32-review.md)
   records the candidate packaging concern and remaining qualification gates.
@@ -32,8 +37,8 @@
   runner waits, dependency preparation, compilation and session tests.
   [Dependency maintenance](development/dependency-maintenance.md) covers update
   automation, script-pinned inputs and upgrade qualification.
-  [Ubuntu Qt session experiment](development/plans/ubuntu-qt-session.plan)
-  tracks the isolated window/input prototype and its precision gates.
+  The original [Ubuntu Qt session experiment](development/plans/ubuntu-qt-session.plan)
+  documents the early prototype. Qt is now standard on both desktop platforms.
   [Native media forwarding](development/investigations/native-media-forwarding.md)
   investigates preserving webcam and microphone device payloads through transport.
   [Installed media reader](development/investigations/installed-media-reader.md)

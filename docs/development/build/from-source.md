@@ -11,12 +11,13 @@ by PLANK. macOS Qt is downloaded from its pinned official release archives.
 
 | Product | Required build platform | Start here |
 | --- | --- | --- |
-| Linux Host | Rocky/RHEL 9.7, x86-64; GCC Toolset 14, CUDA 13 | [Linux bootstrap](builder-vm-bootstrap.md) |
+| Linux Host | Rocky/RHEL 9.7, x86-64; GCC Toolset 14, CUDA 13.2 Update 2 | [Linux bootstrap](builder-vm-bootstrap.md) |
 | Linux Client | Ubuntu 26.04, x86-64; Qt 6.10.2 | [Linux bootstrap](builder-vm-bootstrap.md) |
 | macOS Host / Client | Apple Silicon builder, macOS 27, Xcode/SDK 27; Host and Client deployment minimum 26.7 | [Host](macos-build-runbook.md), [Client dependencies](macos-client-build-runbook.md) |
 
-For the Apple Vision Pro Client, use [the native build guide](apple-native-builds.md).
-It covers the Vision device and simulator targets from a plain PLANK clone.
+Use the [native build guide](apple-native-builds.md) for Vision, the iPad
+and Mac pilots, and Relay Setup. The [Linux relay guide](../../../apps/avp-relay/README.md)
+covers the matching Wacom accessory. All build from this checkout.
 
 The named internal builders in the operational runbooks identify where project
 releases are qualified. They are not required computer names for a contributor.
@@ -34,7 +35,7 @@ Clone your fork, select its intended commit, and initialize the product you want
 to build. The shared transport sources are already in the parent checkout.
 
 ```bash
-git clone --recurse-submodules=no YOUR_FORK_URL plank
+git clone --no-recurse-submodules YOUR_FORK_URL plank
 cd plank
 git submodule update --init --recursive -- apps/client
 ```

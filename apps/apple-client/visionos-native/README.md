@@ -49,7 +49,7 @@ sign-in. Check the address and ask your administrator to verify the Host.
 Neither identity warning offers Wake PC.
 
 Under **Connection**, enter the address or hostname first. For a hostname
-such as \`edit01.example.org\`, Vision suggests \`edit01\` as the bookmark name.
+such as `edit01.example.org`, Vision suggests `edit01` as the bookmark name.
 You can change it at any time. With an IP address, enter a name yourself.
 Use the separate **Port** field for a nonstandard port. **Displays** previews the
 desktop at the selected proportions. **Video** sets the capture source,
@@ -175,6 +175,16 @@ display timestamps separately when available. **Video** shows the received video
 rate. **Loss** shows the peak incoming video loss before FEC over the last
 ten seconds, using the same calculation as the desktop Client. **RTT** is
 the QUIC round trip. A dash means no measurement is available.
+
+### Mouse speed
+
+Open the sliders button on the session toolbar. **Mouse speed** defaults
+to 100% and ranges from 25% to 150%. Vision remembers one value across
+bookmarks. After closing the controls, move the mouse over the active
+desktop. The setting scales raw mouse movement for both Linux and Mac
+Hosts. It leaves Wacom pen movement, scrolling and the Host’s mouse
+preferences unchanged. If visionOS supplies only pointer positions,
+the slider has no effect.
 
 ## Session window
 

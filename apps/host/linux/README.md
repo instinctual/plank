@@ -5,19 +5,9 @@ and macOS. It is designed for low-latency remote desktop and color-sensitive
 creative applications, including workstations used both at a physical desk and
 remotely.
 
-This directory contains the maintained Linux Host source, derived from
-Sunshine. The [main PLANK repository](https://github.com/instinctual/plank)
-provides its native transport, pinned dependencies, installation integration,
-releases and qualification tests.
-
-**The macOS Host is a separate native implementation in
-[`apps/host/macos/`](https://github.com/instinctual/plank/tree/main/apps/host/macos)
-of this repository.**
-
-The obsolete macOS and Windows backends, Windows tools/dependencies and upstream
-CPack, Flatpak, AppImage and Homebrew packaging have been removed.
-Use the parent repository's explicit RPM manifest;
-`PLANK_PRODUCT_BUILD=OFF` is no longer a supported build mode.
+This directory contains the Linux Host. The [macOS Host](../macos/) has
+its own implementation. Both live in [PLANK](../../../README.md) alongside
+the Clients, shared transport, packaging and tests.
 
 [Downloads](https://github.com/instinctual/plank/releases) ·
 [Documentation](https://github.com/instinctual/plank/blob/main/docs/README.md) ·
@@ -30,11 +20,13 @@ x86-64, with NVIDIA graphics and an X11 desktop**, packaged for the RHEL 9 famil
 Other operating systems, capture stacks and GPU vendors present in inherited
 source are not automatically supported PLANK configurations.
 
-- **Capture.** NvFBC supplies an 8-bit source. Native X11 supplies a 10-bit
-  source on a depth-30 X11 desktop. With the packaged GNOME Shell extension
-  enabled, HEVC NVENC can take completed compositor frames directly from GPU
-  memory. Native X11 uses XShm for software H.264 and when compositor capture
-  is unavailable. [Capture setup and qualification](https://github.com/instinctual/plank/blob/main/docs/hardware/nvidia-595-desktop-capture.md)
+- **Capture.** NvFBC supplies an 8-bit source. On a depth-30 X11 desktop,
+  Native X11 uses completed 10-bit Mutter frames on the GPU when the GNOME
+  extension is available. XShm provides the 10-bit fallback. At a confirmed
+  sign-in screen, a Native X11 session can use NvFBC when the Client supports
+  reporting the actual source. After login, check **Video** on the toolbar
+  to see which desktop source is active.
+  [Capture setup and qualification](../../../docs/hardware/nvidia-595-desktop-capture.md)
 - **Encoding:** NVIDIA NVENC provides H.264 8-bit 4:4:4 and HEVC 8- or 10-bit 4:4:4. Native X11 uses 10-bit HEVC.
 - **Color:** all three profiles preserve full-range RGB identity. NvFBC supplies 8-bit pixels. Native X11 supports a 10-bit desktop source.
 - **Displays:** physical and virtual/headless layouts, supported multi-display
@@ -57,8 +49,10 @@ rather than assuming every NVIDIA GPU or Wacom model behaves identically.
 ## Install and configure
 
 Download the RPM from [PLANK releases](https://github.com/instinctual/plank/releases).
-Install it using `sudo dnf install ./PACKAGE.rpm`, replacing `PACKAGE.rpm` with
-the downloaded filename. Follow the release's Host/Client compatibility notes.
+Use the [Rocky installation instructions](../../../README.md#install-and-connect)
+to keep the workstation’s existing kernel. Reboot after installation or upgrade.
+Starting in 1.6.7, only workstations that forward Tangent Element panels need
+the separately provisioned [USB/IP driver](../../../packaging/README.md#tangent-element-panels).
 
 Administrator configuration is `/etc/plank/host.conf`. The
 [documented Linux template](https://github.com/instinctual/plank/blob/main/packaging/host/linux/config/plank-host.conf)
@@ -88,23 +82,13 @@ retained configuration and state.
 
 ## Building and contributing
 
-Build from the [parent PLANK repository](https://github.com/instinctual/plank),
-where this component is pinned at `apps/host/linux/`. Start with:
+Work from the root of [PLANK](../../../README.md). The Host is tracked
+directly in `apps/host/linux/`. The [source guide](../../../docs/development/build/from-source.md)
+covers external dependencies. Use the [Rocky build procedure](../../../docs/development/build/release-build-runbook.md#host-rpm--linux-host-builder-only)
+for the RPM and hardware checks.
 
-- [Building from source](https://github.com/instinctual/plank/blob/main/docs/development/build/from-source.md).
-- [Linux builder bootstrap](https://github.com/instinctual/plank/blob/main/docs/development/build/builder-vm-bootstrap.md).
-- [Release build runbook](https://github.com/instinctual/plank/blob/main/docs/development/build/release-build-runbook.md).
-
-The parent owns the required dependency patches, native transport build,
-packaging and hardware tests. An upstream Sunshine build or a bare standalone
-CMake invocation is not the complete PLANK package workflow. Do not substitute
-unpatched dependency sources just because they compile.
-
-Linux Host changes belong here; shared protocol, packaging and cross-platform
-changes also need the parent repository. Follow its
-[contributor guide](https://github.com/instinctual/plank/blob/main/CONTRIBUTING.md)
-and coordinate the Host gitlink update. Report PLANK-specific issues to PLANK,
-not the upstream Sunshine maintainers.
+Submit changes here with any matching protocol, packaging and test changes.
+Follow the [contributor guide](../../../CONTRIBUTING.md).
 
 ## Relationship to Sunshine
 

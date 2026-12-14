@@ -1,6 +1,17 @@
 # PLANK Release Build Runbook
 
-For disposable GitHub-hosted workers, see [GitHub-hosted builds](github-builds.md).
+For desktop packages, start with [GitHub-hosted builds](github-builds.md).
+The Linux builder examples below document the toolchain and paths. Use
+GitHub Actions for the Ubuntu Client. Use Python 3.11+ for the local CI suite
+because archive checks use `hashlib.file_digest`. The native Apple build
+scripts require Python 3.12+.
+
+A normal push with a shared version change starts the desktop builds, both
+Linux relay packages, native Apple clients and Relay Setup. Match the
+workflow source SHA before starting another job for the same product.
+The automatic Mac jobs run unsigned checks. Dispatch each signed PKG from
+the same `main` commit. [Native delivery](apple-native-builds.md#testflight)
+and a GitHub release each require a separate request.
 Hosted jobs reuse exact-input dependencies. Linux and unsigned desktop Mac
 builds also use separately validated compiler-output caches. Never reuse build trees, packages or signing
 state. Use the dispatch helper's `--clean-bootstrap` third argument to bypass
@@ -411,9 +422,9 @@ Monitor foreground builds by the original job or process ID.
 
 ## Client DEB — linux-client-builder only
 
-From 1.2.00, Qt is the ordinary Ubuntu Client. The operator requires GitHub-hosted
-builders, not the retained VM. From the clean, pushed source named in
-`HANDOFF.md`, run `bash scripts/ci/dispatch.sh linux-client false`.
+Use the GitHub-hosted `linux-client` job for the Ubuntu Client. If a build
+is still needed for the selected commit, run
+`bash scripts/ci/dispatch.sh linux-client false` from its clean, pushed branch.
 The ordinary job runs component/sanitizer/compositor/launcher gates, compiles
 one complete Client, and packages that exact `plank-client` binary.
 No production package is installed on a builder; the upgrade fixture uses

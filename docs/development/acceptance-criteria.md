@@ -284,8 +284,8 @@ Run, at minimum:
 - repeated authenticate/connect/disconnect and immediate reconnect loops;
 - GDM-to-desktop transition, same-user takeover, Host reboot, Client restart,
   display-server replacement, and temporary network outage;
-- explicit Host-unreachable timeout behavior for both Ask and Disconnect
-  policy;
+- automatic reconnection, manual disconnect during the wait, and the optional
+  automatic-disconnect timeout;
 - a 15-minute changing-content acceptance run for each release candidate; and
 - an eight-hour representative session with moving video, audio, normal input,
   and periodic toolbar interaction.
@@ -297,9 +297,10 @@ than grow without bound. Input and toolbar operations must not wait behind a
 video frame or media backlog.
 
 Unexpected Host loss must leave the Client UI, local cursor, toolbar, and
-disconnect controls responsive. Policy may automatically disconnect or show a
-native Wait/Disconnect prompt after the configured timeout; it must not depend
-on the desktop environment's force-quit dialog.
+disconnect controls responsive. Under the default policy the Client keeps
+waiting and reconnects automatically when the Host returns. **Disconnect**
+must stop the wait. With automatic disconnection enabled, honor the configured
+timeout. Neither path may depend on a desktop force-quit prompt.
 
 ## Packaging and deployment
 
@@ -338,8 +339,9 @@ complete source provenance.
 
 An accepted Linux release has:
 
-1. a clean, pushed root commit and exact pushed Host, Client, common-c,
-   qmdnsengine, and Kymux commits;
+1. a clean, pushed PLANK commit containing both products, the streaming core
+   and Kymux, with exact recursive Git revisions for qmdnsengine and all
+   other external submodules,
 2. reproducible, hash-recorded Host RPM and Client DEB artifacts;
 3. passing repository, Host, Client, protocol, negative-security, package, and
    qualification tests applicable to the candidate;

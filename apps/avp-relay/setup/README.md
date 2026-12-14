@@ -3,9 +3,9 @@
 The [native build and delivery guide](../../../docs/development/build/apple-native-builds.md)
 covers unsigned GitHub builds and TestFlight delivery from PLANK main.
 
-A standalone SwiftUI visionOS app for reviewing tablet-relay onboarding. Also
-builds as a macOS UI preview. No workstation, remote desktop, Qt, SDL, FFmpeg or
-Rust media transport is required. The app is **not** a full PLANK Client.
+Use the PLANK AVP Relay app on Apple Vision Pro to configure a
+[Linux Wacom relay](../README.md). PLANK Vision handles the remote desktop.
+You can close Setup after registration. The Mac build is a UI preview.
 
 On first launch, Setup requests Bluetooth access automatically, then starts
 local network discovery after you answer. You can still find network relays
@@ -23,7 +23,7 @@ The app has four tabs.
 
 - **Select Relay** finds a nearby relay over Bluetooth or the network.
 - **Tablet** pairs and manages tablets. **Test Tablet** is optional.
-  Expand **Tests and Diagnostics** for connection tests and headset authorization.
+  Expand **Tests and Diagnostics** for **Test Relay Connection** and **Check Drawing Access**.
 - **Network** manages USB networking and Wi-Fi after headset authorization.
 - **PLANK** shows the saved Vision registration, drawing preference and
   available routes. Expand **Connection Details** to inspect addresses,
@@ -86,7 +86,7 @@ The app displays the [PLANK version](../../../packaging/VERSION) and
 the Apple build number. Feature builds also show their source branch.
 The same PLANK version appears in the Linux relay and Client packages.
 
-Release 0.5.1 checks the selected relay's authorization and tablet status
+Setup checks the selected relay's authorization and tablet status
 before enabling **Test Tablet**, then rechecks status before opening
 input. A selected paired tablet may be asleep; an attached USB tablet also
 qualifies. A saved headset record alone does not enable readings.
@@ -279,21 +279,19 @@ transfer of administrative control uses an explicit SSH reset. After an identity
 error, the targeted **Forget saved relay** action recovers a reinstalled or
 replaced relay; it does not transfer ownership of an unchanged relay.
 
-Stop readings before using **Check authorization** or **Test Bluetooth
-connection**. Cancel, interruption and backgrounding preserve saved identities;
-returning to the app does not silently retry an operation. No sequence, private
-key or raw tablet report is logged.
+Stop readings before using **Check Drawing Access** or **Test Relay
+Connection**. Canceling, interruption and backgrounding preserve saved
+identities. The app never logs private keys or raw tablet reports.
 
-The upstream TCP/raw-HID workstation relay remains a separate component. The
-Test app no longer includes its address/port controls, TCP client, manual
-five-key flow, or local-network permission request. Shared protocol and
-cryptographic code remain available to that upstream component.
+Both the management and [drawing](../drawing/) services ship in the
+[Linux package](../docs/complete-relay-installation.md). Setup manages
+the tablet. Vision uses the drawing service during a remote session.
 
 ## Build
 
 Use an authorized Apple Silicon builder with Xcode/SDK27+, CMake3.30+ and
 the command-line tools selected for that Xcode. No personal signing IDs are
-checked in. The following builds are unsigned by default:
+checked in. From `apps/avp-relay/`, run the unsigned builds below.
 
 ```sh
 bash scripts/build-avp-relay.sh simulator
@@ -303,7 +301,7 @@ bash scripts/build-avp-relay.sh macos
 
 The script verifies the [shared libsodium archive](../shared/archives/libsodium.json), builds it
 for the selected SDK and caches the verified library/headers by SDK/compiler
-fingerprint under `build/avp-relay/dependencies`. Jobs default to4; override
+fingerprint under `build/avp-relay/dependencies`. Jobs default to 4. Override
 with positive `PLANK_BUILD_JOBS`. CMake/CTest paths may be supplied through
 `CMAKE_COMMAND`/`CTEST_COMMAND`. `PLANK_AVP_RELAY_BUILD_ROOT` relocates all output.
 The macOS build also runs pure Swift state and actual C protocol/crypto tests.
@@ -411,7 +409,7 @@ headset acceptance for physical tablet input, pairing and reconnect.
 - Readings start after pairing, using saved-key authentication and no workstation session.
 - Verify pen position, pressure and tablet buttons after combined enrollment.
 
-See `docs/visionos-tablet-setup.plan` for the subsequent daemon/Bluetooth work.
+See the [relay handoff](../HANDOFF.md) for the remaining device checks.
 
 ## Headless tablet enrollment
 
@@ -422,14 +420,14 @@ the initiating headset and starts Vision registration. An approved
 headset can stop readings and use **Manage tablets** to reconnect, select or
 remove saved tablets. Sleeping tablets remain saved.
 
-Use package revision 14 or later for combined setup. Older relays remain usable
-for saved-key readings but cannot perform the new automatic enrollment.
+Use the [combined Linux package](../docs/complete-relay-installation.md).
 No hardware button or web UI is required; explicit SSH recovery commands are
 in [the tablet enrollment guide](../docs/bluetooth-tablet-pairing.md).
 
 ## Register a drawing relay with PLANK
 
-Tap **Pair** beside your Wacom. Setup prepares drawing access for PLANK Vision
+Select a relay with one USB Wacom or choose **Pair** beside a Bluetooth
+Wacom. Setup prepares drawing access for PLANK Vision
 on this headset. If Vision is closed, tap **Open PLANK Vision** once and leave
 Setup open. Vision verifies the drawing connection and saves the approval.
 Check the **PLANK** tab for **Selected in PLANK Vision**. The two labels here

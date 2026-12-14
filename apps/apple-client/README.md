@@ -43,6 +43,10 @@ hardware decoding, Metal for display and Opus for audio. Network settings
 apply to all bookmarks in that app. Leave automatic MTU on unless you have
 a specific network requirement.
 
+When a Mac is restoring its displays, **Preparing workstation display…**
+appears. The app retries temporary display failures for up to 30 seconds
+using the current sign-in. Choose **Cancel** to stop waiting.
+
 When Password AutoFill fills both empty fields in one update, the desktop
 opens after successful sign-in. If the fields fill separately or you enter
 them yourself, choose **Sign In** or press Return in the password field.

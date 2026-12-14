@@ -37,7 +37,7 @@ already open, the update waits until you disconnect.
 A Bluetooth-only handoff can work without a relay network address.
 
 The **Tablet** tab shows how the Wacom connects to the Linux relay.
-**Tests and Diagnostics** checks Setup's own connection and headset authorization.
+**Tests and Diagnostics** offers **Test Relay Connection** and **Check Drawing Access**.
 The **PLANK** tab shows available drawing connections. During a session the
 Vision **Pen** menu shows which connection actually authenticated.
 

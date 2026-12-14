@@ -10,21 +10,23 @@ macOS distribution signing. No maintainer signing key is needed to compile.
 
 ## Where changes belong
 
-- Product code: `apps/`. The Client is one shared cross-platform tree, not a
-  separate copy for each operating system.
-- Shared protocol and negotiation: `protocol/`. Keep Host and Client changes
-  synchronized and add matching test vectors.
-- Installation and operating-system integration: `packaging/<product>/<os>/`.
-- Reproducible entry points: `scripts/build`, `scripts/package`, `scripts/test`
-  and `scripts/maintenance`. Product-local scripts stay with their product.
-- Tests: `tests/<subsystem>/`; hardware probes: `probes/`.
+- [Qt desktop Client](apps/client/) for Ubuntu and macOS.
+- [Linux Host](apps/host/linux/) and [macOS Host](apps/host/macos/).
+- [Native Apple clients](apps/apple-client/) for Vision, iPad and the Mac pilot.
+  Put common changes and tests in [shared](apps/apple-client/shared/) and
+  check all three targets. Keep device-specific UI in each app.
+- [AVP Relay](apps/avp-relay/) for the Linux tablet accessory, drawing
+  protocol and headset Setup app.
+- [Shared transport and negotiation](protocol/). Keep both ends in sync
+  and add matching test vectors.
+- [Packaging](packaging/), [build and test scripts](scripts/),
+  [integration tests](tests/) and [hardware probes](probes/).
 
-Submit PLANK Vision, desktop Client and Host changes to this repository.
-A single pull request can update a product, the shared protocol and their tests.
-Preserve upstream history, copyright, license notices and each subtree’s existing style.
-Develop PLANK Vision in [apps/apple-client/visionos-native](apps/apple-client/visionos-native/)
-or use the [native build guide](docs/development/build/apple-native-builds.md) for device and
-simulator checks. The [dependency guide](docs/development/dependency-maintenance.md) records source provenance.
+Submit changes to this repository. Include product code, packaging,
+documentation and tests together when they change as a unit. Preserve
+upstream history, copyright, license notices and each subtree’s style.
+See the [native Apple build guide](docs/development/build/apple-native-builds.md)
+and [dependency history](docs/development/dependency-maintenance.md).
 
 ## Platform changes
 

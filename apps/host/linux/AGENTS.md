@@ -1,6 +1,9 @@
-This subtree builds the PLANK Linux Host only. Follow the parent repository's
-AGENTS.md and release build runbook for Rocky Linux qualification and hosted
-package builds. The native macOS Host lives in the parent repository.
+This subtree builds the PLANK Linux Host only. Read the [repository guidelines](../../../AGENTS.md)
+and [handoff](../../../HANDOFF.md) first. The [macOS Host](../macos/),
+[desktop Client](../../client/) and Linux Host are tracked directly in this
+repository. Use the hosted `linux-host` job for Rocky 9.7 RPMs and
+`linux-native10-tests` for focused capture checks. See the
+[release runbook](../../../docs/development/build/release-build-runbook.md).
 
 Prefix build directories with `cmake-build-`.
 

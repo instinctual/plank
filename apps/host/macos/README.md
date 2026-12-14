@@ -2,8 +2,9 @@
 
 This is the native **macOS Host** implementation in the main PLANK repository.
 It provides remote workstation access from PLANK Clients on Ubuntu and macOS.
-It is not the macOS backend of the Sunshine-derived
-[Linux Host](https://github.com/instinctual/plank-host-linux).
+The [Linux Host](../linux/) and [desktop Client](../../client/) are in
+the same repository. [PLANK Vision](../../apple-client/visionos-native/)
+can also connect to a Mac Host.
 
 The Host uses one signed, notarized PKG for **macOS 26.7 or newer on Apple
 Silicon**, built with SDK27 or newer. Newer APIs remain guarded at runtime.
@@ -88,39 +89,20 @@ Contributions follow the parent [contributor guide](../../../CONTRIBUTING.md).
 Preserve the license notices in this source and all linked dependencies;
 see [project licensing](../../../README.md#credits-and-licensing).
 
-## Host display mirroring candidate
+## Display mirroring and reconnects
 
-The administrator can opt into `[general] mirror_host_displays=true` in
-`/etc/plank/host.conf` (default false). Other online Host displays mirror PLANK's
-virtual workspace during a desktop session; physical screens remain visible.
-This does not create independent virtual monitors or follow the Client monitor
-count. The macOS sign-in screen is unchanged. The graphical
-agent snapshots display identities, modes, origins and mirror relationships
-before preparing its owned virtual output. Public Quartz configuration makes
-PLANK the mirror master for the remote session, with `kCGConfigureForAppOnly`;
-no permanent/session display preferences or private display-disable API are used.
-The requested geometry and mirror ownership must read back correctly before
-launch. A failed transaction, revoked preparation, failed launch, normal
-or lost stream, or a successful preparation abandoned for 60 seconds retires
-the lease. Media and input drain before normal restoration. A late teardown
-cannot restore over a newer preparation. Restoration checks mode/mirror/origin
-readback and never writes to an absent or identity-replaced display. Failure
-retires the graphical worker; Quartz app-lifetime settings and the virtual
-output then end with that process. A hot-added display is not absorbed silently.
+A Mac Host presents one virtual desktop. The optional
+`[general] mirror_host_displays=true` setting makes connected physical
+screens show the same workspace during a session. It defaults to off.
+Physical screens stay visible. The login screen keeps its own layout.
 
-SDK27 retains CGVirtualDisplay until process exit. While the worker remains
-idle, PLANK mirrors the restored local main display instead of leaving an
-extra extended workspace. On reconnect only that owned mirror is detached
-before mode preparation. Native WindowServer owns application-window reflow;
-exact per-window positions, fullscreen Spaces, unusual rotation/mirror sets,
-physical hotplug and crash recovery still require the signed candidate trial.
-No logout, AX window enumeration, new permission, screen blanking or permanent
-preference change is part of this implementation.
+After the session ends, the Host restores the previous physical display
+layout. When a local display is restored, the graphical worker exits to
+remove its virtual display. A headless Mac keeps its sole virtual display.
+If restoration stalls for 30 seconds, the service replaces the worker.
+Open Mac applications stay running.
 
-Synthetic coverage: `scripts/test/build-macos-display-layout.sh` executes the
-actual lease with link-time Quartz substitutes. `tests/auth/macos-display-lease.py`
-uses the actual authenticated runtime with the synthetic display provider to
-check normal QUIC disconnect, failed preparation and the production 60-second
-abandoned-prepare deadline.
-Existing native session tests check the post-drain notification and all retained
-teardown cases. These fixtures never qualify physical mirroring or restoration.
+During restoration the Client may show **Preparing workstation display…**.
+It retries temporary display errors using the same sign-in. A replacement
+worker can require another sign-in. See [Mac configuration](../../../docs/user/macos-configuration.md)
+and the [remaining hardware checks](../../../HANDOFF.md#hardware-checks-still-open).

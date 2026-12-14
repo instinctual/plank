@@ -5,14 +5,13 @@ from Ubuntu or macOS. It provides low-latency video, audio and input for creativ
 work and general remote desktop use, with attention to color precision, tablets
 and multi-display workflows.
 
-This directory contains the shared Client source. The
-[main PLANK repository](https://github.com/instinctual/plank) supplies its pinned
-dependencies, native transport, packaging, releases and build instructions.
-PLANK Linux and macOS Hosts use the same Client application.
+Ubuntu and macOS use the same [Qt desktop Client](app/). Either Client can
+connect to a Linux or Mac Host. The [native Mac pilot, iPad pilot and PLANK
+Vision](../apple-client/) share a separate implementation.
 
 [Downloads](https://github.com/instinctual/plank/releases) ·
-[Documentation](https://github.com/instinctual/plank/blob/main/docs/README.md) ·
-[Build from source](https://github.com/instinctual/plank/blob/main/docs/development/build/from-source.md)
+[Desktop Client guide](../../docs/user/client-interface.md) ·
+[Build from source](../../docs/development/build/from-source.md)
 
 ## Platforms
 
@@ -25,47 +24,33 @@ Wayland is the qualified Linux desktop path. One Mac Client package targets
 macOS 26.7 and newer, matching the Host. Both build with SDK 27 or newer
 and use runtime checks when adopting newer APIs.
 
-Starting with 1.2.00, the ordinary Ubuntu `plank-client` package uses Qt-owned
-session windows, input and presentation, with direct PipeWire audio playback.
-It upgrades the existing Client without changing its bookmarks, trust store,
-configuration or log locations. The separate experimental `plank-client-qt`
-package is retired; its test profile is not automatically copied over existing
-PLANK settings. Quit and remove that test package separately if it is installed.
-Main now also uses the shared Qt streaming window and controls on macOS, with
-native Metal presentation. From 1.3.00, playback and microphone capture use
-native Core Audio, and both desktop Clients are built without SDL. This
-integration requires installed session validation before release; pointer
-confinement and Mac webcam capture remain open parity work. See the
-[integration plan](https://github.com/instinctual/plank/blob/main/docs/development/plans/macos-qt-session.plan)
-for scope and acceptance checks.
-
-Other platforms inherited from upstream are not qualified PLANK products.
-See the [platform and acceptance documentation](https://github.com/instinctual/plank/blob/main/docs/development/platforms.md)
-for the supported scope and remaining hardware tests.
+Both platforms share the launcher, bookmarks, streaming controls and
+session recovery. Ubuntu uses PipeWire for audio. macOS uses Metal for
+presentation and Core Audio for playback and microphone capture.
+See the [platform matrix](../../docs/development/platforms.md) for
+qualification requirements.
 
 ## Features
 
-- **Bookmarks:** save a Host address and nickname even while it is offline.
-  Each bookmark has its own display, capture and encoding choices, with bitrate
-  remembered per encoding profile.
-- **Precise video:** H.264 and HEVC decoding for the selected Host profile,
-  including supported 8/10-bit and 4:4:4 paths. Exact-format hardware decoding is
-  required for HEVC; H.264 can use software decoding for the same format.
-- **Presentation:** windowed/fullscreen operation, native-pixel and scaled
-  presentation, and supported multi-display layouts. macOS uses native Metal
-  presentation; Linux has profile-specific GPU presentation paths.
-- **Input:** keyboard shortcuts, absolute mouse positioning, buttons, scrolling
-  and Wacom/pen input. Forwarding capabilities and tablet application behavior
-  depend on both platforms.
-- **Audio and clipboard:** remote desktop sound and bidirectional text clipboard
-  synchronization. Optional microphone forwarding is supported to macOS Hosts.
-- **Session toolbar:** rendered frame rate, incoming bitrate, packet loss and
-  RTT, an interactive encoder-target slider, and window/session controls.
-- **Transport and recovery:** native encrypted QUIC with media error correction,
-  account authentication, Host identity checks, session takeover and reconnect.
+- Save multiple [bookmarks](../../docs/user/bookmark-host-options.md) for
+  one Host. Each remembers its window mode, display choices, capture source,
+  encoding profile and per-profile bitrate.
+- Use [Wake PC](../../docs/user/client-interface.md#wake-an-offline-workstation)
+  on an offline manual bookmark when enabled by your administrator. The
+  confirmation fades after five seconds. Wait for **Online** before signing in.
+- Run fullscreen on [one or two monitors](../../docs/user/client-displays.md)
+  or use a resizable window. Dock the session toolbar at the top or either side.
+  Open **Video** for stream details and **FPS** for live performance statistics.
+- Use the keyboard, mouse or Wacom pen, listen to desktop audio and share
+  text through the clipboard. A compatible Mac Host can also receive your
+  [microphone](../../docs/user/microphone.md).
+- Select individual [Tangent Element panels](../../packaging/README.md#tangent-element-panels)
+  in **USB devices** for Ubuntu Client to Rocky Host sessions.
+- Reconnect automatically after a network interruption or explicitly take
+  over an active session using your workstation account.
 
 Hardware decoding is profile-specific. For example, the qualified Intel Linux
-path can decode HEVC 10-bit 4:4:4 through VA-API/Y410, while H.264 High 10 4:4:4
+path can decode HEVC 10-bit 4:4:4 through VA-API/Y410, while H.264 8-bit 4:4:4
 uses FFmpeg software decoding on that hardware. PLANK does not silently replace
 a requested format with 8-bit or 4:2:0 to obtain hardware acceleration.
 
@@ -102,22 +87,14 @@ and optional data purge are documented in the
 
 ## Building and contributing
 
-Build this component through the
-[parent PLANK checkout](https://github.com/instinctual/plank), where it lives at
-`apps/client/`. Follow the
-[from-source guide](https://github.com/instinctual/plank/blob/main/docs/development/build/from-source.md)
-and [release build runbook](https://github.com/instinctual/plank/blob/main/docs/development/build/release-build-runbook.md).
+Use the [PLANK checkout](../../README.md) and the
+[hosted build guide](../../docs/development/build/github-builds.md). The
+desktop app, [streaming core](streaming-core/), shared transport and
+packaging are tracked in this repository. The Client's external Git
+dependency is qmdnsengine. Commit related changes together in PLANK.
 
-The current application uses Qt 6, native platform audio, a pinned/patched FFmpeg and PLANK's Rust
-transport. The parent repository owns exact dependency versions, platform build
-scripts and package validation. Generic Moonlight build recipes or inherited
-prebuilt dependency bundles are not PLANK's supported build workflow.
-
-Client code changes belong here; shared transport, packaging and cross-product
-changes also need the parent repository. Coordinate the parent Client pin with
-component changes. See the
-[contributor guide](https://github.com/instinctual/plank/blob/main/CONTRIBUTING.md).
-Report PLANK-specific issues to PLANK, not upstream Moonlight.
+Follow the [contributor guide](../../CONTRIBUTING.md) and preserve the
+pinned FFmpeg patches and exact-format decoder checks.
 
 ## Credits and licensing
 

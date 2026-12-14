@@ -1,8 +1,9 @@
 # PLANK
 
-PLANK (Playa Connekt) is an open-source remote desktop for Linux and macOS.
-It’s built for video editing, color grading, and visual effects. Your applications
-and footage stay on the workstation while you work from another computer.
+PLANK (Playa Connekt) is an open-source remote desktop for video editing,
+color grading, and visual effects. Your applications and footage stay on
+your Linux or Mac workstation while you work from another computer or
+an Apple Vision Pro.
 
 [Download PLANK](https://github.com/instinctual/plank/releases) ·
 [Client guide](docs/user/client-interface.md) ·
@@ -10,12 +11,18 @@ and footage stay on the workstation while you work from another computer.
 [Build from source](docs/development/build/from-source.md) ·
 [Contribute](CONTRIBUTING.md)
 
+The guides describe the current code on `main`. For the features and
+installation steps in a published version, see its
+[release notes](https://github.com/instinctual/plank/releases/latest).
+
 ## What you can do
 
 - Sign in to a workstation with no monitor attached or pick up a session you
   left open at the studio.
 - Save different setups for the same workstation. For example, use one
   bookmark for your laptop and another for two monitors at your desk.
+- Wake an offline workstation from its bookmark when your administrator
+  has enabled [Wake PC](docs/user/client-interface.md#wake-an-offline-workstation).
 - Stream up to 10-bit 4:4:4 video on supported hardware to preserve fine
   color detail in text, graphics, and footage.
 - Use a Wacom tablet with pen pressure, listen to desktop audio, and copy
@@ -45,8 +52,8 @@ by default.
      follow the [permission prompts](docs/user/permissions.md).
    - **Linux** — Use the commands below. Reboot the Rocky workstation after
      installing or upgrading the Host.
-3. Open PLANK Client, click **+**, enter the workstation’s address, and give
-   the bookmark a name. Choose **Save bookmark**.
+3. Open PLANK Client, click **+**, enter the workstation’s address, and
+   check the bookmark name. Choose **Save bookmark**.
 4. Click the bookmark and sign in with your workstation username and password.
 
 During a session, pause the pointer at the top center of the window to reveal
@@ -100,9 +107,13 @@ sessions if you add it later.
 
 ## Apple Vision Pro
 
-[PLANK Vision](apps/apple-client/visionos-native/) is in development. It can
-show two virtual displays from a Linux Host side by side in one spatial window.
-The [PLANK AVP Relay](apps/avp-relay/) connects a Wacom tablet to the headset.
+[PLANK Vision](apps/apple-client/visionos-native/) connects to Linux and Mac
+Hosts. It can show two Linux displays side by side in one spatial window.
+The optional [PLANK AVP Relay](apps/avp-relay/) connects a Wacom tablet to
+the headset. Vision and Relay Setup are in testing through TestFlight.
+
+The [native Mac and iPad pilots](apps/apple-client/) share code with Vision.
+For everyday Mac desktop use, install the **PLANK Client** PKG.
 
 ## Credits and licensing
 

@@ -2,9 +2,7 @@
 
 ## Workstations and bookmarks
 
-Choose a workstation row to connect. Its address, Host version and connection status appear beside the bookmark name. An occupied Host can also publish its in-session username. Open the three-dot menu or right-click the row to edit the bookmark. An offline manual bookmark offers **Wake PC** when the administrator has enabled the wake service.
-
-When the relay accepts a wake request, the Client shows a confirmation for five seconds. Wait for the bookmark to show **Online** before connecting. If the request fails, the error stays open until you dismiss it.
+Choose a workstation row to connect. Its address, Host version and connection status appear beside the bookmark name. An occupied Host can also publish its in-session username. Open the three-dot menu or right-click the row to edit the bookmark.
 
 Use the plus button to add a bookmark. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
 
@@ -27,9 +25,32 @@ The fullscreen or initial window dimensions appear above the stream resolution. 
 
 **Match Host** shows the last known physical layout for that bookmark when available. A new bookmark can show the layout after its first authenticated connection. When a Linux Host is configured for virtual displays, **Match Host** stays in its usual position with a gray slashed monitor icon. Hover over it for an explanation. A previously saved Match Host selection opens on **Match Client** in this case. Choose **Save bookmark** to keep the change.
 
+For help choosing a layout, see [Host display and video options](bookmark-host-options.md) and [using one or two local monitors](client-displays.md).
+
+## Wake an offline workstation
+
+If your administrator enabled **Wake PC**, open the three-dot menu on a
+manually saved **Offline** bookmark and choose **Wake PC**.
+
+Starting in 1.7.8, the Ubuntu and Mac desktop Clients show the bookmark name
+while sending the request. The relay’s confirmation fades after five seconds.
+You can close it sooner with **×**. If the workstation responds during those
+five seconds, the message updates. The bookmark keeps checking after the
+message disappears. Wait for **Online** before connecting.
+
+If the request fails, the error stays open until you dismiss it. The PLANK
+Relay wake service is separate from the Wacom tablet relay.
+
 ## Signing in and changing sessions
 
 Use the workstation operating-system account to sign in. A declined sign-in lets you correct the password on the same form. If another PLANK client owns the session, **Take Over** disconnects that client and connects yours. **Cancel** leaves its session running.
+
+In the takeover dialog, Return or Enter activates the highlighted button.
+Use Tab to change the selection or Escape to cancel.
+
+If a Mac Host is still restoring its displays, **Preparing workstation display…**
+appears. PLANK retries with your current sign-in for up to 30 seconds. An
+in-progress request can finish later. Choose **Cancel** to stop waiting.
 
 If the Host presents a different public key, open **Show details** and verify the replacement fingerprint with the workstation administrator. Selecting **Trust Replacement Host** authorizes the new identity for this bookmark address.
 

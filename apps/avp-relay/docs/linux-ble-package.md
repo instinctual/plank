@@ -5,17 +5,12 @@ arm64 for Armbian NanoPi Zero2/R28S. Zero2 uses the operator-selected 6.18.54
 image. See the [platform/kernel matrix](relay-platforms.md); kernels/drivers
 are board-specific, while the ARM relay package is shared.
 
-`plank-avp-relay` installs the relay used by PLANK AVP Relay: discover
-the relay, pair a tablet to authorize the initiating headset automatically, and
-view authenticated position, pressure and button readings. This source candidate
-also packages the separate `plank-tablet-relay` raw-HID drawing daemon; see
-[complete installation](complete-relay-installation.md) for build and migration
-status. Both daemons use the same exclusive tablet capture lease.
-
-Version 0.3.0 adds a newly written TCP adapter to the current managed service.
-It does not import or launch the older TCP/raw-HID implementation. The same
-tablet input, saved relay identity, headset approvals and enrollment rules
-serve both TCP and Bluetooth. Only one setup/readings session owns the core.
+The `plank-avp-relay` package includes two services. The management service
+handles discovery, pairing and preview. The drawing service forwards raw
+tablet reports to Vision. Both share one exclusive tablet capture lease.
+Stop **Test Tablet** before drawing in a desktop session.
+See [installation and upgrades](complete-relay-installation.md) and the
+[USB and wireless setup guide](../README.md).
 
 ## Automatic network discovery
 
