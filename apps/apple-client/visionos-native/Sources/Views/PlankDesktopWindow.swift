@@ -65,7 +65,13 @@ struct PlankDesktopWindow: View {
         let minimum = layout.size(width: PlankWindowSize.widths.lowerBound)
         let maximum = layout.size(width: PlankWindowSize.widths.upperBound)
         return ZStack {
-            if liveID == host.id {
+            if liveID == host.id, let request = client.takeoverRequest {
+                PlankTakeoverPrompt(request: request) {
+                    guard client.takeoverRequest === request else { return }
+                    client.disconnectSession()
+                    if browserOpen { dismissWindow(id: "plank-desktop", value: bookmarkID) }
+                }
+            } else if liveID == host.id {
                 RemoteDesktopView(host: host, client: client, adjustment: $adjustment)
                     .id(host.id)
             } else {

@@ -65,7 +65,7 @@ xcrun --sdk macosx swiftc -swift-version 6 -Onone -parse-as-library \
     "$shared/Audio/PlankAudioFormat.swift" "$shared/Networking/PlankHTTPError.swift" \
     "$shared/Authentication/PlankHostTrust.swift" "$shared/Networking/PlankHTTPClient.swift" "$shared/Session/PlankMacHost.swift" \
     "$shared/Bookmarks/PlankBookmarkStatus.swift" "$shared/Session/PlankSessionRecovery.swift" \
-    "$shared/Session/PlankSessionStartupDeadline.swift" \
+    "$shared/Session/PlankSessionStartupDeadline.swift" "$shared/Session/PlankSessionTakeover.swift" \
     "$shared/Tests/PlankServerInfoTests.swift" \
     -o "$output/server-info"
 python3 "$shared/Tests/run-server-info-checks.py" "$output/server-info"

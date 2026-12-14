@@ -1,9 +1,15 @@
 plank-avp-relay (@VERSION@) experimental; urgency=medium
 
+  * Match the PLANK native client version. Relay behavior is unchanged.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  @DATE@
+
+plank-avp-relay (1.7.13) experimental; urgency=medium
+
   * Support live input previews as users switch device tabs. Hand the
     Wacom over to Vision when a desktop requests it.
 
- -- PLANK contributors <625982+alatteri@users.noreply.github.com>  @DATE@
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Sun, 13 Dec 2026 22:25:47 -0800
 
 plank-avp-relay (1.7.12) experimental; urgency=medium
 
