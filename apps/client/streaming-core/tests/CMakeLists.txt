@@ -30,6 +30,8 @@ add_plank_core_test(plank-native-input-backpressure native-input-backpressure.c)
 add_plank_core_test(plank-queue-ownership queue-ownership.c)
 add_plank_core_test(plank-control-recovery control-recovery.c)
 add_plank_core_test(plank-audio-timestamps audio-timestamps.c)
+add_plank_core_test(plank-desktop-frames desktop-frames.cpp)
+target_compile_features(plank-desktop-frames PRIVATE cxx_std_17)
 
 # GNU/LLVM ELF link wrapping supplies deterministic scheduler boundaries with
 # no production hooks. Static linking is required to wrap worker calls.

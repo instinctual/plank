@@ -73,7 +73,7 @@ int LbqOfferQueueItemTimed(PLINKED_BLOCKING_QUEUE queue, void* data,
     bool waiting = false;
     int result = LBQ_SUCCESS;
     if (replacedData) *replacedData = NULL;
-    LC_ASSERT(!canReplaceTail || replacedData);
+    if (canReplaceTail && !replacedData) return LBQ_INVALID_ARGUMENT;
     entry->flink = NULL;
     entry->data = data;
     pthread_mutex_lock(&queue->mutex);
@@ -121,13 +121,6 @@ int LbqOfferQueueItemTimed(PLINKED_BLOCKING_QUEUE queue, void* data,
 
 int LbqOfferQueueItem(PLINKED_BLOCKING_QUEUE queue, void* data, PLINKED_BLOCKING_QUEUE_ENTRY entry) {
     return LbqOfferQueueItemTimed(queue, data, entry, 0, NULL, NULL);
-}
-
-int LbqOfferQueueItemReplacingTail(PLINKED_BLOCKING_QUEUE queue, void* data,
-                                   PLINKED_BLOCKING_QUEUE_ENTRY entry,
-                                   bool (*canReplaceTail)(const void* tailData), void** replacedData) {
-    LC_ASSERT(canReplaceTail && replacedData);
-    return LbqOfferQueueItemTimed(queue, data, entry, 0, canReplaceTail, replacedData);
 }
 
 static int takeQueueElement(PLINKED_BLOCKING_QUEUE queue, void** data, bool wait,

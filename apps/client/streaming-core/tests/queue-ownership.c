@@ -38,8 +38,9 @@ static void testBoundaries(void) {
     CHECK(LbqPollQueueElementIf(&queue, &out, matchesKind, &motionKind) == LBQ_NO_ELEMENT);
     CHECK(out == &barrier);
     offer(&queue, &first);
-    CHECK(LbqOfferQueueItemReplacingTail(&queue, &second, &second.entry,
-                                       isMotion, &replaced) == LBQ_SUCCESS);
+    CHECK(LbqOfferQueueItemTimed(&queue, &second, &second.entry, 0, isMotion, NULL) == LBQ_INVALID_ARGUMENT);
+    CHECK(queue.head == &first.entry && queue.tail == &first.entry && queue.currentSize == 1);
+    CHECK(LbqOfferQueueItemTimed(&queue, &second, &second.entry, 0, isMotion, &replaced) == LBQ_SUCCESS);
     CHECK(replaced == &first && queue.currentSize == 1);
     CHECK(queue.head == &second.entry && queue.tail == &second.entry);
     CHECK(LbqPollQueueElementIf(&queue, &out, matchesKind, &barrierKind) == LBQ_NO_ELEMENT);
@@ -50,14 +51,12 @@ static void testBoundaries(void) {
 
     offer(&queue, &first);
     offer(&queue, &barrier);
-    CHECK(LbqOfferQueueItemReplacingTail(&queue, &second, &second.entry,
-                                       isMotion, &replaced) == LBQ_BOUND_EXCEEDED);
+    CHECK(LbqOfferQueueItemTimed(&queue, &second, &second.entry, 0, isMotion, &replaced) == LBQ_BOUND_EXCEEDED);
     CHECK(replaced == NULL && queue.currentSize == 2);
     CHECK(LbqPollQueueElementIf(&queue, &out, matchesKind, &motionKind) == LBQ_SUCCESS);
     CHECK(out == &first && queue.head == &barrier.entry && barrier.entry.blink == NULL);
     offer(&queue, &second);
-    CHECK(LbqOfferQueueItemReplacingTail(&queue, &third, &third.entry,
-                                       isMotion, &replaced) == LBQ_SUCCESS);
+    CHECK(LbqOfferQueueItemTimed(&queue, &third, &third.entry, 0, isMotion, &replaced) == LBQ_SUCCESS);
     CHECK(replaced == &second && queue.currentSize == 2);
     CHECK(barrier.entry.flink == &third.entry && third.entry.blink == &barrier.entry);
     CHECK(LbqPollQueueElementIf(&queue, &out, matchesKind, &motionKind) == LBQ_NO_ELEMENT);
@@ -69,8 +68,7 @@ static void testBoundaries(void) {
     CHECK(LbqPollQueueElementIf(&queue, &out, matchesKind, &motionKind) == LBQ_SUCCESS);
     CHECK(out == &third);
     CHECK(LbqPollQueueElementIf(&queue, &out, matchesKind, &motionKind) == LBQ_INTERRUPTED);
-    CHECK(LbqOfferQueueItemReplacingTail(&queue, &first, &first.entry,
-                                       isMotion, &replaced) == LBQ_INTERRUPTED);
+    CHECK(LbqOfferQueueItemTimed(&queue, &first, &first.entry, 0, isMotion, &replaced) == LBQ_INTERRUPTED);
     CHECK(replaced == NULL && LbqDestroyLinkedBlockingQueue(&queue) == NULL);
 
     CHECK(LbqInitializeLinkedBlockingQueue(&queue, 2) == 0);
@@ -95,9 +93,8 @@ static void producer(void *context) {
     CONCURRENT_CASE *test = context;
     while (!atomic_load(&test->inspectStarted)) PltSleepMs(1);
     atomic_store(&test->producerStarted, true);
-    test->result = LbqOfferQueueItemReplacingTail(&test->queue, &test->next,
-                                                 &test->next.entry, isMotion,
-                                                 &test->replaced);
+    test->result = LbqOfferQueueItemTimed(&test->queue, &test->next, &test->next.entry,
+                                         0, isMotion, &test->replaced);
     if (test->replaced != NULL) ((ITEM *)test->replaced)->value = -1;
 }
 
