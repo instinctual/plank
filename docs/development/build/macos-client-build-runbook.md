@@ -14,10 +14,11 @@ an arm64 slice that can load on 26.7. The build runs Mach-O checks on the Mac.
 Qualify the same signed installer in live sessions on macOS 26.7 and 27.
 See the [Qt session plan](../plans/macos-qt-session.plan).
 
-For hosted candidates use [GitHub builds](github-builds.md), including the
-exact-input dependency cache and explicit clean-bootstrap option. The local
-recipe below is for separately authorized/self-managed builders, not a silent
-fallback from a failed hosted run.
+For installable desktop candidates follow
+[Signed Mac candidates](github-builds.md#signed-mac-candidates).
+Use the [GitHub builds](github-builds.md) dependency cache unless a clean
+bootstrap was requested. The local recipe below requires separate authorization
+for a self-managed builder.
 
 Install Xcode/SDK27 and accept its license before bootstrap. Required tools are
 Apple clang/make/git, Python3 with `venv`/pip, curl, tar, patch and CMake. The

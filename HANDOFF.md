@@ -5,9 +5,11 @@ All products on `legacy-modernization` share **1.8.0** from
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
-The protected `macos-signing` and `vision-testflight` environments allow only
-`main`. Maintainers can request signed Mac installers through the Hosted builds
-workflow. [Signing instructions](docs/development/build/github-builds.md#macos-distribution-credentials)
+For installable Mac desktop candidates, sign, notarize, staple and collect
+the requested Host or Client PKG by default. Include both for a full set.
+Use the [temporary signing procedure](docs/development/build/github-builds.md#signed-mac-candidates)
+for reviewed feature branches. Between builds `macos-signing` permits only
+`main`. The `vision-testflight` environment stays restricted to `main`.
 
 ## Build status and next work
 
@@ -35,8 +37,8 @@ before publishing. The 1.7.8 downloads and signed checksums are unchanged.
 
 Branch `legacy-modernization` began at `803b36b998c3f159acfdf1b2950d6b0be5690255`.
 The desktop in-app changelog is updated. The plain-text release history
-stays unchanged until release preparation. No tag, Mac signing, TestFlight
-upload or workstation installation took place.
+stays unchanged until release preparation. No tag, TestFlight upload or
+workstation installation was part of this packaging run.
 
 - The Qt Clients use a single decoder pull path. Input waits for space with a
   deadline. Disconnect wakes a throttled keyframe request. Startup unwinds only
@@ -96,22 +98,30 @@ The candidate and verification directories are
   preceded packaging. The final RPM job ran both normal and sanitized
   capture tests, including display handoff. USB/IP remains optional.
 - [Qt Clients](https://github.com/instinctual/plank/actions/runs/49340016054)
-  used `f394040156a0892fff9b61f9c46d406f0b0a9912`. Only the Linux
-  Host log message changed afterward. The Ubuntu package and unsigned Mac
-  build ran the shared checks against their own linked streaming library.
+  used `f394040156a0892fff9b61f9c46d406f0b0a9912`. The Ubuntu package and
+  unsigned Mac build ran the shared checks against their own linked streaming
+  library.
+- [Signed macOS desktop Client](https://github.com/instinctual/plank/actions/runs/49344304022)
+  used `23fca7c83a44454c9b73a06cac732a11e6f32cc1`. The Client sources
+  match the unsigned check. All five video samples passed. Apple accepted
+  notarization, the stapled ticket validated and Gatekeeper accepted the PKG.
+  The runner removed temporary signing material. The exact branch permission
+  was removed after job admission and the original `main` rule was verified.
+  The downloaded Apple Silicon installer targets macOS 26.7 and newer.
 - [Mac Host](https://github.com/instinctual/plank/actions/runs/49336591058/job/151820433865),
   [native clients 140.1](https://github.com/instinctual/plank/actions/runs/49336400794),
   [Setup 98.1](https://github.com/instinctual/plank/actions/runs/49336406252)
   and [Linux relay packages](https://github.com/instinctual/plank/actions/runs/49336395391)
   used `4db8d80c067ddca2a4565795ed75480dde9aa09d`. The Mac Host job
   passed in the earlier workflow where the original Rocky check failed.
-  Their application sources are unchanged since that commit. All Apple
-  builds were unsigned.
+  Their application sources are unchanged since that commit. This group
+  used unsigned Apple builds. The Mac Host has no signed candidate in this set.
 
 | Candidate | SHA-256 |
 | --- | --- |
 | Rocky Host x86_64 | `82fb292d205f5d2d0e9e7fe74132d2ed3c6dc1994708bffff2eb59ede181a12b` |
 | Ubuntu Client amd64 | `7a5546d5a5a2aa7fe8088523e8ae5c7b9de1e66cafff0fe7dba97cefe8c643f5` |
+| Signed macOS desktop Client arm64 | `69fddd58d1cc094f2fbfe75d9d259b29095f1d7cf5342972e764a2ab3fc55eca` |
 | Native Mac pilot | `bde4a1d8280e694a1d991eb1f444297fbb6cb19a8877bc96c48bab0ea8551b28` |
 | Vision | `730a864d684efc445b2bcdd054282f35d44199d93b3e7afef400c56e07154b45` |
 | iPad | `6a2c3fa0914ea3d9be83fbbe5bfa4fc6ec4d506ebd5f288779894e29a8229bcb` |
@@ -123,7 +133,7 @@ The candidate and verification directories are
 login handoff, all three Linux profiles, live bitrate changes, loss recovery
 and reconnects on a qualified NVIDIA 595 Host and Intel Client. Check both
 macOS Host profiles, audio, mouse, keyboard and real Wacom input. Recheck
-the same signed Client on macOS 26.7 and 27 when available. No end-to-end
+the same signed Client on macOS 26.7 and 27. No end-to-end
 latency, GPU load or frame-rate improvement is established by these tests.
 
 ### Internal TestFlight 1.7.14

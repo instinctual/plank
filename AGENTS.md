@@ -174,7 +174,7 @@ Automatic and standard native builds skip both simulators. Request
 `scope=simulator` for Vision alone or `scope=full` for both simulators
 alongside the device builds. Verify headset behavior on the device.
 
-Dispatch an authorized delivery from the exact pushed `main` commit.
+Dispatch an authorized TestFlight delivery from the exact pushed `main` commit.
 Default to internal-only TestFlight. Enable external eligibility only for
 the requested headset apps (Vision, Relay Setup or both). Confirm the exact
 group, export scope and Apple review state separately. Report availability
@@ -240,9 +240,21 @@ must not receive signing or deployment credentials or run on internal machines.
 Check the Actions runs for the pushed commit before dispatching more builds.
 A `dev-*` desktop push runs focused checks without installers. A regular push
 that changes `packaging/VERSION` selects the full desktop matrix, native Apple
-clients, Relay Setup and Linux relay packages. Signed desktop Mac installers
-require separate dispatches from `main`. A build request alone does not
-authorize deployment, GitHub publication or TestFlight delivery.
+clients, Relay Setup and Linux relay packages. A build request alone does
+not authorize deployment, GitHub publication or TestFlight delivery.
+
+For every requested macOS desktop Host or Client candidate, deliver a
+signed, notarized and stapled PKG by default. Include both Mac products in
+a full candidate set. The operator has authorized the
+[temporary signing procedure](docs/development/build/github-builds.md#signed-mac-candidates)
+for reviewed PLANK candidate branches. Use it without another approval
+prompt. Allow only the exact branch in `macos-signing`, dispatch each
+requested product at the verified pushed SHA, remove the temporary rule
+on job admission or any earlier failure, and verify the original rules.
+Verify and collect each installer in the local candidate catalog.
+Ordinary push, pull request and development checks remain unsigned.
+Build release installers separately from `main`. Native pilots and
+TestFlight follow their own delivery instructions.
 
 Use Python 3.11 or newer for the repository CI tests, which use
 `hashlib.file_digest`. The native Apple build scripts require Python 3.12+.

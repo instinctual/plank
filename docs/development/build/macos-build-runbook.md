@@ -1,7 +1,7 @@
 # macOS development build notes
 
 Status: packaged macOS Host; installed qualification remains version-specific.
-Authorized GitHub-hosted builders are documented in [github-builds.md](github-builds.md).
+For installable Host candidates follow [Signed Mac candidates](github-builds.md#signed-mac-candidates).
 The local sequences below apply only when use of the dedicated development Mac
 is authorized. Linux builder roles are unchanged.
 Hosted builds require Apple Silicon, macOS 27, SDK27 and deployment target26.7.

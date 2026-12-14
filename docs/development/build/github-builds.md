@@ -13,7 +13,8 @@ their own Client and compiled configuration to its consumers.
 Each automatic product can supersede a previous build of that same product
 on that ref. Documentation and policy-only pushes leave pending builds
 running. Each manual dispatch is independent. Use `product=all` for all four
-products with unsigned Mac builds. For signing, select one Mac product.
+products with unsigned Mac builds. For installable Mac candidates, follow
+[Signed Mac candidates](#signed-mac-candidates) for each requested product.
 
 When a small edit takes longer than expected, check the policy log's comparison
 range and product selection first. The job summary lists verified dependency
@@ -250,6 +251,43 @@ VA-API decoding, physical input, audible playback, A/V sync or live performance.
 Do not use the retained Ubuntu VM as a fallback builder. No product is installed
 on the hosted builder; package-upgrade fixtures use disposable synthetic roots.
 
+## Signed Mac candidates
+
+An installable macOS desktop candidate includes a signed, notarized and
+stapled PKG for each requested product. A full candidate set includes both
+the Host and Client. Use the protected GitHub-hosted workflow before merging
+the candidate. Routine push, pull request and development checks stay unsigned.
+
+1. From a clean checkout, confirm the exact local and remote branch SHA,
+   check existing runs and review the source, dependencies and workflow.
+   Use only a trusted, reviewed branch in this repository. Keep the branch
+   at that revision while dispatching. Never grant access to a fork, PR
+   ref, tag or wildcard.
+2. From the maintainer's workstation, record the existing deployment branch
+   rules for `macos-signing`. The standing rule permits `main`. Temporarily
+   add the exact candidate branch and retain the new rule ID for cleanup.
+   Keep environment administration outside Actions and leave
+   `vision-testflight` unchanged.
+3. Run `bash scripts/ci/dispatch.sh macos-client true` for the desktop Client
+   or `bash scripts/ci/dispatch.sh macos-host true` for the Host. For both,
+   dispatch each once at the same SHA. Confirm the workflow run IDs, branch
+   and source SHA. Keep the checkout and branch unchanged until admission.
+4. As soon as each requested `macos-signed` job has started on a runner,
+   remove the rule created for this batch. Use exit and interruption cleanup
+   so a failed dispatch, cancellation or timeout also removes that rule.
+   Verify the original rules are intact and the temporary rule is gone.
+   If access cannot be restored, report the exact branch and rule immediately.
+5. Check the signing job, notarization result, stapled ticket, Gatekeeper
+   assessment and signing cleanup. Download each signed artifact. Match the
+   package manifest, source SHA, branch, version, target OS and SHA-256,
+   then [collect the package](release-build-runbook.md#package-catalog-and-source-layout)
+   under `artifacts/packages/candidates/<version>-<branch>/macos/`. Verify
+   `SHA256SUMS` and record the run, checksum and remaining hardware tests in
+   `HANDOFF.md`.
+
+For release packages, build again from `main`. Installation, publication
+and TestFlight delivery require separate requests.
+
 ## macOS distribution credentials
 
 Ordinary CI intentionally has no Apple credentials. Its unsigned results are
@@ -261,11 +299,10 @@ Do not weaken existing signing/notarization gates to make an unsigned CI job
 produce a release. Credential provisioning and release automation are a
 separate gate.
 
-Maintainers dispatch `build.yml` with `signed=true` for one Mac product at a
-time. The protected `macos-signing` environment allows only `main`. A signed
-build proceeds automatically after explicit dispatch. Review source, workflow
-and dependency changes before dispatch. Public pushes and pull requests run
-unsigned checks.
+Maintainers dispatch `build.yml` with `signed=true` once per Mac product.
+The protected `macos-signing` environment permits `main` between candidate
+builds. [Candidate signing](#signed-mac-candidates) uses a temporary
+exact-branch rule. Public pushes and pull requests run unsigned checks.
 
 Environment secrets (never repository files):
 
@@ -644,10 +681,9 @@ packages keep their exact names, bytes and original metadata. The collector
 rejects conflicting bytes or provenance, including changing an existing
 package's claimed OS floor. Never retarget or relabel signed installers.
 
-The dispatch helper checks the exact pushed source commit. The protected
-`macos-signing` environment currently permits only `main`. Use an unsigned
-build for a candidate branch under this policy. Public push and PR jobs
-receive no signing credentials.
+The dispatch helper checks the exact pushed source commit. Follow
+[Signed Mac candidates](#signed-mac-candidates) for an installable Host
+candidate. Public push and PR jobs receive no signing credentials.
 
 Download with the normal runbook, verify the original checksum and source
 manifest, and collect the installer without changing its identity. Passing
