@@ -164,7 +164,7 @@ extension SetupCoordinator {
         guard state.stopObservation() else { return }
         tabletTest.reset()
         tabletTestConnection = nil
-        message = "Stopping tablet test…"
+        message = "Closing tablet preview…"
         task?.cancel()
         // Keep state.busy until observe/preflight has completed disconnect.
         // Relay selection and Network refresh wait for this reservation to end.
@@ -230,11 +230,14 @@ extension SetupCoordinator {
                         if self.message != message { self.message = message }
                     })
                 try Task.checkCancellation()
-                if self.state.finishObservation(id) { self.message = "Tablet test stopped." }
+                if self.state.finishObservation(id) {
+                    self.tabletTest.reset()
+                    self.message = ""
+                }
             } catch is CancellationError {
                 guard self.state.finishObservation(id) else { return }
                 self.tabletTest.reset()
-                self.message = "Tablet test stopped."
+                self.message = ""
             } catch {
                 guard self.state.operation == id else { return }
                 self.tabletTest.reset()

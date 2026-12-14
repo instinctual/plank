@@ -9,7 +9,13 @@ public enum RelayUSBKind: String, Sendable {
     public var symbol: String { self == .keyboard ? "keyboard" : "computermouse" }
 }
 
+extension RelayUSBStatus {
+    public var supportsLivePreview: Bool { previewVersion == USBPreviewCommand.current }
+}
+
 struct USBPreviewCommand: Encodable {
+    static let current = 2
+    let previewVersion = current
     let version = 1, id = 1, op = "usb-preview"
     let action: String
     let kind: String?
@@ -23,13 +29,13 @@ struct USBPreviewCommand: Encodable {
 }
 
 enum USBPreviewSample: Equatable {
-    case keyboard(held: Set<Int>, taps: Set<Int>)
+    case keyboard([Int])
     case mouse(buttons: Int, pressed: Int, x: Int, y: Int, wheel: Int, horizontal: Int)
 
     static func decode(_ data: Data, for kind: RelayUSBKind) throws -> Self {
         struct Reply: Decodable {
             struct Sample: Decodable {
-                let held, taps, motion: [Int]?
+                let strokes, motion: [Int]?
                 let buttons, pressed: Int?
             }
             let version: Int, id: Int, ok: Bool
@@ -45,14 +51,12 @@ enum USBPreviewSample: Equatable {
         switch kind {
         case .keyboard:
             guard sample.buttons == nil, sample.pressed == nil, sample.motion == nil,
-                  let down = sample.held, let taps = sample.taps,
-                  [down, taps].allSatisfy({ keys in
-                      keys.count <= 120 && Set(keys).count == keys.count &&
-                          keys.allSatisfy { (4...115).contains($0) || (224...231).contains($0) }
-                  }) else { throw RelaySetupError.protocolError }
-            return .keyboard(held: Set(down), taps: Set(taps))
+                  let strokes = sample.strokes, strokes.count <= 128,
+                  strokes.allSatisfy({ (4...115).contains($0) || (260...371).contains($0) })
+            else { throw RelaySetupError.protocolError }
+            return .keyboard(strokes)
         case .mouse:
-            guard sample.held == nil, sample.taps == nil, let buttons = sample.buttons,
+            guard sample.strokes == nil, let buttons = sample.buttons,
                   let pressed = sample.pressed, (0...7).contains(buttons), (0...7).contains(pressed),
                   let motion = sample.motion, motion.count == 4,
                   motion.allSatisfy({ Int16(exactly: $0) != nil }) else { throw RelaySetupError.protocolError }
@@ -62,11 +66,67 @@ enum USBPreviewSample: Equatable {
     }
 }
 
-/// Only currently held keys and a brief flash for a quick tap. No text field,
-/// key history, clipboard, persistent state or logging of any input values.
+/// The visible field owns the text. The relay only supplies USB positions
+/// with Shift (bit 8) for the current poll. Never execute system shortcuts.
+public struct RelayTypingField {
+    public static let limit = 256
+    public private(set) var text = ""
+    private var capsLock = false
+
+    public init() {}
+
+    public mutating func replaceText(_ value: String) {
+        text = String(value.prefix(Self.limit))
+    }
+
+    public mutating func type(_ strokes: [Int], at selection: Range<Int>) -> Int {
+        var characters = Array(text)
+        var start = min(characters.count, max(0, selection.lowerBound))
+        var end = min(characters.count, max(start, selection.upperBound))
+        for stroke in strokes {
+            let usage = stroke & 255
+            switch usage {
+            case 57: capsLock.toggle(); continue
+            case 42: // Backspace
+                if start == end { start = max(0, start - 1) }
+                characters.removeSubrange(start..<end)
+            case 76: // Forward delete
+                if start == end { end = min(characters.count, end + 1) }
+                characters.removeSubrange(start..<end)
+            case 80: start = start == end ? max(0, start - 1) : start
+            case 79: start = start == end ? min(characters.count, end + 1) : end
+            case 74: start = 0
+            case 77: start = characters.count
+            default:
+                guard let character = character(usage, shifted: stroke & 256 != 0),
+                      characters.count - (end - start) < Self.limit else { continue }
+                characters.replaceSubrange(start..<end, with: [character])
+                start += 1
+            }
+            end = start
+        }
+        text = String(characters)
+        return start
+    }
+
+    private func character(_ usage: Int, shifted: Bool) -> Character? {
+        switch usage {
+        case 4...29: Character(UnicodeScalar(usage + (shifted != capsLock ? 61 : 93))!)
+        case 30...39: Array(shifted ? "!@#$%^&*()" : "1234567890")[usage - 30]
+        case 40, 88: "\n"
+        case 44: " "
+        case 45...56: Array(shifted ? "_+{}|~:\"~<>?" : "-=[]\\#;'`,./")[usage - 45]
+        case 84...87: Array("/*-+")[usage - 84]
+        case 89...98: Array("1234567890")[usage - 89]
+        case 99: "."
+        case 100: shifted ? "|" : "\\"
+        case 103: "="
+        default: nil
+        }
+    }
+}
+
 public struct USBTestDisplay: Equatable, Sendable {
-    public fileprivate(set) var keys = Set<Int>()
-    public fileprivate(set) var chord: [Int] = []
     public fileprivate(set) var buttons = 0
     public fileprivate(set) var x = 0.5
     public fileprivate(set) var y = 0.5
@@ -79,54 +139,48 @@ public final class RelayUSBTestReadings: ObservableObject {
     @Published public private(set) var display = USBTestDisplay()
     @Published public private(set) var live = false
     private var flashes = [Int: TimeInterval]()
-    private var chordUntil: TimeInterval = 0
+    public let typing = PassthroughSubject<[Int], Never>()
+    private var wheelUntil: TimeInterval = 0
+    private var horizontalUntil: TimeInterval = 0
 
     func clear() {
         display = USBTestDisplay()
         live = false
         flashes.removeAll()
-        chordUntil = 0
+        wheelUntil = 0
+        horizontalUntil = 0
     }
 
     func accept(_ sample: USBPreviewSample, now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         var next = display
         if !flashes.isEmpty { flashes = flashes.filter { $0.value > now } }
         switch sample {
-        case let .keyboard(held, taps):
-            for key in taps { flashes[key] = now + 0.16 }
-            next.keys = held.union(flashes.keys)
-            if !taps.isEmpty {
-                next.chord = held.union(taps).sorted { ($0 < 224 ? 1 : 0, $0) < ($1 < 224 ? 1 : 0, $1) }
-                chordUntil = now + 0.75
-            } else if now >= chordUntil {
-                next.chord = held.sorted()
-            }
+        case let .keyboard(strokes):
+            if !strokes.isEmpty { typing.send(strokes) }
         case let .mouse(buttons, pressed, dx, dy, wheel, horizontal):
             for bit in [1,2,4] where pressed & bit != 0 { flashes[bit] = now + 0.14 }
             next.buttons = flashes.keys.reduce(buttons, |)
             next.x = min(1, max(0, next.x + Double(dx) / 540))
             next.y = min(1, max(0, next.y + Double(dy) / 300))
-            next.wheel += wheel
-            next.horizontal += horizontal
+            if wheel != 0 {
+                next.wheel = wheel.signum()
+                wheelUntil = now + 0.18
+            } else if now >= wheelUntil { next.wheel = 0 }
+            if horizontal != 0 {
+                next.horizontal = horizontal.signum()
+                horizontalUntil = now + 0.18
+            } else if now >= horizontalUntil { next.horizontal = 0 }
         }
         if display != next { display = next }
         if !live { live = true }
     }
 
-    public func center() {
-        var next = display
-        next.x = 0.5
-        next.y = 0.5
-        next.wheel = 0
-        next.horizontal = 0
-        display = next
-    }
 }
 
 extension SetupCoordinator {
     public func startUSBTest(_ kind: RelayUSBKind, device: RelayUSBDevice) {
         guard canUseUSBInput, let address = state.address, device.kind == kind.rawValue,
-              usbStatus?.previewVersion == 1, !device.active,
+              usbStatus?.supportsLivePreview == true, !device.active,
               let sameKind = usbStatus?.devices?.filter({ $0.kind == kind.rawValue }),
               sameKind.count == 1, sameKind.first?.id == device.id,
               let id = state.beginCheck() else { return }
@@ -151,12 +205,11 @@ extension SetupCoordinator {
                 let key = try self.keys.clientKey()
                 let start = try JSONEncoder().encode(USBPreviewCommand(starting: device))
                 let read = try JSONEncoder().encode(USBPreviewCommand())
-                let deadline = ContinuousClock.now + .seconds(60)
                 // Keep one pinned, encrypted management connection. A read
                 // cannot start a new test or move the test to another relay.
                 try await self.client.withManagementSession {
                     var request = start
-                    while ContinuousClock.now < deadline {
+                    while !Task.isCancelled {
                         try Task.checkCancellation()
                         let tick = ContinuousClock.now
                         let replies = try await self.client.managementRequests(address: address,
@@ -169,7 +222,6 @@ extension SetupCoordinator {
                         try await Task.sleep(until: tick + .milliseconds(25), clock: .continuous)
                     }
                 }
-                self.usbMessage = "Test finished. Start again to keep testing."
             } catch is CancellationError {
                 // The management connection closes before the reservation clears.
             } catch {
@@ -184,53 +236,4 @@ extension SetupCoordinator {
         usbTest.clear()
         task?.cancel()
     }
-}
-
-public enum USBKeyLabel {
-    private static let named: [Int: String] = [
-        40: "Return", 41: "Esc", 42: "Backspace", 43: "Tab", 44: "Space",
-        45: "−", 46: "=", 47: "[", 48: "]", 49: "\\", 50: "#", 51: ";", 52: "'", 53: "`",
-        54: ",", 55: ".", 56: "/", 57: "Caps Lock", 70: "Print Screen", 71: "Scroll Lock",
-        72: "Pause", 73: "Insert", 74: "Home", 75: "Page Up", 76: "Delete", 77: "End",
-        78: "Page Down", 79: "→", 80: "←", 81: "↓", 82: "↑", 83: "Num Lock",
-        84: "Keypad /", 85: "Keypad ×", 86: "Keypad −", 87: "Keypad +", 88: "Keypad Enter",
-        99: "Keypad .", 100: "ISO \\", 101: "Menu", 102: "Power", 103: "Keypad =",
-        224: "Left Ctrl", 225: "Left Shift", 226: "Left Alt", 227: "Left Super",
-        228: "Right Ctrl", 229: "Right Shift", 230: "Right Alt", 231: "Right Super"
-    ]
-
-    public static func name(_ usage: Int) -> String {
-        switch usage {
-        case 4...29: String(UnicodeScalar(usage + 61)!)
-        case 30...39: String((usage - 29) % 10)
-        case 58...69: "F\(usage - 57)"
-        case 89...98: "Keypad \((usage - 88) % 10)"
-        case 104...115: "F\(usage - 91)"
-        default: named[usage] ?? "Key \(usage)"
-        }
-    }
-
-    public static func keycap(_ usage: Int) -> String {
-        switch usage {
-        case 40: "↵"
-        case 42: "⌫"
-        case 57: "Caps"
-        case 224, 228: "Ctrl"
-        case 225, 229: "Shift"
-        case 226, 230: "Alt"
-        case 227, 231: "⌘"
-        default: name(usage)
-        }
-    }
-}
-
-extension USBTestDisplay {
-    private func scrollLabel(_ ticks: Int, positive: String, negative: String) -> String {
-        guard ticks != 0 else { return "0" }
-        let distance = (Double(abs(ticks)) / 120).formatted(.number.precision(.fractionLength(0...2)))
-        return (ticks > 0 ? positive : negative) + " " + distance
-    }
-
-    public var wheelLabel: String { scrollLabel(wheel, positive: "↑", negative: "↓") }
-    public var horizontalLabel: String { scrollLabel(horizontal, positive: "→", negative: "←") }
 }

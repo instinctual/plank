@@ -35,7 +35,7 @@ class InputTests(unittest.TestCase):
                                                     drawing_only=draw))['ok'])
         self.assertEqual(self.usb.clients, set())
         data = json.dumps(self.cmd).encode()
-        self.assertTrue(json.loads(core.request(data, 'setup', True))['ok'])
+        self.assertEqual(json.loads(core.request(data, 'setup', True))['previewVersion'], 2)
         self.assertEqual(USBDevices(self.temp.name).clients, {PEER})
         self.assertFalse(json.loads(core.request(data[:-1]+b',"id":2}', 'setup', True))['ok'])
         with self.assertRaises(ValueError):
@@ -90,7 +90,7 @@ class InputTests(unittest.TestCase):
         self.addCleanup(os.close, writer)
         self.addCleanup(self.usb.close)
         self.usb.scan = lambda: {TOKEN: (kind, 'Synthetic', '1-1', '', '')}
-        self.base = dict(op='usb-preview', version=1, id=1)
+        self.base = dict(op='usb-preview', version=1, previewVersion=2, id=1)
         with patch('avp_relay.usb_input.open_device', return_value=reader):
             reply = self.usb.preview_request(dict(self.base, action='start', device=TOKEN, kind=kind), 'setup')
         self.assertEqual(reply['kind'], kind)
@@ -101,14 +101,15 @@ class InputTests(unittest.TestCase):
 
     def test_live_keyboard_snapshot_is_ephemeral_and_owner_bound(self):
         reader, writer = self.open_preview()
-        for code, value in [(42,1), (30,1), (30,2), (30,0)]:
+        for code, value in [(42,1), (30,1), (30,2), (30,0), (42,0), (48,1), (48,0), (48,1), (48,0), (14,1)]:
             os.write(writer, EVENT.pack(0,0,1,code,value))
         with self.assertRaises(ValueError):
             self.sample('second connection')
-        self.assertEqual(self.sample(), dict(held=[225], taps=[4,225]))
-        self.assertEqual(self.sample(), dict(held=[225], taps=[]))
-        os.write(writer, EVENT.pack(0,0,1,42,0))
-        self.assertEqual(self.sample(), dict(held=[], taps=[]))
+        self.assertEqual(self.sample(), dict(strokes=[260, 5, 5, 42]))
+        self.assertEqual(self.sample(), dict(strokes=[]))
+        for code, value in [(29,1), (46,1), (46,0), (29,0)]:
+            os.write(writer, EVENT.pack(0,0,1,code,value))
+        self.assertEqual(self.sample(), dict(strokes=[]))
         self.usb.preview_request(dict(self.base, action='stop'), 'setup')
         self.assertIsNone(self.usb.preview)
         with self.assertRaises(OSError):
@@ -128,22 +129,40 @@ class InputTests(unittest.TestCase):
             self.sample()
         self.assertIsNone(self.usb.preview)
 
-    def test_preview_stops_on_idle_and_absolute_deadlines(self):
-        for absolute in (False, True):
+    def test_preview_requires_continuous_foreground_reads(self):
+        with patch('avp_relay.usb_input.time.monotonic') as clock:
+            clock.return_value = 100
             reader, _ = self.open_preview()
-            if absolute:
-                self.usb.preview.until = 0
-            else:
-                self.usb.preview.deadline = 0
+            for second in range(101, 165):
+                clock.return_value = second
+                self.assertEqual(self.sample(), dict(strokes=[]))
+            clock.return_value = 166
             self.usb.expire_preview()
             self.assertIsNone(self.usb.preview)
             with self.assertRaises(OSError):
                 os.fstat(reader)
 
+    def test_tablet_only_route_yields_preview_without_opening_usb_devices(self):
+        self.usb.running.set()
+        left, right = socket.socketpair(type=socket.SOCK_SEQPACKET)
+        with left, right, patch('avp_relay.usb_input.open_device') as acquire:
+            worker = threading.Thread(target=self.usb._serve, args=(left, 1, PEER), daemon=True)
+            worker.start()
+            try:
+                self.assertTrue(self.usb.drawing_tablet.wait(timeout=1))
+                with self.assertRaises(BlockingIOError):
+                    right.recv(10, socket.MSG_DONTWAIT)
+                acquire.assert_not_called()
+            finally:
+                right.shutdown(socket.SHUT_RDWR)
+                worker.join(timeout=1)
+                self.usb.close()
+            self.assertFalse(self.usb.drawing_tablet.is_set())
+
     def test_preview_invalid_device_and_desktop_ownership(self):
-        cmd = dict(op='usb-preview', version=1, id=1, action='start', device=TOKEN, kind='keyboard')
+        cmd = dict(op='usb-preview', version=1, previewVersion=2, id=1, action='start', device=TOKEN, kind='keyboard')
         with patch('avp_relay.usb_input.open_device') as acquire:
-            for change in [dict(kind='tablet'), dict(id=True), dict(version=2), dict(device='b'*64),
+            for change in [dict(kind='tablet'), dict(id=True), dict(version=2), dict(previewVersion=1), dict(device='b'*64),
                            dict(kind=['mouse']), dict(other=True)]:
                 with self.assertRaises(ValueError):
                     self.usb.preview_request(dict(cmd, **change), 'setup')

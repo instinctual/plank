@@ -42,7 +42,7 @@ private extension PlankTabletAvailability {
     var guidance: String {
         switch self {
         case .sleeping: "Your tablet is paired but offline. Turn it on or wake it. Sign-in will open automatically."
-        case .busy: "Stop Test Tablet or disconnect the other drawing session. PLANK will keep checking."
+        case .busy: "Leave the Tablet tab in Relay Setup or disconnect the other drawing session. PLANK will keep checking."
         case .unreachable: "Check that the relay is on and within reach. PLANK will keep trying."
         case .noTablet: "Connect a USB tablet or select a paired tablet in Relay Setup. PLANK will keep checking."
         default: "Sign-in will open automatically when the tablet connects."

@@ -278,7 +278,7 @@ class NetworkTests(unittest.TestCase):
         self.approve()
         token = 'f'*64
         self.core.usb.scan = lambda: {token: ('keyboard', 'Test keyboard', '1-1', '', '')}
-        cmd = dict(action='start', kind='keyboard', device=token, id=1)
+        cmd = dict(action='start', kind='keyboard', device=token, id=1, previewVersion=2)
         with patch('avp_relay.usb_input.open_device') as acquire:
             sock, client, connected = self.connect(private=bytes(range(2,34)))
             self.assertTrue(connected)
@@ -292,10 +292,10 @@ class NetworkTests(unittest.TestCase):
             self.addCleanup(os.close, writer)
             acquire.return_value = reader
             self.assertEqual(self.request(sock, client, 'usb-preview', **cmd)['sample'],
-                             dict(held=[], taps=[]))
-            os.write(writer, EVENT.pack(0,0,1,42,1))
-            self.assertEqual(self.request(sock, client, 'usb-preview', action='read', id=1)['sample'],
-                             dict(held=[225], taps=[225]))
+                             dict(strokes=[]))
+            os.write(writer, EVENT.pack(0,0,1,42,1) + EVENT.pack(0,0,1,30,1))
+            self.assertEqual(self.request(sock, client, 'usb-preview', action='read', id=1, previewVersion=2)['sample'],
+                             dict(strokes=[260]))
             self.assertNotIn('sample', self.request(sock, client))
             sock.close()
             self.pump()
@@ -304,7 +304,24 @@ class NetworkTests(unittest.TestCase):
                 os.fstat(reader)
             sock, client, connected = self.connect()
             self.assertTrue(connected)
-            self.assertFalse(self.request(sock, client, 'usb-preview', action='read', id=1)['ok'])
+            self.assertFalse(self.request(sock, client, 'usb-preview', action='read', id=1, previewVersion=2)['ok'])
+
+    def test_authenticated_desktop_takes_tablet_from_live_preview(self):
+        self.approve()
+        sock, client, connected = self.connect()
+        self.assertTrue(connected)
+        self.assertTrue(self.request(sock, client)['headsetAuthorized'])
+        self.send(sock, client, 13, b'\x01')
+        for _ in range(5):
+            self.feed(sock, client, self.read(sock))
+            if self.core.native.observing:
+                break
+        self.assertTrue(self.core.native.observing)
+        self.core.usb.drawing_tablet.set()
+        self.pump()
+        self.assertIsNone(self.core.owner)
+        self.assertFalse(self.core.native.observing)
+        sock.close()
 
     def test_authorized_noise_management_and_input(self):
         self.approve()

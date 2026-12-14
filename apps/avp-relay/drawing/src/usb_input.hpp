@@ -18,7 +18,8 @@ public:
     ~PltrUsbInput() { disconnect(); }
     void select(std::uint8_t mask) {
         disconnect();
-        wanted_ = mask & (PLTR_DEVICE_KEYBOARD | PLTR_DEVICE_MOUSE);
+        // Include the Wacom route so Setup can yield its preview lease.
+        wanted_ = mask & (PLTR_DEVICE_WACOM | PLTR_DEVICE_KEYBOARD | PLTR_DEVICE_MOUSE);
         retry_ = {};
     }
     int fd() const { return fd_; }
@@ -50,7 +51,12 @@ public:
         if (fd_ < 0) return false;
         auto n = recv(fd_, data, sizeof(data), MSG_DONTWAIT | MSG_TRUNC);
         if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)) return false;
-        if (n != sizeof(data) || (data[0] && !(wanted_ & data[0]))) {
+        // A tablet-only route is a lease notification, never a USB stream.
+        if (!(wanted_ & (PLTR_DEVICE_KEYBOARD | PLTR_DEVICE_MOUSE))) {
+            disconnect();
+            return false;
+        }
+        if (n != sizeof(data) || (data[0] && !(wanted_ & data[0] & (PLTR_DEVICE_KEYBOARD | PLTR_DEVICE_MOUSE)))) {
             disconnect();
             std::memset(data, 0, sizeof(data));
         }

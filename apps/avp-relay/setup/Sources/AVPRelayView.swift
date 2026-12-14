@@ -10,12 +10,34 @@ struct AVPRelayView: View {
     @State private var selectedTab = "relay"
     @State private var editingWifi = false
     @State private var forgettingRelay = false
-    @State private var testingTablet = false
+    @Environment(\.appearsActive) private var windowActive
+    @State private var diagnosticsOpen = false
+    @State private var manageAfterPreview = false
+    @State private var tabletAttempted = false
     @State private var launchFailed = false
     @State private var resetRegistration = false
 
     init(setup: SetupCoordinator = SetupCoordinator()) {
         _setup = StateObject(wrappedValue: setup)
+    }
+
+    private var activeTab: String? {
+        scenePhase == .active && windowActive && !forgettingRelay ? selectedTab : nil
+    }
+
+    private var previewTablet: Bool {
+        activeTab == "tablet" && !diagnosticsOpen && !manageAfterPreview &&
+            setup.state.step == .complete && setup.automaticRegistration == nil &&
+            setup.visionSetup != .preparing
+    }
+
+    private var syncDevices: Bool {
+        setup.canUseUSBInput && setup.usbStatus == nil && setup.usbMessage.isEmpty
+    }
+
+    private var startTablet: Bool {
+        previewTablet && !tabletAttempted && !syncDevices && setup.state.canObserve &&
+            setup.tabletStatus?.captureBusy != true
     }
 
     var body: some View {
@@ -38,7 +60,7 @@ struct AVPRelayView: View {
                               LabeledContent("Selected relay", value: address.description)
                           }
                           if setup.state.activity == .observing || setup.state.activity == .stoppingObservation {
-                              ProgressView("Stopping tablet test…")
+                              ProgressView("Closing tablet preview…")
                           } else if setup.state.busy {
                               Text("Stop the current operation before selecting another relay.")
                               Button("Stop current operation") { setup.cancel() }
@@ -78,10 +100,12 @@ struct AVPRelayView: View {
               }
               }.disabled(setup.state.address == nil)
               Tab("Keyboard", systemImage: "keyboard", value: "keyboard") {
-                  USBInputTestView(setup: setup, kind: .keyboard, readings: setup.usbTest)
+                  USBInputTestView(setup: setup, kind: .keyboard, readings: setup.usbTest,
+                                   selected: activeTab == "keyboard")
               }.disabled(setup.state.address == nil)
               Tab("Mouse", systemImage: "computermouse", value: "mouse") {
-                  USBInputTestView(setup: setup, kind: .mouse, readings: setup.usbTest)
+                  USBInputTestView(setup: setup, kind: .mouse, readings: setup.usbTest,
+                                   selected: activeTab == "mouse")
               }.disabled(setup.state.address == nil)
               Tab("Network", systemImage: "network", value: "network") {
               ScrollView {
@@ -106,7 +130,7 @@ struct AVPRelayView: View {
                       } else {
                       Text(setup.networkConnectionMessage).font(.callout).foregroundStyle(.secondary)
                       if setup.state.activity == .stoppingObservation {
-                          ProgressView("Stopping tablet test…")
+                          ProgressView("Closing tablet preview…")
                       } else if setup.state.busy && setup.state.activity != .managingNetwork {
                           Text("Stop the current tablet operation before changing network settings.")
                           Button("Stop current operation") { setup.cancel() }
@@ -140,7 +164,10 @@ struct AVPRelayView: View {
             .onChange(of: selectedTab) { _, tab in
                 if let test = setup.testingUSB, tab != test.rawValue { setup.stopUSBTest() }
                 if tab == "plank" { setup.refreshVisionRegistration() }
-                if RelayUSBKind(rawValue: tab) != nil { setup.usbDevices() }
+                if tab != "tablet" {
+                    diagnosticsOpen = false
+                    manageAfterPreview = false
+                }
             }
             .task {
                 for await _ in DrawingRegistrationReceipt.changes() {
@@ -156,11 +183,26 @@ struct AVPRelayView: View {
                 do { try await Task.sleep(for: .seconds(max(0, deadline.timeIntervalSinceNow))) } catch { return }
                 setup.refreshVisionRegistration()
             }
-            .onChange(of: selectedTab != "tablet" && setup.state.activity == .observing) { _, shouldStop in
-                if shouldStop { testingTablet = false; setup.stopTesting() }
+            .onChange(of: previewTablet, initial: true) { _, show in
+                if !show {
+                    tabletAttempted = false
+                    setup.stopTesting()
+                }
             }
-            .onChange(of: setup.canUseUSBInput && !setup.state.busy && setup.usbStatus == nil &&
-                       setup.automaticRegistration == nil && setup.usbMessage.isEmpty && scenePhase == .active) { _, refresh in
+            .onChange(of: startTablet, initial: true) { _, start in
+                if start {
+                    tabletAttempted = true
+                    setup.startReadings()
+                }
+            }
+            .onChange(of: manageAfterPreview && !setup.state.busy && activeTab == "tablet") { _, ready in
+                if ready {
+                    setup.manageTablets()
+                    manageAfterPreview = false
+                }
+            }
+            .onChange(of: syncDevices && !setup.state.busy && setup.automaticRegistration == nil &&
+                       activeTab != nil && RelayUSBKind(rawValue: selectedTab) == nil, initial: true) { _, refresh in
                 if refresh { setup.usbDevices() }
             }
             .onChange(of: setup.state.address) { _, address in
@@ -175,7 +217,8 @@ struct AVPRelayView: View {
                     do { try await Task.sleep(for: .seconds(10)) } catch { return }
                 }
             }
-            if RelayUSBKind(rawValue: selectedTab) == nil && setup.state.activity != .managingTablets && selectedTab != "plank" &&
+            if RelayUSBKind(rawValue: selectedTab) == nil && setup.state.activity != .managingTablets &&
+                setup.state.activity != .observing && selectedTab != "plank" &&
                 !(selectedTab == "tablet" && setup.state.tabletSetupFailure != nil) &&
                 (selectedTab == "network" || !setup.message.isEmpty) {
               HStack(alignment: .top, spacing: 10) {
@@ -197,15 +240,16 @@ struct AVPRelayView: View {
             if phase != .active { setup.pauseForInactivity() }
             else { setup.refreshVisionRegistration() }
         }
-        .onDisappear { setup.pauseForInactivity() }
+        .onDisappear {
+            tabletAttempted = false
+            manageAfterPreview = false
+            setup.pauseForInactivity()
+        }
         .onOpenURL { url in
             // Launch-only. An external URL never starts an authorization.
-            guard url == RelaySetupLink.open, !setup.state.busy,
-                  !editingWifi, !testingTablet, !forgettingRelay else { return }
+            guard url == RelaySetupLink.open, !editingWifi, !forgettingRelay,
+                  !setup.state.busy || setup.state.activity == .observing || setup.testingUSB != nil else { return }
             selectedTab = setup.state.address == nil ? "relay" : (setup.state.hasTrust ? "plank" : "tablet")
-        }
-        .sheet(isPresented: $testingTablet, onDismiss: { setup.stopTesting() }) {
-            TabletTestingView(setup: setup, test: setup.tabletTest)
         }
         .confirmationDialog("Remove this tablet from the relay?", isPresented: Binding(
             get: { tabletToRemove != nil }, set: { if !$0 { tabletToRemove = nil } }), titleVisibility: .visible) {
@@ -279,44 +323,39 @@ struct AVPRelayView: View {
                       let tablet = status.tablets.first(where: { $0.id == status.selected }) {
                 LabeledContent("Tablet", value: tablet.name)
             }
-            TabletCaptureStatusView(status: setup.tabletStatus)
-            if setup.state.activity == .stoppingObservation {
-                ProgressView("Stopping tablet test…")
-            } else if setup.state.activity == .observing {
-                Button(setup.state.connectionVerified ? "Stop Testing" : "Cancel connection") {
-                    setup.stopTesting()
-                }.buttonStyle(.borderedProminent)
+            HStack {
+                if setup.canAdminister {
+                    Button("Manage Tablets") {
+                        if setup.state.activity == .observing {
+                            manageAfterPreview = true
+                        } else {
+                            setup.manageTablets()
+                        }
+                    }.disabled(setup.state.busy && setup.state.activity != .observing)
+                }
+                if !setup.state.busy && (!setup.state.hasTablet || tabletAttempted) {
+                    Button("Refresh", systemImage: "arrow.clockwise") {
+                        tabletAttempted = false
+                        setup.refreshTabletStatus()
+                    }
+                }
+            }
+            if setup.state.activity == .observing {
+                TabletPreview(setup: setup, test: setup.tabletTest)
+            } else if setup.state.activity == .stoppingObservation {
+                ProgressView("Closing preview…")
             } else {
-                HStack {
-                    Button("Test Tablet") {
-                        setup.startReadings()
-                        testingTablet = setup.state.activity == .observing
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(!setup.state.canObserve || setup.tabletStatus?.captureBusy == true)
-                    if setup.canAdminister {
-                        Button("Manage Tablets") { setup.manageTablets() }.disabled(setup.state.busy)
-                    }
-                }
-                if setup.state.hasTablet && setup.tabletStatus?.selectedTabletOffline == true && !setup.state.busy {
-                    Button("Check tablet status") { setup.refreshTabletStatus() }
-                }
-                if !setup.state.hasTablet {
-                    if setup.tabletStatus?.captureBusy != true {
-                        Text(setup.state.activity == .checking ? "Checking the relay’s tablets…" :
-                             "Connect a USB tablet, or pair and select a Bluetooth tablet before testing.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    if !setup.state.busy {
-                        Button("Check tablet status") { setup.refreshTabletStatus() }
-                    }
+                TabletCaptureStatusView(status: setup.tabletStatus)
+                if !setup.state.hasTablet && setup.tabletStatus?.captureBusy != true && !setup.state.busy {
+                    Text("Connect a USB tablet, or pair and select a Bluetooth tablet.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
     }
 
     private var diagnostics: some View {
-        DisclosureGroup {
+        DisclosureGroup(isExpanded: $diagnosticsOpen) {
             VStack(alignment: .leading, spacing: 14) {
                 LabeledContent(RelayConnectionLabels.setupConnectionTitle, value: setup.setupConnectionLabel)
                 if let serial = setup.tabletStatus?.activeUSBTablet?.serial {
@@ -472,7 +511,7 @@ struct TabletCaptureStatusView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Label("Tablet input is in use by PLANK", systemImage: "hand.raised.fill")
                     .foregroundStyle(.orange)
-                Text("Stop the PLANK session, then check tablet status to test or change tablets.")
+                Text("Disconnect the desktop, then refresh to preview or change tablets.")
                     .font(.callout).foregroundStyle(.secondary)
             }.accessibilityIdentifier("tablet-capture-busy")
         } else if status?.selectedTabletOffline == true && status?.operating != true {

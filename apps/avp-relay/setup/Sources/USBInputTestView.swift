@@ -6,13 +6,24 @@ struct USBInputTestView: View {
     @ObservedObject var setup: SetupCoordinator
     let kind: RelayUSBKind
     @ObservedObject var readings: RelayUSBTestReadings
-    @Environment(\.scenePhase) private var scenePhase
+    let selected: Bool
+    @State private var checked = false
+    @State private var attempted = false
+    @State private var field = RelayTypingField()
+    @State private var selection: TextSelection?
+    @FocusState private var focused: Bool
 
     private var devices: [RelayUSBDevice] {
         (setup.usbStatus?.devices ?? []).filter { $0.kind == kind.rawValue }
     }
     private var testing: Bool { setup.testingUSB == kind }
     private var device: RelayUSBDevice? { devices.count == 1 ? devices.first : nil }
+    private var active: Bool { selected && setup.canUseUSBInput && setup.automaticRegistration == nil }
+    private var ready: Bool {
+        active && checked && setup.usbStatus?.supportsLivePreview == true &&
+            device?.active == false && setup.usbMessage.isEmpty
+    }
+    private var wantsInput: Bool { ready && (kind == .mouse || focused) }
 
     var body: some View {
         ScrollView {
@@ -20,18 +31,12 @@ struct USBInputTestView: View {
                 HStack {
                     Text(kind.title).font(.largeTitle.bold())
                     Spacer()
-                    if testing {
-                        Button("Stop Test", role: .destructive) { setup.stopUSBTest() }
-                            .buttonStyle(.borderedProminent)
-                    } else {
-                        Button("Refresh", systemImage: "arrow.clockwise") { setup.usbDevices() }
-                            .disabled(!setup.canUseUSBInput || setup.state.busy)
-                        Button("Test \(kind.title)") {
-                            if let device { setup.startUSBTest(kind, device: device) }
+                    if !testing {
+                        Button("Refresh", systemImage: "arrow.clockwise") {
+                            attempted = false
+                            checked = false
                         }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(!setup.canUseUSBInput || setup.state.busy || device?.active != false ||
-                                  setup.usbStatus?.previewVersion != 1 || scenePhase != .active)
+                        .disabled(!active || setup.state.busy)
                     }
                 }
                 if !setup.canUseUSBInput {
@@ -42,121 +47,121 @@ struct USBInputTestView: View {
                         Label(device.name, systemImage: kind.symbol).font(.headline)
                         Spacer()
                         if testing && !readings.live {
-                            ProgressView("Starting…")
+                            ProgressView("Connecting…")
                         } else {
-                            Label(testing ? "Testing" : device.active ? "In use" : "Connected",
+                            let live = testing && readings.live
+                            Label(live ? "Live" : device.active ? "In use" : "Connected",
                                   systemImage: "circle.fill")
-                                .foregroundStyle(testing ? Color.cyan : Color.green)
+                                .foregroundStyle(live ? Color.cyan : Color.green)
                                 .fixedSize()
                         }
                     }
                     if device.active {
-                        Text("Disconnect the Vision desktop, then refresh to test this device.")
-                    } else if setup.usbStatus?.previewVersion != 1 {
-                        Text("Update the Linux relay to 1.7.12 or later to run live tests.")
+                        Text("Disconnect the Vision desktop, then refresh to preview this device.")
+                    } else if setup.usbStatus?.supportsLivePreview != true {
+                        Text("Update the Linux relay to 1.7.13 or later for live previews.")
+                    } else if ready {
+                        if kind == .keyboard {
+                            typingField
+                        } else {
+                            MouseTestDisplay(display: readings.display, live: testing && readings.live)
+                        }
                     }
                 } else if setup.state.busy {
                     ProgressView("Checking USB devices…")
                 } else if setup.usbStatus != nil {
                     Label(devices.isEmpty ? "Connect a USB \(kind.rawValue) to the relay, then refresh." :
-                            "Connect only one USB \(kind.rawValue) for the test.",
+                            "Connect only one USB \(kind.rawValue) for the preview.",
                           systemImage: kind.symbol)
                 }
                 if !setup.usbMessage.isEmpty {
                     Text(setup.usbMessage).foregroundStyle(.secondary)
-                }
-                if device != nil, setup.canUseUSBInput {
-                    if kind == .keyboard {
-                        KeyboardTestDisplay(display: readings.display, live: testing && readings.live)
-                            .privacySensitive()
-                        Text("Try individual keys or shortcuts. Keys light up briefly and aren’t saved. Avoid typing passwords.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    } else {
-                        MouseTestDisplay(display: readings.display, live: testing && readings.live,
-                                         center: readings.center)
-                    }
-                    Text(testing ? "Test ends after one minute or when you leave this tab." :
-                            "Enable this device in Vision → Edit Bookmark → Connection.")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(22)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22))
         }
-        .onDisappear { if testing { setup.stopUSBTest() } }
-    }
-}
-
-struct KeyboardTestDisplay: View {
-    let display: USBTestDisplay
-    let live: Bool
-
-    // Key positions are HID usages. The prominent readout also covers
-    // extended keyboards, navigation keys and the separate number pad.
-    private static let rows: [[Int]] = [
-        [41,58,59,60,61,62,63,64,65,66,67,68,69],
-        [53,30,31,32,33,34,35,36,37,38,39,45,46,42],
-        [43,20,26,8,21,23,28,24,12,18,19,47,48,49],
-        [57,4,22,7,9,10,11,13,14,15,51,52,40],
-        [225,29,27,6,25,5,17,16,54,55,56,229],
-        [224,227,226,44,230,231,228,80,82,81,79]
-    ]
-    private static func width(_ key: Int) -> CGFloat {
-        switch key {
-        case 44: 4.8
-        case 225,229: 2.35
-        case 40,42,57: 1.85
-        case 43,49,224,228: 1.4
-        default: 1
-        }
-    }
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Group {
-                if live && !display.chord.isEmpty {
-                    Text(verbatim: display.chord.prefix(8).map(USBKeyLabel.name).joined(separator: "  +  "))
-                        .font(.title2.bold()).foregroundStyle(.cyan)
-                } else {
-                    Text(live ? "Press a key or shortcut" : "Keyboard test")
-                        .font(.headline).foregroundStyle(.secondary)
-                }
+        // TabView can keep an unselected view alive. Wait for the previous
+        // connection to unwind and refresh the device identity on entry.
+        .onChange(of: active && !checked && !setup.state.busy, initial: true) { _, refresh in
+            if refresh {
+                checked = true
+                setup.usbDevices()
             }
-            .lineLimit(2).minimumScaleFactor(0.8)
-            .frame(maxWidth: .infinity, minHeight: 52)
-            .accessibilityIdentifier("usb-keyboard-chord")
-            ForEach(Self.rows.indices, id: \.self) { index in
-                let row = Self.rows[index]
-                GeometryReader { proxy in
-                    let units = row.reduce(CGFloat.zero) { $0 + Self.width($1) }
-                    let unit = (proxy.size.width - 4 * CGFloat(row.count - 1)) / units
-                    HStack(spacing: 4) {
-                        ForEach(row, id: \.self) { key in
-                            let highlighted = live && display.keys.contains(key)
-                            Text(verbatim: USBKeyLabel.keycap(key))
-                                .font(.system(size: index == 0 ? 13 : 16, weight: .semibold, design: .rounded))
-                                .lineLimit(1).minimumScaleFactor(0.72)
-                                .frame(width: max(0, Self.width(key) * unit), height: proxy.size.height)
-                                .foregroundStyle(highlighted ? Color.black : Color.primary)
-                                .background(highlighted ? Color.cyan : Color.primary.opacity(0.11),
-                                            in: RoundedRectangle(cornerRadius: 8))
-                        }
+        }
+        .onChange(of: wantsInput && !attempted && !setup.state.busy, initial: true) { _, start in
+            if start, let device {
+                attempted = true
+                setup.startUSBTest(kind, device: device)
+            }
+        }
+        .onChange(of: wantsInput) { _, wanted in
+            if !wanted { stopPreview() }
+        }
+        .onChange(of: active) { _, visible in
+            if !visible { leaveTab() }
+        }
+        .onDisappear { leaveTab() }
+    }
+
+    private var typingField: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TextField("Type here with the relay keyboard", text: Binding(
+                get: { field.text }, set: { field.replaceText($0) }), selection: $selection, axis: .vertical)
+                .lineLimit(4...6)
+                .font(.title3.monospaced())
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                #if os(visionOS)
+                .textInputAutocapitalization(.never)
+                #endif
+                .privacySensitive()
+                .focused($focused)
+                .onAppear { focused = true }
+                .onReceive(readings.typing) { strokes in
+                    guard wantsInput, testing else { return }
+                    let text = field.text
+                    var range = text.count..<text.count
+                    if case let .selection(selected) = selection?.indices,
+                       let from = selected.lowerBound.samePosition(in: text),
+                       let to = selected.upperBound.samePosition(in: text), from <= to {
+                        range = text.distance(from: text.startIndex, to: from)..<text.distance(from: text.startIndex, to: to)
                     }
+                    let caret = field.type(strokes, at: range)
+                    selection = TextSelection(insertionPoint: field.text.index(field.text.startIndex, offsetBy: caret))
                 }
-                .frame(height: index == 0 ? 32 : 40)
-                .accessibilityHidden(true)
+            HStack {
+                Text("US key layout. Text clears when you leave the field. Avoid entering passwords.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("Clear") {
+                    field = RelayTypingField()
+                    selection = nil
+                    focused = true
+                }
+                .disabled(field.text.isEmpty)
             }
         }
-        .padding(14)
-        .background(.black.opacity(0.16), in: RoundedRectangle(cornerRadius: 18))
+    }
+
+    private func stopPreview() {
+        if testing { setup.stopUSBTest() }
+        field = RelayTypingField()
+        selection = nil
+        attempted = false
+    }
+
+    private func leaveTab() {
+        checked = false
+        focused = false
+        stopPreview()
     }
 }
 
 struct MouseTestDisplay: View {
     let display: USBTestDisplay
     let live: Bool
-    let center: () -> Void
 
     var body: some View {
         VStack(spacing: 14) {
@@ -182,16 +187,18 @@ struct MouseTestDisplay: View {
                                           y: 20 + display.y * max(0, proxy.size.height - 40))
                                 .accessibilityLabel("Test cursor")
                         } else {
-                            Text("Mouse test").font(.headline).foregroundStyle(.secondary)
+                            Text("Move the mouse").font(.headline).foregroundStyle(.secondary)
                         }
                     }
                 }
                 VStack(spacing: 12) {
                     Text("Scroll wheel").font(.headline)
                     wheel
-                    Text(display.wheelLabel).font(.callout.monospacedDigit())
-                    if display.horizontal != 0 {
-                        Text(display.horizontalLabel).font(.caption.monospacedDigit())
+                    HStack(spacing: 10) {
+                        direction("left", active: display.horizontal < 0)
+                        direction("up", active: display.wheel > 0)
+                        direction("down", active: display.wheel < 0)
+                        direction("right", active: display.horizontal > 0)
                     }
                 }
                 .frame(width: 148)
@@ -203,7 +210,6 @@ struct MouseTestDisplay: View {
                 button("Left", bit: 1)
                 button("Middle", bit: 2)
                 button("Right", bit: 4)
-                Button("Recenter", systemImage: "scope", action: center).disabled(!live)
             }
         }
     }
@@ -218,36 +224,30 @@ struct MouseTestDisplay: View {
             .accessibilityValue(down ? "Pressed" : "Released")
     }
 
+    private func direction(_ name: String, active: Bool) -> some View {
+        Image(systemName: "arrow." + name)
+            .foregroundStyle(active ? Color.cyan : Color.secondary.opacity(0.45))
+    }
+
     private var wheel: some View {
         ZStack {
             Capsule().fill(.black.opacity(0.38))
-            WheelGrooves(ticks: Double(display.wheel))
-            .animation(.linear(duration: 0.09), value: display.wheel)
+            // Animate only while moving. The wheel has no position or totals.
+            TimelineView(.animation(minimumInterval: 1.0 / 60, paused: display.wheel == 0)) { context in
+                let phase = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 0.4)
+                VStack(spacing: 8) {
+                    ForEach(-10...10, id: \.self) { index in
+                        Capsule().fill(index.isMultiple(of: 4) ? Color.cyan : Color.white.opacity(0.45))
+                            .frame(width: 30, height: 3)
+                    }
+                }
+                .fixedSize()
+                .offset(y: -Double(display.wheel) * phase * 110)
+            }
         }
         .frame(width: 48, height: 102)
         .clipShape(Capsule())
         .overlay(Capsule().stroke(display.buttons & 2 == 0 ? Color.white.opacity(0.25) : .cyan, lineWidth: 2))
         .accessibilityHidden(true)
-    }
-}
-
-/// Interpolate the full wheel distance before wrapping the repeating
-/// pattern, so crossing a revolution never reverses visual direction.
-nonisolated private struct WheelGrooves: View, Animatable {
-    var ticks: Double
-    var animatableData: Double {
-        get { ticks }
-        set { ticks = newValue }
-    }
-
-    var body: some View {
-        VStack(spacing: 8) {
-            ForEach(-10...10, id: \.self) { index in
-                Capsule().fill(index.isMultiple(of: 4) ? Color.cyan : Color.white.opacity(0.45))
-                    .frame(width: 30, height: 3)
-            }
-        }
-        .fixedSize()
-        .offset(y: -ticks.truncatingRemainder(dividingBy: 480) * 11 / 120)
     }
 }

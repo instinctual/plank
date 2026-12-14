@@ -19,8 +19,8 @@ enum SetupPreview {
                     Text("Your tablet relay").font(.largeTitle.bold())
                     LabeledContent("Relay", value: "plank-avp-relay-02")
                     HStack {
-                        Button(page == "test-busy" ? "Stop Testing" : "Test Tablet") {}.buttonStyle(.borderedProminent)
-                        if page != "test-busy" { Button("Manage Tablets") {} }
+                        Button("Manage Tablets") {}
+                        if page == "test-busy" { ProgressView("Closing preview…") }
                     }
                     DisclosureGroup("Tests and Diagnostics", isExpanded: .constant(true)) {
                         RelayTestTransportPicker(selection: .constant(page == "test-automatic" ? .automatic : .bluetoothOnly), busy: page == "test-busy")

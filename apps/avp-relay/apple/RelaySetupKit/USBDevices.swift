@@ -26,6 +26,7 @@ extension SetupCoordinator {
     public func usbDevices() {
         guard canUseUSBInput, let address = state.address, let id = state.beginCheck() else { return }
         let identity = DrawingRegistrationReceipt.clientIdentity ?? ""
+        usbStatus = nil
         usbMessage = ""
         task = Task { [weak self] in
             guard let self else { return }

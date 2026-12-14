@@ -313,6 +313,11 @@ class RelayCore:
                 self.cancel_setup(self.tablets.owner)
             self.tablets.message = 'Bluetooth tablet management is unavailable; reconnect the adapter.'
         try:
+            if self.owner and self.native.observing and self.usb.drawing_tablet.is_set():
+                # Yield just the live preview. Pairing and administration
+                # retain their existing exclusive lease.
+                self.close_connection()
+                return
             self.sync_capture()
             if not self.owner:
                 return

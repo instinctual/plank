@@ -18,6 +18,8 @@ from .tablets import save
 
 ENDPOINT = '\0plank-relay-usb-input-v1'
 KINDS = {'keyboard': 2, 'mouse': 4}
+PREVIEW_VERSION = 2
+WACOM = 1
 PACKET = struct.Struct('<BBhhhh')
 EVENT = struct.Struct('@llHHi')
 # Linux evdev key positions -> USB HID keyboard-page usages. No text conversion.
@@ -119,20 +121,19 @@ def open_device(entry, token, scan):
 
 
 class USBPreview:
-    """One visible Setup test. Only return a snapshot, never a typed string."""
+    """One visible tab on a single authenticated Setup connection."""
     def __init__(self, owner, kind, fd, now):
         self.owner, self.kind, self.fd = owner, kind, fd
-        self.until = now + 60
         self.deadline = now + 2
         self.reports = Reports(kind)
 
     def expired(self, now):
-        return now >= min(self.until, self.deadline)
+        return now >= self.deadline
 
     def sample(self, now):
-        # Keep short taps visible between polls. Coalesce motion and wheel
-        # deltas here without persisting input or retaining an event history.
-        flashes = set()
+        # One bounded reply per poll. The focused field in Setup owns text.
+        # Keep each press in order, including repeats between two polls.
+        strokes = []
         pressed = 0
         axes = [0, 0, 0, 0]
         for _ in range(8):
@@ -148,15 +149,19 @@ class USBPreview:
                     continue
                 kind, buttons, x, y, wheel, horizontal = PACKET.unpack(packet)
                 if kind == KINDS['keyboard']:
-                    if buttons:
-                        flashes.add(x)
+                    if not buttons or x >= 224 or self.reports.down.intersection((29, 97, 56, 100, 125, 126)):
+                        continue  # No control, option or command shortcuts in the typing field.
+                    if len(strokes) == 128:
+                        raise OSError('Too many input events')
+                    shifted = 42 in self.reports.down or 54 in self.reports.down
+                    strokes.append(x | (256 if shifted else 0))
                 else:
                     pressed |= buttons
                     for i, step in enumerate((x, y, wheel, horizontal)):
                         axes[i] += step
         self.deadline = now + 2
         if self.kind == 'keyboard':
-            return dict(held=sorted({KEYS[k] for k in self.reports.down}), taps=sorted(flashes))
+            return dict(strokes=strokes)
         return dict(buttons=self.reports.sent, pressed=pressed, motion=list(map(bounded, axes)))
 
 
@@ -173,6 +178,7 @@ class USBDevices:
         self.preview = None
         self.detected = None
         self.busy = set()
+        self.drawing_tablet = threading.Event()
         try:
             data = json.loads(self.path.read_bytes())
             if isinstance(data, dict):
@@ -228,7 +234,9 @@ class USBDevices:
                 type(cmd.get('id')) is not int or cmd['id'] != 1 or cmd.get('op') != 'usb-preview'):
             raise ValueError('Invalid input test.')
         action = cmd.get('action')
-        fields = {'version', 'id', 'op', 'action'}
+        if type(cmd.get('previewVersion')) is not int or cmd['previewVersion'] != PREVIEW_VERSION:
+            raise ValueError('Update the relay and Setup app to use live previews.')
+        fields = {'version', 'id', 'op', 'action', 'previewVersion'}
         with self.lock:
             now = time.monotonic()
             if self.preview and self.preview.expired(now):
@@ -238,7 +246,7 @@ class USBDevices:
                 if not isinstance(kind, str) or kind not in KINDS or not self.valid_id(token):
                     raise ValueError('Choose a connected keyboard or mouse.')
                 if self.preview or self.busy or self.test:
-                    raise ValueError('USB input is in use. Disconnect the desktop or stop the other test.')
+                    raise ValueError('USB input is in use. Disconnect the desktop and refresh.')
                 devices = self.scan()
                 if token != self.connected(devices, kind):
                     raise ValueError('Connect one device of this type and refresh.')
@@ -248,7 +256,7 @@ class USBDevices:
                 raise ValueError('Unknown input test command.')
             preview = self.preview
             if not preview or owner != preview.owner:
-                raise ValueError('Input test ended. Start it again to continue.')
+                raise ValueError('Preview ended. Refresh when the device is available.')
             if action == 'stop':
                 self._end_preview()
                 return dict(stopped=True)
@@ -283,7 +291,7 @@ class USBDevices:
             rows = [dict(id=token, kind=k, name=n, port=port,
                          approved=client in self.clients, active=k in self.busy and client in self.clients)
                     for token, (k,n,port,_,_) in devices.items()]
-            return dict(devices=rows[:8], previewVersion=1, tested=self.detected,
+            return dict(devices=rows[:8], previewVersion=PREVIEW_VERSION, tested=self.detected,
                         testing=self.test[0] if self.test else None)
 
     def start(self):
@@ -313,7 +321,7 @@ class USBDevices:
                                 continue
                             channel.settimeout(0.4)
                             request = channel.recv(34)
-                            if len(request) == 33 and request[0] in (2, 4, 6):
+                            if len(request) == 33 and 1 <= request[0] <= 7:
                                 channel.setblocking(False)
                                 self._serve(channel, request[0], request[1:].hex())
                     elif self.test:
@@ -324,6 +332,10 @@ class USBDevices:
     def _serve(self, channel, mask, client):
         opened, next_scan = {}, 0
         last = -1
+        # The drawing service already authenticated the session. A Wacom
+        # route may release a preview, never authorize keyboard/mouse input.
+        if channel and mask & WACOM:
+            self.drawing_tablet.set()
         def drop(k):
             os.close(opened.pop(k)[0])
             with self.lock:
@@ -362,7 +374,7 @@ class USBDevices:
                             with self.lock:
                                 self.busy.add(k)
                 state = sum(KINDS[k] for k in opened)
-                if channel and state != last:
+                if channel and mask & ~WACOM and state != last:
                     channel.sendall(PACKET.pack(0, state, 0, 0, 0, 0))
                     last = state
                 readers = [f[0] for f in opened.values()]
@@ -393,5 +405,6 @@ class USBDevices:
                         elif not channel and test == self.test:
                             self.detected, self.test = k, None
         finally:
+            self.drawing_tablet.clear()
             for k in list(opened):
                 drop(k)

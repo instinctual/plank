@@ -1,3 +1,10 @@
+## 1.7.13 — Live device previews
+
+### Client
+
+- Open Tablet, Keyboard or Mouse in PLANK AVP Relay to try the device immediately.
+- Type in a temporary field on Keyboard. Mouse shows movement, button presses and scrolling.
+
 ## 1.7.12 — Relay input tests
 
 ### Client

@@ -97,7 +97,7 @@ struct TabletReadingsView: View {
                                             width: diameter, height: diameter)
                         context.fill(Path(ellipseIn: cursor), with: .color(readings.tip ? .blue : .secondary))
                     }
-                }.frame(maxWidth: .infinity).frame(height: 420)
+                }.frame(maxWidth: .infinity).frame(height: 228)
                     .background(.quaternary.opacity(0.3), in: RoundedRectangle(cornerRadius: 16))
                     .accessibilityLabel("Live pen position and pressure-sensitive trail")
                 ProgressView(value: readings.normalizedPressure) {
@@ -139,41 +139,20 @@ struct TabletReadingsView: View {
     }
 }
 
-struct TabletTestingView: View {
+struct TabletPreview: View {
     @ObservedObject var setup: SetupCoordinator
     @ObservedObject var test: TabletTestReadings
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("Test Tablet").font(.title.bold())
-                Spacer()
-                Button(setup.state.activity == .observing ? "Stop Testing" : "Close") {
-                    setup.stopTesting()
-                    dismiss()
-                }.buttonStyle(.borderedProminent)
+        VStack(alignment: .leading, spacing: 12) {
+            if let readings = test.latest {
+                TabletReadingsView(readings: readings, count: test.count, trail: test.trail, rates: test.rates)
+                LabeledContent(RelayConnectionLabels.previewTransportTitle,
+                    value: RelayConnectionLabels.previewTransport(active: setup.tabletTestConnection, observing: true))
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                ProgressView(setup.message).frame(maxWidth: .infinity, minHeight: 200)
             }
-            Text(setup.state.address?.description ?? "").font(.callout).foregroundStyle(.secondary)
-            if RelayTestTransport.isAvailable {
-                LabeledContent(RelayConnectionLabels.requestedPreviewTitle, value: setup.testTransport.title)
-            }
-            LabeledContent(RelayConnectionLabels.previewTransportTitle, value: RelayConnectionLabels.previewTransport(
-                active: setup.tabletTestConnection, observing: setup.state.activity == .observing))
-            ScrollView {
-                if let readings = test.latest {
-                    TabletReadingsView(readings: readings, count: test.count, trail: test.trail, rates: test.rates)
-                } else if setup.state.activity == .observing {
-                    ProgressView(setup.message).frame(maxWidth: .infinity, minHeight: 420)
-                } else {
-                    ContentUnavailableView("Tablet test ended", systemImage: "pencil.tip",
-                        description: Text(setup.message)).frame(minHeight: 420)
-                }
-            }
-            Text("Move, hover and press the pen to test position and pressure.")
-                .font(.callout).foregroundStyle(.secondary)
         }
-        .padding(28)
-        .frame(width: 760, height: 780)
     }
 }
