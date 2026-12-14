@@ -9,11 +9,18 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 
 GREETER = "e43a94bd-52c4-4f83-b416-000000000001"
 DESKTOP = "e43a94bd-52c4-4f83-b416-000000000002"
+ACTIVE = "12345678-abcd-45ef-9567-123456789abc"
+# Number of display preparations or launch attempts the client may issue.
+MAC_TAKEOVERS = {"transfer": 2, "cancel": 1, "changed": 2, "denied": 2,
+                 "no-consent": 1, "malformed": 1, "zero": 1, "missing-id": 1,
+                 "wrong-conflict": 1, "trust-changed": 1, "busy-again": 2}
+LINUX_TAKEOVERS = {"linux-transfer": 2, "linux-cancel": 1, "linux-no-consent": 1,
+                   "linux-unsupported": 1, "linux-stale": 1, "linux-denied": 2}
 MAC_FAILURES = {
     "negotiate-busy": ("negotiate", 503),
     "display-expired": ("display", 401),
@@ -87,6 +94,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         self.server.received.append((path, "Authorization" in self.headers))
+        if self.server.mode in LINUX_TAKEOVERS and path == "/launch":
+            query = parse_qs(urlsplit(self.path).query, keep_blank_values=True)
+            attempts = sum(p == path for p, _ in self.server.received)
+            if (self.headers.get("Authorization") != "Bearer fixture" or
+                    query.get("plankTakeover") != (["1"] if attempts == 2 else None)):
+                self.send_error(400)
+                return
+            if attempts == 2 and self.server.mode == "linux-transfer":
+                self.serve_greeter(path)
+                return
+            reason = ("PLANK topology generation changed" if self.server.mode == "linux-stale"
+                      else "PLANK workstation session is active")
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(f'<root status_code="409" status_message="{reason}"/>'.encode())
+            return
         if self.server.mode.startswith("greeter-"):
             self.serve_greeter(path)
             return
@@ -106,9 +129,9 @@ class Handler(BaseHTTPRequestHandler):
         # No Content-Length. Enforce the limit during transfer, before XML parsing.
         padding = b" " * 65536 if self.server.mode == "large" else b""
         features = b""
-        if self.server.mode in ("handoff", "mac-resume") or self.server.mode in MAC_FAILURES:
+        if self.server.mode in ("handoff", "mac-resume") or self.server.mode in MAC_FAILURES or self.server.mode in MAC_TAKEOVERS:
             features += b"<PlankFeatureFlags>7897201</PlankFeatureFlags>"
-        if self.server.mode in ("handoff", "mac-resume", "linux-resume") or self.server.mode in MAC_FAILURES:
+        if self.server.mode in ("handoff", "mac-resume", "linux-resume") or self.server.mode in MAC_FAILURES or self.server.mode in MAC_TAKEOVERS:
             features += b"<PlankSleepResume>1</PlankSleepResume>"
         self.wfile.write(b'<root status_code="200"><PlankAuth>1</PlankAuth>' + features + padding + b'</root>')
 
@@ -184,6 +207,35 @@ class Handler(BaseHTTPRequestHandler):
             if self.server.mode == "handoff" and sum(p == self.path for p, _ in self.server.received) == 1:
                 self.send_error(503)
                 return
+            if self.server.mode in MAC_TAKEOVERS:
+                attempt = sum(p == self.path for p, _ in self.server.received)
+                expected = {"schema_version": 3, "width": 1920, "height": 1080, "scale": 1,
+                            "encoding_mode": "hevc-10-444-videotoolbox"}
+                if attempt == 2:
+                    expected["takeover_session_id"] = ACTIVE
+                if display != expected:
+                    self.send_error(400)
+                    return
+                mode = self.server.mode
+                if attempt == 1 or mode != "transfer":
+                    conflict = {"state": "conflict", "error": "session_active", "session_id": ACTIVE}
+                    if mode == "malformed":
+                        conflict["session_id"] = ACTIVE.upper()
+                    elif mode == "zero":
+                        conflict["session_id"] = "00000000-0000-0000-0000-000000000000"
+                    elif mode == "missing-id":
+                        del conflict["session_id"]
+                    elif mode == "wrong-conflict":
+                        conflict["error"] = "display_changed"
+                    elif attempt == 2 and mode == "changed":
+                        conflict = {"state": "denied", "error": "session_changed"}
+                    elif attempt == 2 and mode == "busy-again":
+                        conflict["session_id"] = DESKTOP
+                    self.send_response(403 if mode == "denied" and attempt == 2 else 409)
+                    self.send_header("Content-Type", "application/json")
+                    self.end_headers()
+                    self.wfile.write(json.dumps(conflict).encode())
+                    return
             self.server.capture = {
                 "id": "screen", "width": 1920, "height": 1080,
                 "logical_bounds": {"x": 0, "y": 0, "width": 1920, "height": 1080},
@@ -235,6 +287,9 @@ def main(executable):
             ("large", valid, None, None, [info]),
             ("handoff", machine, first, second, [info, start, answer]),
             *((mode, machine, first, second, [info, start, answer]) for mode in MAC_FAILURES),
+            *((mode, machine, first, second, [info, start, answer]) for mode in MAC_TAKEOVERS),
+            *((mode, first, None, first, [info, start, answer] + ["/launch"] * count)
+              for mode, count in LINUX_TAKEOVERS.items()),
             ("missing", missing, None, None, []),
             ("wrong", wrong, None, None, []),
             ("swapped", valid, valid, machine, [info, start]),
@@ -254,6 +309,11 @@ def main(executable):
             if mode == "handoff":
                 server.expected += [("/plank/" + operation, True)
                                     for operation in ("negotiate", "display", "display", "launch")]
+            if mode in MAC_TAKEOVERS:
+                server.expected += [("/plank/negotiate", True)]
+                server.expected += [("/plank/display", True)] * MAC_TAKEOVERS[mode]
+                if mode == "transfer":
+                    server.expected.append(("/plank/launch", True))
             if mode in MAC_FAILURES:
                 for operation in ("negotiate", "display", "launch"):
                     server.expected.append(("/plank/" + operation, True))

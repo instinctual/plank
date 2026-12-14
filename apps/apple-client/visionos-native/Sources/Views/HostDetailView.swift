@@ -77,7 +77,9 @@ struct HostDetailView: View {
         case .closing:
             ProgressView("Disconnecting…")
         case .currentDesktop:
-            if client.waitingForWorkstation {
+            if client.takeoverRequest != nil {
+                Text("Confirm takeover in the desktop window.")
+            } else if client.waitingForWorkstation {
                 ProgressView(client.workstationStatus)
             } else if case let .streaming(identity, _, _) = client.phase {
                 Label("Live video from \(identity.name)", systemImage: "dot.radiowaves.left.and.right")

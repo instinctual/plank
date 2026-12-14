@@ -51,9 +51,14 @@ When Password AutoFill fills both empty fields in one update, the desktop
 opens after successful sign-in. If the fields fill separately or you enter
 them yourself, choose **Sign In** or press Return in the password field.
 
-During a network outage, leave the session
-window open. On a Host that supports session recovery, the app can reconnect
-for up to five minutes. **Disconnect** ends the wait.
+If another client is connected, sign in with the account that owns the
+session. Choose **Take Over** to move the session here and leave the
+workstation's apps running. **Cancel** leaves the existing client connected.
+A saved password can sign you in, but it cannot confirm a transfer.
+
+During a network outage, leave the session window open. On a Host that
+supports session recovery, the app can reconnect for up to five minutes.
+**Disconnect** ends the wait.
 
 Develop and submit changes in `instinctual/plank`. The native GitHub workflow
 builds with SDK 27 or newer and runs the existing component tests. Use the

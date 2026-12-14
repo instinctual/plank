@@ -50,6 +50,7 @@ set(PLANK_APPLE_CORE_SOURCES
     "${PLANK_APPLE_SHARED}/Session/PlankSessionEngine.swift"
     "${PLANK_APPLE_SHARED}/Session/PlankSessionRecovery.swift"
     "${PLANK_APPLE_SHARED}/Session/PlankSessionStartupDeadline.swift"
+    "${PLANK_APPLE_SHARED}/Session/PlankSessionTakeover.swift"
     "${PLANK_APPLE_SHARED}/Session/PlankStreamRequest.swift"
     "${PLANK_APPLE_SHARED}/Session/PlankTopologyDecoder.swift"
     "${PLANK_APPLE_SHARED}/Video/PlankCursor.swift"

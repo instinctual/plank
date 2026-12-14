@@ -465,7 +465,8 @@ final class PlankHTTPClient: @unchecked Sendable {
         presentation: PlankDesktopPresentation,
         udpPayloadMTU: UInt32,
         playAudioOnHost: Bool,
-        video: PlankVideoSelection
+        video: PlankVideoSelection,
+        confirmTakeover: PlankConfirmTakeover? = nil
     ) async throws -> PlankLaunchCredentials {
         guard !video.profile.apple, video.capture.profiles.contains(video.profile) else {
             throw PlankHTTPError.invalidResponse("Choose a Linux capture source and encoding profile.")
@@ -499,7 +500,29 @@ final class PlankHTTPClient: @unchecked Sendable {
         if let proof { query.append(.init(name: "plankSleepResumeV1", value: proof.challenge)) }
         query.append(contentsOf: topology.launchLayoutQuery)
 
-        let data = try await authorizedRequest(path: "launch", query: query, timeout: 120)
+        let data: Data
+        let active = "PLANK workstation session is active"
+        do {
+            data = try await authorizedRequest(path: "launch", query: query, timeout: 120)
+        } catch PlankHTTPError.rejected(409, active) {
+            // A display generation change is also 409. Only this precise
+            // launch conflict can invite a transfer. Never repeat its flag.
+            guard let confirmTakeover else { throw PlankHTTPError.rejected(409, active) }
+            guard topology.schemaVersion == 13, topology.featureFlags & 0x8000 != 0 else {
+                throw PlankTakeoverFailure.unavailable
+            }
+            try await verifyTakeover(confirmTakeover)
+            query.append(.init(name: "plankTakeover", value: "1"))
+            do {
+                data = try await authorizedRequest(path: "launch", query: query, timeout: 120)
+            } catch PlankHTTPError.rejected(409, active) {
+                throw PlankTakeoverFailure.denied
+            } catch PlankHTTPError.rejected(503, "Host display layout transition is currently unavailable") {
+                // The old stream retired and the display worker is changing.
+                // Reuse normal display readiness without transferring again.
+                throw PlankHTTPError.rejected(425, "PLANK host display transition started")
+            }
+        }
         let parserDelegate = ServerInfoParser()
         let parser = XMLParser(data: data)
         parser.delegate = parserDelegate
@@ -528,17 +551,51 @@ final class PlankHTTPClient: @unchecked Sendable {
         )
     }
 
+    private func verifyTakeover(_ confirm: PlankConfirmTakeover) async throws {
+        try Task.checkCancellation()
+        guard let token = sessionToken, let key = serverKey else { throw PlankHTTPError.signInRequired }
+        try await confirm()
+        try Task.checkCancellation()
+        guard sessionToken == token, serverKey == key else { throw PlankTakeoverFailure.changed }
+        try trustStore.requireKnown(endpoint: endpoint, key: key)
+    }
+
+    private struct ActiveMacSession: Error {
+        let id: String
+
+        init?(_ data: Data) {
+            guard data.count <= 4096,
+                  let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  reply["state"] as? String == "conflict", reply["error"] as? String == "session_active",
+                  let id = reply["session_id"] as? String, id.utf8.count == 36,
+                  UUID(uuidString: id)?.uuidString.lowercased() == id,
+                  id != "00000000-0000-0000-0000-000000000000" else { return nil }
+            self.id = id
+        }
+    }
+
     /// Mac launch uses a distinct HTTPS media agreement. In particular, the
     /// QUIC connection is already negotiated when the Host returns its token.
     func launchMac(_ host: HostBookmark, mtu: UInt32,
+                   confirmTakeover: PlankConfirmTakeover? = nil,
                    onDisplayWait: @MainActor @Sendable () -> Void = {}) async throws -> (PlankTopology, PlankLaunchCredentials) {
         let video = host.videoSelection(mac: true)
         if let problem = host.videoProblem(mac: true) { throw PlankHTTPError.invalidResponse(problem) }
         let (width, height) = host.spatialDisplaySize.pixelSize
         let agreement = try await macRequest("negotiate", body: PlankMacHost.offer(video.profile))
         try PlankMacHost.validate(agreement, encoding: video.profile)
-        let display = try await macRequest("display", body: PlankMacHost.display(
-            width: width, height: height, encoding: video.profile), onDisplayWait: onDisplayWait)
+        var request = PlankMacHost.display(width: width, height: height, encoding: video.profile)
+        let display: [String: Any]
+        do {
+            display = try await macRequest("display", body: request, onDisplayWait: onDisplayWait)
+        } catch let conflict as ActiveMacSession {
+            guard macHost, let confirmTakeover else {
+                throw PlankHTTPError.rejected(409, "The workstation is in use by another session.")
+            }
+            try await verifyTakeover(confirmTakeover)
+            request["takeover_session_id"] = conflict.id
+            display = try await macRequest("display", body: request, onDisplayWait: onDisplayWait)
+        }
         let desktop = try PlankMacHost(display, width: width, height: height,
                                           bitrate: host.videoBitrateKbps, mtu: mtu, encoding: video.profile)
         let proof = supportsSessionRecovery ? PlankWakeProof() : nil
@@ -562,7 +619,17 @@ final class PlankHTTPClient: @unchecked Sendable {
         func send() async throws -> Data {
             try Task.checkCancellation()
             let (data, response) = try await session.data(for: request)
-            if (response as? HTTPURLResponse)?.statusCode == 409 {
+            let status = (response as? HTTPURLResponse)?.statusCode
+            if operation == "display" {
+                if body["takeover_session_id"] != nil {
+                    if status == 409 { throw PlankTakeoverFailure.changed }
+                    if status == 403 { throw PlankTakeoverFailure.denied }
+                    if status == 401 { throw PlankHTTPError.signInRequired }
+                } else if status == 409, let conflict = ActiveMacSession(data) {
+                    throw conflict
+                }
+            }
+            if status == 409 {
                 throw PlankHTTPError.rejected(409, "The workstation is in use by another session.")
             }
             try validateHTTP(response)

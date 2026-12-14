@@ -17,10 +17,16 @@ struct PlankMacDesktop: View {
             PlankMacSurface(client: client, windowChanged: { if let window = $0 {
                 desktopWindow = window
                 placeOnAssignedDisplay()
-            } }, localControlsPresented: controls || client.showingTabletWaitScreen || client.waitingForWorkstation,
+            } }, localControlsPresented: controls || client.showingTabletWaitScreen || client.waitingForWorkstation || client.takeoverRequest != nil,
                             topology: client.sessionTopology, outputIndex: outputIndex)
             if client.videoDiagnosticsEnabled { Text(client.videoDiagnosticText + "\n" + client.audioDiagnosticText).font(.system(.caption, design: .monospaced)).padding(10).background(.black.opacity(0.8)).foregroundStyle(.white).padding().allowsHitTesting(false) }
-            if client.waitingForWorkstation {
+            if outputIndex == 0, let request = client.takeoverRequest {
+                PlankTakeoverPrompt(request: request) {
+                    guard client.takeoverRequest === request else { return }
+                    client.disconnectSession()
+                    closeThisWindow()
+                }
+            } else if client.waitingForWorkstation {
                 ProgressView(client.workstationStatus).padding(24).background(.regularMaterial)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if client.showingTabletWaitScreen {

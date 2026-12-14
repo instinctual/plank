@@ -26,6 +26,38 @@ struct PlankConnectionProgress: View {
     }
 }
 
+/// The prompt belongs to the desktop that requested it, even when several
+/// workstations are opening at once. Only an explicit press can approve it.
+struct PlankTakeoverPrompt: View {
+    let request: PlankSessionTakeover
+    let cancel: () -> Void
+
+    var body: some View {
+        VStack(spacing: 18) {
+            Text("Take over this session?").font(.title2.bold())
+            Text("Another PLANK client is connected to \(request.workstation). Taking over disconnects that client and leaves the desktop and its apps running.")
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 16) {
+                Button("Cancel", role: .cancel, action: cancel)
+                    .buttonStyle(.bordered)
+                Button("Take Over") { request.approve() }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("plank.session.takeOver")
+            }
+        }
+        .frame(maxWidth: 420)
+        .padding(28)
+#if os(visionOS)
+        .glassBackgroundEffect()
+#else
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
+#endif
+        .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 #if PLANK_TABLET_RELAY
 private extension PlankTabletAvailability {
     var title: String {

@@ -230,6 +230,7 @@ final class PlankCoreClient: ObservableObject {
     private let videoSurfaces = PlankVideoSurfaces()
 
     @Published var identityChange: PlankHostTrust.Change?
+    @Published private(set) var takeoverRequest: PlankSessionTakeover?
     private var httpClient: PlankHTTPClient?
     private var lastIdentity: PlankHostIdentity?
     private var connectedHost: HostBookmark?
@@ -584,6 +585,7 @@ final class PlankCoreClient: ObservableObject {
     }
 
     private func clearSignIn() {
+        takeoverRequest = nil
 #if PLANK_TABLET_RELAY
         tabletCheckTask?.cancel()
         tabletCheckTask = nil
@@ -624,7 +626,8 @@ final class PlankCoreClient: ObservableObject {
     func startSession(displaySize: SpatialDisplaySize, frameRate: Int, videoBitrateKbps: Int,
                       secondDisplaySize: SpatialDisplaySize? = nil,
                       presentation: PlankDesktopPresentation = .combinedWindow,
-                      localDisplayLayout: PlankLocalDisplayLayout? = nil) {
+                      localDisplayLayout: PlankLocalDisplayLayout? = nil,
+                      interactiveSignIn: Bool = false) {
         guard !isClosingSession else { return }
         guard let httpClient,
               let identity = lastIdentity,
@@ -725,8 +728,27 @@ final class PlankCoreClient: ObservableObject {
             }
 #endif
             guard !Task.isCancelled, self.streamGeneration == generation else { return }
+            let confirmTakeover: PlankConfirmTakeover?
+            if interactiveSignIn {
+                let name = connectedHost.name
+                confirmTakeover = { [weak self] in
+                    guard let self, self.streamGeneration == generation, self.httpClient === httpClient,
+                          case .startingSession = self.phase, self.takeoverRequest == nil else {
+                        throw CancellationError()
+                    }
+                    let request = PlankSessionTakeover(workstation: name)
+                    self.takeoverRequest = request
+                    defer { if self.takeoverRequest === request { self.takeoverRequest = nil } }
+                    try await request.wait()
+                    guard self.streamGeneration == generation, self.httpClient === httpClient,
+                          self.takeoverRequest === request else { throw CancellationError() }
+                }
+            } else {
+                confirmTakeover = nil
+            }
             await runSession(
                 httpClient: httpClient,
+                confirmTakeover: confirmTakeover,
                 identity: identity,
                 authentication: authentication,
                 connectedHost: connectedHost,
@@ -750,6 +772,7 @@ final class PlankCoreClient: ObservableObject {
 
     private func runSession(
         httpClient: PlankHTTPClient,
+        confirmTakeover: PlankConfirmTakeover?,
         identity: PlankHostIdentity,
         authentication: PlankAuthentication,
         connectedHost: HostBookmark,
@@ -842,7 +865,8 @@ final class PlankCoreClient: ObservableObject {
             NSLog("PLANK %@", network.summary)
             let (activeAuthentication, topology, launch) = try await prepareStream(
                 client: httpClient, authentication: authentication, host: connectedHost,
-                presentation: presentation, localDisplayLayout: localDisplayLayout, mtu: udpPayloadMTU)
+                presentation: presentation, localDisplayLayout: localDisplayLayout, mtu: udpPayloadMTU,
+                confirmTakeover: confirmTakeover)
             if self.streamGeneration == generation {
                 greeter = PlankLinuxGreeter(authentication: activeAuthentication,
                                             features: topology.featureFlags, launch: launch)
@@ -1041,6 +1065,7 @@ final class PlankCoreClient: ObservableObject {
             // Invalidate queued frame, cursor and Relay callbacks before showing
             // retry controls. A late frame must never revive a failed session.
             streamGeneration = UUID()
+            if error is PlankTakeoverFailure { lastAuthentication = nil }
             if case PlankHTTPError.signInRequired = error { lastAuthentication = nil }
             if case PlankHTTPError.rejected(401, _) = error { lastAuthentication = nil }
             inputQueue.stop()
@@ -1096,7 +1121,8 @@ final class PlankCoreClient: ObservableObject {
 
     private func prepareStream(
         client httpClient: PlankHTTPClient, authentication: PlankAuthentication, host connectedHost: HostBookmark,
-        presentation: PlankDesktopPresentation, localDisplayLayout: PlankLocalDisplayLayout?, mtu udpPayloadMTU: UInt32
+        presentation: PlankDesktopPresentation, localDisplayLayout: PlankLocalDisplayLayout?, mtu udpPayloadMTU: UInt32,
+        confirmTakeover: PlankConfirmTakeover?
     ) async throws -> (PlankAuthentication, PlankTopology, PlankLaunchCredentials) {
         if let problem = connectedHost.videoProblem(mac: httpClient.macHost) {
             throw PlankHTTPError.invalidResponse(problem)
@@ -1106,10 +1132,11 @@ final class PlankCoreClient: ObservableObject {
             defer {
                 if streamGeneration == generation && preparingMacDisplay { preparingMacDisplay = false }
             }
-            let (topology, credentials) = try await httpClient.launchMac(connectedHost, mtu: udpPayloadMTU) { [weak self] in
-                guard let self, !Task.isCancelled, self.streamGeneration == generation else { return }
-                self.preparingMacDisplay = true
-            }
+            let (topology, credentials) = try await httpClient.launchMac(
+                connectedHost, mtu: udpPayloadMTU, confirmTakeover: confirmTakeover, onDisplayWait: { [weak self] in
+                    guard let self, !Task.isCancelled, self.streamGeneration == generation else { return }
+                    self.preparingMacDisplay = true
+                })
             return (authentication, topology, credentials)
         }
         let (readyAuthentication, hostTopology, applications) =
@@ -1140,7 +1167,8 @@ final class PlankCoreClient: ObservableObject {
             presentation: presentation,
             udpPayloadMTU: udpPayloadMTU,
             // Read once per connection: a change applies to the next one.
-            playAudioOnHost: PlankAudioPreferences.playOnHost()
+            playAudioOnHost: PlankAudioPreferences.playOnHost(),
+            confirmTakeover: confirmTakeover
         )
     }
 
@@ -1223,19 +1251,22 @@ final class PlankCoreClient: ObservableObject {
         requestedTopology: PlankTopology,
         presentation: PlankDesktopPresentation,
         udpPayloadMTU: UInt32,
-        playAudioOnHost: Bool
+        playAudioOnHost: Bool,
+        confirmTakeover: PlankConfirmTakeover?
     ) async throws -> (PlankAuthentication, PlankTopology, PlankLaunchCredentials) {
-        @Sendable func launch(_ topology: PlankTopology) async throws -> PlankLaunchCredentials {
+        @Sendable func launch(_ topology: PlankTopology,
+                              confirming: PlankConfirmTakeover? = nil) async throws -> PlankLaunchCredentials {
             try await client.launchDesktop(
                 topology: topology, applicationID: applicationID, frameRate: host.streamFrameRate,
                 presentation: presentation, udpPayloadMTU: udpPayloadMTU, playAudioOnHost: playAudioOnHost,
-                video: host.videoSelection(mac: false)
+                video: host.videoSelection(mac: false), confirmTakeover: confirming
             )
         }
         try Task.checkCancellation()
         let firstStatus: Int
         do {
-            return (initialAuthentication, requestedTopology, try await launch(requestedTopology))
+            return (initialAuthentication, requestedTopology,
+                    try await launch(requestedTopology, confirming: confirmTakeover))
         } catch let PlankHTTPError.rejected(code, _) where PlankSessionStartupDeadline.handles(code) {
             firstStatus = code
         }
@@ -1621,7 +1652,8 @@ final class PlankCoreClient: ObservableObject {
                current.video == connectedHost?.video {
                 startSession(displaySize: current.spatialDisplaySize, frameRate: current.streamFrameRate,
                              videoBitrateKbps: current.videoBitrateKbps, secondDisplaySize: current.secondDisplaySize,
-                             presentation: presentation, localDisplayLayout: localDisplayLayout)
+                             presentation: presentation, localDisplayLayout: localDisplayLayout,
+                             interactiveSignIn: true)
             }
             if hasActiveDesktopSession {
                 store.markConnected(host)

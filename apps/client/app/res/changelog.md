@@ -1,3 +1,10 @@
+## 1.7.14 — Session takeover
+
+### Client
+
+- After signing in from PLANK Vision or the native iPad and Mac pilots, choose Take Over to move an active session from another client. Your desktop and apps stay open.
+- Cancel leaves the other client connected. Automatic reconnects never approve a transfer.
+
 ## 1.7.13 — Live device previews
 
 ### Client

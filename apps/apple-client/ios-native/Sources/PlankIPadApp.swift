@@ -55,7 +55,12 @@ struct PlankIPadRoot: View {
         // native navigation screens change underneath the presentation host.
         ZStack {
             Group {
-                if hasWorkingSurface { workingSurface }
+                if let request = client.takeoverRequest {
+                    PlankTakeoverPrompt(request: request) {
+                        guard client.takeoverRequest === request else { return }
+                        disconnect()
+                    }
+                } else if hasWorkingSurface { workingSurface }
                 else { idleScreen.plankBookmarkBrowser(store: store, client: client, selection: $selectedID) }
             }
             .allowsHitTesting(!editingCustomControls)

@@ -85,7 +85,7 @@ struct PlankServerInfoTests {
         var destination = bookmark("handoff")
         destination.spatialDisplaySize = .fullHD
         var waits = 0
-        let (topology, launch) = try await mac.launchMac(destination, mtu: 1344) { waits += 1 }
+        let (topology, launch) = try await mac.launchMac(destination, mtu: 1344, onDisplayWait: { waits += 1 })
         precondition(waits == 1)
         precondition(topology.outputs.count == 1 && topology.desktopWidth == 1920 && topology.desktopHeight == 1080)
         precondition(launch.video.profile == .apple444 && launch.macDesktop && launch.udpPayloadMTU == 1344)
@@ -102,13 +102,112 @@ struct PlankServerInfoTests {
             var host = bookmark(scenario)
             host.spatialDisplaySize = .fullHD
             do {
-                _ = try await session.launchMac(host, mtu: 1344) { fatalError("unexpected display retry") }
+                _ = try await session.launchMac(host, mtu: 1344,
+                    confirmTakeover: { fatalError("unrelated conflict offered a transfer") },
+                    onDisplayWait: { fatalError("unexpected display retry") })
                 fatalError("accepted rejected Mac request")
             } catch let PlankHTTPError.rejected(code, _) {
                 precondition(code == status)
             }
         }
         print("Mac display retry with one sign-in, conflicts, expiry and single launch passed.")
+
+        let expired = PlankSessionTakeover(workstation: "Test", timeout: .zero)
+        expired.approve()
+        do {
+            try await expired.wait()
+            fatalError("expired takeover succeeded")
+        } catch PlankTakeoverFailure.expired {}
+        let closing = PlankSessionTakeover(workstation: "Test")
+        let wait = Task { try await closing.wait() }
+        await Task.yield()
+        wait.cancel()
+        closing.approve()
+        do {
+            try await wait.value
+            fatalError("closed window approved takeover")
+        } catch is CancellationError {}
+
+        for scenario in ["transfer", "cancel", "changed", "denied", "no-consent", "malformed", "zero",
+                         "missing-id", "wrong-conflict", "trust-changed", "busy-again"] {
+            let session = try makeClient(scenario)
+            defer { session.cancel() }
+            _ = try await session.fetchServerInfo()
+            try session.prepareSignIn()
+            _ = try await session.authenticate(username: UUID().uuidString, password: UUID().uuidString)
+            var target = bookmark(scenario)
+            target.spatialDisplaySize = .fullHD
+            let endpoint = target.endpoint
+            var prompts = 0
+            let confirm: PlankConfirmTakeover = {
+                prompts += 1
+                precondition(prompts == 1)
+                if scenario == "cancel" { throw CancellationError() }
+                if scenario == "trust-changed" {
+                    do {
+                        try store.check(endpoint: endpoint, key: other)
+                        fatalError("unexpected trust")
+                    } catch let change as PlankHostTrust.Change {
+                        try store.check(endpoint: endpoint, key: other, approval: change)
+                    }
+                }
+                let request = PlankSessionTakeover(workstation: "Test")
+                request.approve()
+                try await request.wait()
+            }
+            do {
+                let (_, token) = try await session.launchMac(target, mtu: 1344,
+                    confirmTakeover: scenario == "no-consent" ? nil : confirm)
+                precondition(scenario == "transfer" && token.macDesktop && token.udpPayloadMTU == 1344)
+            } catch is CancellationError {
+                precondition(scenario == "cancel")
+            } catch PlankTakeoverFailure.changed {
+                precondition(scenario == "changed" || scenario == "busy-again")
+            } catch PlankTakeoverFailure.denied {
+                precondition(scenario == "denied")
+            } catch PlankHostTrust.Failure.stale {
+                precondition(scenario == "trust-changed")
+            } catch PlankHTTPError.rejected(409, _) {
+                precondition(["no-consent", "malformed", "zero", "missing-id", "wrong-conflict"].contains(scenario))
+            }
+            let expected = ["transfer", "cancel", "changed", "denied", "trust-changed", "busy-again"].contains(scenario)
+            precondition(prompts == (expected ? 1 : 0))
+        }
+        print("Mac takeover requires a fresh decision, matching stream ID and unchanged Host trust.")
+
+        for scenario in ["linux-transfer", "linux-cancel", "linux-no-consent",
+                         "linux-unsupported", "linux-stale", "linux-denied"] {
+            let session = try makeClient(scenario)
+            defer { session.cancel() }
+            _ = try await session.fetchServerInfo()
+            try session.prepareSignIn()
+            _ = try await session.authenticate(username: UUID().uuidString, password: UUID().uuidString)
+            var prompts = 0
+            let confirm: PlankConfirmTakeover = {
+                prompts += 1
+                if scenario == "linux-cancel" { throw CancellationError() }
+            }
+            let topology = PlankTopology(schemaVersion: 13,
+                featureFlags: scenario == "linux-unsupported" ? 0x70000 : 0x78000, generation: "fixture",
+                desktopWidth: 1920, desktopHeight: 1080, layout: .init(kind: "single", virtualModes: []))
+            do {
+                let token = try await session.launchDesktop(topology: topology, applicationID: 1,
+                    frameRate: 60, presentation: .combinedWindow, udpPayloadMTU: 1344,
+                    playAudioOnHost: false, video: .standard(mac: false),
+                    confirmTakeover: scenario == "linux-no-consent" ? nil : confirm)
+                precondition(scenario == "linux-transfer" && !token.macDesktop)
+            } catch is CancellationError {
+                precondition(scenario == "linux-cancel")
+            } catch PlankTakeoverFailure.unavailable {
+                precondition(scenario == "linux-unsupported")
+            } catch PlankTakeoverFailure.denied {
+                precondition(scenario == "linux-denied")
+            } catch PlankHTTPError.rejected(409, _) {
+                precondition(["linux-stale", "linux-no-consent"].contains(scenario))
+            }
+            precondition(prompts == (["linux-transfer", "linux-cancel", "linux-denied"].contains(scenario) ? 1 : 0))
+        }
+        print("Linux transfer requires a negotiated, active launch conflict and interactive approval.")
 
         let launchMac = launch
         for scenario in ["greeter-ok", "greeter-rotated"] {
