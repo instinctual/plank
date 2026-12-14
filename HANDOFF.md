@@ -1,7 +1,8 @@
 # PLANK handoff
 
-All products on `legacy-modernization` share **1.8.2** from
-[packaging/VERSION](packaging/VERSION). The `main` baseline remains **1.7.14**.
+All products share **1.8.2** from [packaging/VERSION](packaging/VERSION).
+The desktop modernization series began on the 1.7.14 main baseline.
+The installable 1.8.2 Clients below are branch candidates.
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -15,10 +16,10 @@ for reviewed feature branches. Between builds `macos-signing` permits only
 
 | Channel | Verified state on December 14, 2026 |
 | --- | --- |
-| Current branch | [1.8.2 performance statistics](#182-performance-statistics) · Mac playback pending |
+| Current source | [1.8.2 performance statistics](#182-performance-statistics) · Mac playback pending |
 | Native clients | [1.7.14 session takeover](#native-session-takeover) · live takeover checks pending |
 | Linux relay | [1.7.14 packages](#current-desktop-packages) · [1.7.13 installed](#live-usb-tests) |
-| Main desktop packages | [1.7.14](#current-desktop-packages), built for testing and unpublished |
+| Previous main desktop packages | [1.7.14](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
 | Internal TestFlight | [Vision 1.7.14 (139.1)](#internal-testflight-1714) · [Relay Setup 1.7.10 (89.1)](#internal-testflight-1710) |
 | External TestFlight | [1.7.5](#external-testflight-175) · last verified December 13, no new external submission |
@@ -72,11 +73,12 @@ with expanded statistics and the toolbar hidden. With both hidden, the
 same session had 56 drops in 17,887 decoded frames (0.31%). All 11 matched
 repeats had fewer drops than with both visible. Host processing time
 varied considerably. See the [hidden comparison](docs/development/investigations/qt-presentation-timing.md#both-overlays-hidden-on-182).
-Next, compare frame arrival and Qt scene sync at similar Host processing
-times with short alternating overlay windows. Capture-to-copy varied from 2.64 to
-8.25 ms on average between runs. NVENC through send submission stayed
-near 5.2 ms. Keep the Host and display timing tests separate from the
-panel regression check.
+The [Native10 handoff investigation](docs/development/investigations/qt-presentation-timing.md#native10-compositor-handoff)
+matched 18,106 frames across three traces. Longer waits overlapped a
+display counter read in Mutter and pending GPU work. The investigation
+left Host code and settings unchanged. Defer further tuning unless a visible
+issue recurs. The screensaver fallback to XShm returned to verified Mutter
+capture on wake without a reconnect.
 
 ### 1.8.1 desktop playback
 
