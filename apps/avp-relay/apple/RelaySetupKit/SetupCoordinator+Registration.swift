@@ -41,10 +41,14 @@ extension SetupCoordinator {
         }
     }
 
+    private var hasApprovedUSBInput: Bool {
+        canAdminister && usbStatus?.devices?.contains(where: { $0.approved }) == true
+    }
+
     public var canRegisterVision: Bool {
         // The native Mac relay can advertise a USB tablet without supporting
         // Setup's live preview. That tablet is still eligible for drawing.
-        state.hasTrust && (state.hasTablet || tabletStatus?.activeUSBTablet != nil || canAdminister) &&
+        state.hasTrust && (state.hasTablet || tabletStatus?.activeUSBTablet != nil || hasApprovedUSBInput) &&
         tabletStatus?.captureBusy != true && !state.busy && handoffAction.available
     }
 
@@ -158,7 +162,7 @@ extension SetupCoordinator {
                             guard status.captureBusy != true else {
                                 throw RelaySetupError.rejected(TabletSetupStatus.captureBusyGuidance)
                             }
-                            guard status.canStartReadings || status.activeUSBTablet != nil || status.canManage else {
+                            guard status.canStartReadings || status.activeUSBTablet != nil || (status.canManage && self.hasApprovedUSBInput) else {
                                 throw RelaySetupError.rejected("Wake or connect your Wacom before verifying again.")
                             }
                             guard self.drawingDescriptor == descriptor,

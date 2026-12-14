@@ -31,6 +31,7 @@ extension SetupCoordinator {
                 if self.state.operation == id {
                     self.state.cancel()
                     self.task = nil
+                    if action == "allow" { self.offerVisionRegistration() }
                 }
             }
             do {
