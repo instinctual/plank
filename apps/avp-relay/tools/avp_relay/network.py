@@ -20,7 +20,7 @@ MAX_PENDING = 16384
 
 
 def direct_usb_peer(sock, interface=Path('/sys/class/net/plankusb0')):
-    """Only the gadget's isolated point-to-point lease can use channel 4."""
+    """Check both endpoints and the unbridged gadget for cable-only operations."""
     if sock.family != socket.AF_INET or sock.getsockname()[0] != str(USB_ONLY_NETWORK[1]) or \
             sock.getpeername()[0] != str(USB_ONLY_NETWORK[2]):
         return False
@@ -127,7 +127,8 @@ class Connection:
                 if self.server.busy():
                     raise ProtocolError('Relay setup is already in use.')
                 self.server.core.claim(self.owner, self.link_type, self.append, lambda: bool(self.output), self.close,
-                                       queued=self.socket_queue)
+                                       queued=self.socket_queue,
+                                       direct_usb=lambda: self.link_type == 2 and direct_usb_peer(self.sock))
                 self.claimed = True
             self.server.core.receive(self.owner, data)
         elif self.channel == 1:

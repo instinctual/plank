@@ -431,7 +431,6 @@ final class PlankRelayLiveLink: @unchecked Sendable {
 /// the Relay wire protocol is unchanged.
 enum PlankRelayCloseReason: String, Sendable {
     // Local decisions.
-    case focusChange
     case userDisconnect
     case upstreamSessionFailure
     case sessionEnded

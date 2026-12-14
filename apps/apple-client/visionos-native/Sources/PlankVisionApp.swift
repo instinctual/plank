@@ -12,8 +12,9 @@ final class PlankVisionSessions: ObservableObject {
     }
     private var entries: [UUID: Entry] = [:]
     let idle = PlankCoreClient()
-    @Published private(set) var selected: UUID?
-    @Published private(set) var live = Set<UUID>()
+    @Published private var desktops = PlankDesktopSelection()
+    var selected: UUID? { desktops.selected }
+    var live: Set<UUID> { desktops.live }
 
     func client(_ id: UUID) -> PlankCoreClient {
         if let current = entries[id] { return current.client }
@@ -37,8 +38,7 @@ final class PlankVisionSessions: ObservableObject {
 
     private func refresh() {
         let active = Set(entries.compactMap { $0.value.client.hasActiveDesktopSession ? $0.key : nil })
-        if live != active { live = active }
-        if let selected, !active.contains(selected) { resign(selected) }
+        if live != active { changeSelection { $0.update(active) } }
     }
 
     func prune(_ hosts: [HostBookmark]) {
@@ -50,18 +50,23 @@ final class PlankVisionSessions: ObservableObject {
         refresh()
     }
 
-    func activate(_ id: UUID) {
-        guard entries[id]?.client.hasActiveDesktopSession == true, selected != id else { return }
-        if let old = selected { entries[old]?.client.setTabletActive(false) }
+    private func changeSelection(_ change: (inout PlankDesktopSelection) -> Void) {
+        var next = desktops
+        change(&next)
+        guard next != desktops else { return }
+        if let old = selected, old != next.selected { entries[old]?.client.setTabletActive(false) }
         // Selection alone never authorizes input. The visible, unlocked
         // desktop must confirm activity after its scene has opened.
-        selected = id
+        desktops = next
+    }
+
+    func activate(_ id: UUID) {
+        refresh() // The sign-in completion can precede Combine's phase callback.
+        changeSelection { $0.activate(id) }
     }
 
     func resign(_ id: UUID) {
-        guard selected == id else { return }
-        entries[id]?.client.setTabletActive(false)
-        selected = nil
+        changeSelection { $0.resign(id) }
     }
 }
 

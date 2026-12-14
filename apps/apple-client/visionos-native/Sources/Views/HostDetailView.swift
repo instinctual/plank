@@ -127,7 +127,13 @@ struct HostDetailView: View {
             case let .needsCredentials(identity):
                 Label("Connected securely to \(identity.name)", systemImage: "lock.shield.fill")
                     .foregroundStyle(.green)
-                if client.matchesDestination(host) { signInForm }
+                if client.matchesDestination(host) {
+                    signInForm.onAppear {
+                        // A USB keyboard attached to the relay belongs to the
+                        // remote desktop. Never leave it live during local login.
+                        if let current = sessions.selected { sessions.resign(current) }
+                    }
+                }
             case let .authenticating(identity):
                 ProgressView("Signing in to \(identity.name)…")
             case .authenticated, .startingSession, .streaming:

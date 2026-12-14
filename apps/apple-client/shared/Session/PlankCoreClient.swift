@@ -214,6 +214,7 @@ final class PlankCoreClient: ObservableObject {
     var tabletReady: Bool { tabletRelayLink == .connected && tabletInputPolicy.forwardsTabletReports }
     var tabletStatusTitle: String {
         if tabletReady { return "Ready" }
+        if tabletInputPolicy.bypassed { return "Off" }
         if tabletRelayLink == .unavailable && !waitingForTablet { return "Unavailable" }
         if waitingForTablet || tabletRelayLink == .connected { return "Waiting" }
         return tabletRelayLink == .connecting ? "Connecting" : "Inactive"
@@ -256,6 +257,7 @@ final class PlankCoreClient: ObservableObject {
     private var resumeLayout: PlankLocalDisplayLayout?
     private var lastAuthentication: PlankAuthentication?
     private var inputQueue = PlankInputQueue()
+    private var tabletSceneActive = false
     private var streamTask: Task<Void, Never>?
     private var stoppingStreamTask: Task<Void, Never>?
     private var streamGeneration = UUID()
@@ -288,7 +290,6 @@ final class PlankCoreClient: ObservableObject {
 #if PLANK_TABLET_RELAY
     private var tabletBridge: PlankRelaySessionBridge?
     private var stoppingTabletBridge: PlankRelaySessionBridge?
-    private var tabletSceneActive = false
     private var tabletPreflightSequence: UInt64 = 0
     private var tabletInputPolicy = PlankTabletInputPolicy()
     // The countdown and the timeout always describe the same wait.
@@ -482,14 +483,14 @@ final class PlankCoreClient: ObservableObject {
 #endif
 
     func setTabletActive(_ active: Bool) {
-#if PLANK_TABLET_RELAY
         let wasActive = tabletSceneActive
         tabletSceneActive = active
-        tabletBridge?.setActive(active)
 #if os(visionOS)
         inputQueue.setDesktopInput(active, controlsPresented: controlsPresented)
         PlankAudioOutput.shared.focus(inputQueue.audioID, active: active)
 #endif
+#if PLANK_TABLET_RELAY
+        tabletBridge?.setActive(active)
 #if PLANK_PENCIL_RELAY_RECEIVER
         pencilRelay.sync()
 #endif
@@ -790,7 +791,7 @@ final class PlankCoreClient: ObservableObject {
             reportLink: { [weak self] event in
                 Task { @MainActor [weak self] in
                     guard let self, self.streamGeneration == generation, self.tabletBridge != nil else { return }
-                    guard !self.tabletInputPolicy.bypassed else { return }
+                    guard !self.tabletInputPolicy.bypassed || usbMask != 0 else { return }
                     self.applyRelayLink(event)
                     switch event {
                     case .failed, .closed, .ready: self.checkingTabletAgain = false

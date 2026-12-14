@@ -15,7 +15,8 @@ private final class PlankRelayHub: @unchecked Sendable {
     private var epoch = UUID()
     private var retries = 0
 
-    func update(_ session: PlankRelaySessionBridge, force: Bool = false) {
+    func update(_ session: PlankRelaySessionBridge, force: Bool = false,
+                closeReason: PlankRelayCloseReason = .sessionEnded) {
         dispatchPrecondition(condition: .onQueue(queue))
         let eligible = !session.ended && session.devices != 0 && session.started
         if eligible { sessions[session.id] = session }
@@ -38,7 +39,7 @@ private final class PlankRelayHub: @unchecked Sendable {
             lookup = nil
             retries = 0
             session.closing = link
-            link?.close(reason: .sessionEnded)
+            link?.close(reason: closeReason)
             link = nil
         }
     }
@@ -184,7 +185,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         }
     }
 
-    func setActive(_ next: Bool, reason: PlankRelayCloseReason = .focusChange) {
+    func setActive(_ next: Bool) {
         hub.queue.async { [self] in
             guard !ended, focused != next else { return }
             focused = next
@@ -196,7 +197,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         hub.queue.async { [self] in
             guard !ended, wantsTablet else { return }
             wantsTablet = false
-            hub.update(self, force: true)
+            hub.update(self, force: true, closeReason: .continueWithoutTablet)
         }
     }
 
@@ -206,7 +207,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         hub.queue.async { [self] in
             guard !ended else { return }
             ended = true
-            hub.update(self)
+            hub.update(self, closeReason: reason)
         }
     }
 

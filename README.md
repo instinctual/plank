@@ -109,9 +109,10 @@ sessions if you add it later.
 ## Apple Vision Pro
 
 [PLANK Vision](apps/apple-client/visionos-native/) connects to Linux and Mac
-Hosts. It can show two Linux displays side by side in one spatial window.
-The optional [PLANK AVP Relay](apps/avp-relay/) connects a Wacom tablet to
-the headset. Vision and Relay Setup are in testing through TestFlight.
+Hosts. Open different workstations in separate windows, or show two Linux
+displays side by side in one window. The optional [PLANK AVP Relay](apps/avp-relay/)
+connects a Wacom tablet, USB keyboard and USB mouse to the selected desktop.
+Vision and Relay Setup are in testing through TestFlight.
 
 The [native Mac and iPad pilots](apps/apple-client/) share code with Vision.
 For everyday Mac desktop use, install the **PLANK Client** PKG.

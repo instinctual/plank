@@ -235,10 +235,12 @@ int pltr_link_send(PltrLink *link, uint16_t type,
     if (link == NULL || link->stage != PLTR_LINK_READY ||
         (link->role == PLTR_NOISE_RESPONDER &&
          type == PLTR_CLIENT_FRAME &&
-         link->relay_session.stage != PLTR_RELAY_READY)) return -1;
+         (link->relay_session.stage != PLTR_RELAY_READY ||
+          (link->relay_session.route && !(link->relay_session.devices & PLTR_DEVICE_WACOM))))) return -1;
     if ((!link->routing && type >= PLTR_ROUTE && type <= PLTR_INPUT) ||
         (type == PLTR_INPUT && (!link->relay_session.route || !link->relay_session.active ||
-         !payload || !payload_size || (payload[0] && !(link->relay_session.devices & payload[0])))) ||
+         !payload || payload_size != PLTR_INPUT_SIZE ||
+         ((payload[0] ? payload[0] : payload[1]) & ~link->relay_session.devices))) ||
         (type == PLTR_ROUTE_ACK && !link->relay_session.route)) return -1;
     if (send_secure(link, type, payload, payload_size,
                     out, capacity, written) != 0) return fail(link);

@@ -169,6 +169,35 @@ int main(void) {
     tcp_pair(&client_fd, &relay_fd);
     init_pair(&client, &relay, client_private, relay_private, &store, 2);
     handshake(&client, &relay, client_fd, relay_fd);
+#ifdef __linux__
+    // Exercise the real encrypted record path in both directions. No data
+    // from an earlier selection can be sent on a paused or different route.
+    assert(client.routing && relay.routing);
+    assert(memcmp(relay.noise.remote_static, client_public, 32) == 0);
+    const uint8_t input[][10] = {
+        {0, 6}, {2, 1, 225}, {4, 2, 3, 0, 254, 255, 0, 0, 120, 0}, {0, 0}
+    };
+    assert(pltr_link_send(&relay, PLTR_INPUT, input[0], 10, record, sizeof(record), &record_size) != 0);
+    for (uint8_t i = 1; i <= 3; ++i) {
+        uint8_t route[5] = {i == 1 ? 6 : i == 2 ? 4 : 0, i};
+        assert(pltr_link_send(&client, PLTR_ROUTE, route, sizeof(route), record, sizeof(record), &record_size) == 0);
+        assert(transfer(client_fd, relay_fd, &relay, record, record_size,
+                        reply, sizeof(reply), &reply_size, &type) == 0 && type == PLTR_ROUTE);
+        assert(pltr_link_send(&relay, PLTR_ROUTE_ACK, route, sizeof(route), record, sizeof(record), &record_size) == 0);
+        assert(transfer(relay_fd, client_fd, &client, record, record_size,
+                        reply, sizeof(reply), &reply_size, &type) == 0 && type == PLTR_ROUTE_ACK);
+        if (i == 1) {
+            for (size_t j = 0; j < sizeof(input) / sizeof(input[0]); ++j) {
+                assert(pltr_link_send(&relay, PLTR_INPUT, input[j], 10, record, sizeof(record), &record_size) == 0);
+                assert(transfer(relay_fd, client_fd, &client, record, record_size,
+                                reply, sizeof(reply), &reply_size, &type) == 0 && type == PLTR_INPUT);
+            }
+        } else {
+            assert(pltr_link_send(&relay, PLTR_INPUT, input[0], 10, record, sizeof(record), &record_size) != 0);
+            assert(pltr_link_send(&relay, PLTR_INPUT, input[1], 10, record, sizeof(record), &record_size) != 0);
+        }
+    }
+#endif
     const uint8_t end_reason[] = {2};
     assert(pltr_link_send(&client, PLTR_SESSION_END, end_reason,
                           sizeof(end_reason), record, sizeof(record),

@@ -60,3 +60,23 @@ enum PlankSessionFocus: Equatable, Sendable {
         new == .away && old != .away
     }
 }
+
+/// Reconcile open windows without implicitly transferring input. Only an
+/// explicit selection may activate another desktop, including after a close.
+struct PlankDesktopSelection: Equatable {
+    private(set) var live: Set<UUID> = []
+    private(set) var selected: UUID?
+
+    mutating func update(_ ids: Set<UUID>) {
+        live = ids
+        if let selected, !ids.contains(selected) { self.selected = nil }
+    }
+
+    mutating func activate(_ id: UUID) {
+        if live.contains(id) { selected = id }
+    }
+
+    mutating func resign(_ id: UUID) {
+        if id == selected { selected = nil }
+    }
+}

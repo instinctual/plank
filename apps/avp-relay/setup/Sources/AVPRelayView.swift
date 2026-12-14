@@ -59,11 +59,11 @@ struct AVPRelayView: View {
                         Text("Devices").font(.largeTitle.bold())
                         DisclosureGroup(isExpanded: $tabletExpanded) {
                             VStack(alignment: .leading, spacing: 18) {
-                        switch setup.state.step {
-                        case .relay: Text("Select a relay to set up your tablet.")
-                        case .tablet: tabletPage
-                        case .complete: completePage
-                        }
+                                switch setup.state.step {
+                                case .relay: Text("Select a relay to set up your devices.")
+                                case .tablet: tabletPage
+                                case .complete: completePage
+                                }
                             }.padding(.top, 12)
                         } label: {
                             Label("Wacom tablet", systemImage: "pencil.tip")
@@ -457,7 +457,7 @@ struct AVPRelayView: View {
         case .preparing:
             ProgressView("Setting up drawing in PLANK Vision…")
         case .waitingForClient, .waitingForProof:
-            Label("Tablet paired", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            Label("Relay ready", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             Text("Keep this window open. PLANK Vision will verify the relay automatically when it opens.")
                 .foregroundStyle(.secondary)
             Button("Open PLANK Vision") {
@@ -486,9 +486,9 @@ struct AVPRelayView: View {
                 ProgressView("Checking relay…")
             } else if setup.canRegisterVision {
                 Button("Finish Setup") { setup.registerVision() }.buttonStyle(.borderedProminent)
-                Text("This lets PLANK Vision on this headset use the paired tablet.").foregroundStyle(.secondary)
+                Text("This lets PLANK Vision on this headset use the selected devices.").foregroundStyle(.secondary)
             } else {
-                Text(setup.handoffAction.available ? "Connect a tablet before setting up PLANK Vision." :
+                Text(setup.handoffAction.available ? "Connect a tablet or allow a USB device in Devices." :
                      setup.handoffAction.message).foregroundStyle(.secondary)
                 Button("Check Again") { setup.refreshTabletStatus() }
             }
@@ -587,6 +587,15 @@ struct TabletManagementView: View {
                 if status.canManage && !status.operating && !pending &&
                     (status.phase == "scanning" || !status.candidates.isEmpty) {
                     addTablet(status)
+                }
+                if !trusted && status.initialSetup && status.canSetUpUSBInput == true {
+                    GroupBox {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("Make this headset the administrator of the directly connected relay. Choose which devices to share in Devices.")
+                            Button("Set Up USB Keyboard or Mouse") { operation("setup-usb-input", nil) }
+                                .disabled(status.operating || pending)
+                        }
+                    } label: { Label("USB input", systemImage: "keyboard") }
                 }
                 if let tablets = status.usbTablets, !tablets.isEmpty {
                     GroupBox {

@@ -9,7 +9,31 @@ Use the [combined Linux installer](../docs/complete-relay-installation.md).
 The management service provides discovery, enrollment and tablet tests.
 The drawing service owns the physical tablet while you draw. Both services
 and the native apps use the [PLANK version](../../../packaging/VERSION).
-The PLTR wire protocol stays at version 1.
+The PLTR envelope remains at version 1. The encrypted HELLO range
+negotiates routed input at version 2. Older peers keep the original Wacom
+session. The workstation protocol is unchanged.
+
+## Active desktop routing
+
+The Linux drawing service and native client negotiate the same extension
+over a direct cable, TCP or Bluetooth. Integers are little endian. Only
+the authenticated, ordered stream carries the following messages.
+
+| Message | Bytes | Meaning |
+| --- | ---: | --- |
+| ROUTE (13) | 5 | Device mask followed by a strictly increasing nonzero 32-bit selection number. Bits 0, 1 and 2 request Wacom, keyboard and mouse. Zero pauses all three. |
+| ROUTE_ACK (14) | 5 | Echo the selection after stopping the old readers. The client ignores input until its latest selection is acknowledged. |
+| INPUT (15) | 10 | Kind and value followed by four 16-bit words. Kind 0 reports the present USB mask. Kind 2 reports key up or down and a keyboard-page HID usage. Kind 4 reports left, middle and right button bits, signed X and Y motion and vertical and horizontal wheel units (120 per detent). Unused words are zero. |
+
+The management service checks the drawing service’s Unix credentials
+and the Noise client key against each device approval. It opens only
+selected USB keyboard and mouse interfaces for that route or an explicit
+five-second local activity test. Unplug, lost synchronization, revocation
+or loss of the local link clears the device state. The drawing service
+never receives input from the activity test. No typed text or key history
+is stored. The headset sends the ordinary PLANK keyboard, absolute pointer,
+button and scroll events to one Host. Wacom retains its own raw HID
+generation, descriptor exchange and Host acknowledgement.
 
 ## Drawing and recovery
 

@@ -189,6 +189,37 @@ class NetworkTests(unittest.TestCase):
             (self.path / 'carrier').write_text('0')
             self.assertFalse(direct_usb_peer(sock, self.path))
 
+    def test_first_usb_input_setup_requires_cable_then_explicit_grant(self):
+        token, key = 'e'*64, 'a'*64
+        self.core.usb.scan = lambda: {token: ('keyboard', 'Test Keyboard', '1-2', '', '')}
+        sock, client, connected = self.connect()
+        self.assertTrue(connected)
+        self.assertNotIn('canSetUpUSBInput', self.request(sock, client))
+        self.assertFalse(self.request(sock, client, 'setup-usb-input')['ok'])
+        self.assertFalse(self.core.native.has_clients)
+        with patch('avp_relay.network.direct_usb_peer', return_value=True):
+            status = self.request(sock, client)
+            self.assertTrue(status['canSetUpUSBInput'])
+            self.assertNotIn('devices', status)
+            self.assertFalse(self.request(sock, client, 'setup-usb-input', tablet='invalid')['ok'])
+            self.assertTrue(self.request(sock, client, 'setup-usb-input')['ok'])
+            status = self.request(sock, client)
+            self.assertTrue(status['headsetAuthorized'] and status['canManage'])
+            self.assertNotIn('canSetUpUSBInput', status)
+        self.assertEqual(self.core.usb.grants, {})
+        def command(action):
+            return self.request(sock, client, 'usb-input', id=1, action=action, kind='keyboard',
+                                device=token, clientIdentity=key)
+        self.assertTrue(command('allow')['devices'][0]['approved'])
+        sock.close()
+        self.pump()
+        sock, client, connected = self.connect(private=bytes(range(2, 34)))
+        self.assertTrue(connected)
+        with patch('avp_relay.network.direct_usb_peer', return_value=True):
+            self.assertFalse(self.request(sock, client, 'setup-usb-input')['ok'])
+            self.assertFalse(command('forget')['ok'])
+            self.assertEqual(self.core.usb.grants, {'keyboard': [token, key]})
+
     def test_direct_usb_wire_and_drawing_grant_do_not_claim_management(self):
         from avp_relay import drawing_enrollment
         request = bytes([1]) + bytes([17])*16 + bytes([34])*32

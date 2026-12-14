@@ -21,6 +21,24 @@ struct PlankSessionFocusTests {
     typealias F = PlankSessionFocus
 
     static func main() {
+        var windows = PlankDesktopSelection()
+        let a = UUID(), b = UUID()
+        windows.update([a])
+        windows.activate(a)
+        windows.update([a, b])
+        check(windows.selected == a, "opening a second stream cannot steal input")
+        windows.activate(b)
+        windows.resign(a)
+        check(windows.selected == b && windows.live.count == 2, "late focus loss does not affect B")
+        windows.update([a])
+        check(windows.selected == nil, "closing B leaves A live and disarmed")
+        windows.activate(b)
+        check(windows.selected == nil, "a closed scene cannot reclaim input")
+        windows.activate(a)
+        windows.resign(a)
+        windows.update([a, b])
+        check(windows.selected == nil, "reconnecting an inactive session must not switch focus")
+
         check(F.classify(desktopWindowIsKey: true, sceneHasKeyWindow: true) == .desktop, "desktop key")
         check(F.classify(desktopWindowIsKey: false, sceneHasKeyWindow: true) == .sessionControls,
               "another window of the desktop scene is the session controls")

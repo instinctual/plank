@@ -27,6 +27,7 @@ class RelayCore:
         self.read_drawing_handoff = drawing_status.read_handoff
         self.read_drawing_handoff_v2 = drawing_status.read_handoff_v2
         self.owner = None
+        self.direct_usb = None
         self.emit = self.busy = self.close_connection = None
         self.capture = Capture(args.tablet, self.button, fixed=bool(args.tablet))
         self.gadget = GadgetClient()
@@ -170,11 +171,33 @@ class RelayCore:
                 type(command.get('drawingHandoffVersion')) is int and command['drawingHandoffVersion'] == 2):
             tablet_data = json.dumps({key: value for key, value in command.items()
                                       if key != 'drawingHandoffVersion'}, separators=(',', ':')).encode()
+        # A new accessory may have no Wacom at all. Offer a separate, explicit
+        # first setup over the isolated USB gadget. Discovery, Bluetooth, LAN
+        # and drawing-only sessions cannot claim it or learn USB device names.
+        can_setup_input = bool(enrolling and not (authenticated or drawing_only)
+            and self.owner is not None and peer == self.owner and self.transport == 2
+            and self.tablets.initial({}) and self.tablets.owner is None
+            and self.direct_usb and self.direct_usb() and self.usb.scan())
+        if isinstance(command, dict) and command.get('op') == 'setup-usb-input':
+            try:
+                request = json.loads(data, object_pairs_hook=drawing_enrollment.unique)
+                if (not can_setup_input or len(data) > 512 or set(request) != {'version', 'id', 'op'}
+                        or type(request['version']) is not int or request['version'] != 1
+                        or type(request['id']) is not int or not 1 <= request['id'] <= 1000000):
+                    raise ValueError()
+                self.enroll_headset(peer)
+            except (ValueError, RuntimeError):
+                return b'{"version":1,"id":0,"ok":false,"error":"Connect this new relay directly by USB."}'
+            # The next encrypted status check must confirm persisted approval.
+            # No peripheral has been selected or opened at this point.
+            tablet_data = json.dumps(dict(version=1, id=request['id'], op='status')).encode()
         response = json.loads(self.tablets.handle(tablet_data, peer, authenticated, enrolling))
         if response.get('ok'):
             response['enrollmentVersion'] = 1
             response['relayKey'] = self.native.public_key
             response['drawingAccessVersion'] = 1
+            if can_setup_input and command.get('op') == 'status':
+                response['canSetUpUSBInput'] = True
             if command.get('op') == 'status' and can_draw:
                 if drawing_only:
                     # Older Setup builds use headsetAuthorized to decide whether
@@ -205,10 +228,11 @@ class RelayCore:
             raise ProtocolError('Tablet setup response exceeded its bound.')
         return encoded
 
-    def claim(self, owner, transport, emit, busy, close, queued=None):
+    def claim(self, owner, transport, emit, busy, close, queued=None, direct_usb=None):
         if self.owner is not None:
             raise ProtocolError('The relay already has an active headset connection.')
         self.native.transport(transport)
+        self.direct_usb = direct_usb
         self.transport, self.queued = transport, queued or (lambda: None)
         self.reset_stats()
         initial = self.tablets.initial({})
@@ -233,7 +257,7 @@ class RelayCore:
             self.native.finish_enrollment()
         except ProtocolError as error:
             raise RuntimeError('Could not save headset ownership.') from error
-        print('Tablet verified; initiating headset ownership saved.', flush=True)
+        print('Initiating headset ownership saved.', flush=True)
 
     def cancel_setup(self, owner):
         if owner is None or owner != self.tablets.owner:
@@ -255,6 +279,7 @@ class RelayCore:
         if self.tablets.phase not in ('scanning', 'pairing', 'connecting', 'verifying'):
             self.capture.deactivate()
         self.owner = self.emit = self.busy = self.close_connection = None
+        self.direct_usb = None
         self.transport, self.queued = None, lambda: None
         print('Headset link closed; existing trust retained.', flush=True)
 

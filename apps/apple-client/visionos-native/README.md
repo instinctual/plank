@@ -35,6 +35,31 @@ to set up your displays and once to open your Linux desktop. Both steps
 share the first 45 seconds. PLANK never saves your password to disk.
 If sign-in expires, close the window and connect from your bookmark again.
 
+## Work with two desktops
+
+1. Connect to the first workstation. In its toolbar choose **Show Bookmarks**.
+2. Select a different workstation and connect. Each live bookmark owns a
+   desktop window, size, toolbar, performance window and reconnect state.
+3. Tap a desktop or choose **Control** above it to direct input and sound
+   there. The selection tap stays local. Looking at a window or moving the
+   pointer across it leaves the selection alone.
+
+Other desktops keep playing video. Switching releases held keys, mouse
+buttons and pen contact. Signing into another workstation pauses remote
+input. Closing the selected session leaves other windows open. Choose one
+to resume control. Two bookmarks for the same address and port share a
+**Show Desktop** action while one is connected.
+
+### USB keyboard and mouse
+
+Use [Relay Setup → Devices](../../avp-relay/README.md#usb-keyboard-and-mouse)
+to allow a keyboard or mouse for this headset. For each bookmark open
+**Connection → Relay Devices** and turn on the devices you want. Both
+USB options start off. They are independent of **Use Wacom tablet**.
+The relay keyboard controls the remote desktop, including its OS login
+screen. Use visionOS input for PLANK sign-in and local apps. Check the
+**Pen** menu for USB availability. Setup can stay closed during use.
+
 ## Workstation bookmarks
 
 The saved list checks each Host when the browser opens and refreshes while
@@ -158,7 +183,7 @@ window, including when you move it. A pinned bar leaves desktop input active.
 | Video | Shows the active capture source, encoder, profile, color, decoder, desktop dimensions and PLANK QUIC MTU. |
 | Encoder Target | Changes the live bitrate from 10 to 150 Mbps when supported. The bookmark retains its starting target. |
 | Speaker | Adjusts volume or mutes workstation audio in the headset. |
-| Pen | Shows Wacom Relay status and iPad image sharing. |
+| Pen | Shows Wacom, USB keyboard and mouse status, and iPad image sharing. |
 | Sliders | Adjusts mouse speed, shows window controls or opens the bookmark browser. |
 
 Choose **FPS → Open in Window** to keep Performance beside the session.
@@ -178,7 +203,7 @@ the QUIC round trip. A dash means no measurement is available.
 Open the sliders button on the session toolbar. **Mouse speed** defaults
 to 100% and ranges from 25% to 150%. Vision remembers one value across
 bookmarks. After closing the controls, move the mouse over the active
-desktop. The setting scales raw mouse movement for both Linux and Mac
+desktop. The setting scales raw and relay mouse movement for both Linux and Mac
 Hosts. It leaves Wacom pen movement, scrolling and the Host’s mouse
 preferences unchanged. If visionOS supplies only pointer positions,
 the slider has no effect.

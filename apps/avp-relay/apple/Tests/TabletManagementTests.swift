@@ -6,7 +6,7 @@ import Foundation
 enum TabletManagementTests {
     static func main() throws {
         // Check the actual request encoder, not a hand-written request fixture.
-        for op in ["status", "scan", "pair", "connect", "select", "remove", "cancel", "use-usb"] {
+        for op in ["status", "scan", "pair", "connect", "select", "remove", "cancel", "use-usb", "setup-usb-input"] {
             let bytes = try JSONEncoder().encode(TabletSetupCommand(id: 3, op: op, tablet: nil))
             let command = try JSONSerialization.jsonObject(with: bytes) as! [String: Any]
             precondition(command["version"] as? Int == 1, "Every tablet command retains the management version")
@@ -33,6 +33,11 @@ enum TabletManagementTests {
         let unclaimed = fields.merging(["initialSetup": true]) { _, new in new }
         let fresh = try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: unclaimed), request: 3)
         precondition(!fresh.needsHeadsetRecovery && fresh.headsetAuthorized != true)
+        precondition(fresh.canSetUpUSBInput == nil)
+        let cable = unclaimed.merging(["canSetUpUSBInput": true, "canManage": true]) { _, new in new }
+        let inputOnly = try TabletSetupStatus.decode(JSONSerialization.data(withJSONObject: cable), request: 3)
+        precondition(inputOnly.canSetUpUSBInput == true && inputOnly.automaticUSBChoice == nil)
+        precondition(inputOnly.headsetAuthorized != true && !inputOnly.canStartReadings)
         precondition(status.enrollmentIdentity == nil && status.headsetAuthorized != true)
         precondition(status.captureActive == nil && status.captureBusy == nil)
         precondition(status.tcpPort == nil && status.networkAddresses == nil)

@@ -42,6 +42,7 @@ public struct TabletSetupStatus: Decodable, Equatable, Sendable {
     public let enrollmentVersion: Int?
     public let drawingAccessVersion: Int?
     public let headsetAuthorized: Bool?
+    public let canSetUpUSBInput: Bool?
     public let relayKey: String?
     public let tcpPort: UInt16?
     public let networkAddresses: [String]?
@@ -56,7 +57,7 @@ public struct TabletSetupStatus: Decodable, Equatable, Sendable {
         case version, id, ok, hostname, phase, message, canManage, initialSetup, attached
         case captureActive, captureBusy, selected, secondsRemaining, tablets, candidates
         case usbTablets, bluetoothAvailable, enrollmentVersion, drawingAccessVersion, headsetAuthorized, relayKey
-        case tcpPort, networkAddresses
+        case tcpPort, networkAddresses, canSetUpUSBInput
     }
 
     public static func decode(_ data: Data, request: Int) throws -> Self {
@@ -226,11 +227,13 @@ extension RelayPairingClient {
                 awaitingVerification = false
                 var reportedAuthorization = false
                 var intent = TabletSetupIntent()
+                var awaitingInputApproval = false
                 var automaticUSB: String?
                 for request in 1...300 {
                     try Task.checkCancellation()
                     let command = nextCommand() ?? automaticUSB.map { ("use-usb", $0 as String?) } ?? ("status", nil)
                     automaticUSB = nil
+                    if command.0 == "setup-usb-input" { awaitingInputApproval = true }
                     intent.sent(command.0, tablet: command.1, restoring: !wasAuthorized)
                     let payload = try JSONEncoder().encode(TabletSetupCommand(id: request, op: command.0, tablet: command.1))
                     let result = payload.withUnsafeBytes { bytes in
@@ -254,6 +257,9 @@ extension RelayPairingClient {
                         reportedAuthorization = true
                     }
                     onStatus(status)
+                    if awaitingInputApproval && command.0 == "status" && reportedAuthorization && status.canManage {
+                        return true
+                    }
                     if intent.completed(by: status) { return true }
                     if request == 1 && command.0 == "status" && !wasAuthorized {
                         if reportedAuthorization {

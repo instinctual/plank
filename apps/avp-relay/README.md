@@ -1,8 +1,8 @@
 # PLANK AVP Relay
 
-Use a Wacom tablet with [PLANK Vision](../apple-client/visionos-native/README.md)
-on Apple Vision Pro. A small Linux computer connects the tablet to the
-headset. Vision connects to the workstation. The relay never needs your
+Use a Wacom tablet, USB keyboard or USB mouse with
+[PLANK Vision](../apple-client/visionos-native/README.md) on Apple Vision Pro.
+A small Linux computer connects these devices to the headset. Vision connects to the workstation. The relay never needs your
 workstation password.
 
 ## Install the relay
@@ -45,10 +45,35 @@ is needed. Reconnecting Ethernet restores the saved Bridge or Router mode.
 3. Enable **Use Wacom tablet** in the bookmark for automatic connection,
    or leave it off and choose **Pen → Connect Wacom** for a single session.
 
-The **Tablet** tab describes the Wacom’s link to the Linux relay. The
+The **Devices** tab shows how the Wacom connects to the Linux relay. The
 **PLANK** tab shows available routes to Vision. During a session, Vision’s
 **Pen** menu shows the active drawing connection. A USB tablet can send
 input to Vision over Bluetooth. See the [connection and recovery guide](docs/plank-drawing-handoff.md).
+
+## USB keyboard and mouse
+
+Use version 1.7.10 or later on the Linux relay and in both headset apps.
+Connect a keyboard and mouse to the relay’s USB host port. A powered hub
+lets you keep a USB Wacom connected too.
+
+1. Open PLANK Vision once. In **PLANK AVP Relay**, select your relay from
+   the headset that originally set it up. For the first setup without a
+   Wacom, connect the headset directly to the relay’s USB device port,
+   unplug Ethernet and choose **Set Up USB Keyboard or Mouse**.
+2. In **Devices**, expand **USB Keyboard** or **USB Mouse**, choose the
+   device and confirm **Allow on This Headset**. **Test** shows only
+   whether it detected activity. It does not display or save what you type.
+3. Check the **PLANK** tab. Once the relay is selected in Vision, close
+   Setup. In the Vision bookmark, enable each device under **Connection →
+   Relay Devices**. The keyboard and mouse can work without a Wacom.
+4. Connect. To change workstations, tap the other desktop or choose
+   **Control** above it. Check device status in the **Pen** menu.
+
+One keyboard and one mouse can be approved at a time. These approvals
+are tied to the headset and USB port. Moving to a different hub or port
+can require approval again. Use **Refresh** after plugging in a device.
+Use **Stop Sharing** to revoke approval, including when it is unplugged.
+A headset registered only for drawing cannot access these devices.
 
 ## Development
 

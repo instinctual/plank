@@ -34,10 +34,14 @@ struct PlankBookmarkFields: View {
         }
 #endif
 #if PLANK_TABLET_RELAY
+#if os(visionOS)
         Text("Relay Devices").font(.headline)
+#endif
         Toggle("Use Wacom tablet", isOn: $draft.host.useWacomRelay)
             .accessibilityHint("Connect the selected tablet relay when opening this bookmark.")
             .accessibilityIdentifier("plank.bookmark.useWacomRelay")
+#if os(visionOS)
+        // Only Vision can share its drawing identity with Setup on this headset.
         Toggle("USB Keyboard", isOn: $draft.host.useRelayKeyboard)
             .accessibilityIdentifier("plank.bookmark.useRelayKeyboard")
         Toggle("USB Mouse", isOn: $draft.host.useRelayMouse)
@@ -46,6 +50,7 @@ struct PlankBookmarkFields: View {
             Text("Allow the device in AVP Relay → Devices. Input goes to the active desktop only.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
+#endif
 #endif
     }
 }
