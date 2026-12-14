@@ -129,25 +129,8 @@ namespace cuda {
     return stream_t {stream};
   }
 
-  inline __device__ float3 bgra_to_rgb(uchar4 vec) {
-    return make_float3((float) vec.z, (float) vec.y, (float) vec.x);
-  }
-
   inline __device__ float3 bgra_to_rgb(float4 vec) {
     return make_float3(vec.z, vec.y, vec.x);
-  }
-
-  inline __device__ float2 calcUV(float3 pixel, const cuda_color_t *const color_matrix) {
-    float4 vec_u = color_matrix->color_vec_u;
-    float4 vec_v = color_matrix->color_vec_v;
-
-    float u = dot(pixel, make_float3(vec_u)) + vec_u.w;
-    float v = dot(pixel, make_float3(vec_v)) + vec_v.w;
-
-    u = u * color_matrix->range_uv.x + color_matrix->range_uv.y;
-    v = v * color_matrix->range_uv.x + color_matrix->range_uv.y;
-
-    return make_float2(u, v);
   }
 
   inline __device__ float calcY(float3 pixel, const cuda_color_t *const color_matrix) {
@@ -166,56 +149,6 @@ namespace cuda {
     float4 vec_v = color_matrix->color_vec_v;
 
     return (dot(pixel, make_float3(vec_v)) + vec_v.w) * color_matrix->range_uv.x + color_matrix->range_uv.y;
-  }
-
-  __global__ void RGBA_to_NV12(
-    cudaTextureObject_t srcImage,
-    std::uint8_t *dstY,
-    std::uint8_t *dstUV,
-    std::uint32_t dstPitchY,
-    std::uint32_t dstPitchUV,
-    float scale,
-    const viewport_t viewport,
-    const cuda_color_t *const color_matrix
-  ) {
-    int idX = (threadIdx.x + blockDim.x * blockIdx.x) * 2;
-    int idY = (threadIdx.y + blockDim.y * blockIdx.y) * 2;
-
-    if (idX >= viewport.width) {
-      return;
-    }
-    if (idY >= viewport.height) {
-      return;
-    }
-
-    float x = idX * scale;
-    float y = idY * scale;
-
-    idX += viewport.offsetX;
-    idY += viewport.offsetY;
-
-    uint8_t *dstY0 = dstY + idX + idY * dstPitchY;
-    uint8_t *dstY1 = dstY + idX + (idY + 1) * dstPitchY;
-    dstUV = dstUV + idX + (idY / 2 * dstPitchUV);
-
-    float3 rgb_lt = bgra_to_rgb(tex2D<float4>(srcImage, x, y));
-    float3 rgb_rt = bgra_to_rgb(tex2D<float4>(srcImage, x + scale, y));
-    float3 rgb_lb = bgra_to_rgb(tex2D<float4>(srcImage, x, y + scale));
-    float3 rgb_rb = bgra_to_rgb(tex2D<float4>(srcImage, x + scale, y + scale));
-
-    float2 uv_lt = calcUV(rgb_lt, color_matrix) * 256.0f;
-    float2 uv_rt = calcUV(rgb_rt, color_matrix) * 256.0f;
-    float2 uv_lb = calcUV(rgb_lb, color_matrix) * 256.0f;
-    float2 uv_rb = calcUV(rgb_rb, color_matrix) * 256.0f;
-
-    float2 uv = (uv_lt + uv_lb + uv_rt + uv_rb) * 0.25f;
-
-    dstUV[0] = uv.x;
-    dstUV[1] = uv.y;
-    dstY0[0] = calcY(rgb_lt, color_matrix) * 245.0f;  // 245.0f is a magic number to ensure slight changes in luminosity are more visible
-    dstY0[1] = calcY(rgb_rt, color_matrix) * 245.0f;  // 245.0f is a magic number to ensure slight changes in luminosity are more visible
-    dstY1[0] = calcY(rgb_lb, color_matrix) * 245.0f;  // 245.0f is a magic number to ensure slight changes in luminosity are more visible
-    dstY1[1] = calcY(rgb_rb, color_matrix) * 245.0f;  // 245.0f is a magic number to ensure slight changes in luminosity are more visible
   }
 
   __global__ void RGBA_to_YUV444(
@@ -258,53 +191,6 @@ namespace cuda {
   inline __device__ std::uint16_t to_msb_aligned_10bit(float component) {
     component = fminf(fmaxf(component, 0.0f), 1.0f);
     return static_cast<std::uint16_t>(__float2uint_rn(component * 1023.0f) << 6);
-  }
-
-  inline __device__ std::uint8_t to_8bit(float component) {
-    component = fminf(fmaxf(component, 0.0f), 1.0f);
-    return static_cast<std::uint8_t>(__float2uint_rn(component * 255.0f));
-  }
-
-
-  __global__ void RGBA_to_P010(
-    cudaTextureObject_t srcImage,
-    std::uint8_t *dstYBytes,
-    std::uint8_t *dstUVBytes,
-    std::uint32_t dstPitchY,
-    std::uint32_t dstPitchUV,
-    float scale,
-    const viewport_t viewport,
-    const cuda_color_t *const color_matrix
-  ) {
-    int idX = (threadIdx.x + blockDim.x * blockIdx.x) * 2;
-    int idY = (threadIdx.y + blockDim.y * blockIdx.y) * 2;
-
-    if (idX >= viewport.width || idY >= viewport.height) {
-      return;
-    }
-
-    const float x = idX * scale;
-    const float y = idY * scale;
-    idX += viewport.offsetX;
-    idY += viewport.offsetY;
-
-    auto *dstY0 = reinterpret_cast<std::uint16_t *>(dstYBytes + idY * dstPitchY) + idX;
-    auto *dstY1 = reinterpret_cast<std::uint16_t *>(dstYBytes + (idY + 1) * dstPitchY) + idX;
-    auto *dstUV = reinterpret_cast<std::uint16_t *>(dstUVBytes + (idY / 2) * dstPitchUV) + idX;
-
-    const float3 rgb_lt = bgra_to_rgb(tex2D<float4>(srcImage, x, y));
-    const float3 rgb_rt = bgra_to_rgb(tex2D<float4>(srcImage, x + scale, y));
-    const float3 rgb_lb = bgra_to_rgb(tex2D<float4>(srcImage, x, y + scale));
-    const float3 rgb_rb = bgra_to_rgb(tex2D<float4>(srcImage, x + scale, y + scale));
-    const float2 uv = (calcUV(rgb_lt, color_matrix) + calcUV(rgb_rt, color_matrix) +
-                       calcUV(rgb_lb, color_matrix) + calcUV(rgb_rb, color_matrix)) * 0.25f;
-
-    dstY0[0] = to_msb_aligned_10bit(calcY(rgb_lt, color_matrix));
-    dstY0[1] = to_msb_aligned_10bit(calcY(rgb_rt, color_matrix));
-    dstY1[0] = to_msb_aligned_10bit(calcY(rgb_lb, color_matrix));
-    dstY1[1] = to_msb_aligned_10bit(calcY(rgb_rb, color_matrix));
-    dstUV[0] = to_msb_aligned_10bit(uv.x);
-    dstUV[1] = to_msb_aligned_10bit(uv.y);
   }
 
   __global__ void RGBA_to_YUV444_10bit(
@@ -639,38 +525,6 @@ namespace cuda {
     }
 
     return std::make_optional<sws_t>(in_width, in_height, out_width, out_height, pitch, props.maxThreadsPerMultiProcessor / props.maxBlocksPerMultiProcessor, std::move(ptr));
-  }
-
-  int sws_t::convert_nv12(std::uint8_t *Y, std::uint8_t *UV, std::uint32_t pitchY, std::uint32_t pitchUV, cudaTextureObject_t texture, stream_t::pointer stream) {
-    return convert_nv12(Y, UV, pitchY, pitchUV, texture, stream, viewport);
-  }
-
-  int sws_t::convert_nv12(std::uint8_t *Y, std::uint8_t *UV, std::uint32_t pitchY, std::uint32_t pitchUV, cudaTextureObject_t texture, stream_t::pointer stream, const viewport_t &viewport) {
-    int threadsX = viewport.width / 2;
-    int threadsY = viewport.height / 2;
-
-    dim3 block(threadsPerBlock);
-    dim3 grid(div_align(threadsX, threadsPerBlock), threadsY);
-
-    RGBA_to_NV12<<<grid, block, 0, stream>>>(texture, Y, UV, pitchY, pitchUV, scale, viewport, (cuda_color_t *) color_matrix.get());
-
-    return CU_CHECK_IGNORE(cudaGetLastError(), "RGBA_to_NV12 failed");
-  }
-
-  int sws_t::convert_p010(std::uint8_t *Y, std::uint8_t *UV, std::uint32_t pitchY, std::uint32_t pitchUV, cudaTextureObject_t texture, stream_t::pointer stream) {
-    return convert_p010(Y, UV, pitchY, pitchUV, texture, stream, viewport);
-  }
-
-  int sws_t::convert_p010(std::uint8_t *Y, std::uint8_t *UV, std::uint32_t pitchY, std::uint32_t pitchUV, cudaTextureObject_t texture, stream_t::pointer stream, const viewport_t &viewport) {
-    const int threadsX = viewport.width / 2;
-    const int threadsY = viewport.height / 2;
-
-    dim3 block(threadsPerBlock);
-    dim3 grid(div_align(threadsX, threadsPerBlock), threadsY);
-
-    RGBA_to_P010<<<grid, block, 0, stream>>>(texture, Y, UV, pitchY, pitchUV, scale, viewport, (cuda_color_t *) color_matrix.get());
-
-    return CU_CHECK_IGNORE(cudaGetLastError(), "RGBA_to_P010 failed");
   }
 
   int sws_t::convert_yuv444(std::uint8_t *Y, std::uint8_t *U, std::uint8_t *V, std::uint32_t pitch, cudaTextureObject_t texture, stream_t::pointer stream) {

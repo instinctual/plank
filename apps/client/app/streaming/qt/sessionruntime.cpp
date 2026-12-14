@@ -286,6 +286,8 @@ void QtSessionRuntime::start(QWindow* launcher)
         });
         connect(&surface, &QtSessionWindow::surfaceSizeChanged, this, &QtSessionRuntime::updateGeometry);
         connect(shell.get(), &QWindow::windowStateChanged, this, [this] { updateGeometry(); });
+        connect(m_Presenter.get(), &QtVideoPresenter::liveFrameDelivered,
+                &surface, &QtSessionWindow::flushVideoReadouts);
         m_Presenter->addOutput(&surface, {}, primary);
         m_Windows.push_back(std::move(shell));
     }

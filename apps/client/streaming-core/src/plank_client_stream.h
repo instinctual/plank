@@ -95,7 +95,10 @@ typedef struct _LENTRY {
 // 64 bytes are zero padding required by bitstream readers, not stream payload.
 #define PLANK_VIDEO_BUFFER_PADDING 64
 #define PLANK_VIDEO_BUFFER_LIMIT (64 * 1024 * 1024)
+#define PLANK_VIDEO_RECEIVE_CAPACITY (1024 * 1024)
 typedef struct _PLANK_VIDEO_BUFFER PLANK_VIDEO_BUFFER;
+// Called by the sole video receiver. Keep one reference until submission
+// finishes. The stream recycles at most four ordinary buffers after release.
 PLANK_VIDEO_BUFFER* LiAllocateVideoBuffer(int capacity);
 unsigned char* LiVideoBufferData(PLANK_VIDEO_BUFFER* buffer);
 void LiRetainVideoBuffer(PLANK_VIDEO_BUFFER* buffer);
@@ -118,22 +121,13 @@ typedef struct _DECODE_UNIT {
     // Receive time of first buffer in microseconds.
     uint64_t receiveTimeUs;
 
-    // Time the frame was fully assembled and queued for the video decoder to process.
-    // This is also approximately the same time as the final packet was received, so
-    // enqueueTimeUs - receiveTimeUs is the time taken to receive the frame. At the
-    // time the decode unit is passed to submitDecodeUnit(), the total queue delay
-    // can be calculated. This value is in microseconds.
+    // Monotonic time at queue admission, in microseconds.
     uint64_t enqueueTimeUs;
 
     // Presentation time in microseconds with the epoch at the first captured frame.
     // This can be used to aid frame pacing or to drop old frames that were queued too
     // long prior to display.
     uint64_t presentationTimeUs;
-
-    // Original RTP timestamp in 90kHz units. Useful when using APIs that deal with integer
-    // time such as Apple's CMTime. To exactly recover the RTP timestamp, use something like
-    // CMTimeMake((int64_t)du->rtpTimestamp, 90000);
-    uint32_t rtpTimestamp;
 
     // Length of the entire buffer chain in bytes
     int fullLength;
@@ -184,11 +178,6 @@ const unsigned char* LiVideoFrameData(const DECODE_UNIT* unit);
 #define AUDIO_CONFIGURATION_MAX_CHANNEL_COUNT 8
 
 
-// If set in the renderer capabilities field, this flag will cause audio/video data to
-// be submitted directly from the receive thread. This should only be specified if the
-// renderer is non-blocking. This flag is valid on both audio and video renderers.
-#define CAPABILITY_DIRECT_SUBMIT 0x1
-
 // If set in the video renderer capabilities field, this flag specifies that the renderer
 // supports reference frame invalidation for AVC/H.264 streams. This flag is only valid on video renderers.
 // If using this feature, the bitstream may not be patched (changing num_ref_frames or max_dec_frame_buffering)
@@ -198,25 +187,6 @@ const unsigned char* LiVideoFrameData(const DECODE_UNIT* unit);
 // If set in the video renderer capabilities field, this flag specifies that the renderer
 // supports reference frame invalidation for HEVC/H.265 streams. This flag is only valid on video renderers.
 #define CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC 0x4
-
-// If set in the audio renderer capabilities field, native setup will never
-// request the "high quality" audio preset. If unset, high quality audio will be
-// used with video streams above 15 Mbps.
-#define CAPABILITY_SLOW_OPUS_DECODER 0x8
-
-// If set in the audio renderer capabilities field, this indicates that audio packets
-// may contain more or less than 5 ms of audio. This requires that audio renderers read the
-// samplesPerFrame field in OPUS_MULTISTREAM_CONFIGURATION to calculate the correct decoded
-// buffer size rather than just assuming it will always be 240.
-#define CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION 0x10
-
-// This flag opts the renderer into a pull-based model rather than the default push-based
-// callback model. The renderer must invoke the new functions (LiWaitForNextVideoFrame(),
-// LiCompleteVideoFrame(), and similar) to receive A/V data. Setting this capability while
-// also providing a sample callback is not allowed.
-#define CAPABILITY_PULL_RENDERER 0x20
-
-// Capability bit 0x40 and video bits 0xF000 are retired; do not reuse.
 
 // If set in the video renderer capabilities field, this macro specifies that the renderer
 // supports slicing to increase decoding performance. The parameter specifies the desired
@@ -237,19 +207,15 @@ typedef void(*DecoderRendererStop)(void);
 typedef void(*DecoderRendererCleanup)(void);
 
 
-// This callback provides Annex B formatted elementary stream data to the
-// decoder. If the decoder is unable to process the submitted data for some reason,
-// it must return DR_NEED_IDR to generate a keyframe.
+// The decoder returns DR_NEED_IDR when the next frame must be a keyframe.
 #define DR_OK 0
 #define DR_NEED_IDR -1
-typedef int(*DecoderRendererSubmitDecodeUnit)(PDECODE_UNIT decodeUnit);
 
 typedef struct _DECODER_RENDERER_CALLBACKS {
     DecoderRendererSetup setup;
     DecoderRendererStart start;
     DecoderRendererStop stop;
     DecoderRendererCleanup cleanup;
-    DecoderRendererSubmitDecodeUnit submitDecodeUnit;
     int capabilities;
 } DECODER_RENDERER_CALLBACKS, *PDECODER_RENDERER_CALLBACKS;
 
@@ -307,7 +273,6 @@ typedef struct _AUDIO_RENDERER_CALLBACKS {
     AudioRendererStop stop;
     AudioRendererCleanup cleanup;
     AudioRendererDecodeAndPlaySample decodeAndPlaySample;
-    int capabilities;
 } AUDIO_RENDERER_CALLBACKS, *PAUDIO_RENDERER_CALLBACKS;
 
 // Use this function to zero the audio callbacks when allocated on the stack or heap
@@ -345,7 +310,7 @@ typedef void(*ConnListenerConnectionStarted)(void);
 
 // This callback is invoked when a connection is terminated after establishment.
 // The errorCode will be 0 if the termination was reported to be intentional
-// from the server (for example, the user closed the game). If errorCode is
+// by the Host. If errorCode is
 // non-zero, it means the termination was probably unexpected (loss of network,
 // crash, or similar conditions). This will not be invoked as a result of a call
 // to LiStopConnection() or LiInterruptConnection().
@@ -370,31 +335,13 @@ typedef void(*ConnListenerConnectionTerminated)(int errorCode);
 // an extremely unstable connection or a bitrate that is far too high.
 #define ML_ERROR_NO_VIDEO_FRAME -101
 
-// This error is passed to ConnListenerConnectionTerminated() if the stream ends
-// very soon after starting due to a graceful termination from the host. Usually
-// this seems to happen if DRM protected content is on-screen (pre-GFE 3.22), or
-// another issue that prevents the encoder from being able to capture video successfully.
+// Host termination reasons translated for the desktop session UI.
 #define ML_ERROR_UNEXPECTED_EARLY_TERMINATION -102
-
-// This error is passed to ConnListenerConnectionTerminated() if the stream ends
-// due to a protected content error from the host. This value is supported on GFE 3.22+.
 #define ML_ERROR_PROTECTED_CONTENT -103
-
-// This error is passed to ConnListenerConnectionTerminated() if the stream ends
-// due a frame conversion error. This is most commonly due to an incompatible
-// desktop resolution and streaming resolution with HDR enabled. This value is
-// supported on GFE 3.22+.
 #define ML_ERROR_FRAME_CONVERSION -104
 
 // This callback is invoked to log debug message
 typedef void(*ConnListenerLogMessage)(const char* format, ...);
-
-// This callback is used to notify the client of a connection status change.
-// Consider displaying an overlay for the user to notify them why their stream
-// is not performing as expected.
-#define CONN_STATUS_OKAY    0
-#define CONN_STATUS_POOR    1
-typedef void(*ConnListenerConnectionStatusUpdate)(int connectionStatus);
 
 // This callback receives a versioned PLANK raw HID control frame from
 // the host. The data is valid only for the duration of the callback.
@@ -412,12 +359,6 @@ typedef void(*ConnListenerCursorChunk)(const unsigned char* data, unsigned int l
 // The data is valid only for the duration of the callback.
 typedef void(*ConnListenerCursorPosition)(const unsigned char* data, unsigned int length);
 
-// This callback reports a rolling video packet-loss sample. The calculation
-// covers original video data shards only; parity shards are deliberately
-// excluded because a receiver can complete a lossless block before all
-// optional parity arrives.
-typedef void(*ConnListenerVideoPacketLossUpdate)(float packetLossPercent);
-
 typedef struct _CONNECTION_LISTENER_CALLBACKS {
     ConnListenerStageStarting stageStarting;
     ConnListenerStageComplete stageComplete;
@@ -425,27 +366,11 @@ typedef struct _CONNECTION_LISTENER_CALLBACKS {
     ConnListenerConnectionStarted connectionStarted;
     ConnListenerConnectionTerminated connectionTerminated;
     ConnListenerLogMessage logMessage;
-    ConnListenerConnectionStatusUpdate connectionStatusUpdate;
     ConnListenerRawHidControl rawHidControl;
     ConnListenerVideoBitrateApplied videoBitrateApplied;
     ConnListenerCursorChunk cursorChunk;
     ConnListenerCursorPosition cursorPosition;
-    ConnListenerVideoPacketLossUpdate videoPacketLossUpdate;
 } CONNECTION_LISTENER_CALLBACKS, *PCONNECTION_LISTENER_CALLBACKS;
-
-typedef struct _SERVER_INFORMATION {
-    // Server host name or IP address in text form
-    const char* address;
-
-    // Text inside 'appversion' tag in /serverinfo
-    const char* serverInfoAppVersion;
-
-    // Text inside 'GfeVersion' tag in /serverinfo (if present)
-    const char* serverInfoGfeVersion;
-
-    // Specifies the 'ServerCodecModeSupport' from the /serverinfo response.
-    int serverCodecModeSupport;
-} SERVER_INFORMATION, *PSERVER_INFORMATION;
 
 /*
  * Exact stream values accepted by the PLANK native QUIC setup
@@ -478,9 +403,6 @@ int LiSetPlankNativeSessionConfiguration(
 // Valid after LiStartConnection() succeeds until LiStopConnection().
 uint32_t LiGetPlankNativeServiceFlags(void);
 
-// Use this function to zero the server information when allocated on the stack or heap
-void LiInitializeServerInformation(PSERVER_INFORMATION serverInfo);
-
 // This function begins streaming.
 //
 // Callbacks are all optional. Pass NULL for individual callbacks within each struct or pass NULL for the entire struct
@@ -488,8 +410,9 @@ void LiInitializeServerInformation(PSERVER_INFORMATION serverInfo);
 //
 // This function is not thread-safe.
 //
-int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION streamConfig, PCONNECTION_LISTENER_CALLBACKS clCallbacks,
-    PDECODER_RENDERER_CALLBACKS drCallbacks, PAUDIO_RENDERER_CALLBACKS arCallbacks, void* renderContext, int drFlags,
+int LiStartConnection(int serverCodecModeSupport, const STREAM_CONFIGURATION* streamConfig,
+    const CONNECTION_LISTENER_CALLBACKS* clCallbacks, const DECODER_RENDERER_CALLBACKS* drCallbacks,
+    const AUDIO_RENDERER_CALLBACKS* arCallbacks, void* renderContext, int drFlags,
     void* audioContext, int arFlags);
 
 // This function stops streaming. This function is not thread-safe.
@@ -535,8 +458,7 @@ int LiSendHighResHScrollEvent(short scrollAmount);
 // It should only ever be compared with the return value from a previous call to itself.
 uint64_t LiGetMicroseconds(void);
 
-// Returns the number of queued video frames ready for delivery. Only relevant
-// if CAPABILITY_DIRECT_SUBMIT is not set for the video renderer.
+// Returns the number of video frames awaiting decode.
 int LiGetPendingVideoFrames(void);
 
 // Submit a complete KyProto-reconstructed Annex-B frame directly to the
@@ -607,12 +529,7 @@ void LiNotifyPlankCursorPosition(const unsigned char* data,
                                           unsigned int length);
 void LiNotifyPlankHostTermination(uint32_t errorCode);
 
-// This family of functions can be used for pull-based video renderers that opt to manage a decoding/rendering
-// thread themselves. After successfully calling the WaitFor/Poll variants that dequeue the video frame, you
-// must call LiCompleteVideoFrame() to notify that processing is completed. The same DR_* status values
-// from drSubmitDecodeUnit() must be passed to LiCompleteVideoFrame() as the drStatus argument.
-//
-// In order to safely use these functions, you must set CAPABILITY_PULL_RENDERER on the video decoder.
+// Complete each successfully dequeued frame exactly once with its DR_* status.
 typedef void* VIDEO_FRAME_HANDLE;
 bool LiWaitForNextVideoFrame(VIDEO_FRAME_HANDLE* frameHandle, PDECODE_UNIT* decodeUnit);
 bool LiPollNextVideoFrame(VIDEO_FRAME_HANDLE* frameHandle, PDECODE_UNIT* decodeUnit);

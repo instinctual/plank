@@ -64,19 +64,6 @@ bool Session::initializeAudioRenderer()
     return true;
 }
 
-int Session::getAudioRendererCapabilities(int audioConfiguration)
-{
-    int caps = 0;
-
-    Q_UNUSED(audioConfiguration);
-
-    // All audio renderers support arbitrary audio duration
-    caps |= CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION;
-
-
-    return caps;
-}
-
 bool Session::testAudio(int audioConfiguration)
 {
     // Build a fake OPUS_MULTISTREAM_CONFIGURATION to give

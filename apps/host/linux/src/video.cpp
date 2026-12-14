@@ -6,7 +6,6 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
-#include <bitset>
 #include <cerrno>
 #include <charconv>
 #include <cmath>
@@ -15,6 +14,7 @@
 #include <utility>
 
 // local includes
+#include "capture_display.h"
 #include "capture_image_pool.h"
 #include "cbs.h"
 #include "config.h"
@@ -26,7 +26,6 @@
 #include "nvenc/nvenc_encoder.h"
 #include "plank_bitrate.h"
 #include "platform/common.h"
-#include "sync.h"
 #include "video.h"
 #ifdef __linux__
   #include "session/session_context.h"
@@ -83,15 +82,6 @@ namespace video {
                     << " max_ms=" << summary.maximum / 1000.0
                     << " over_16_67ms=" << summary.over_budget;
   }
-
-  /**
-   * @brief Enumerates supported flag options.
-   */
-  enum flag_e : uint32_t {
-    DEFAULT = 0,  ///< Default flags
-    REF_FRAMES_INVALIDATION = 1 << 8,  ///< Support reference frames invalidation
-    YUV444_SUPPORT = 1 << 10,  ///< Encoder may support 4:4:4 chroma sampling depending on hardware
-  };
 
   /**
    * @brief NVENC encode session and device state for hardware encoding.
@@ -195,9 +185,8 @@ namespace video {
     std::shared_ptr<safe::queue_t<capture_ctx_t>> capture_ctx_queue;  ///< Capture ctx queue.
     std::jthread capture_thread;  ///< Capture thread.
 
-    safe::signal_t reinit_event;  ///< Reinit event.
     const encoder_t *encoder_p;  ///< Encoder p.
-    sync_util::sync_t<std::weak_ptr<platf::display_t>> display_wp;  ///< Display wp.
+    capture_display_t<platf::display_t> display;  ///< Published capture backend.
   };
 
   /**
@@ -225,17 +214,11 @@ namespace video {
     "nvenc-direct"sv,
     {
       platf::mem_type_e::cuda,
-      platf::pix_fmt_e::nv12,
-      platf::pix_fmt_e::p010,
       platf::pix_fmt_e::yuv444p,
       platf::pix_fmt_e::yuv444p16
-    },
-    {"hevc_nvenc"s},
-    {"h264_nvenc"s},
-    REF_FRAMES_INVALIDATION | YUV444_SUPPORT
+    }
   };
 #endif
-
 
   static encoder_t *chosen_encoder;
   bool last_encoder_probe_supported_ref_frames_invalidation = false;  ///< Whether the last probe found reference-frame invalidation support.
@@ -245,8 +228,7 @@ namespace video {
 
   bool nvenc_direct_supports_h264_444_8bit() {
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    return nvenc_direct.h264[encoder_t::PASSED] &&
-           nvenc_direct.h264[encoder_t::YUV444];
+    return nvenc_direct.supported[PLANK_ENCODING_NVENC_H264_8_444];
 #else
     return false;
 #endif
@@ -254,8 +236,7 @@ namespace video {
 
   bool nvenc_direct_supports_hevc_444_8bit() {
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    return nvenc_direct.hevc[encoder_t::PASSED] &&
-           nvenc_direct.hevc[encoder_t::YUV444];
+    return nvenc_direct.supported[PLANK_ENCODING_NVENC_HEVC_8_444];
 #else
     return false;
 #endif
@@ -263,8 +244,7 @@ namespace video {
 
   bool nvenc_direct_supports_hevc_444_10bit() {
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    return nvenc_direct.hevc[encoder_t::PASSED] &&
-           nvenc_direct.hevc[encoder_t::TEN_BIT_YUV444];
+    return nvenc_direct.supported[PLANK_ENCODING_NVENC_HEVC_10_444];
 #else
     return false;
 #endif
@@ -423,19 +403,18 @@ namespace video {
    * @brief Run the shared display capture thread for asynchronous encoding.
    *
    * @param capture_ctx_queue Capture context queue.
-   * @param display_wp Weak pointer holder for the active display.
-   * @param reinit_event Signal raised while the display is being reinitialized.
+   * @param active_display Display shared with encoder threads.
    * @param encoder Selected encoder.
    */
   void captureThread(
     std::shared_ptr<safe::queue_t<capture_ctx_t>> capture_ctx_queue,
-    sync_util::sync_t<std::weak_ptr<platf::display_t>> &display_wp,
-    safe::signal_t &reinit_event,
+    capture_display_t<platf::display_t> &active_display,
     const encoder_t &encoder
   ) {
     std::vector<capture_ctx_t> capture_ctxs;
 
     auto fg = util::fail_guard([&]() {
+      active_display.withdraw();
       capture_ctx_queue->stop();
 
       // Stop all sessions listening to this thread
@@ -470,7 +449,7 @@ namespace video {
     if (!disp) {
       return;
     }
-    display_wp = disp;
+    active_display.publish(disp);
 
     capture_image_pool_t<platf::img_t> images {disp->capture_pool_retention_count()};
     auto pull_free_image_callback = [&](std::shared_ptr<platf::img_t> &img_out) -> bool {
@@ -516,8 +495,8 @@ namespace video {
           return false;
         }
 
-        while (capture_ctx_queue->peek()) {
-          capture_ctxs.emplace_back(std::move(*capture_ctx_queue->pop()));
+        while (auto next = capture_ctx_queue->try_pop()) {
+          capture_ctxs.emplace_back(std::move(*next));
         }
 
         if (switch_display_event->peek() || desktop_reattach_event->peek()) {
@@ -570,13 +549,10 @@ namespace video {
       switch (status) {
         case platf::capture_e::reinit:
           {
-            const bool switch_requested = switch_display_event->peek() || desktop_reattach_event->peek();
-            while (desktop_reattach_event->peek()) {
-              const auto generation = desktop_reattach_event->pop();
-              if (generation) {
-                BOOST_LOG(info) << "Reinitializing video for desktop generation "sv
-                                << *generation;
-              }
+            auto generation = desktop_reattach_event->try_pop();
+            const bool switch_requested = switch_display_event->peek() || generation.has_value();
+            if (generation) {
+              BOOST_LOG(info) << "Reinitializing video for desktop generation "sv << *generation;
             }
 #ifdef __linux__
             const auto new_generation = plank::session::desktop_generation();
@@ -585,14 +561,10 @@ namespace video {
             }
             attached_generation = new_generation;
 #endif
-            reinit_event.raise(true);
-
-            // Some classes of images contain references to the display --> display won't delete unless img is deleted
+            // Stop new acquisitions before releasing pictures that can own
+            // references to this display. The encoder finishes any current use.
+            active_display.withdraw();
             images.clear();
-
-            // Withdraw the display before waiting. An encoder that already passed
-            // the reinit check must not acquire it while its backend is changing.
-            display_wp = std::weak_ptr<platf::display_t> {};
             while (disp.use_count() != 1) {
               // Free images that weren't consumed by the encoders. These can reference the display and prevent
               // the ref count from reaching 1. We do this here rather than on the encoder thread to avoid race
@@ -615,9 +587,8 @@ namespace video {
 
             if (!artificial_reinit && !switch_requested && !switch_display_event->peek() &&
                 !desktop_reattach_event->peek() && disp->activate_prepared_capture()) {
-              display_wp = disp;
               images.set_retention(disp->capture_pool_retention_count());
-              reinit_event.reset();
+              active_display.publish(disp);
               continue;
             }
 
@@ -631,8 +602,8 @@ namespace video {
               refresh_displays(encoder.platform_formats.dev_type, capture_ctxs.front().config.output_name, capture_ctxs.front().config.span_desktop, display_names, display_p);
 
               // Process any pending display switch with the new list of displays
-              if (switch_display_event->peek()) {
-                display_p = std::clamp(*switch_display_event->pop(), 0, static_cast<int>(display_names.size()) - 1);
+              if (auto requested = switch_display_event->try_pop()) {
+                display_p = std::clamp(*requested, 0, static_cast<int>(display_names.size()) - 1);
               }
 
               // reset_display() will sleep between retries
@@ -645,10 +616,9 @@ namespace video {
               return;
             }
 
-            display_wp = disp;
             images.set_retention(disp->capture_pool_retention_count());
+            active_display.publish(disp);
 
-            reinit_event.reset();
             continue;
           }
         case platf::capture_e::error:
@@ -673,7 +643,7 @@ namespace video {
    * @param frame_timestamp Capture timestamp associated with the encoded frame.
    * @return 0 when packets are queued; nonzero when NVENC encoding fails.
    */
-  int encode_nvenc(int64_t frame_nr, nvenc_encode_session_t &session, safe::mail_raw_t::queue_t<packet_t> &packets, void *channel_data, std::optional<std::chrono::steady_clock::time_point> frame_timestamp) {
+  int encode_nvenc(uint64_t frame_nr, nvenc_encode_session_t &session, safe::mail_raw_t::queue_t<packet_t> &packets, void *channel_data, std::optional<std::chrono::steady_clock::time_point> frame_timestamp) {
     auto encoded_frame = session.encode_frame(frame_nr);
     if (encoded_frame.data.empty()) {
       BOOST_LOG(error) << "NvENC returned empty packet";
@@ -684,11 +654,10 @@ namespace video {
       BOOST_LOG(error) << "NvENC frame index mismatch " << frame_nr << " " << encoded_frame.frame_index;
     }
 
-    auto packet = std::make_unique<encoded_packet_t>(
+    packets->raise(packet_t {
       std::move(encoded_frame.data), encoded_frame.frame_index, encoded_frame.idr,
-      channel_data, encoded_frame.after_ref_frame_invalidation, frame_timestamp
-    );
-    packets->raise(std::move(packet));
+      channel_data, frame_timestamp
+    });
 
     return 0;
   }
@@ -717,17 +686,17 @@ namespace video {
    * @param config Video configuration.
    * @param disp Display being encoded.
    * @param encode_device Platform encode device.
-   * @param reinit_event Signal raised while the encoder/display is reinitializing.
+   * @param active_display Current display ownership shared with capture.
    * @param channel_data Opaque channel data passed to packets.
    */
   void encode_run(
-    int &frame_nr,  // Store progress of the frame number
+    uint64_t &frame_nr,
     safe::mail_t mail,
     img_event_t images,
     config_t &config,
     std::shared_ptr<platf::display_t> disp,
     std::unique_ptr<platf::nvenc_encode_device_t> encode_device,
-    safe::signal_t &reinit_event,
+    const capture_display_t<platf::display_t> &active_display,
     void *channel_data
   ) {
     // CUDA context push/pop are thread-local. Release this session on its owning thread.
@@ -750,7 +719,7 @@ namespace video {
     auto applied_events = mail->event<plank::bitrate::applied_target>(mail::video_bitrate_applied);
 
     {
-      // Load a dummy image into the AVFrame to ensure we have something to encode
+      // Initialize the encoder surface so we have something to encode
       // even if we timeout waiting on the first frame. This is a relatively large
       // allocation which can be freed immediately after convert(), so we do this
       // in a separate scope.
@@ -783,8 +752,6 @@ namespace video {
     publish_details();
 
     while (true) {
-      bool requested_idr_frame = false;
-
       if (auto requested = bitrate_events->try_pop()) {
         if (*requested != config.bitrate && session->reconfigure_bitrate(*requested)) {
           BOOST_LOG(info) << "NVENC live bitrate "sv << config.bitrate << " -> "sv << *requested
@@ -795,17 +762,11 @@ namespace video {
         applied_events->raise(plank::bitrate::applied_target {*requested, config.bitrate});
       }
 
-      while (invalidate_ref_frames_events->peek()) {
-        if (auto frames = invalidate_ref_frames_events->pop(0ms)) {
-          session->invalidate_ref_frames(frames->first, frames->second);
-        }
+      while (auto frames = invalidate_ref_frames_events->try_pop()) {
+        session->invalidate_ref_frames(frames->first, frames->second);
       }
 
-      if (idr_events->peek()) {
-        requested_idr_frame = true;
-        idr_events->pop();
-      }
-
+      const bool requested_idr_frame = idr_events->try_pop();
       if (requested_idr_frame) {
         session->request_idr_frame();
       }
@@ -836,17 +797,9 @@ namespace video {
         }
       }
 
-      // Break out of the encoding loop if any of the following are true:
-      // a) The stream is ending
-      // b) Sunshine is quitting
-      // c) The capture side is waiting to reinit and we've encoded at least one frame
-      //
-      // If we have to reinit before we have received any captured frames, we will encode
-      // the blank dummy frame just to let Moonlight know that we're alive.
-      //
-      // Ensure that this check occurs as close as possible to the encode call to prevent packets
-      // in flight after encoder teardown.
-      if (shutdown_event->peek() || !images->running() || (reinit_event.peek() && frame_nr > 1)) {
+      // Allow one startup picture even if capture is already changing.
+      // Otherwise relinquish the display before submitting another frame.
+      if (shutdown_event->peek() || !images->running() || (frame_nr > 1 && active_display.withdrawn())) {
         break;
       }
 
@@ -944,39 +897,23 @@ namespace video {
 
     auto colorspace = colorspace_from_client_config(config);
 
-    platf::pix_fmt_e pix_fmt;
-    if (config.chromaSamplingType == 1) {
-      // YUV 4:4:4
-      if (!(encoder.flags & YUV444_SUPPORT)) {
-        // Encoder can't support YUV 4:4:4 regardless of hardware capabilities
-        return {};
-      }
-      pix_fmt = (colorspace.bit_depth == 10) ?
-                  encoder.platform_formats.pix_fmt_yuv444_10bit :
-                  encoder.platform_formats.pix_fmt_yuv444_8bit;
-    } else if (config.chromaSamplingType == 2) {
+    if (config.chromaSamplingType != 1 || !colorspace.full_range ||
+        colorspace.colorspace != colorspace_e::identity_gbr) {
+      BOOST_LOG(error) << "Linux NVENC requires full-range 4:4:4 identity input"sv;
       return {};
-    } else {
-      // YUV 4:2:0
-      pix_fmt = (colorspace.bit_depth == 10) ?
-                  encoder.platform_formats.pix_fmt_10bit :
-                  encoder.platform_formats.pix_fmt_8bit;
     }
-
+    const auto pix_fmt = colorspace.bit_depth == 10 ?
+                           encoder.platform_formats.pix_fmt_yuv444_10bit :
+                           encoder.platform_formats.pix_fmt_yuv444_8bit;
     {
-      auto encoder_name = encoder.codec_from_config(config).name;
-
-      BOOST_LOG(info) << "Creating encoder " << logging::bracket(encoder_name);
+      const auto encoder_name = config.videoFormat == 1 ? "hevc_nvenc"sv : "h264_nvenc"sv;
+      BOOST_LOG(info) << "Creating encoder ["sv << encoder_name << ']';
 
       const bool native_x11_10bit =
         disp.actual_source == PLANK_VIDEO_MUTTER || disp.actual_source == PLANK_VIDEO_XSHM;
-      auto color_coding = colorspace.colorspace == colorspace_e::rec601                                    ? "SDR (Rec. 601)" :
-                          colorspace.colorspace == colorspace_e::rec709                                    ? "SDR (Rec. 709)" :
-                          colorspace.colorspace == colorspace_e::bt2020sdr                                 ? "SDR (Rec. 2020)" :
-                          colorspace.colorspace == colorspace_e::identity_gbr && colorspace.bit_depth == 8 ? "SDR (identity GBR, 8-bit source)" :
-                          colorspace.colorspace == colorspace_e::identity_gbr && native_x11_10bit          ? "SDR (identity GBR, native 10-bit source)" :
-                          colorspace.colorspace == colorspace_e::identity_gbr                              ? "SDR (identity GBR, 8-bit source/up-converted)" :
-                                                                                                             "unknown";
+      const auto color_coding = colorspace.bit_depth == 8 ? "SDR (identity GBR, 8-bit source)" :
+                                native_x11_10bit ? "SDR (identity GBR, native 10-bit source)" :
+                                                   "SDR (identity GBR, 8-bit source/up-converted)";
 
       BOOST_LOG(info) << "Color coding: " << color_coding;
       BOOST_LOG(info) << "Color depth: " << colorspace.bit_depth << "-bit";
@@ -1022,7 +959,7 @@ namespace video {
       return;
     }
 
-    int frame_nr = 1;
+    uint64_t frame_nr = 1;
 
     auto touch_port_event = mail->event<input::touch_port_t>(mail::touch_port);
 
@@ -1030,20 +967,11 @@ namespace video {
     platf::adjust_thread_priority(platf::thread_priority_e::high);
 
     while (!shutdown_event->peek() && images->running()) {
-      // Wait for the main capture event when the display is being reinitialized
-      if (ref->reinit_event.peek()) {
-        std::this_thread::sleep_for(20ms);
+      // Publication wakes us immediately. The timeout bounds shutdown while
+      // the backend is starting or being replaced.
+      auto display = ref->display.acquire_for(20ms);
+      if (!display) {
         continue;
-      }
-      // Wait for the display to be ready
-      std::shared_ptr<platf::display_t> display;
-      {
-        auto lg = ref->display_wp.lock();
-        if (ref->display_wp->expired()) {
-          continue;
-        }
-
-        display = ref->display_wp->lock();
       }
 
       auto &encoder = *ref->encoder_p;
@@ -1063,7 +991,7 @@ namespace video {
         config,
         display,
         std::move(encode_device),
-        ref->reinit_event,
+        ref->display,
         channel_data
       );
     }
@@ -1131,270 +1059,66 @@ namespace video {
   }
 
   /**
-   * @brief Enumerates supported validate flag options.
+   * @brief Encode one probe IDR privately. The live transport queue must never
+   *        receive a diagnostic frame or supply one to this probe.
    */
-  enum validate_flag_e {
-    VUI_PARAMS = 0x01,  ///< VUI parameters
-  };
-
-  /**
-   * @brief Validate config before it is used.
-   *
-   * @param disp Display connection or display handle.
-   * @param encoder Encoder configuration or encoder instance.
-   * @param config Configuration values to apply.
-   * @return 0 when the selected encoder/device accepts the configuration; nonzero otherwise.
-   */
-  int validate_config(std::shared_ptr<platf::display_t> disp, const encoder_t &encoder, const config_t &config) {
-    auto encode_device = make_encode_device(*disp, encoder, config);
-    if (!encode_device) {
-      return -1;
+  static bool validate_config(platf::display_t &display, const encoder_t &encoder, const config_t &config) {
+    auto device = make_encode_device(display, encoder, config);
+    if (!device) {
+      return false;
     }
-
-    auto session = make_nvenc_encode_session(config, std::move(encode_device));
+    auto session = make_nvenc_encode_session(config, std::move(device));
     if (!session) {
-      return -1;
+      return false;
     }
 
     {
-      // Image buffers are large, so we use a separate scope to free it immediately after convert()
-      auto img = disp->alloc_img();
-      if (!img || disp->dummy_img(img.get()) || session->convert(*img)) {
-        return -1;
+      auto img = display.alloc_img();
+      if (!img || display.dummy_img(img.get()) || session->convert(*img)) {
+        return false;
       }
     }
-
     session->request_idr_frame();
-
-    auto packets = mail::man->queue<packet_t>(mail::video_packets);
-    while (!packets->peek()) {
-      if (encode_nvenc(1, *session, packets, nullptr, {})) {
-        return -1;
-      }
-    }
-
-    auto packet = packets->pop();
-    if (!packet->idr) {
-      BOOST_LOG(error) << "First packet type is not an IDR frame"sv;
-
-      return -1;
-    }
-
-    return cbs::validate_sps(packet->data.data(), packet->data.size(),
-                             config.videoFormat ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264) ? VUI_PARAMS : 0;
-  }
-
-  /**
-   * @brief Validate encoder before it is used.
-   */
-  bool validate_encoder(encoder_t &encoder, bool expect_failure, bool test_hevc) {
-    const std::string output_name;
-    std::shared_ptr<platf::display_t> disp;
-
-    BOOST_LOG(info) << "Trying encoder ["sv << encoder.name << ']';
-    auto fg = util::fail_guard([&]() {
-      encoder.h264.capabilities.reset();
-      encoder.hevc.capabilities.reset();
-      BOOST_LOG(info) << "Encoder ["sv << encoder.name << "] failed"sv;
-    });
-
-    encoder.h264.capabilities.reset();
-    encoder.hevc.capabilities.reset();
-
-    // First, test encoder viability
-    config_t config_max_ref_frames {"", 1920, 1080, 60, 6000, 1000, 1, 1, 1, 0, 0, 0};
-    config_t config_autoselect {"", 1920, 1080, 60, 6000, 1000, 1, 0, 1, 0, 0, 0};
-#if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    if (encoder.platform_formats.dev_type == platf::mem_type_e::cuda) {
-      config_max_ref_frames.capture_source = capture_source_e::nvfbc_8bit;
-      config_autoselect.capture_source = capture_source_e::nvfbc_8bit;
-    }
-
-#endif
-
-    // If the encoder isn't supported at all (not even H.264), bail early
-    reset_display(disp, encoder.platform_formats.dev_type, output_name, config_autoselect);
-    if (!disp) {
+    const auto frame = session->encode_frame(1);
+    if (frame.data.empty() || !frame.idr || frame.frame_index != 1) {
+      BOOST_LOG(error) << "NVENC probe did not produce the requested IDR"sv;
       return false;
     }
-    if (!disp->is_codec_supported(encoder.h264.name, config_autoselect)) {
-      BOOST_LOG(info) << "Encoder ["sv << encoder.name << "] is not supported on this GPU"sv;
-      return false;
+    const auto codec = config.videoFormat ? AV_CODEC_ID_HEVC : AV_CODEC_ID_H264;
+    if (!cbs::validate_sps(frame.data.data(), frame.data.size(), codec)) {
+      BOOST_LOG(warning) << "NVENC probe missing SPS color metadata"sv;
+      // Preserve the stricter metadata requirement for native RGB10.
+      return config.capture_source != capture_source_e::x11_native10;
     }
-
-    // If we're expecting failure, use the autoselect ref config first since that will always succeed
-    // if the encoder is available.
-    auto max_ref_frames_h264 = expect_failure ? -1 : validate_config(disp, encoder, config_max_ref_frames);
-    auto autoselect_h264 = max_ref_frames_h264 >= 0 ? max_ref_frames_h264 : validate_config(disp, encoder, config_autoselect);
-    if (autoselect_h264 < 0) {
-      return false;
-    } else if (expect_failure) {
-      // We expected failure, but actually succeeded. Do the max_ref_frames probe we skipped.
-      max_ref_frames_h264 = validate_config(disp, encoder, config_max_ref_frames);
-    }
-
-    std::vector<std::pair<validate_flag_e, encoder_t::flag_e>> packet_deficiencies {
-      {VUI_PARAMS, encoder_t::VUI_PARAMETERS},
-    };
-
-    for (auto [validate_flag, encoder_flag] : packet_deficiencies) {
-      encoder.h264[encoder_flag] = (max_ref_frames_h264 & validate_flag && autoselect_h264 & validate_flag);
-    }
-
-    encoder.h264[encoder_t::REF_FRAMES_RESTRICT] = max_ref_frames_h264 >= 0;
-    encoder.h264[encoder_t::PASSED] = true;
-
-    if (test_hevc) {
-      config_max_ref_frames.videoFormat = 1;
-      config_autoselect.videoFormat = 1;
-
-      if (disp->is_codec_supported(encoder.hevc.name, config_autoselect)) {
-        auto max_ref_frames_hevc = validate_config(disp, encoder, config_max_ref_frames);
-
-        // If H.264 succeeded with max ref frames specified, assume that we can count on
-        // HEVC to also succeed with max ref frames specified if HEVC is supported.
-        auto autoselect_hevc = (max_ref_frames_hevc >= 0 || max_ref_frames_h264 >= 0) ?
-                                 max_ref_frames_hevc :
-                                 validate_config(disp, encoder, config_autoselect);
-
-        for (auto [validate_flag, encoder_flag] : packet_deficiencies) {
-          encoder.hevc[encoder_flag] = (max_ref_frames_hevc & validate_flag && autoselect_hevc & validate_flag);
-        }
-
-        encoder.hevc[encoder_t::REF_FRAMES_RESTRICT] = max_ref_frames_hevc >= 0;
-        encoder.hevc[encoder_t::PASSED] = max_ref_frames_hevc >= 0 || autoselect_hevc >= 0;
-      } else {
-        BOOST_LOG(info) << "Encoder ["sv << encoder.hevc.name << "] is not supported on this GPU"sv;
-        encoder.hevc.capabilities.reset();
-      }
-    } else {
-      // Clear all cap bits for HEVC if we didn't probe it
-      encoder.hevc.capabilities.reset();
-    }
-
-    // Test ten-bit and YUV444 support
-    {
-      auto test_yuv444 = [&](auto &flag_map, auto video_format) {
-        // Reject ineligible probes before opening another capture context.
-        // Supported profiles still require their real test encode below.
-        if (!flag_map[encoder_t::PASSED]) {
-          return;
-        }
-        if (!(encoder.flags & YUV444_SUPPORT)) {
-          flag_map[encoder_t::YUV444] = false;
-          return;
-        }
-        config_t config = {"", 1920, 1080, 60, 6000, 1000, 1, 0, 1, video_format, 0, 1};
-        if (video_format == 0) {
-          config.encoderCscMode = (COLORSPACE_IDENTITY_GBR << 1) | 1;
-        }
-
-        reset_display(disp, encoder.platform_formats.dev_type, output_name, config);
-        if (!disp) {
-          return;
-        }
-
-        auto encoder_codec_name = encoder.codec_from_config(config).name;
-
-        if (disp->is_codec_supported(encoder_codec_name, config) && validate_config(disp, encoder, config) >= 0) {
-          flag_map[encoder_t::YUV444] = true;
-        } else {
-          flag_map[encoder_t::YUV444] = false;
-        }
-      };
-
-      auto test_yuv420_10bit = [&](auto &flag_map, auto video_format) {
-        if (!flag_map[encoder_t::PASSED]) {
-          return;
-        }
-        const config_t config = {"", 1920, 1080, 60, 6000, 1000, 1, 0, 3, video_format, 1, 0};
-
-        reset_display(disp, encoder.platform_formats.dev_type, output_name, config);
-        if (!disp) {
-          return;
-        }
-
-        auto encoder_codec_name = encoder.codec_from_config(config).name;
-
-        if (disp->is_codec_supported(encoder_codec_name, config) && validate_config(disp, encoder, config) >= 0) {
-          flag_map[encoder_t::TEN_BIT] = true;
-        } else {
-          flag_map[encoder_t::TEN_BIT] = false;
-        }
-      };
-
-      auto test_yuv444_10bit = [&](auto &flag_map, auto video_format) {
-        if (!flag_map[encoder_t::PASSED]) {
-          return;
-        }
-        if (!(encoder.flags & YUV444_SUPPORT)) {
-          flag_map[encoder_t::TEN_BIT_YUV444] = false;
-          return;
-        }
-        config_t config = {"", 1920, 1080, 60, 6000, 1000, 1, 0, 3, video_format, 1, 1};
-        if (video_format == 0) {
-          config.encoderCscMode = (COLORSPACE_IDENTITY_GBR << 1) | 1;
-        }
-
-        reset_display(disp, encoder.platform_formats.dev_type, output_name, config);
-        if (!disp) {
-          return;
-        }
-
-        auto encoder_codec_name = encoder.codec_from_config(config).name;
-
-        if (disp->is_codec_supported(encoder_codec_name, config) && validate_config(disp, encoder, config) >= 0) {
-          flag_map[encoder_t::TEN_BIT_YUV444] = true;
-        } else {
-          flag_map[encoder_t::TEN_BIT_YUV444] = false;
-        }
-      };
-
-      test_yuv444(encoder.h264, 0);
-      test_yuv444(encoder.hevc, 1);
-      test_yuv420_10bit(encoder.hevc, 1);
-      test_yuv444_10bit(encoder.hevc, 1);
-    }
-
-
-    if (!encoder.h264[encoder_t::VUI_PARAMETERS]) {
-      BOOST_LOG(warning) << encoder.name << ": h264 missing sps->vui parameters"sv;
-    }
-    if (encoder.hevc[encoder_t::PASSED] && !encoder.hevc[encoder_t::VUI_PARAMETERS]) {
-      BOOST_LOG(warning) << encoder.name << ": hevc missing sps->vui parameters"sv;
-    }
-
-    fg.disable();
     return true;
   }
 
-#if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-  /** @brief Qualify Native X11's HEVC 10-bit identity path when NvFBC cannot supply a test frame. */
-  static bool qualify_native10_encoder(encoder_t &encoder) {
-    encoder.h264.capabilities.reset();
-    encoder.hevc.capabilities.reset();
-    if (!platf::plank_capture_source_available("x11-native10"sv)) {
+  bool validate_encoder(encoder_t &encoder, capture_source_e source) {
+    encoder.supported.reset();
+    const bool native = source == capture_source_e::x11_native10;
+    const auto capture = native ? PLANK_SOURCE_X11 : PLANK_SOURCE_NVFBC;
+    if (!platf::plank_capture_source_available(plank_capture_name(capture))) {
       return false;
     }
 
-    config_t config {"", 1920, 1080, 60, 6000, 1000, 1, 0, (COLORSPACE_IDENTITY_GBR << 1) | 1, 1, 1, 1};
-    config.capture_source = capture_source_e::x11_native10;
-    config.encoder_backend = "nvenc-direct";
+    // NvFBC capture is independent of output codec and bit depth. Open the
+    // display once, but use a fresh encoder and converted surface per profile.
+    config_t config {"", 1920, 1080, 60, 6000, 1000, 1, 0, (COLORSPACE_IDENTITY_GBR << 1) | 1,
+                     native ? 1 : 0, native ? 1 : 0, 1};
+    config.capture_source = source;
+    config.encoder_backend = encoder.name;
     std::shared_ptr<platf::display_t> display;
     reset_display(display, encoder.platform_formats.dev_type, {}, config);
-    if (!display || !display->is_codec_supported(encoder.hevc.name, config)) {
+    if (!display) {
       return false;
     }
-    const auto flags = validate_config(display, encoder, config);
-    if (flags < 0 || !(flags & VUI_PARAMS)) {
-      return false;
-    }
-    encoder.hevc[encoder_t::PASSED] = true;
-    encoder.hevc[encoder_t::TEN_BIT_YUV444] = true;
-    encoder.hevc[encoder_t::VUI_PARAMETERS] = true;
-    return true;
+    encoder.supported = nvenc::probe_profiles(capture, [&](const PlankEncodingProfile &profile) {
+      config.videoFormat = profile.video_format == VIDEO_FORMAT_H264_HIGH8_444 ? 0 : 1;
+      config.dynamicRange = profile.bit_depth == 10 ? 1 : 0;
+      return validate_config(*display, encoder, config);
+    });
+    return encoder.supported.any();
   }
-#endif
 
   int probe_encoders() {
     // Keep the successful probe until the platform requests re-enumeration.
@@ -1409,51 +1133,23 @@ namespace video {
     BOOST_LOG(info) << "Probing NVIDIA NVENC capture and encoding modes"sv;
 
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
-    nvfbc_qualified = platf::plank_capture_source_available("nvfbc"sv) &&
-                      validate_encoder(nvenc_direct, false, true) &&
-                      encoder_backend_available("nvenc-direct"sv);
-    if (!nvfbc_qualified && !qualify_native10_encoder(nvenc_direct)) {
+    nvfbc_qualified = validate_encoder(nvenc_direct, capture_source_e::nvfbc_8bit);
+    if (!nvfbc_qualified && !validate_encoder(nvenc_direct, capture_source_e::x11_native10)) {
       BOOST_LOG(error) << "No usable NVIDIA NVENC encoder or capture display was found"sv;
       return -1;
     }
     chosen_encoder = &nvenc_direct;
-#else
-    BOOST_LOG(fatal) << "The PLANK Linux Host requires its CUDA-enabled product backends."sv;
-    return -1;
-#endif
-
-    auto &encoder = *chosen_encoder;
-
-    last_encoder_probe_supported_ref_frames_invalidation = (encoder.flags & REF_FRAMES_INVALIDATION);
-    BOOST_LOG(debug) << "------  h264 ------"sv;
-    for (int x = 0; x < encoder_t::MAX_FLAGS; ++x) {
-      auto flag = static_cast<encoder_t::flag_e>(x);
-      BOOST_LOG(debug) << encoder_t::from_flag(flag) << (encoder.h264[flag] ? ": supported"sv : ": unsupported"sv);
-    }
-    BOOST_LOG(debug) << "-------------------"sv;
-    if (encoder.h264[encoder_t::PASSED]) {
-      BOOST_LOG(info) << "Found H.264 encoder: "sv << encoder.h264.name << " ["sv << encoder.name << ']';
-    }
-
-    if (encoder.hevc[encoder_t::PASSED]) {
-      BOOST_LOG(debug) << "------  hevc ------"sv;
-      for (int x = 0; x < encoder_t::MAX_FLAGS; ++x) {
-        auto flag = static_cast<encoder_t::flag_e>(x);
-        BOOST_LOG(debug) << encoder_t::from_flag(flag) << (encoder.hevc[flag] ? ": supported"sv : ": unsupported"sv);
-      }
-      BOOST_LOG(debug) << "-------------------"sv;
-
-      BOOST_LOG(info) << "Found HEVC encoder: "sv << encoder.hevc.name << " ["sv << encoder.name << ']';
-    }
-
-#if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
+    // The direct encoder supports invalidation with IDR fallback on driver refusal.
+    last_encoder_probe_supported_ref_frames_invalidation = true;
     BOOST_LOG(info) << "PLANK nvenc-direct modes: h264-444-8="sv
                     << nvenc_direct_supports_h264_444_8bit()
                     << " hevc-444-8="sv << nvenc_direct_supports_hevc_444_8bit()
                     << " hevc-444-10="sv << nvenc_direct_supports_hevc_444_10bit();
-#endif
-
     return 0;
+#else
+    BOOST_LOG(fatal) << "The PLANK Linux Host requires its CUDA-enabled product backends."sv;
+    return -1;
+#endif
   }
 
   /**
@@ -1461,15 +1157,14 @@ namespace video {
    */
   int start_capture_async(capture_thread_async_ctx_t &capture_thread_ctx) {
     capture_thread_ctx.encoder_p = chosen_encoder;
-    capture_thread_ctx.reinit_event.reset();
+    capture_thread_ctx.display.withdraw();
 
     capture_thread_ctx.capture_ctx_queue = std::make_shared<safe::queue_t<capture_ctx_t>>(30);
 
     capture_thread_ctx.capture_thread = std::jthread {
       captureThread,
       capture_thread_ctx.capture_ctx_queue,
-      std::ref(capture_thread_ctx.display_wp),
-      std::ref(capture_thread_ctx.reinit_event),
+      std::ref(capture_thread_ctx.display),
       std::ref(*capture_thread_ctx.encoder_p)
     };
 

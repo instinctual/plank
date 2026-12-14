@@ -28,6 +28,9 @@ BUILD_INPUTS = {
         'scripts/ci/test-linux-host-input.sh', 'scripts/ci/host-object-cache.py',
         'scripts/test/test-linux-native10.sh', 'scripts/test/build-linux-native10-probes.sh',
         'scripts/package/build-host-rpm.sh',
+        'tests/packaging/test-encoder-probe-order.py', 'tests/video/test-linux-cuda-scaling.py',
+        'tests/video/nvenc-idr-recovery.cpp', 'tests/video/nvenc-live-bitrate.cpp',
+        'tests/video/nvenc-multipass.cpp', 'tests/video/nvenc-profile-probe.cpp',
     },
     'linux-client': {
         'scripts/build/build-client-package-binaries.sh', 'scripts/build/build-client-ffmpeg.sh',
@@ -54,6 +57,8 @@ BUILD_INPUTS = {
         'scripts/test/check-macos-host-permissions.py', 'tests/packaging/macos-pkg-scripts.sh',
         'tests/auth/macos-display-cancellation.py', 'tests/auth/macos-topology-recovery.py',
         'tests/auth/macos-display-retirement.py', 'tests/auth/macos-display-lease.py',
+        'tests/auth/macos-preview-session.m', 'tests/input/macos-native-input.m',
+        'tests/video/macos-video-recovery.c', 'tests/video/macos-capture-recovery.m',
     },
     'macos-client': {
         'scripts/build/bootstrap-macos-client-deps.sh', 'scripts/build/build-macos-client.sh',
@@ -111,6 +116,9 @@ SHARED_INPUTS = {
     'scripts/test/check-client-ffmpeg-identity.py': CLIENTS,
     'scripts/test/check-client-no-sdl.py': CLIENTS,
     'scripts/test/test-audio-timestamps.sh': CLIENTS,
+    'scripts/test/test-client-streaming-core.sh': CLIENTS,
+    'tests/session/native-optional-services.c': CLIENTS,
+    'tests/session/native-input-wire.c': CLIENTS,
     'tests/packaging/test-client-ffmpeg-identity.py': CLIENTS,
     'scripts/test/run-plank-transport-native-loopback.sh': HOSTS,
     'scripts/test/run-source-first-fec.sh': HOSTS,
@@ -162,7 +170,7 @@ def affected(paths):
             result.add('macos-client')
         elif path.startswith('apps/client'):
             result.update(CLIENTS)
-        elif path.startswith(('apps/host/linux', 'packaging/host/linux/')):
+        elif path.startswith(('apps/host/linux', 'packaging/host/linux/', 'tests/video/native10/')):
             result.add('linux-host')
         elif path.startswith(('apps/host/macos/', 'packaging/host/macos/')):
             result.add('macos-host')

@@ -34,6 +34,8 @@ public:
     void stop();
 
 signals:
+    // GUI thread, after assigning a live frame to the outputs, before scene sync.
+    void liveFrameDelivered();
     void deviceReady(bool available, QString reason);
     void presentationFailed(QString reason);
 

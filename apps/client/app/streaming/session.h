@@ -265,8 +265,6 @@ private:
 
     bool testAudio(int audioConfiguration);
 
-    int getAudioRendererCapabilities(int audioConfiguration);
-
     bool configurePlankHostLayout();
 
     QSize configurePlankDisplayMode();
@@ -312,9 +310,6 @@ private:
     void clLogMessage(const char* format, ...);
 
     static
-    void clConnectionStatusUpdate(int connectionStatus);
-
-    static
     void clRawHidControl(const unsigned char* data, unsigned int length);
 
     static
@@ -342,12 +337,6 @@ private:
 
     static
     int drSetup(int videoFormat, int width, int height, int frameRate, void*, int);
-
-    static
-    void drCleanup();
-
-    static
-    int drSubmitDecodeUnit(PDECODE_UNIT du);
 
     StreamingPreferences* m_Preferences;
     bool m_IsFullScreen;

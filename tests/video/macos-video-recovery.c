@@ -4,6 +4,13 @@
 #include <stdio.h>
 
 int main(void) {
+    // Continuous motion, the exact still threshold and repeated idle retries.
+    assert(!PLANKMacIdleRecoveryDue(50000000, 1, 0));
+    assert(PLANKMacIdleRecoveryDue(50000001, 1, 0));
+    assert(!PLANKMacIdleRecoveryDue(1050000000, 1, 50000001));
+    assert(PLANKMacIdleRecoveryDue(1050000001, 1, 50000001));
+    assert(!PLANKMacIdleRecoveryDue(1050000001, 1050000000, 50000001));
+    assert(!PLANKMacIdleRecoveryDue(1000000000, 2000000000, 0));
     PLANKMacVideoRecovery state = {.requested = true};
     assert(PLANKMacVideoRecoveryBegin(&state));
     // Two additional in-flight frames and repeated receiver requests must not

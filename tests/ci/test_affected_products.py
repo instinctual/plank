@@ -134,6 +134,15 @@ class AffectedProducts(unittest.TestCase):
         self.assertEqual(module.affected(["scripts/build/desktop-ffmpeg.lock"]),
                          ["linux-client", "linux-host", "macos-client"])
 
+    def test_linux_capture_qualification_is_host_only(self):
+        fixtures = ['tests/video/native10/handoff.cpp', 'tests/video/native10/receiver.c',
+                    'tests/video/nvenc-profile-probe.cpp', 'tests/video/test-linux-cuda-scaling.py',
+                    'tests/packaging/test-encoder-probe-order.py']
+        self.assertEqual(module.affected(fixtures), ['linux-host'])
+        self.assertEqual(module.affected(fixtures + ['apps/client/streaming-core/src/VideoStream.c']),
+                         ['linux-client', 'linux-host', 'macos-client'])
+        self.assertEqual(module.affected(fixtures + ['packaging/VERSION']), list(module.PRODUCTS))
+
     def test_desktop_backend_ownership(self):
         base = 'apps/client/app/streaming/'
         mac = base + 'qt/metalsessionshell.mm'

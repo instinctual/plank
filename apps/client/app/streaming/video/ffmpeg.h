@@ -29,13 +29,13 @@ public:
     virtual int getDecoderCapabilities() override;
     virtual int getDecoderColorspace() override;
     virtual int getDecoderColorRange() override;
-    virtual int submitDecodeUnit(PDECODE_UNIT du) override;
     virtual bool suspendForReconnect() override;
     virtual bool resumeAfterReconnect() override;
 
     virtual IFFmpegRenderer* getBackendRenderer();
 
 private:
+    int submitDecodeUnit(PDECODE_UNIT du);
     ClientFrameFlowTrace m_FrameFlowTrace {"decode"};
     bool completeInitialization(const AVCodec* decoder,
                                 enum AVPixelFormat requiredFormat,

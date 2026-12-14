@@ -8,6 +8,7 @@
 #include <array>
 #include <atomic>
 #include <condition_variable>
+#include <deque>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -137,27 +138,12 @@ namespace safe {
       return _status;
     }
 
-    // pop and view should not be used interchangeably
-    /**
-     * @brief Read the current value without removing it from the queue.
-     *
-     * @param delay Maximum wait duration before timing out.
-     * @return Optional copy of the front item, or empty status after timeout/closure.
-     */
-    template<class Rep, class Period>
+    /** @brief Read the current value until the original deadline or closure. */
+    template<typename Rep, typename Period>
     status_t view(std::chrono::duration<Rep, Period> delay) {
-      std::unique_lock ul {_lock};
-
-      if (!_continue) {
-        return util::false_v<status_t>;
-      }
-
-      while (!_status) {
-        if (!_continue || _cv.wait_for(ul, delay) == std::cv_status::timeout) {
-          return util::false_v<status_t>;
-        }
-      }
-
+      std::unique_lock lock {_lock};
+      _cv.wait_for(lock, delay, [this] { return !_continue || (bool) _status; });
+      if (!_continue) return util::false_v<status_t>;
       return _status;
     }
 
@@ -166,7 +152,8 @@ namespace safe {
      *
      * @return True when a value is available to inspect.
      */
-    bool peek() {
+    bool peek() const {
+      std::lock_guard lock {_lock};
       return _continue && (bool) _status;
     }
 
@@ -198,6 +185,7 @@ namespace safe {
      * @return True while the queue accepts producers and consumers.
      */
     [[nodiscard]] bool running() const {
+      std::lock_guard lock {_lock};
       return _continue;
     }
 
@@ -206,7 +194,7 @@ namespace safe {
     status_t _status {util::false_v<status_t>};
 
     std::condition_variable _cv;
-    std::mutex _lock;
+    mutable std::mutex _lock;
   };
 
   /**
@@ -455,60 +443,25 @@ namespace safe {
       return _continue && !_queue.empty();
     }
 
-    /**
-     * @brief Remove and return the next queued item, waiting when requested.
-     *
-     * @param delay Maximum wait duration before timing out.
-     * @return Removed queue item, or empty result when the queue is stopped or empty.
-     */
-    template<class Rep, class Period>
-    status_t pop(std::chrono::duration<Rep, Period> delay) {
-      std::unique_lock ul {_lock};
-
-      if (!_continue) {
-        return util::false_v<status_t>;
-      }
-
-      while (_queue.empty()) {
-        if (!_continue || _cv.wait_for(ul, delay) == std::cv_status::timeout) {
-          return util::false_v<status_t>;
-        }
-      }
-
-      auto val = std::move(_queue.front());
-      _queue.erase(std::begin(_queue));
-
-      _cv.notify_all();
-
-      return val;
+    /** @brief Remove the next item atomically, returning immediately if unavailable. */
+    status_t try_pop() {
+      std::lock_guard lock {_lock};
+      return take_front();
     }
 
-    /**
-     * @brief Remove and return the next queued item, waiting when requested.
-     *
-     * @return Removed queue item, or empty result when the queue is stopped or empty.
-     */
+    /** @brief Wait no longer than the original deadline, even if another reader wins. */
+    template<class Rep, class Period>
+    status_t pop(std::chrono::duration<Rep, Period> delay) {
+      std::unique_lock lock {_lock};
+      _cv.wait_for(lock, delay, [this] { return !_continue || !_queue.empty(); });
+      return take_front();
+    }
+
+    /** @brief Wait for the next item or shutdown. */
     status_t pop() {
-      std::unique_lock ul {_lock};
-
-      if (!_continue) {
-        return util::false_v<status_t>;
-      }
-
-      while (_queue.empty()) {
-        _cv.wait(ul);
-
-        if (!_continue) {
-          return util::false_v<status_t>;
-        }
-      }
-
-      auto val = std::move(_queue.front());
-      _queue.erase(std::begin(_queue));
-
-      _cv.notify_all();
-
-      return val;
+      std::unique_lock lock {_lock};
+      _cv.wait(lock, [this] { return !_continue || !_queue.empty(); });
+      return take_front();
     }
 
     /**
@@ -516,7 +469,7 @@ namespace safe {
      *
      * @return Mutable queue storage for callers that already hold external synchronization.
      */
-    std::vector<T> &unsafe() {
+    std::deque<T> &unsafe() {
       return _queue;
     }
 
@@ -548,7 +501,16 @@ namespace safe {
     mutable std::mutex _lock;
     std::condition_variable _cv;
 
-    std::vector<T> _queue;
+    std::deque<T> _queue;  ///< Popping a frame must not move the queued successors.
+
+    /** @brief Transfer the oldest item and wake reliable producers, with _lock held. */
+    status_t take_front() {
+      if (!_continue || _queue.empty()) return util::false_v<status_t>;
+      auto value = std::move(_queue.front());
+      _queue.pop_front();
+      _cv.notify_all();
+      return value;
+    }
   };
 
   /**

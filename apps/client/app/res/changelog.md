@@ -1,3 +1,26 @@
+## 1.8.2 — Performance Statistics
+
+### Client
+
+- Keep the statistics panel layout steady as readings change. Calculate the extra readings only while the panel is expanded.
+
+## 1.8.1 — Desktop playback
+
+### Client
+
+- Refresh toolbar and performance readings with video frames on Ubuntu and macOS. Hidden readouts no longer trigger redraws.
+
+## 1.8.0 — Desktop streaming
+
+### Client
+
+- Disconnect promptly while waiting for a video refresh.
+- Reduce repeated memory allocations during playback and wake queued input as soon as space opens.
+
+### Host
+
+- Simplify the Linux NVENC pipeline while keeping existing capture and quality settings.
+
 ## 1.7.14 — Session takeover
 
 ### Client

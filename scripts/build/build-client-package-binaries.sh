@@ -1667,39 +1667,8 @@ if [[ $development == true ]]; then
   plank_client_require_session_runtime "$source_dir" --binary "$client_binary"
   exit 0
 fi
-# Validate inclusive coordinates and ordered edge drags through the exact
-# queued input library linked into this candidate, without a desktop or host.
-mkdir -p "$build_dir/tests"
-cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-  -I"$source_dir/streaming-core/src" \
-  -I"$plank_transport_dir/include" \
-  "$source_dir/streaming-core/tests/native-input-bounds.c" \
-  "$build_dir/streaming-core/libstreaming-core.a" \
-  -lcrypto -lpthread -lm -o "$build_dir/tests/native-input-bounds"
-"$build_dir/tests/native-input-bounds"
-cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-  -I"$source_dir/streaming-core/src" \
-  -I"$plank_transport_dir/include" \
-  "$source_dir/streaming-core/tests/native-input-backpressure.c" \
-  "$build_dir/streaming-core/libstreaming-core.a" \
-  -lcrypto -lpthread -lm -o "$build_dir/tests/native-input-backpressure"
-timeout 30 "$build_dir/tests/native-input-backpressure"
-for fixture in native-input-wire queue-ownership; do
-  cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-    -I"$source_dir/streaming-core/src" \
-    -I"$plank_transport_dir/include" \
-    "$source_dir/streaming-core/tests/$fixture.c" \
-    "$build_dir/streaming-core/libstreaming-core.a" \
-    -lpthread -lm -o "$build_dir/tests/$fixture"
-  timeout 30 "$build_dir/tests/$fixture"
-done
-cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-  -I"$source_dir/streaming-core/src" \
-  -I"$plank_transport_dir/include" \
-  "$source_dir/streaming-core/tests/native-input-replacement.c" \
-  "$build_dir/streaming-core/libstreaming-core.a" \
-  -Wl,--wrap=LbqPollQueueElementIf -lpthread -lm -o "$build_dir/tests/native-input-replacement"
-timeout 30 "$build_dir/tests/native-input-replacement"
+bash "$repo_dir/scripts/test/test-client-streaming-core.sh" "$repo_dir" "$source_dir" \
+  "$build_dir/streaming-core/libstreaming-core.a" "$build_dir/tests/streaming-core"
 bash "$repo_dir/scripts/test/test-linux-wacom.sh" "$source_dir" "$build_dir/tests/wacom-recovery" \
     2>&1 | tee "$build_dir/tests/wacom.log"
 bash "$repo_dir/scripts/test/test-audio-timestamps.sh" "$source_dir" \

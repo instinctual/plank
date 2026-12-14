@@ -310,12 +310,6 @@ bool CoreAudioRenderer::submitAudio(int bytesWritten, qint64 sourceTimeUs)
     return true;
 }
 
-int CoreAudioRenderer::getCapabilities()
-{
-    // Keep audio submission on its worker: Core Audio backpressure can wait.
-    return CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION;
-}
-
 int CoreAudioRenderer::getQueuedAudioDurationMs()
 {
     return m_Ring && m_SampleRate ? int(m_Ring->queued() * 1000ULL / m_SampleRate) : -1;

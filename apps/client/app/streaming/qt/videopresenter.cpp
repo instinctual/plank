@@ -315,6 +315,7 @@ void QtVideoPresenter::deliver(QtVideoFrame::Ptr frame, const QtVideoMailbox::Pr
         output.item->setFrame(frame);
     }
     m_DisplayedGeneration = generation;
+    if (!probe) emit liveFrameDelivered();
 }
 
 bool QtVideoPresenter::hasPresentedLiveFrame() const

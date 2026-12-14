@@ -1,8 +1,14 @@
 plank-avp-relay (@VERSION@) experimental; urgency=medium
 
-  * Match the PLANK native client version. Relay behavior is unchanged.
+  * Match the shared PLANK desktop version. Relay behavior is unchanged.
 
  -- PLANK contributors <625982+alatteri@users.noreply.github.com>  @DATE@
+
+plank-avp-relay (1.7.14) experimental; urgency=medium
+
+  * Match the PLANK native client version. Relay behavior is unchanged.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Sun, 13 Dec 2026 23:30:10 -0800
 
 plank-avp-relay (1.7.13) experimental; urgency=medium
 

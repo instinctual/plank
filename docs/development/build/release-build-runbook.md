@@ -9,8 +9,11 @@ scripts require Python 3.12+.
 A normal push with a shared version change starts the desktop builds, both
 Linux relay packages, native Apple clients and Relay Setup. Match the
 workflow source SHA before starting another job for the same product.
-The automatic Mac jobs run unsigned checks. Dispatch each signed PKG from
-the same `main` commit. [Native delivery](apple-native-builds.md#testflight)
+The automatic Mac jobs run unsigned checks. For candidate installers,
+follow [Signed Mac candidates](github-builds.md#signed-mac-candidates)
+on the reviewed feature branch. Include the desktop Host and Client PKGs
+in a full candidate set. For release installers, dispatch both signed PKGs
+from the same pushed `main` commit. [Native delivery](apple-native-builds.md#testflight)
 and a GitHub release each require a separate request.
 Hosted jobs reuse exact-input dependencies. Linux and unsigned desktop Mac
 builds also use separately validated compiler-output caches. Never reuse build trees, packages or signing

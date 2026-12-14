@@ -23,13 +23,26 @@ static PlankTransportConfig config(uint32_t mode, NSString *token) {
     value.initial_video_bitrate_kbps = 10000;
     return value;
 }
+// Real QUIC delivery up to the check. Inject failure at one specific read
+// instead of depending on a peer close arriving while input is being posted.
+@interface PLANKMacNativeInput (StateBoundary)
+- (uint32_t)transportState;
+@end
+@interface TestInput : PLANKMacNativeInput
+@property unsigned failAt, reads;
+@end
+@implementation TestInput
+- (uint32_t)transportState {
+    return ++_reads == _failAt ? PLANK_TRANSPORT_STATE_FAILED : [super transportState];
+}
+@end
 int main(int argc, const char **argv) {
     if (argc != 4) return 2; // fixture cert/key/fingerprint, no real account
     alarm(60);
     struct rlimit noCore = {0, 0}; CHECK(!setrlimit(RLIMIT_CORE, &noCore));
     @autoreleasepool {
         CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStatePrivate); CHECK(source != NULL);
-        for (unsigned scenario = 0; scenario < 8; ++scenario) {
+        for (unsigned scenario = 0; scenario < 12; ++scenario) {
             __block PLANKMacGraphicalIdentity desktop = {true, 1, {123, {1}}, PLANKMacScopeDesktop};
             PLANKMacAuthenticationSession *sessions = [[PLANKMacAuthenticationSession alloc]
                 initWithGraphicalSnapshot:^{ return desktop; }];
@@ -58,7 +71,7 @@ int main(int argc, const char **argv) {
             events.keyRepeatTiming = ^PLANKMacKeyRepeatTiming { return (PLANKMacKeyRepeatTiming){0.25, 0.05}; };
             __block unsigned delivered = 0, activity = 0, validityCalls = 0;
             __block BOOL topology = YES, permission = YES;
-            PLANKMacNativeInput *input = [[PLANKMacNativeInput alloc] initWithEndpoint:server
+            TestInput *input = [[TestInput alloc] initWithEndpoint:server
                 sessions:sessions lease:lease events:events validity:^BOOL {
                     ++validityCalls;
                     // Simulate ownership loss between event construction and
@@ -83,9 +96,23 @@ int main(int argc, const char **argv) {
             uint8_t type = 0, payload[8192]; size_t size = 0;
             CHECK(plank_transport_native_input_receive(server, &type, payload, sizeof(payload), &size, 3000) == PLANK_TRANSPORT_OK);
             CHECK(type == 5 && size == sizeof(p) && !memcmp(p, payload, size));
+            if (scenario == 8 || scenario == 11) input.failAt = 1;
+            if (scenario == 9) input.failAt = 2; // final delivery
+            if (scenario == 10) input.failAt = 4; // final repeat delivery
+            if (scenario == 11) permission = NO; // denial still wins over a failed endpoint
             PLANKMacInputResult result = [input consumeType:type payload:[NSData dataWithBytes:payload length:size] time:1000000000];
-            if (scenario == 1 || scenario == 6) {
+            if (scenario == 8 || scenario == 9) {
+                CHECK(result == PLANKMacInputTransportFailed && delivered == 0);
+                CHECK([input repeatAtTime:1250000000] == PLANKMacInputStopped);
+                CHECK([input stop] == 0 && activity == 0);
+            } else if (scenario == 10) {
+                CHECK(result == PLANKMacInputEvent && delivered == 1);
+                CHECK([input repeatAtTime:1250000000] == PLANKMacInputTransportFailed);
+                CHECK(delivered == 1 && input.nextRepeatTime == 0);
+                CHECK([input stop] == 1 && delivered == 2 && activity == 1);
+            } else if (scenario == 1 || scenario == 6 || scenario == 11) {
                 CHECK(result == PLANKMacInputDenied && delivered == 0);
+                if (scenario == 11) CHECK(input.reads == 0);
                 if (scenario == 1) CHECK([sessions activateStreamLease:lease]);
                 CHECK([input consumeType:type payload:[NSData dataWithBytes:p length:sizeof(p)] time:1000000001] == PLANKMacInputStopped);
                 CHECK([input stop] == 0 && [input stop] == 0 && delivered == 0);
@@ -132,7 +159,7 @@ int main(int argc, const char **argv) {
             plank_transport_native_endpoint_destroy(client); plank_transport_native_endpoint_destroy(server);
         }
         CFRelease(source);
-        printf("macos_native_input checks=%u scenarios=8 posted_events=0\n", checks);
+        printf("macos_native_input checks=%u scenarios=12 transport_race=1 posted_events=0\n", checks);
     }
     return 0;
 }

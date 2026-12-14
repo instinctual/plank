@@ -142,11 +142,11 @@ TEST(VideoColorspaceTest, IdentityGbrCudaKernelProducesExact10BitPlanes) {
 
 #if defined(__linux__) && defined(SUNSHINE_BUILD_CUDA)
 TEST_F(PlatformTestSuite, QualifiesHardwareEncoding) {
-  if (!video::validate_encoder(video::nvenc_direct, false, true)) {
+  if (!video::validate_encoder(video::nvenc_direct, video::capture_source_e::nvfbc_8bit)) {
     GTEST_SKIP() << "NVENC hardware unavailable";
   }
-  EXPECT_TRUE(video::nvenc_direct.h264[video::encoder_t::YUV444]);
-  EXPECT_TRUE(video::nvenc_direct.hevc[video::encoder_t::TEN_BIT_YUV444]);
+  EXPECT_TRUE(video::nvenc_direct.supported[PLANK_ENCODING_NVENC_H264_8_444]);
+  EXPECT_TRUE(video::nvenc_direct.supported[PLANK_ENCODING_NVENC_HEVC_10_444]);
 }
 #endif
 

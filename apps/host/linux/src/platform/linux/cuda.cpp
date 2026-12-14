@@ -237,9 +237,8 @@ namespace cuda {
     bool init_encoder(const ::video::config_t &client_config, const ::video::sunshine_colorspace_t &colorspace) override {
       output_width = client_config.width;
       output_height = client_config.height;
-      const bool ten_bit = buffer_format == platf::pix_fmt_e::p010 || buffer_format == platf::pix_fmt_e::yuv444p16;
-      const bool yuv444 = buffer_format == platf::pix_fmt_e::yuv444p || buffer_format == platf::pix_fmt_e::yuv444p16;
-      if (buffer_format != platf::pix_fmt_e::nv12 && buffer_format != platf::pix_fmt_e::p010 && !yuv444) {
+      const bool ten_bit = buffer_format == platf::pix_fmt_e::yuv444p16;
+      if (!ten_bit && buffer_format != platf::pix_fmt_e::yuv444p) {
         BOOST_LOG(error) << "Direct CUDA NVENC does not support pixel format " << platf::from_pix_fmt(buffer_format);
         return false;
       }
@@ -258,7 +257,7 @@ namespace cuda {
       }
 
       const std::size_t row_bytes = static_cast<std::size_t>(output_width) * (ten_bit ? 2U : 1U);
-      const std::size_t rows = static_cast<std::size_t>(output_height) * (yuv444 ? 3U : 3U) / (yuv444 ? 1U : 2U);
+      const std::size_t rows = static_cast<std::size_t>(output_height) * 3U;
       std::size_t allocated_pitch = 0;
       if (check(cdf->cuMemAllocPitch(&surface, &allocated_pitch, row_bytes, rows, 16U), "Couldn't allocate direct NVENC surface: "sv)) {
         return false;
@@ -331,7 +330,6 @@ namespace cuda {
         }
         std::uintptr_t source = native10_source;
         std::uint32_t source_pitch = native10_source_pitch;
-        record_timing(0);
         if (native10_gpu) {
           auto *gpu = dynamic_cast<platf::compositor_image_t *>(&img);
           if (!gpu || !gpu->address) return -1;
@@ -339,6 +337,7 @@ namespace cuda {
           source_pitch = static_cast<std::uint32_t>(img.row_pitch);
         } else {
           if (!img.data) return -1;
+          record_timing(0);
           CUDA_MEMCPY2D copy {};
           copy.srcMemoryType = CU_MEMORYTYPE_HOST;
           copy.srcHost = img.data;
@@ -375,11 +374,7 @@ namespace cuda {
           }
           source = area_scaler->texture();
         }
-        if (buffer_format == platf::pix_fmt_e::nv12) {
-          status = sws.convert_nv12(base, base + pitch * output_height, pitch, pitch, source, stream.get());
-        } else if (buffer_format == platf::pix_fmt_e::p010) {
-          status = sws.convert_p010(base, base + pitch * output_height, pitch, pitch, source, stream.get());
-        } else if (buffer_format == platf::pix_fmt_e::yuv444p16) {
+        if (buffer_format == platf::pix_fmt_e::yuv444p16) {
           status = sws.convert_yuv444_10bit(base, base + pitch * output_height, base + pitch * output_height * 2, pitch, source, stream.get());
         } else {
           status = sws.convert_yuv444(base, base + pitch * output_height, base + pitch * output_height * 2, pitch, source, stream.get());
@@ -399,9 +394,12 @@ namespace cuda {
         total_us.push_back(std::chrono::duration<double, std::micro>(completed - started).count());
         if (timing_ready) {
           float upload = 0, conversion = 0;
-          if (elapsed_time(&upload, timing_events[0], timing_events[1]) == CUDA_SUCCESS &&
+          // Compositor input is already on the GPU. Only XShm has an upload.
+          if ((native10_gpu || elapsed_time(&upload, timing_events[0], timing_events[1]) == CUDA_SUCCESS) &&
               elapsed_time(&conversion, timing_events[1], timing_events[2]) == CUDA_SUCCESS) {
-            upload_gpu_us.push_back(upload * 1000.0);
+            if (!native10_gpu) {
+              upload_gpu_us.push_back(upload * 1000.0);
+            }
             conversion_gpu_us.push_back(conversion * 1000.0);
           } else {
             timing_ready = false;
@@ -422,12 +420,12 @@ namespace cuda {
       if (!elapsed_time) {
         return;
       }
-      for (auto &event : timing_events) {
+      for (unsigned index = native10_gpu ? 1U : 0U; index < 3; ++index) {
         CUevent created = nullptr;
         if (cdf->cuEventCreate(&created, 0) != CUDA_SUCCESS) {
           return;
         }
-        event = created;
+        timing_events[index] = created;
       }
       timing_ready = true;
     }

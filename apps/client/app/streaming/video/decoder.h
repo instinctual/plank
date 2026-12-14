@@ -74,7 +74,6 @@ public:
     virtual int getDecoderCapabilities() = 0;
     virtual int getDecoderColorspace() = 0;
     virtual int getDecoderColorRange() = 0;
-    virtual int submitDecodeUnit(PDECODE_UNIT du) = 0;
 
     // PLANK may replace the host media worker when GDM hands the
     // display to an authenticated desktop. Decoders that support it can pause

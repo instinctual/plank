@@ -1,21 +1,25 @@
 # PLANK handoff
 
-All PLANK applications on `main` share **1.7.14** from
-[packaging/VERSION](packaging/VERSION).
+All products share **1.8.2** from [packaging/VERSION](packaging/VERSION).
+The desktop modernization series began on the 1.7.14 main baseline.
+The installable 1.8.2 Clients below are branch candidates.
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
-The protected `macos-signing` and `vision-testflight` environments allow only
-`main`. Maintainers can request signed Mac installers through the Hosted builds
-workflow. [Signing instructions](docs/development/build/github-builds.md#macos-distribution-credentials)
+For installable Mac desktop candidates, sign, notarize, staple and collect
+the requested Host or Client PKG by default. Include both for a full set.
+Use the [temporary signing procedure](docs/development/build/github-builds.md#signed-mac-candidates)
+for reviewed feature branches. Between builds `macos-signing` permits only
+`main`. The `vision-testflight` environment stays restricted to `main`.
 
 ## Build status and next work
 
 | Channel | Verified state on December 14, 2026 |
 | --- | --- |
+| Current source | [1.8.2 performance statistics](#182-performance-statistics) · Mac playback pending |
 | Native clients | [1.7.14 session takeover](#native-session-takeover) · live takeover checks pending |
 | Linux relay | [1.7.14 packages](#current-desktop-packages) · [1.7.13 installed](#live-usb-tests) |
-| Last desktop packages | [1.7.14](#current-desktop-packages), built for testing and unpublished |
+| Previous main desktop packages | [1.7.14](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
 | Internal TestFlight | [Vision 1.7.14 (139.1)](#internal-testflight-1714) · [Relay Setup 1.7.10 (89.1)](#internal-testflight-1710) |
 | External TestFlight | [1.7.5](#external-testflight-175) · last verified December 13, no new external submission |
@@ -29,6 +33,263 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+
+### 1.8.2 performance statistics
+
+The [desktop build](https://github.com/instinctual/plank/actions/runs/49378027886)
+uses `0f03a8ac913b466d3c57694cba6f35c67fb67e1d`. The external revisions
+match 1.8.1. The Qt Clients isolate changing values from the panel layout
+and skip the extra readings while compact. Long text can still wrap.
+Video buffering, hardware decoding, audio synchronization and Host code
+are unchanged. The [UI check](https://github.com/instinctual/plank/actions/runs/49379597173)
+passed and both renders were inspected.
+
+See [Qt playback timing](docs/development/investigations/qt-presentation-timing.md)
+for the baseline, measurements, clock limitations and remaining Host work.
+The [signed Mac Client](https://github.com/instinctual/plank/actions/runs/49378103826)
+passed notarization, stapling, Gatekeeper and cleanup. The original
+signing policy permits only `main` again. Installed tests on macOS 26.7
+and 27 remain pending.
+
+The local catalog is `artifacts/packages/candidates/1.8.2-legacy-modernization/`.
+
+| Client artifact | SHA-256 |
+| --- | --- |
+| Ubuntu amd64 | `7b62385114bd9f8546a9e47541d2565756eba0261aa7c2a9337f64130e023b00` |
+| Signed macOS desktop Client arm64 | `6558231ebbd766e5de56d9a0ee6af3f93c027750011cf808df66c594e0e936c5` |
+| [Unsigned native Mac pilot 142.1](https://github.com/instinctual/plank/actions/runs/49378027830) | `b4959bae1dec92075e55ca60bbcc426ad959a545a3e89ccd644b4c941add2642` |
+
+The 216 policy tests, Ubuntu component, compositor, sanitizer and package
+checks, and the Mac desktop checks passed. The Ubuntu upgrade changed
+only the Client package and preserved the administrator configuration.
+The running binary matched the one in the DEB with SHA-256
+`09ad6e5e24ef46b096c35e1f91118e665abbf2f50c9128dc033a36afcd43466d`.
+
+With the toolbar pinned and statistics expanded, the five-minute Ubuntu
+retest recorded 130 queue drops in 17,948 frames (0.72%). The matched
+1.8.1 setup recorded 0.58%. The new layout eliminated repeated draws in
+the trace, but skips still exceeded 0.25%. The earlier 0.23% result was
+with expanded statistics and the toolbar hidden. With both hidden, the
+same session had 56 drops in 17,887 decoded frames (0.31%). All 11 matched
+repeats had fewer drops than with both visible. Host processing time
+varied considerably. See the [hidden comparison](docs/development/investigations/qt-presentation-timing.md#both-overlays-hidden-on-182).
+The [Native10 handoff investigation](docs/development/investigations/qt-presentation-timing.md#native10-compositor-handoff)
+matched 18,106 frames across three traces. Longer waits overlapped a
+display counter read in Mutter and pending GPU work. The investigation
+left Host code and settings unchanged. Defer further tuning unless a visible
+issue recurs. The screensaver fallback to XShm returned to verified Mutter
+capture on wake without a reconnect.
+
+### 1.8.1 desktop playback
+
+The [desktop build](https://github.com/instinctual/plank/actions/runs/49367651123)
+uses `70276d3408ad8744c4d9512a1a10171ef676d700`. The external revisions
+match [1.8.0](#180-desktop-candidate). Qt's Ubuntu and macOS desktop
+Clients apply updated readouts after a live frame reaches the video items
+and before scene synchronization. Hidden readouts keep the latest values
+for reveal. A single 50 ms deadline handles stationary desktops. New
+samples cannot postpone that deadline. Interactive controls still update
+immediately. Queue capacity, decoding, audio timing and the wire format
+are unchanged.
+
+The 216 policy tests and the hosted desktop jobs passed. The Ubuntu
+readout test ran offscreen, in the compositor checks and with sanitizers.
+The presenter test checks that qualification and retired frames cannot
+trigger live readouts. The Mac tests cover the redirected Qt scene and
+Metal windows. The [signed Mac Client](https://github.com/instinctual/plank/actions/runs/49367824552)
+used the same source revision. Its notarization, stapled ticket, Gatekeeper,
+runner cleanup and checksum checks passed. The exact branch rule was
+removed after admission and signing access was verified as `main` only.
+The automatically built native Mac pilot is a separate ZIP.
+
+The Ubuntu candidate was upgraded in place from 1.8.0 on the authorized
+test Client. The APT transaction only changed PLANK Client. The packaged
+binary matched the running executable, the existing administrator policy
+was unchanged and the Wayland launcher started without a user service.
+The executable SHA-256 is
+`806b08e6daca2b520cacdf62d19a9955eeb0df05978dc4ca77ed3afd4db4497f`.
+
+The local catalog is `artifacts/packages/candidates/1.8.1-legacy-modernization/`.
+
+| Client artifact | SHA-256 |
+| --- | --- |
+| Ubuntu amd64 | `3a12bb0e0c850e3752ef25254ee9ccf86769b7f73cd2da137d29ea0ab35ee4ff` |
+| Signed macOS desktop Client arm64 | `15b8778153883445394e343cc726ca679ae5b27e70b686b7781623d9cac8a855` |
+| [Unsigned native Mac pilot 141.1](https://github.com/instinctual/plank/actions/runs/49367650750) | `89ee488c6b5c58d83f987368536b8a2414b4b7f396da0fb35b7167df78592019` |
+
+**Installed Ubuntu retest** · Three fresh five-minute windows repeated the
+[1.8.0 loop](#180-desktop-candidate) at 5120×2160 and 60 fps using Native
+X11, HEVC 10-bit 4:4:4. The test order was hidden, both visible, then
+toolbar only. All averaged about 72 Mbps and 60 decoded fps with no
+unrecovered loss or receive overflow. One second of Client reporting was
+missing in the both-visible pass. The hidden state was inferred from the
+absence of readout signals and the operator's observation at the end.
+
+| Visible overlays | Decoded | Queue drops | Drop rate | Presented fps | Mean queue ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Pinned toolbar and Performance Statistics | 17,879 | 168 | 0.94% | 59.44 | 1.21 |
+| Pinned toolbar only | 17,948 | 39 | 0.22% | 59.87 | 1.74 |
+| Both hidden | 17,925 | 25 | 0.14% | 59.92 | 8.11 |
+
+The independent traces omit startup and teardown. Toolbar-only redraws
+of a previous picture fell from 193 to zero. All 353 toolbar signals
+arrived within 1 ms of the video item receiving a frame. Hidden redraws
+fell from 52 to zero. With both overlays visible, the count fell from
+273 to 137. Each remaining redraw came within 25 ms of a statistics
+update, even though all 297 updates coincided with video delivery.
+Aligning the bitrate pattern across 11 repeats gave fewer drops on 1.8.1
+in all 11 for toolbar-only and hidden playback and in nine with both open.
+
+Host processing time varied. With both overlays hidden, mean queue time
+rose from 1.55 to 8.11 ms while mean Host processing fell from 11.56 to
+6.68 ms. These counters do not establish end-to-end latency. The 1.8.2
+investigation adds frame-level timing and a separate expanded panel pass.
+
+### 1.8.0 desktop candidate
+
+Branch `legacy-modernization` began at `803b36b998c3f159acfdf1b2950d6b0be5690255`.
+The desktop in-app changelog is updated. The plain-text release history
+stays unchanged until release preparation. No tag, TestFlight upload or
+workstation installation was part of this packaging run.
+
+- The Qt Clients use a single decoder pull path. Input waits for space with a
+  deadline. Disconnect wakes a throttled keyframe request. Startup unwinds only
+  completed stages and leaves caller callback tables intact. The retired
+  connection-quality callback had no producer, so its inactive preference is
+  gone. Live transport statistics and automatic reconnect remain available.
+- The Client retains up to four standard 1 MiB frame buffers per session.
+  Decoder references prevent premature reuse. Oversized frames bypass the
+  cache. The assembler checks the parameter sets and first random-access
+  picture, then retains its remaining slices together.
+- The Linux Host tests the three negotiated NVENC profiles privately and reuses
+  one NvFBC display across probes. Native X11 can independently qualify HEVC
+  10-bit. Linux 4:2:0 probes, unused CUDA conversion code and asynchronous
+  encoder hooks are gone. The macOS Host's 4:2:0 profile is unchanged.
+  CUDA conversion still completes before surface submission. Display readiness
+  now wakes the encoder, event reads are synchronized, and removing a packet
+  no longer shifts every waiting packet.
+- The [macOS Host](docs/architecture/macos-native-video.md) tries live
+  VideoToolbox rate changes and verifies both limits before using the result.
+  It can rebuild the selected hardware profile if needed. A full control queue
+  delays the latest bitrate confirmation. An idle keyframe request can reuse
+  the last complete image. A transport failure during authorized input or key
+  repeat follows the existing one-use recovery path.
+- No wire values or encoder quality settings changed. Linux capture fixtures
+  select only the Rocky build. The [architecture notes](docs/architecture/upstream-integration.md)
+  describe the integrated sources.
+
+**Verification** · All 216 CI policy tests and ten standalone streaming
+tests passed. The streaming tests also passed under ASan/UBSan and TSan.
+A local TSan fixture reproduced a race between Host event publication and
+inspection on the baseline and passed after synchronization. Concurrent
+decoder retention and deliberate refreshes ran for 75,000 synthetic frames
+per sanitizer run. The bytes delivered for the five product test bitstreams
+matched 1.7.14. The desktop package checks exercise those same samples.
+
+**Isolated measurements** · The control worker stopped in 76–110 µs with a
+second refresh pending, down from about 974 ms on 1.7.14. During a simulated
+150 ms display startup, the old wait loop used 149.6 ms of thread CPU time
+and the new wait used 0.16 ms. Neither measures a complete session.
+
+**Ubuntu presentation** · A 5120×2160 60 fps Native X11 HEVC 10-bit 4:4:4
+loop delivered 60 decoded and 59.26 presented fps over 15 minutes. The
+Client counted 673 skipped frames, with no receive overflow or unrecovered
+FEC gaps during that interval. Qt measures the primary window's swap signal.
+Panel scan-out was not measured.
+
+Three five-minute passes in the same session repeated a roughly 26-second clip.
+Each pass started a new timing trace. The table counts complete Client
+reporting intervals inside each window. One interval of about a second was
+missing in the toolbar-only pass. All decoded about 60 fps at 72 Mbps with no
+unrecovered video loss or receive overflow.
+
+| Visible overlays | Decoded | Queue drops | Drop rate | Presented fps |
+| --- | ---: | ---: | ---: | ---: |
+| Pinned toolbar and Performance Statistics | 17,930 | 294 | 1.64% | 58.99 |
+| Pinned toolbar only | 17,858 | 217 | 1.22% | 59.24 |
+| Both hidden | 17,945 | 90 | 0.50% | 59.70 |
+
+Independent timing traces covered about 299 seconds per pass, excluding
+probe startup and teardown. All 292, 221 and 83 observed skips happened
+when two frames reached the video item before Qt synchronized the scene.
+The toolbar-only and hidden passes redrew the current image 193 and 52
+times respectively, all within 25 ms of toolbar telemetry updates.
+Aligning the clip by bitrate showed fewer skips in 9 of 11 repeats after
+closing the panel and in all 11 after hiding the toolbar. Host processing
+time also varied. These observations are a baseline for testing 1.8.1.
+
+The table shows median microseconds per frame across three optimized local
+runs. Each iteration filled a 512 KiB HEVC keyframe or 128 KiB delta and
+submitted, polled and completed it immediately. The 3,600-frame runs used
+one payload allocation after the change, down from 3,600. A live decoder
+can hold multiple frames and require additional allocations.
+
+| Frame mix | 1.7.14 | 1.8.0 |
+| --- | ---: | ---: |
+| 600 keyframes | 625.64 | 18.79 |
+| Keyframe every 120 frames | 7.04 | 4.18 |
+| One initial keyframe in 3,600 frames | 2.05 | 2.89 |
+
+**Build sources** · GitHub checked each affected product on the branch.
+The 12 [external revisions](#shared-build-catalog) match the previous baseline.
+The candidate and verification directories are
+`artifacts/packages/candidates/1.8.0-legacy-modernization/` and
+`artifacts/qualification/1.8.0-legacy-modernization/`. Run
+`sha256sum -c SHA256SUMS` in each.
+
+- [Rocky Host](https://github.com/instinctual/plank/actions/runs/49340193117)
+  used `656a4efa3d7313d20795d9c70d317888ea6246dc`. The
+  [focused Rocky checks](https://github.com/instinctual/plank/actions/runs/49336283663)
+  preceded packaging. The final RPM job ran both normal and sanitized
+  capture tests, including display handoff. USB/IP remains optional.
+- [Qt Clients](https://github.com/instinctual/plank/actions/runs/49340016054)
+  used `f394040156a0892fff9b61f9c46d406f0b0a9912`. The Ubuntu package and
+  unsigned Mac build ran the shared checks against their own linked streaming
+  library.
+- [Signed macOS desktop Client](https://github.com/instinctual/plank/actions/runs/49344304022)
+  used `23fca7c83a44454c9b73a06cac732a11e6f32cc1`. The Client sources
+  match the unsigned check. All five video samples passed. Apple accepted
+  notarization, the stapled ticket validated and Gatekeeper accepted the PKG.
+  The runner removed temporary signing material. The exact branch permission
+  was removed after job admission and the original `main` rule was verified.
+  The downloaded Apple Silicon installer targets macOS 26.7 and newer.
+- [Mac Host checks](https://github.com/instinctual/plank/actions/runs/49360583944)
+  used `089063bbc59fe6d7669b71b7369f1e1290ee6068`. All 12 input and
+  26 session scenarios passed. The capture tests used real pixel buffers
+  and a simulated encoder for live update, partial and rejected rate changes,
+  forced idle recovery, overlapping timestamps and blanking.
+- The [signed macOS Host](https://github.com/instinctual/plank/actions/runs/49362198768)
+  used the same `089063bbc59fe6d7669b71b7369f1e1290ee6068` revision.
+  Its macOS 26.7 installer passed notarization, stapling, Gatekeeper and
+  checksum verification. Signing cleanup passed and the environment again
+  permits only `main`. The installer has not been deployed.
+- [Native clients 140.1](https://github.com/instinctual/plank/actions/runs/49336400794),
+  [Setup 98.1](https://github.com/instinctual/plank/actions/runs/49336406252)
+  and [Linux relay packages](https://github.com/instinctual/plank/actions/runs/49336395391)
+  used `4db8d80c067ddca2a4565795ed75480dde9aa09d`. Their application
+  sources are unchanged since that commit. The Apple builds in this group
+  were unsigned.
+
+| Candidate | SHA-256 |
+| --- | --- |
+| Rocky Host x86_64 | `82fb292d205f5d2d0e9e7fe74132d2ed3c6dc1994708bffff2eb59ede181a12b` |
+| Ubuntu Client amd64 | `7a5546d5a5a2aa7fe8088523e8ae5c7b9de1e66cafff0fe7dba97cefe8c643f5` |
+| Signed macOS desktop Client arm64 | `69fddd58d1cc094f2fbfe75d9d259b29095f1d7cf5342972e764a2ab3fc55eca` |
+| Signed macOS Host arm64 | `2254f51679960c494b027277b3129f468036fd0993f9a5916a7877aad4d6d859` |
+| Native Mac pilot | `bde4a1d8280e694a1d991eb1f444297fbb6cb19a8877bc96c48bab0ea8551b28` |
+| Vision | `730a864d684efc445b2bcdd054282f35d44199d93b3e7afef400c56e07154b45` |
+| iPad | `6a2c3fa0914ea3d9be83fbbe5bfa4fc6ec4d506ebd5f288779894e29a8229bcb` |
+| Relay Setup | `8d21a31e6f54ea77996c78678c152abd30ffd10956a937d3eb0d543d4c2e4ff5` |
+| Debian 13 relay arm64 | `0fe4318752c82a7bb22192694867974be1f61626967ca31af0e860f7b554a242` |
+| Ubuntu relay amd64 | `9b2d5fdf6fafd3451bfa1e84bbfc066798bf4ee7549a503891e74224a056776a` |
+
+**Pending on hardware** · Confirm cold startup, NvFBC and Native X11 including
+login handoff, all three Linux profiles, live bitrate changes, loss recovery
+and reconnects on a qualified NVIDIA 595 Host and Intel Client. On both Mac
+Host profiles, check slider changes during motion and stills, keyframe recovery
+on an idle image, reconnect during key repeat, audio, mouse and Wacom. Check
+the same signed Host and Client packages on macOS 26.7 and 27. No end-to-end
+latency, GPU load or frame-rate improvement is established by these tests.
 
 ### Internal TestFlight 1.7.14
 
@@ -451,7 +712,7 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions for 1.7.14, including nested dependencies</summary>
+<summary>External Git revisions for 1.7.14 and 1.8.0, including nested dependencies</summary>
 
 ```text
 546895a93a29062bb178367b46c7afb72da9881e  apps/host/linux/third-party/Simple-Web-Server

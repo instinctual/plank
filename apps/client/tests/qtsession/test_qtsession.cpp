@@ -3,6 +3,7 @@
 #include <QEnterEvent>
 #include <QTemporaryDir>
 #include <QQuickView>
+#include <QtQuickTest/quicktest.h>
 #include <QtTest>
 #include <QGuiApplication>
 #include <QQuickItem>
@@ -374,6 +375,103 @@ private slots:
         QVERIFY(!window.statisticsVisible());
         QVERIFY(keys.isEmpty());
         QVERIFY(buttons.isEmpty());
+    }
+
+    void liveReadoutsShareVideoFrames()
+    {
+        QtSessionWindow window;
+        QCOMPARE(window.status(), QQmlComponent::Ready);
+        window.setLiveSession(true);
+        QSignalSpy toolbar(&window, &QtSessionWindow::telemetryChanged);
+        QSignalSpy statistics(&window, &QtSessionWindow::statisticsChanged);
+        auto* panel = window.rootObject()->findChild<QQuickItem*>("performanceStatistics");
+        auto* fps = window.rootObject()->findChild<QQuickItem*>("fpsStat");
+        QVERIFY(panel && fps);
+
+        // Neither a frame nor the idle deadline should redraw a hidden overlay.
+        window.setTelemetry({{"fps", 57.0}});
+        window.setStatistics({{"renderedFps", 57.0}});
+        window.flushVideoReadouts();
+        QTest::qWait(90);
+        QVERIFY(toolbar.isEmpty() && statistics.isEmpty());
+        window.setPinned(true);
+        QCOMPARE(toolbar.count(), 1);
+        QCOMPARE(fps->property("value").toString(), QStringLiteral("57.0"));
+        QVERIFY(statistics.isEmpty());
+        window.setStatisticsVisible(true);
+        QCOMPARE(statistics.count(), 1);
+        QCOMPARE(panel->property("snapshot").toMap().value("renderedFps").toDouble(), 57.0);
+
+        for (double rate : {58.0, 59.0, 60.0}) {
+            window.setTelemetry({{"fps", rate}});
+            window.setStatistics({{"renderedFps", rate}});
+        }
+        QCOMPARE(toolbar.count(), 1);
+        QCOMPARE(statistics.count(), 1);
+        window.flushVideoReadouts();
+        QCOMPARE(fps->property("value").toString(), QStringLiteral("60.0"));
+        QCOMPARE(panel->property("snapshot").toMap().value("renderedFps").toDouble(), 60.0);
+        window.flushVideoReadouts();
+        QTest::qWait(90);
+        QCOMPARE(toolbar.count(), 2);
+        QCOMPARE(statistics.count(), 2);
+
+        // A stationary desktop still gets fresh values without another frame.
+        window.setTelemetry({{"fps", 1.0}});
+        window.setStatistics({{"renderedFps", 1.0}});
+        QTRY_COMPARE_WITH_TIMEOUT(toolbar.count(), 3, 1000);
+        QCOMPARE(statistics.count(), 3);
+        window.setTelemetry({{"fps", 1.0}, {"microphoneState", 2}});
+        QCOMPARE(toolbar.count(), 4);
+
+        window.setStatistics({{"renderedFps", 2.0}});
+        window.setStatisticsVisible(false);
+        window.flushVideoReadouts();
+        QCOMPARE(statistics.count(), 3);
+        window.setWaiting(true);
+        window.setStatisticsVisible(true);
+        window.setStatistics({{"renderedFps", 3.0}});
+        window.flushVideoReadouts();
+        QCOMPARE(statistics.count(), 3);
+        window.setWaiting(false);
+        QCOMPARE(statistics.count(), 4);
+        QCOMPARE(panel->property("snapshot").toMap().value("renderedFps").toDouble(), 3.0);
+    }
+
+    void statisticsNumbersKeepLayoutStable()
+    {
+        QtSessionWindow window;
+        prepare(window, {1280, 900});
+        window.setLiveSession(true);
+        window.setStatisticsVisible(true);
+        auto* panel = window.rootObject()->findChild<QQuickItem*>("performanceStatistics");
+        QVERIFY(panel);
+        auto* body = panel->findChild<QQuickItem*>("statisticsBody");
+        auto* details = panel->findChild<QQuickItem*>("statisticsDetails");
+        auto* drops = panel->findChild<QQuickItem*>("lastStatisticsRow");
+        QVERIFY(body && details && drops);
+        const auto update = [&](int n) {
+            window.setStatistics({{"videoMbps", n}, {"renderedFps", n}, {"rtt", n},
+                                  {"beforeFec", n / 10.0}, {"renderDrops", n}, {"overflowDrops", 0},
+                                  {"hostMinMs", 1.0}, {"hostAvgMs", 2.0}, {"hostMaxMs", n}});
+            window.flushVideoReadouts();
+        };
+        for (bool expanded : {false, true}) {
+            panel->setProperty("expanded", expanded);
+            update(1);
+            QVERIFY(!window.grabWindow().isNull());
+            QTRY_VERIFY(!QQuickTest::qIsPolishScheduled(body) && !QQuickTest::qIsPolishScheduled(details));
+            const auto size = panel->size();
+            for (int n : {10, 100, 8, 93}) {
+                update(n);
+                QCOMPARE(panel->property("snapshot").toMap().value("renderDrops").toInt(), n);
+                QCOMPARE(drops->property("value").toString(),
+                         expanded ? QString::number(n) + QStringLiteral(" / 0") : QString());
+                QVERIFY(!QQuickTest::qIsPolishScheduled(body));
+                QVERIFY(!QQuickTest::qIsPolishScheduled(details));
+                QCOMPARE(panel->size(), size);
+            }
+        }
     }
 
     void performanceStatisticsShowReportedDetails()

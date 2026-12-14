@@ -1,71 +1,25 @@
 #include "client_stream_internal.h"
 
-static PLT_THREAD decoderThread;
-
-static void VideoDecoderThreadProc(void* context) {
-    while (!PltIsThreadInterrupted(&decoderThread)) {
-        VIDEO_FRAME_HANDLE frameHandle;
-        PDECODE_UNIT decodeUnit;
-
-        if (!LiWaitForNextVideoFrame(&frameHandle, &decodeUnit)) {
-            return;
-        }
-
-        LiCompleteVideoFrame(frameHandle,
-                             VideoCallbacks.submitDecodeUnit(decodeUnit));
-    }
-}
-
-void initializeVideoStream(void) {
-    initializeVideoFrameAssembler();
+// Both desktop renderers own the decoder worker and pull complete frames.
+int initializeVideoStream(void) {
+    return initializeVideoFrameAssembler();
 }
 
 void destroyVideoStream(void) {
     destroyVideoFrameAssembler();
 }
 
-void notifyKeyFrameReceived(void) {
-}
-
-int readFirstFrame(void) {
-    return 0;
-}
-
 void stopVideoStream(void) {
-    VideoCallbacks.stop();
+    if (VideoCallbacks.stop) VideoCallbacks.stop();
     stopVideoFrameAssembler();
-
-    if ((VideoCallbacks.capabilities &
-            (CAPABILITY_DIRECT_SUBMIT | CAPABILITY_PULL_RENDERER)) == 0) {
-        PltInterruptThread(&decoderThread);
-        PltJoinThread(&decoderThread);
-    }
-
-    VideoCallbacks.cleanup();
+    if (VideoCallbacks.cleanup) VideoCallbacks.cleanup();
 }
 
 int startVideoStream(void* rendererContext, int drFlags) {
-    int err;
-
     LC_ASSERT(NegotiatedVideoFormat != 0);
-    err = VideoCallbacks.setup(NegotiatedVideoFormat, StreamConfig.width,
-                               StreamConfig.height, StreamConfig.fps,
-                               rendererContext, drFlags);
-    if (err != 0) {
-        return err;
-    }
-
-    VideoCallbacks.start();
-    if ((VideoCallbacks.capabilities &
-            (CAPABILITY_DIRECT_SUBMIT | CAPABILITY_PULL_RENDERER)) == 0) {
-        err = PltCreateThread("VideoDec", VideoDecoderThreadProc, NULL,
-                              &decoderThread);
-        if (err != 0) {
-            VideoCallbacks.stop();
-            VideoCallbacks.cleanup();
-            return err;
-        }
-    }
-
-    return 0;
+    int err = VideoCallbacks.setup ? VideoCallbacks.setup(NegotiatedVideoFormat, StreamConfig.width,
+                                    StreamConfig.height, StreamConfig.fps,
+                                    rendererContext, drFlags) : 0;
+    if (!err && VideoCallbacks.start) VideoCallbacks.start();
+    return err;
 }

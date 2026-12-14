@@ -39,6 +39,8 @@
   automation, script-pinned inputs and upgrade qualification.
   The original [Ubuntu Qt session experiment](development/plans/ubuntu-qt-session.plan)
   documents the early prototype. Qt is now standard on both desktop platforms.
+  [Qt playback timing](development/investigations/qt-presentation-timing.md)
+  covers overlay redraws, Client queue drops and capture-to-swap measurements.
   [Native media forwarding](development/investigations/native-media-forwarding.md)
   investigates preserving webcam and microphone device payloads through transport.
   [Installed media reader](development/investigations/installed-media-reader.md)

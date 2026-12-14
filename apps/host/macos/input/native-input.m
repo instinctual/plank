@@ -8,7 +8,7 @@
     PLANKMacInputEvents *_events;
     BOOL (^_validity)(void);
     void (^_deliver)(CGEventRef, BOOL);
-    BOOL _stopped;
+    BOOL _stopped, _transportFailed;
 }
 - (instancetype)init { return nil; }
 - (instancetype)initWithEndpoint:(PlankTransportNativeEndpoint *)endpoint
@@ -25,25 +25,38 @@
     }
     return self;
 }
+- (uint32_t)transportState {
+    return plank_transport_native_endpoint_state(_endpoint);
+}
+// Check the endpoint only after the lease, permissions and topology. A real
+// denial must never be reclassified by a later, unrelated transport failure.
+- (BOOL)transportReady {
+    uint32_t state = [self transportState];
+    _transportFailed = state == PLANK_TRANSPORT_STATE_FAILED;
+    return state == PLANK_TRANSPORT_STATE_READY;
+}
+- (BOOL)authorizedForInput {
+    PLANKMacAccountIdentity identity = {0};
+    return [_sessions authorizeStreamLease:_lease identity:&identity] && _validity() && [self transportReady];
+}
+- (PLANKMacInputResult)finishInput:(PLANKMacInputResult)result {
+    if (result == PLANKMacInputDenied || result == PLANKMacInputStopped) _stopped = YES;
+    return result == PLANKMacInputDenied && _transportFailed ? PLANKMacInputTransportFailed : result;
+}
 - (PLANKMacInputResult)consumeType:(uint8_t)type payload:(NSData *)payload time:(uint64_t)time {
     if (_stopped) return PLANKMacInputStopped;
-    PLANKMacAccountIdentity identity = {0};
-    if (![_sessions authorizeStreamLease:_lease identity:&identity] || !_validity() ||
-        plank_transport_native_endpoint_state(_endpoint) != PLANK_TRANSPORT_STATE_READY) {
-        _stopped = YES; return PLANKMacInputDenied;
-    }
+    if (![self authorizedForInput]) return [self finishInput:PLANKMacInputDenied];
     // Event construction is outside the auth lock. Recheck authority immediately
     // before bounded delivery, linearized with end/revoke. No event queue/retry.
     PLANKMacInputResult result = [_events consumeType:type payload:payload time:time accept:^BOOL(CGEventRef event) {
         return [self deliverAuthorized:event userActivity:YES];
     }];
-    if (result == PLANKMacInputDenied || result == PLANKMacInputStopped) _stopped = YES;
-    return result;
+    return [self finishInput:result];
 }
 - (BOOL)deliverAuthorized:(CGEventRef)event userActivity:(BOOL)userActivity {
     __block BOOL delivered = NO;
     [_sessions performWithStreamLease:_lease action:^{
-        if (self->_validity() && plank_transport_native_endpoint_state(self->_endpoint) == PLANK_TRANSPORT_STATE_READY) {
+        if (self->_validity() && [self transportReady]) {
             self->_deliver(event, userActivity); delivered = YES;
         }
     }];
@@ -52,16 +65,11 @@
 - (uint64_t)nextRepeatTime { return _stopped ? 0 : _events.nextRepeatTime; }
 - (PLANKMacInputResult)repeatAtTime:(uint64_t)time {
     if (_stopped) return PLANKMacInputStopped;
-    PLANKMacAccountIdentity identity = {0};
-    if (![_sessions authorizeStreamLease:_lease identity:&identity] || !_validity() ||
-        plank_transport_native_endpoint_state(_endpoint) != PLANK_TRANSPORT_STATE_READY) {
-        _stopped = YES; return PLANKMacInputDenied;
-    }
+    if (![self authorizedForInput]) return [self finishInput:PLANKMacInputDenied];
     PLANKMacInputResult result = [_events repeatAtTime:time accept:^BOOL(CGEventRef event) {
         return [self deliverAuthorized:event userActivity:NO];
     }];
-    if (result == PLANKMacInputDenied || result == PLANKMacInputStopped) _stopped = YES;
-    return result;
+    return [self finishInput:result];
 }
 - (NSUInteger)stop {
     _stopped = YES;

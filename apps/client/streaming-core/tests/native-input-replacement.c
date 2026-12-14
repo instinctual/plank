@@ -54,7 +54,7 @@ static void penHover(float x) {
 
 int main(void) {
     CHECK(initializePlatform() == 0);
-    SunshineFeatureFlags = LI_FF_PEN_TOUCH_EVENTS;
+    PlankHostFeatures = LI_FF_PEN_TOUCH_EVENTS;
     LiSetPlankNativeInputSender(recordInput, NULL);
     CHECK(initializeInputStream() == 0 && startInputStream() == 0);
     atomic_store(&holdSender, true);

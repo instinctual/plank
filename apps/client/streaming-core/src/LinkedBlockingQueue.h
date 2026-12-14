@@ -8,6 +8,7 @@
 #define LBQ_BOUND_EXCEEDED 2
 #define LBQ_NO_ELEMENT 3
 #define LBQ_USER_WAKE 4
+#define LBQ_INVALID_ARGUMENT 5
 
 typedef struct _LINKED_BLOCKING_QUEUE_ENTRY {
     struct _LINKED_BLOCKING_QUEUE_ENTRY* flink;
@@ -16,13 +17,13 @@ typedef struct _LINKED_BLOCKING_QUEUE_ENTRY {
 } LINKED_BLOCKING_QUEUE_ENTRY, *PLINKED_BLOCKING_QUEUE_ENTRY;
 
 typedef struct _LINKED_BLOCKING_QUEUE {
-    PLT_MUTEX mutex;
-    PLT_COND cond;
+    pthread_mutex_t mutex;
+    pthread_cond_t cond, space;
     PLINKED_BLOCKING_QUEUE_ENTRY head;
     PLINKED_BLOCKING_QUEUE_ENTRY tail;
     int sizeBound;
     int currentSize;
-    int lifetimeSize;
+    unsigned waitingProducers;
     bool shutdown;
     bool draining;
     bool pendingUserWake;
@@ -30,14 +31,9 @@ typedef struct _LINKED_BLOCKING_QUEUE {
 
 int LbqInitializeLinkedBlockingQueue(PLINKED_BLOCKING_QUEUE queueHead, int sizeBound);
 int LbqOfferQueueItem(PLINKED_BLOCKING_QUEUE queueHead, void* data, PLINKED_BLOCKING_QUEUE_ENTRY entry);
-// Atomically replace a matching tail or enqueue. On replacement, the caller
-// owns *replacedData and must dispose of it after this function returns.
-int LbqOfferQueueItemReplacingTail(PLINKED_BLOCKING_QUEUE queueHead, void* data,
-                                   PLINKED_BLOCKING_QUEUE_ENTRY entry,
-                                   bool (*canReplaceTail)(const void* tailData),
-                                   void** replacedData);
-// Bounded backpressure for reliable events. Ownership transfers only on
-// success; shutdown/drain interrupts the retry. Tail replacement is optional.
+// Shutdown/drain interrupts a timed offer. A replacement predicate requires
+// an output pointer for the displaced item, which the caller must release.
+// The queue owns the new item only after LBQ_SUCCESS.
 int LbqOfferQueueItemTimed(PLINKED_BLOCKING_QUEUE queueHead, void* data,
                           PLINKED_BLOCKING_QUEUE_ENTRY entry, unsigned timeoutMs,
                           bool (*canReplaceTail)(const void* tailData),

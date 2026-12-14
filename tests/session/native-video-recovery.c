@@ -26,17 +26,14 @@ CONNECTION_LISTENER_CALLBACKS ListenerCallbacks;
 
 static void quietLog(const char* format, ...) { (void)format; }
 void LiRequestIdrFrame(void) { requests++; }
-void connectionDetectedFrameLoss(uint32_t start, uint32_t end) {
-    CHECK(start <= end);
-    LiRequestIdrFrame(); // real non-RFI ControlStream behavior
-}
-void connectionReceivedCompleteFrame(uint32_t frame, bool ltr) { (void)frame; (void)ltr; }
-void notifyKeyFrameReceived(void) { keys++; }
+void connectionReceivedCompleteFrame(void) {}
+static bool consume;
 static int submit(PDECODE_UNIT unit) {
     CHECK(unit->fullLength > 0);
     CHECK(LiVideoFrameData(unit) == LiVideoBufferData(unit->frameBuffer));
     for (int i = 0; i < PLANK_VIDEO_BUFFER_PADDING; ++i)
         CHECK(LiVideoFrameData(unit)[unit->fullLength + i] == 0);
+    if (unit->frameType == FRAME_TYPE_IDR) keys++;
     delivered++;
     return decoderResult;
 }
@@ -57,6 +54,11 @@ static int frame(const unsigned char* data, size_t length, uint32_t number, bool
     int result = LiSubmitPlankVideoFrame(buffer, (int)length, number,
         key ? PLANK_VIDEO_FRAME_FLAG_KEY : 0, number * 1500, 1);
     LiReleaseVideoBuffer(buffer);
+    if (consume) {
+        VIDEO_FRAME_HANDLE handle;
+        PDECODE_UNIT unit;
+        if (LiPollNextVideoFrame(&handle, &unit)) LiCompleteVideoFrame(handle, submit(unit));
+    }
     return result;
 }
 
@@ -64,7 +66,7 @@ static void exercise(int codec, const unsigned char* key, size_t size, size_t co
     NegotiatedVideoFormat = codec;
     requests = delivered = keys = 0;
     decoderResult = DR_OK;
-    initializeVideoFrameAssembler();
+    CHECK(initializeVideoFrameAssembler() == 0);
     CHECK(frame(key, size, 1, true) == 0);
     CHECK(delivered == 1 && requests == 0);
     CHECK(frame(delta, sizeof(delta), 2, false) == 0);
@@ -112,14 +114,16 @@ static void exercise(int codec, const unsigned char* key, size_t size, size_t co
     CHECK(frame(key + configSize, size - configSize, 51, true) == -1);
     CHECK(frame(delta, sizeof(delta), 52, false) == 1);
     CHECK(frame(key, size, 60, true) == 0);
+    CHECK(frame(key, configSize, 61, true) == -1);
+    CHECK(frame(key, size, 61, true) == 0); // Corrected retransmission.
+    CHECK(keys == 8);
     stopVideoFrameAssembler();
     destroyVideoFrameAssembler();
 }
 
 static void ownership(void) {
     NegotiatedVideoFormat = VIDEO_FORMAT_H264_HIGH10_444;
-    VideoCallbacks.capabilities = CAPABILITY_PULL_RENDERER;
-    initializeVideoFrameAssembler();
+    CHECK(initializeVideoFrameAssembler() == 0);
     CHECK(!LiAllocateVideoBuffer(0));
     CHECK(!LiAllocateVideoBuffer(PLANK_VIDEO_BUFFER_LIMIT + 1));
     unsigned before = allocations;
@@ -162,8 +166,7 @@ static void ownership(void) {
 
 static void nalViews(int codec, const unsigned char* key, size_t size, size_t firstNalSize) {
     NegotiatedVideoFormat = codec;
-    VideoCallbacks.capabilities = CAPABILITY_PULL_RENDERER;
-    initializeVideoFrameAssembler();
+    CHECK(initializeVideoFrameAssembler() == 0);
     unsigned char input[64];
     const bool hevcCodec = (codec & VIDEO_FORMAT_MASK_H265) != 0;
     const unsigned char aud[] = {0, 0, 0, 1, hevcCodec ? 0x46 : 0x09, 1, 0xab};
@@ -197,18 +200,78 @@ static void nalViews(int codec, const unsigned char* key, size_t size, size_t fi
     }
     CHECK(offset == size && unit->fullLength == (int)size && !memcmp(assembled, key, size));
     LiCompleteVideoFrame(handle, DR_OK);
+
+    // Mixed start code lengths, two slices in one picture, one contiguous view.
+    const size_t tail = size - firstNalSize + 1;
+    memcpy(input, key + 1, size - 1);
+    memcpy(input + size - 1, key + tail, size - tail);
+    size_t total = 2 * size - tail - 1;
+    CHECK(!frame(input, total, 3, true));
+    CHECK(LiPollNextVideoFrame(&handle, &unit));
+    CHECK(unit->fullLength == (int)total && LiVideoFrameData(unit));
+    CHECK(!memcmp(LiVideoFrameData(unit), input, total));
+    LiCompleteVideoFrame(handle, DR_OK);
     stopVideoFrameAssembler();
     destroyVideoFrameAssembler();
     CHECK(liveBuffers == 0);
 }
 
+static void reuse(void) {
+    NegotiatedVideoFormat = VIDEO_FORMAT_H265_MAIN10;
+    CHECK(!initializeVideoFrameAssembler());
+    unsigned before = allocations;
+    PLANK_VIDEO_BUFFER* held[5];
+    // Hold four frame owners. A fifth must succeed without stealing a slot.
+    for (unsigned i = 0; i < 5; ++i) {
+        held[i] = LiAllocateVideoBuffer(PLANK_VIDEO_RECEIVE_CAPACITY);
+        CHECK(held[i]);
+        memcpy(held[i]->data, hevc, sizeof(hevc));
+        held[i]->data[sizeof(hevc)] = (unsigned char)i;
+        CHECK(!LiSubmitPlankVideoFrame(held[i], sizeof(hevc) + 1, i + 1,
+                                       PLANK_VIDEO_FRAME_FLAG_KEY, 0, 0));
+        LiReleaseVideoBuffer(held[i]);
+    }
+    CHECK(allocations == before + 5 && liveBuffers == 5);
+    VIDEO_FRAME_HANDLE handle;
+    PDECODE_UNIT unit;
+    CHECK(LiPollNextVideoFrame(&handle, &unit) && unit->frameBuffer == held[0]);
+    LiRetainVideoBuffer(held[0]); // Represents an outstanding FFmpeg reference.
+    LiCompleteVideoFrame(handle, DR_NEED_IDR);
+    CHECK(liveBuffers == 4 && !LiGetPendingVideoFrames());
+    before = allocations;
+    for (int i = 0; i < 100; ++i) {
+        PLANK_VIDEO_BUFFER* slot = LiAllocateVideoBuffer(PLANK_VIDEO_RECEIVE_CAPACITY);
+        CHECK(slot && slot != held[0]);
+        memcpy(slot->data, hevc, sizeof(hevc));
+        CHECK(!LiSubmitPlankVideoFrame(slot, sizeof(hevc), i + 6,
+                                       PLANK_VIDEO_FRAME_FLAG_KEY, 0, 0));
+        LiReleaseVideoBuffer(slot);
+        CHECK(LiPollNextVideoFrame(&handle, &unit));
+        CHECK(unit->frameNumber == i + 6 && unit->frameHostProcessingLatency == 0);
+        LiCompleteVideoFrame(handle, DR_OK);
+    }
+    CHECK(allocations == before);
+    stopVideoFrameAssembler();
+    destroyVideoFrameAssembler();
+    CHECK(liveBuffers == 1 && !memcmp(held[0]->data, hevc, sizeof(hevc)));
+    CHECK(!initializeVideoFrameAssembler());
+    PLANK_VIDEO_BUFFER* fresh = LiAllocateVideoBuffer(PLANK_VIDEO_RECEIVE_CAPACITY);
+    CHECK(fresh && fresh != held[0]);
+    LiReleaseVideoBuffer(fresh);
+    LiReleaseVideoBuffer(held[0]);
+    stopVideoFrameAssembler();
+    destroyVideoFrameAssembler();
+    CHECK(!liveBuffers);
+}
+
 int main(void) {
     ListenerCallbacks.logMessage = quietLog;
-    VideoCallbacks.capabilities = CAPABILITY_DIRECT_SUBMIT;
-    VideoCallbacks.submitDecodeUnit = submit;
+    consume = true;
     exercise(VIDEO_FORMAT_H264, h264, sizeof(h264), 12);
     exercise(VIDEO_FORMAT_H265_MAIN10, hevc, sizeof(hevc), 21);
+    consume = false;
     ownership();
+    reuse();
     nalViews(VIDEO_FORMAT_H264, h264, sizeof(h264), 6);
     nalViews(VIDEO_FORMAT_H265_MAIN10, hevc, sizeof(hevc), 7);
     CHECK(liveBuffers == 0);

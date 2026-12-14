@@ -81,7 +81,8 @@ public:
     QString bookmarkCapture() const { return m_Telemetry.value(QStringLiteral("bookmarkCapture")).toString(); }
     void setTelemetry(const QVariantMap& values);
     QVariantMap statistics() const { return m_Statistics; }
-    void setStatistics(const QVariantMap& stats) { m_Statistics = stats; if (m_StatisticsVisible) emit statisticsChanged(); }
+    void setStatistics(const QVariantMap& stats);
+    void flushVideoReadouts();
     bool statisticsVisible() const { return m_StatisticsVisible; }
     void setStatisticsVisible(bool visible);
     void setCursorShape(QImage image, QPoint hotspot, bool visible);
@@ -159,6 +160,7 @@ protected:
     void tabletEvent(QTabletEvent* event) override;
 
 private:
+    void scheduleVideoReadouts();
     bool overToolbar(const QPointF& position) const;
     bool localPointer(const QPointF& position) const;
     void observePointer(const QPointF& position, bool mouseActivity = true);
@@ -192,6 +194,9 @@ private:
     QPointer<QQuickItem> m_StatisticsPanel;
     QTimer m_RevealTimer;
     QTimer m_HideTimer;
+    QTimer m_ReadoutDeadline;
+    bool m_TelemetryPending = false;
+    bool m_StatisticsPending = false;
     QCursor m_RemoteCursor;
     QPointF m_Pointer;
     QPointF m_LastRemotePosition;

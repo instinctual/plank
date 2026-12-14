@@ -22,7 +22,6 @@ public:
 
     bool submitAudio(int bytesWritten, qint64 sourceTimeUs) override;
 
-    int getCapabilities() override;
 
     int getQueuedAudioDurationMs() override;
 

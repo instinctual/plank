@@ -2,8 +2,8 @@
 
 ## Pinned Starting Points
 
-Begin product work from released upstream revisions, while retaining the
-standalone probes as hardware acceptance tests:
+PLANK retains the histories and notices of its upstream projects. These
+revisions describe the original integration. They are historical references.
 
 | Component | Release | Commit |
 | --- | --- | --- |
@@ -12,71 +12,41 @@ standalone probes as hardware acceptance tests:
 | moonlight-common-c | Moonlight-pinned | `8599b6042a4ba27749b0f94134dd614b4328a9bc` |
 | Build dependencies | `v2026.724.203728-plank.4` | `4a54a631f8c217318c15c070141e3690a938d3e6` |
 
-The pinned releases are the qualified ancestors of the PLANK branches
-tracked in `apps/host/linux/` and `apps/client/`. Initialize and
-validate them with:
+## Current source
 
-```bash
-git submodule update --init --recursive
-./scripts/maintenance/verify-upstream-pins.sh
-```
+The Linux Host, desktop Client, streaming core, Kymux and media recipes are
+tracked here. Only the external Linux Host dependencies listed in
+[.gitmodules](../../.gitmodules) need submodule initialization. Run
+`./scripts/maintenance/verify-upstream-pins.sh` to check the integrated trees
+and, in a full clone, their ancestry.
 
-Writable `origin` repositories live in the `instinctual` GitHub organization:
+## Linux Host
 
-- `instinctual/Sunshine`, branch `plank/main`
-- `instinctual/moonlight-qt`, branch `plank/main`
-- `instinctual/moonlight-common-c`, with branches based on the distinct
-  Sunshine and Moonlight-Qt pins
-- `instinctual/build-deps`, branch `plank/main`, retaining the current
-  Sunshine dependency bundle while pinning NV codec headers to API 13.0 for the
-  qualified NVIDIA 580 driver and keeping its x265 archive compatible with
-  Rocky 9's glibc ABI
+- `apps/host/linux/src/video.cpp` qualifies the NVENC profiles from
+  [the shared catalog](../../protocol/plank-transport/include/plank_encoding_profiles.h)
+  using a private IDR per eligible profile. NvFBC opens once for these tests.
+  Native X11 can independently qualify the HEVC 10-bit profile if NvFBC fails.
+- NvFBC provides 8-bit pixels. Its 10-bit output is **8-bit-source/up-converted**.
+  Native X11 uses Mutter RGB10 or the XShm fallback. The conversion completes
+  before the encoder maps its input surface. All Linux profiles use full-range
+  4:4:4 identity planes in G, B, R order.
+- `apps/host/linux/src/nvenc/nvenc_cuda.cpp` owns the CUDA registration,
+  live bitrate updates, synchronous bitstream readout and reference invalidation.
+  The sender owns the compressed frame after the driver releases the buffer.
 
-Configure the corresponding official project as `upstream` in each checkout.
-Do not copy selected files out of context or squash away upstream history.
+## Desktop Client
 
-## Existing Upstream Foundation
+- `apps/client/app/streaming/session.cpp` negotiates the selected profile and
+  submits complete frames from the native transport. The shared C core in
+  `apps/client/streaming-core` validates parameter sets and exposes views into
+  owned frames. A decoder reference prevents reuse even across session teardown.
+- Both Qt Clients pull frames. The platform renderers in
+  `apps/client/app/streaming/qt` use EGL on Ubuntu and Metal on macOS.
+  Hardware decoding must pass an exact-format test. Only H.264 is eligible for
+  a matching software decoder on desktop. Native Apple clients use VideoToolbox.
+- `protocol/plank-transport` and `third_party/kyber-kymux` carry streaming
+  traffic over QUIC, with RaptorQ for video. The Client coalesces keyframe
+  requests and cancels pending retries when the session ends.
 
-Sunshine already provides the principal host pipeline:
-
-- `src/platform/linux/cuda.cpp` implements NvFBC BGRA capture directly into
-  CUDA memory.
-- `src/video.cpp` negotiates HEVC Range Extensions 4:4:4 formats and supplies
-  CUDA frames to Linux NVENC.
-- `src/stream.cpp` packetizes frames into multiple Reed–Solomon FEC blocks and
-  handles reference-invalidation and IDR control messages.
-- `src/nvenc/nvenc_base.cpp` contains capability checks, reference invalidation,
-  SFE selection, and intra-refresh configuration for the direct NVENC backend.
-
-Moonlight already provides the client and recovery foundation:
-
-- `app/streaming/session.cpp` negotiates `VIDEO_FORMAT_H265_REXT10_444`.
-- `ffmpeg-renderers/vaapi.cpp`, `drm.cpp`, and `eglvid.cpp` implement VA-API,
-  DRM PRIME, Y410, and EGL presentation paths.
-- The pinned moonlight-common-c `RtpVideoQueue.c`, `VideoDepacketizer.c`, and
-  `ControlStream.c` implement multi-block FEC, loss detection, reference-frame
-  invalidation, and IDR escalation.
-
-## PLANK Delta
-
-Extend these paths rather than replacing them:
-
-1. Add an explicit Linux identity-GBR mode: NvFBC `BGRA8888` expands to 10-bit
-   `Y=G,U=B,V=R`, with full range and matrix coefficient 0.
-2. Report source, codec, and presentation precision separately; the baseline
-   must say `8-bit-source/up-converted`.
-3. Reuse Sunshine's control/FEC path, but qualify Linux NVENC reference
-   invalidation, driver-auto SFE, and the tested 60/30 single-slice refresh wave.
-   Sunshine's current direct-backend default of 300/299 is not the qualified
-   PLANK setting.
-4. Extend Moonlight's VAAPI/DRM renderer for the proven Y410-as-XR30 identity
-   interpretation. Avoid CPU mapping and retain the existing bounded decoder
-   and presentation queues.
-5. Add shared feature bits and diagnostics for identity mapping and precision;
-   reject mismatched peers instead of guessing.
-6. Keep PAM/no-pairing authentication and raw Wacom forwarding as narrow
-   additions around Sunshine/Moonlight session and input infrastructure.
-
-The qualification binaries remain independent on purpose: they are regression
-oracles for upstream integration, not an alternate production transport,
-encoder, decoder, or renderer.
+The [acceptance criteria](../development/acceptance-criteria.md) cover the
+hardware checks that remain necessary after source and package tests.

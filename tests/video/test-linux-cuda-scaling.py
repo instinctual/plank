@@ -20,12 +20,23 @@ class CudaScalingWiring(unittest.TestCase):
         convert = device.split('int convert(', 1)[1].split('private:', 1)[0]
         self.assertIn('if (area_scaler)', convert)
         self.assertIn('source = area_scaler->texture()', convert)
-        for method in ('convert_nv12', 'convert_p010', 'convert_yuv444_10bit', 'convert_yuv444'):
+        for retired in ('convert_nv12', 'convert_p010'):
+            self.assertNotIn(retired, convert)
+        for method in ('convert_yuv444_10bit', 'convert_yuv444'):
             call = convert.split('sws.' + method + '(', 1)[1].split(';', 1)[0]
             self.assertIn('source, stream.get()', call)
             self.assertNotIn('texture.texture.point', call)
         self.assertNotIn('cudaMemcpy', convert.split('auto &texture', 1)[1])
         self.assertIn('scale_xrgb10_to_yuv444_10bit(', convert)
+
+
+    def test_only_xshm_times_an_upload(self):
+        convert = device.split('int convert(', 1)[1].split('private:', 1)[0]
+        gpu, upload = convert.split('if (native10_gpu) {', 1)[1].split('} else {', 1)
+        self.assertNotIn('record_timing(0)', gpu)
+        self.assertIn('record_timing(0)', upload.split('cuMemcpy2DAsync', 1)[0])
+        self.assertIn('native10_gpu || elapsed_time(&upload', convert)
+        self.assertIn('cuStreamSynchronize(stream.get())', convert.split('const auto submitted =', 1)[1])
 
 
 if __name__ == '__main__':

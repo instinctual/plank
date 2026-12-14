@@ -187,33 +187,9 @@ mkdir -p "$build/tests/client-microphone-$timed"
     DYLD_LIBRARY_PATH="$PLANK_MAC_CLIENT_DEPS/install/lib" ./client-microphone
 )
 done
-# Exercise the actual input worker with a queued drag, without a host or UI.
-cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-    -arch arm64 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
-    -I"$client/streaming-core/src" \
-    -I"$source_root/protocol/plank-transport/include" \
-    "$source_root/tests/session/native-input-wire.c" \
-    "$build/streaming-core/libstreaming-core.a" \
-    -o "$build/tests/native-input-wire"
-"$build/tests/native-input-wire"
-cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-    -arch arm64 -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
-    -I"$client/streaming-core/src" \
-    -I"$source_root/protocol/plank-transport/include" \
-    "$client/streaming-core/tests/native-input-bounds.c" \
-    "$build/streaming-core/libstreaming-core.a" \
-    -o "$build/tests/native-input-bounds"
-"$build/tests/native-input-bounds"
-for fixture in native-input-wire queue-ownership; do
-    xcrun clang -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
-        -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
-        -I"$client/streaming-core/src" \
-        -I"$source_root/protocol/plank-transport/include" \
-        "$client/streaming-core/tests/$fixture.c" \
-        "$build/streaming-core/libstreaming-core.a" \
-        -lpthread -lm -o "$build/tests/common-$fixture"
-    "$build/tests/common-$fixture"
-done
+MACOSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
+    bash "$source_root/scripts/test/test-client-streaming-core.sh" "$source_root" "$client" \
+    "$build/streaming-core/libstreaming-core.a" "$build/tests/streaming-core"
 bash "$source_root/scripts/test/test-audio-timestamps.sh" "$client" \
     "$build/tests/audio-timestamps" "$build/streaming-core/libstreaming-core.a"
 plist="$build/app/plank-client.app/Contents/Info.plist"
