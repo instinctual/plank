@@ -1,11 +1,19 @@
 # AVP relay handoff
 
+## Main builds 1.7.14
+
+The [main package catalog](../../HANDOFF.md#current-desktop-packages)
+records the two Linux relay packages. The installed test relay remains on
+1.7.13. The [Setup 97.1 checks](https://github.com/instinctual/plank/actions/runs/49238613673)
+were unsigned. Only [Vision 139.1](../../HANDOFF.md#internal-testflight-1714) went
+to the internal group. The latest internal Relay Setup is still 1.7.10 (89.1).
+Use Relay Dev 1.7.13 (26) to exercise live USB previews.
+
 ## Live device previews in 1.7.13
 
 [Build and installation record](../../HANDOFF.md#live-usb-tests).
-Use Relay Dev 1.7.13 (26), Vision Dev 1.7.11 (23) and Linux relay
-1.7.13. TestFlight deliveries are paused during Dev testing. The
-upgrade kept both registrations and all settings. The relay recognized
+Use Relay Dev 1.7.13 (26), Vision Dev 1.7.14 (24) and Linux relay
+1.7.13. The upgrade kept both registrations and all settings. The relay recognized
 one USB Wacom, keyboard and mouse, with USB Ethernet and LAN connected.
 
 The operator confirmed all three device tabs started immediately in
@@ -49,7 +57,7 @@ feedback. It does not apply the headset mouse speed slider to USB counts.
 ## Relay input 1.7.10
 
 [Vision 132.1 and Relay Setup 89.1](../../HANDOFF.md#internal-testflight-1710)
-are available to internal TestFlight groups. Both Dev apps were previously
+were verified in their internal groups. Both Dev apps were previously
 verified as 1.7.10 (22). Test with one matching pair at a time.
 
 The verified Debian 13 ARM64 package upgraded the test relay from 1.7.6
@@ -62,9 +70,8 @@ No input was captured and no device approval was granted during verification.
 
 The [build record](../../HANDOFF.md#relay-devices-and-vision-sessions)
 has the exact source, Actions runs, package catalog and checksums.
-[Setup → Devices](README.md#usb-keyboard-and-mouse) approves one USB
-keyboard and one USB mouse separately for the headset. Only the
-administrator can change these approvals. A drawing-only registration
+In 1.7.10, the administrator approved one USB keyboard and one mouse
+separately in Setup. For later builds see [automatic device selection](#automatic-device-selection-in-1711). A drawing-only registration
 does not authorize either device. The direct cable can commission an
 unowned relay without a tablet. Both new bookmark options default off.
 
@@ -100,7 +107,7 @@ includes the source commit, archive checksums and receipt locations.
 [Both Linux packages](https://github.com/instinctual/plank/actions/runs/49200007489)
 passed clean installation and removal. [Relay Setup 84.1](https://github.com/instinctual/plank/actions/runs/49200007551)
 and [Vision 126.1](https://github.com/instinctual/plank/actions/runs/49200007581)
-passed unsigned checks. The [package catalog](../../HANDOFF.md#current-desktop-packages)
+passed unsigned checks. The [1.7.9 catalog](https://github.com/instinctual/plank/blob/86818c5372a95f5b95c3d34a5470e681b097a333/HANDOFF.md#current-desktop-packages)
 records the downloads, source commit and hashes. The workstation browser
 was removed. The relay still advertises setup and drawing services. Confirm
 pairing and pen input on hardware before acceptance. The Linux packages remain unpublished.

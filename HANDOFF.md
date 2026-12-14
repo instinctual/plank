@@ -1,7 +1,7 @@
 # PLANK handoff
 
-All PLANK applications on `dev-native-takeover` share **1.7.14** from
-[packaging/VERSION](packaging/VERSION). The current `main` version is 1.7.13.
+All PLANK applications on `main` share **1.7.14** from
+[packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -11,14 +11,14 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 ## Build status and next work
 
-| Channel | Verified state on December 13, 2026 |
+| Channel | Verified state on December 14, 2026 |
 | --- | --- |
-| Native clients | [1.7.14 session takeover](#native-session-takeover) · Dev testing only |
-| Linux relay | [1.7.13 live previews](#live-usb-tests) · installed on the test relay |
-| Last desktop packages | [1.7.9](#current-desktop-packages), built for testing and unpublished |
+| Native clients | [1.7.14 session takeover](#native-session-takeover) · live takeover checks pending |
+| Linux relay | [1.7.14 packages](#current-desktop-packages) · [1.7.13 installed](#live-usb-tests) |
+| Last desktop packages | [1.7.14](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
-| Internal TestFlight | [1.7.10](#internal-testflight-1710) · Vision 132.1 and Relay Setup 89.1 |
-| External TestFlight | [1.7.5](#external-testflight-175) · Both builds awaiting Apple review |
+| Internal TestFlight | [Vision 1.7.14 (139.1)](#internal-testflight-1714) · [Relay Setup 1.7.10 (89.1)](#internal-testflight-1710) |
+| External TestFlight | [1.7.5](#external-testflight-175) · last verified December 13, no new external submission |
 | Local development | Relay Dev 1.7.13 (26) and Vision Dev 1.7.14 (24) |
 
 The [plain-text history](CHANGELOG.txt) was added after the 1.7.8 tag.
@@ -30,26 +30,38 @@ confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
 
+### Internal TestFlight 1.7.14
+
+[PLANK Vision 139.1](https://github.com/instinctual/plank/actions/runs/49238711506)
+used the exact [main build commit](https://github.com/instinctual/plank/commit/86818c5372a95f5b95c3d34a5470e681b097a333).
+The upload receipt confirms `VALID`, `INTERNAL_ONLY`, the configured internal
+group assignment and `IN_BETA_TESTING`. The existing export policy passed.
+The archive before signing had SHA-256 `0f7c6f00a3450e6ca1cd221886522f86f9f1b0cc9b9de6dae7d1c1871fa31072`.
+Its device and delivery receipts are under `artifacts/qualification/1.7.14/49238711506/`.
+
+Only Vision was submitted. Relay Setup remains on the last internal build.
+The external groups, public release and installed Dev apps did not change.
+Use the Dev apps for ongoing work unless a new delivery is requested.
+
 ### Native session takeover
 
 The [Vision connection guide](apps/apple-client/visionos-native/README.md#connecting)
 covers the shared prompt. Work started from `83715ec644d50e1ee8eb1d7420009b5b9c0f1f85`.
 Source `345249051acc5b105f9e78f0cdb8926537f9052e` adds **Take Over**
 and **Cancel** in Vision, the iPad pilot and the native Mac pilot.
-The original report involved a macOS Host. Both Host protocols already
-support this feature. No Host upgrade is needed for a supported Host.
+The original report involved a macOS Host. Both current Host protocols
+already support this feature. Neither Host requires an upgrade for it.
 
 The native HTTPS fixtures passed against isolated Mac and Linux responses.
 They checked the stream ID on Mac, negotiated feature and exact launch
 conflict on Linux, cancellation, timeout, stale approvals, a change of
-Host key and repeated conflicts. A recovery attempt has no approval
-callback. Selecting a saved login does not authorize takeover.
+Host key and repeated conflicts. Automatic reconnects and saved
+logins cannot approve a takeover.
 
 Vision Dev 1.7.14 (24) was signed, installed and verified on the paired
-headset. TestFlight delivery remains paused. The existing Relay Dev and
-Linux relay support this test unchanged.
+headset. The existing Relay Dev and Linux relay support this test unchanged.
 
-All six push workflows passed. [Native 137.1](https://github.com/instinctual/plank/actions/runs/49235971690)
+All six feature branch workflows passed. [Native 137.1](https://github.com/instinctual/plank/actions/runs/49235971690)
 verified Vision, the iPad pilot and the native Mac pilot.
 [Setup 96.1](https://github.com/instinctual/plank/actions/runs/49235971486)
 and [both Linux relay packages](https://github.com/instinctual/plank/actions/runs/49235971528)
@@ -77,8 +89,8 @@ stay disconnected. Repeat independently on Linux.
 
 `main` fast-forwarded to `22368293588cb0d205ebd85488dee6d64b8859cb`
 from `dev-relay-auto-input`. Only the handoff notes changed after the
-verified build 26 source. Use the two Dev apps during this iteration.
-TestFlight delivery is paused. The installed ARM64 relay and Relay Dev share version 1.7.13.
+verified build 26 source. The installed ARM64 relay and Relay Dev share
+version 1.7.13. The new Vision build does not require a relay upgrade.
 The [relay handoff](apps/avp-relay/HANDOFF.md#live-device-previews-in-1713)
 covers hardware results and remaining checks.
 
@@ -202,7 +214,7 @@ The [relay handoff](apps/avp-relay/HANDOFF.md#relay-input-1710)
 records the isolated and installed checks. Physical keyboard, mouse and
 Wacom input across two live desktops still needs verification.
 
-### PLANK 1.7.9 on main
+### Bookmark changes in PLANK 1.7.9
 
 Built from [`8589b2648fe9a83519b5dc2ff5d95906377c938b`](https://github.com/instinctual/plank/commit/8589b2648fe9a83519b5dc2ff5d95906377c938b).
 The desktop Clients and Vision now use bookmarks for workstation selection.
@@ -238,46 +250,49 @@ paired tablet relay still connects with the Setup app closed.
 
 ### Current desktop packages
 
-The seven files below are in `artifacts/packages/releases/1.7.9/`. Run
-`sha256sum -c SHA256SUMS` there. Build receipts, workflow IDs, artifact
-hashes and the Qt report are in `artifacts/qualification/1.7.9/`.
-The desktop and Linux relay packages remain unpublished. The separate
-[internal TestFlight builds](#internal-testflight-179) use the same app sources.
+The [1.7.14 merge](https://github.com/instinctual/plank/commit/86818c5372a95f5b95c3d34a5470e681b097a333)
+brought `dev-native-takeover` into `main` at `86818c5372a95f5b95c3d34a5470e681b097a333`.
+All six push workflows and three dispatches passed on that commit.
+The 12 external revisions match the [shared catalog](#shared-build-catalog).
+GitHub checked out this commit on clean workers. No local source bundle was used.
 
-- The [full desktop build](https://github.com/instinctual/plank/actions/runs/49200007512)
-  passed on Rocky, Ubuntu and macOS. The Qt 6.10.2 Clients passed bookmark
-  persistence and Wake PC tests. The Host passed its transport loopback.
-  Ubuntu passed the launcher, sanitizer, PipeWire and Wayland checks.
-  The Ubuntu DEB and Rocky RPM have no
-  direct Avahi dependency. Both configuration templates match the source.
-- The [Mac Client](https://github.com/instinctual/plank/actions/runs/49200044632)
-  and [Mac Host](https://github.com/instinctual/plank/actions/runs/49200047879)
-  passed Developer ID signing, Apple notarization, stapling and Gatekeeper
-  checks. The two PKGs target Apple Silicon on macOS 26.7 and newer.
-- Both [Linux tablet relay packages](https://github.com/instinctual/plank/actions/runs/49200007489)
-  passed clean installation and removal on Ubuntu 26.04 AMD64 and Debian 13 ARM64.
-- [Vision and the native pilots](https://github.com/instinctual/plank/actions/runs/49200007581)
-  **126.1** and [Relay Setup](https://github.com/instinctual/plank/actions/runs/49200007551)
-  **84.1** passed unsigned checks. The three native Clients used Xcode 27.1,
-  Rust 1.99.1 and SDK 27.0 for Mac and Vision or SDK 27.1 for iPad.
-  The native Mac pilot is the unsigned ZIP. Use the PKG for the desktop Client.
-- The [privacy checks](https://github.com/instinctual/plank/actions/runs/49200007510)
-  and [clipboard regressions](https://github.com/instinctual/plank/actions/runs/49200007601)
-  passed. Installed session and hardware checks remain open.
+The six installers and unsigned pilot ZIP are under
+`artifacts/packages/releases/1.7.14/`. Run `sha256sum -c SHA256SUMS` there
+and in `artifacts/qualification/1.7.14/` to check the packages, receipts,
+Actions artifact digests, recursive Git revisions and Qt test evidence.
+No public release or hardware installation was performed for this build.
+
+- [Desktop builds](https://github.com/instinctual/plank/actions/runs/49238613466)
+  passed for the Rocky Linux Host, Ubuntu Client, macOS Host and macOS Client.
+- The [Mac Client](https://github.com/instinctual/plank/actions/runs/49238716505)
+  and [Mac Host](https://github.com/instinctual/plank/actions/runs/49238721314)
+  passed signing, notarization, stapling and Gatekeeper checks. Both PKGs
+  target Apple Silicon on macOS 26.7 and newer.
+- [Both relay packages](https://github.com/instinctual/plank/actions/runs/49238613643)
+  passed installation, upgrade and removal on Debian 13 ARM64 and Ubuntu 26.04 AMD64.
+- [Native 138.1](https://github.com/instinctual/plank/actions/runs/49238613475)
+  passed on Vision, iPad and native Mac. [Relay Setup 97.1](https://github.com/instinctual/plank/actions/runs/49238613673)
+  passed on the headset target, simulator and Mac preview. These were unsigned.
+  The native clients used Xcode 27.1, Rust 1.99.1, SDK 27.0 for Mac
+  and Vision and SDK 27.1 for iPad. The relay builds used GCC 14.2.0
+  on Debian and GCC 15.2.0 on Ubuntu.
+  The separate [internal Vision delivery](#internal-testflight-1714) uses its own headset archive.
+- [Privacy checks](https://github.com/instinctual/plank/actions/runs/49238613579)
+  and [clipboard tests](https://github.com/instinctual/plank/actions/runs/49238613604)
+  passed. Installed streaming, input and hardware acceptance remain open.
 
 | Package | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `linux/plank-avp-relay_1.7.9_amd64.deb` | 599,996 | `7d20303bdd1a10f16a27c9045c5ebbf1b4dbd46ace933c3ebd6b703a6d5f9e80` |
-| `linux/plank-avp-relay_1.7.9_arm64.deb` | 516,728 | `b3a87caedbb584a4ebd87926ba843d25c671fc5ac3b830b3fde2269f89ba7442` |
-| `linux/plank-client_1.7.9_amd64.deb` | 15,072,928 | `65a464afafbd74e2c3e774799f05c0af3aaf777cde7247422258d6bf03f5b8ef` |
-| `linux/plank-host-1.7.9-1.el9.x86_64.rpm` | 5,499,246 | `39782d6b72e36d22ebbd06a7556808c7c5c90d59df1dc6141c119d88316290a0` |
-| `macos/plank-client_1.7.9_arm64.pkg` | 71,082,646 | `f3697e1f2417f45e0dba04e4fad505fc0bbf22f295fd0c274dd3af81a8995a98` |
-| `macos/plank-host_1.7.9_arm64.pkg` | 6,652,397 | `0aad5c73108566c7d90b20bb94ac8610ff8ad159e98901ed3903487222380827` |
-| `macos/plank-native-macos-1.7.9-main-126.1-unsigned.zip` | 8,101,953 | `7ce5eb3602addd7ee7e5f19819a35ba93142a6d7937f427211c840bd5b41f2d2` |
+| `linux/plank-avp-relay_1.7.14_amd64.deb` | 607,128 | `880b9a2ce8a8f89291b1bfdb94fdbd2939a9b7d1aa07ba90c8235cfdfa5bd04e` |
+| `linux/plank-avp-relay_1.7.14_arm64.deb` | 524,568 | `f534356f768d582ca7c679c74240a6357c98aeda0faf4f8f26f43ebe2bb34b01` |
+| `linux/plank-client_1.7.14_amd64.deb` | 15,072,496 | `d01ff305265c4a44a66955ff2d642d34a182e3099769187183b52d54b7083717` |
+| `linux/plank-host-1.7.14-1.el9.x86_64.rpm` | 5,498,503 | `54f9adb7afea60eab0423a87a5a68aea62ce9f2587ce9c99c877e5ea0f4f69e3` |
+| `macos/plank-client_1.7.14_arm64.pkg` | 71,083,267 | `fc466a1b86b5f8e4f4b8bb842bd0a0014c3ff022b035ffea66f59e7d028f2bb3` |
+| `macos/plank-host_1.7.14_arm64.pkg` | 6,652,367 | `0f4e5ec1da0deedc05b91dd764752fd46327501f39ee3ed1186737cece407d65` |
+| `macos/plank-native-macos-1.7.14-main-138.1-unsigned.zip` | 8,145,397 | `05b2b825322958c2c06a4052aaf1567f9e3f43d5156e45b562c95b87b74ca0f0` |
 
-The [1.7.8 build record](https://github.com/instinctual/plank/blob/8589b2648fe9a83519b5dc2ff5d95906377c938b/HANDOFF.md#current-desktop-packages)
-includes the previous installers, build receipts and publication checks.
-The [signed checksums](https://github.com/instinctual/plank/commit/2a738836a160bb0ed5b6bb9c3ecd36b8a42c6d05)
+The [1.7.9 package record](https://github.com/instinctual/plank/blob/86818c5372a95f5b95c3d34a5470e681b097a333/HANDOFF.md#current-desktop-packages)
+retains prior package checksums. The [signed checksums](https://github.com/instinctual/plank/commit/2a738836a160bb0ed5b6bb9c3ecd36b8a42c6d05)
 cover the published 1.7.8 downloads.
 
 ### Internal TestFlight 1.7.9
@@ -312,8 +327,9 @@ worker can still require a fresh sign-in.
 Both Qt clients passed the Cancel button, Escape, shutdown, time limit and
 takeover tests. The Mac Host passed restoration and headless reconnect tests
 with a simulated display. The shared Apple HTTPS fixture verified one
-sign-in, two display requests and one launch. It also checked that expired
-tokens, conflicts and failures at negotiation or launch stop the attempt.
+sign-in, two display requests and one launch. Expired tokens and unrelated
+conflicts stop the attempt. Only an authenticated active-session conflict
+can offer [explicit takeover](#native-session-takeover).
 No Host or protocol changes are required.
 
 On a Mac with physical screen mirroring enabled, reconnect during display
@@ -368,7 +384,8 @@ for that group.
   **Show Bookmarks** and **FPS → Open in Window**. The system bar may be visible
   initially. Check keyboard, pen and mouse focus after dismissing controls.
 - **Mouse speed** · The [slider](apps/apple-client/visionos-native/README.md#mouse-speed)
-  applies to raw mouse movement across bookmarks. The 55 mouse checks and
+  applies to a raw mouse on the headset. The relay USB mouse uses its own
+  movement without that multiplier. The 55 mouse checks and
   69 canvas checks passed. An isolated replay covered all 26 settings with
   Linux and Mac coordinate mapping. Absolute hover stayed unscaled.
   The actual Magic Mouse input path still needs a live headset check.
@@ -434,7 +451,7 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions for 1.7.9, including nested dependencies</summary>
+<summary>External Git revisions for 1.7.14, including nested dependencies</summary>
 
 ```text
 546895a93a29062bb178367b46c7afb72da9881e  apps/host/linux/third-party/Simple-Web-Server
