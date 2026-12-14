@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All PLANK applications share **1.7.10** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications on `dev-relay-auto-input` share **1.7.11** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -12,12 +12,12 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 | Channel | Verified state on December 13, 2026 |
 | --- | --- |
-| Linux relay | [1.7.10 relay input and Vision sessions](#relay-devices-and-vision-sessions) · installed checks passed, paired device tests pending |
+| Linux relay | [1.7.11 automatic device selection](#automatic-relay-input) · installed on the test relay |
 | Last desktop packages | [1.7.9](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
 | Internal TestFlight | [1.7.10](#internal-testflight-1710) · Vision 132.1 and Relay Setup 89.1 |
 | External TestFlight | [1.7.5](#external-testflight-175) · Both builds awaiting Apple review |
-| Local development | Vision Dev and Relay Dev 1.7.10 (22), installed together |
+| Local development | Vision Dev and Relay Dev 1.7.11 (23), installed together |
 
 The [plain-text history](CHANGELOG.txt) was added after the 1.7.8 tag.
 It includes all 19 PLANK release tags, the first internal release and the
@@ -27,6 +27,34 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+
+### Automatic relay input
+
+The [Linux build](https://github.com/instinctual/plank/actions/runs/49220489632)
+from `16e7709de372614b0d0eb1d678c3fae93a9fbf63` passed both clean install,
+upgrade and removal jobs. The two later Swift corrections are in
+`924eac17db6a0ca8f9e676b92dd8001b7b243a4a`. The
+[Apple clients](https://github.com/instinctual/plank/actions/runs/49220618509)
+passed for Vision, iPad and the Mac pilot (134.1). [Setup 91.1](https://github.com/instinctual/plank/actions/runs/49220618529)
+passed device, simulator and Mac checks. All external revisions match
+the [shared catalog](#shared-build-catalog).
+
+The local catalog is `artifacts/packages/candidates/1.7.11-dev-relay-auto-input/`.
+Verify `SHA256SUMS` there and in `artifacts/qualification/1.7.11-dev-relay-auto-input/`
+for packages and receipts respectively.
+
+| Candidate | SHA-256 |
+| --- | --- |
+| `linux/plank-avp-relay_1.7.11_amd64.deb` | `1ee604551320c513ae967c0bdf3c840bce3a480af9c77fdd2c9c9066307f3037` |
+| `linux/plank-avp-relay_1.7.11_arm64.deb` | `d29be14482ebd63bbc4f08b3bc28b71ff750002048fe9e115a04c037c62a48c7` |
+| `macos/plank-native-macos-1.7.11-dev-relay-auto-input-134.1-unsigned.zip` | `02b3ad5b8de091307329a3673e0eb58a1dee74490973034159e3d076984f838f` |
+
+Installed and verified the two matching Dev apps and ARM64 relay.
+The headset owner can move a device between ports without repeating
+approval. In Vision the bookmark still opts in separately for each USB
+device. The pen icon opens **Devices**. The headset mouse slider no
+longer changes USB relay mouse movement. See [the relay checks](apps/avp-relay/HANDOFF.md#automatic-device-selection).
+No TestFlight delivery or publication for 1.7.11.
 
 ### Internal TestFlight 1.7.10
 

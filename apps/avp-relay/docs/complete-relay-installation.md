@@ -61,6 +61,12 @@ service. The same installer and ports serve all three device types.
 
 ## Check a USB tablet with the headset on Wi-Fi
 
+Use a USB data cable between the headset and the relay. The relay may
+power on even if the cable cannot carry data. **Network → USB Ethernet**
+shows the link to the headset. Seeing a keyboard, mouse or Wacom under
+**Devices** confirms the accessory side of the connection. If the relay
+gets power from the headset, shut it down before swapping that cable.
+
 On a fresh headset, leave Setup closed, connect only the headset and one Wacom
 to the two USB ports, enable **Use Wacom tablet** and connect. Verify automatic
 registration, hover, pressure and tip clicks. Reconnect after a cold boot. On

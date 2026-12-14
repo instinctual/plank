@@ -1,5 +1,26 @@
 # AVP relay handoff
 
+## Automatic device selection
+
+See the [1.7.11 candidate record](../../HANDOFF.md#automatic-relay-input)
+for package and source verification. Setup has inline device status and
+activity tests. The administrator or an isolated cable pairs the Vision
+identity. Drawing-only registrations over a shared network do not gain
+keyboard or mouse access. Use one device of each kind. A session must
+still enable each input in its own bookmark.
+
+The operator confirmed keyboard and mouse input on Dev 22 after enabling
+both switches. A cable change broke the old port-specific selections.
+Dev 23 and the Linux 1.7.11 candidate are installed. The relay recognized
+the existing input identity, a USB keyboard, a USB mouse and a USB Wacom.
+All four services were active, all 75 files under `/usr` matched, and all
+nine saved configuration and identity checksums were unchanged at upgrade.
+The operator confirmed USB Ethernet recovery with a known data cable and
+the hub present. The management service reported both links connected.
+Physical input switching and a mouse smoothness comparison over the
+restored USB data link still need verification. Build 23 uses Host cursor
+feedback. It does not apply the headset mouse speed slider to USB counts.
+
 ## Relay input 1.7.10
 
 [Vision 132.1 and Relay Setup 89.1](../../HANDOFF.md#internal-testflight-1710)
