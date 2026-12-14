@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All PLANK applications on `dev-relay-auto-input` share **1.7.12** from [packaging/VERSION](packaging/VERSION).
+All PLANK applications on `dev-relay-auto-input` share **1.7.13** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -12,12 +12,12 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 | Channel | Verified state on December 13, 2026 |
 | --- | --- |
-| Linux relay | [1.7.12 input tests](#live-usb-tests) · installed on the test relay |
+| Linux relay | [1.7.13 live previews](#live-usb-tests) · installed on the test relay |
 | Last desktop packages | [1.7.9](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
 | Internal TestFlight | [1.7.10](#internal-testflight-1710) · Vision 132.1 and Relay Setup 89.1 |
 | External TestFlight | [1.7.5](#external-testflight-175) · Both builds awaiting Apple review |
-| Local development | Relay Dev 1.7.12 (24) and Vision Dev 1.7.11 (23) |
+| Local development | Relay Dev 1.7.13 (26) and Vision Dev 1.7.11 (23) |
 
 The [plain-text history](CHANGELOG.txt) was added after the 1.7.8 tag.
 It includes all 19 PLANK release tags, the first internal release and the
@@ -30,32 +30,41 @@ before publishing. The 1.7.8 downloads and signed checksums are unchanged.
 
 ### Live USB tests
 
-[Relay Setup](https://github.com/instinctual/plank/actions/runs/49224442671)
-passed the device, simulator and Mac checks at
-`23f6b7faf64441caa6fc96dfc1411b6817b8c8a9`. Build 93.1 was unsigned.
-The separate signed Relay Dev 24 installation passed device inventory and
-provisioning checks. [Both Linux packages](https://github.com/instinctual/plank/actions/runs/49224255895)
-passed build, installation, upgrade and removal at
-`45cdb2720a01f06f3b62c158582149c4adc1c1bd`. Only Setup Swift files
-changed after that commit. External revisions match the [shared catalog](#shared-build-catalog).
+Use the two Dev apps during this iteration. The operator paused TestFlight
+delivery. The installed ARM64 relay and Relay Dev share version 1.7.13.
+The [relay handoff](apps/avp-relay/HANDOFF.md#live-device-previews-in-1713)
+covers hardware results and remaining checks.
 
-The installed ARM64 upgrade preserved all nine checked settings and identity
-files. All 75 packaged files under `/usr` matched. Four services were active,
-and the relay advertised the live test protocol. The
-[relay handoff](apps/avp-relay/HANDOFF.md#live-usb-tests-in-1712)
-lists physical input checks. No TestFlight submission or publication for
-this candidate.
+All six workflows passed at `5c51e1fc3baef7d01973749315b9eeb3b877826f`.
+[Both Linux packages](https://github.com/instinctual/plank/actions/runs/49226976752)
+passed install, upgrade and removal. All 75 installed program files and
+nine retained settings and identity files matched on the ARM64 relay.
+All four services were active. [Native 136.1](https://github.com/instinctual/plank/actions/runs/49226976695)
+passed on Vision, iPad and the native Mac pilot.
+[Setup 94.1](https://github.com/instinctual/plank/actions/runs/49226976809)
+passed device, simulator and Mac checks. Both Apple workflows were unsigned.
+The 12 external revisions match the [shared catalog](#shared-build-catalog).
 
-[Native builds 135.1](https://github.com/instinctual/plank/actions/runs/49224255799)
-passed on Vision, iPad and the native Mac pilot. Verify `SHA256SUMS`
-in `artifacts/packages/candidates/1.7.12-dev-relay-auto-input/` and
-`artifacts/qualification/1.7.12-dev-relay-auto-input/`.
+Relay Dev build 26 was signed and installed separately from
+`9f1456a2168b8d4ea0b3069a415a3bddc28049a1`. This update changed
+Setup typing and documentation. Linux runtime code is unchanged.
+[Setup 95.1](https://github.com/instinctual/plank/actions/runs/49228300938)
+passed device, simulator and Mac checks at this revision. The unsigned
+archive SHA-256 is `32246566cc3c8664c5fb79e002c39bce0ca1a1a09ee945ef3b1225f12baa440d`.
+The installed app uses the separate Dev signing identity.
+All five workflows passed. The [Linux rebuild](https://github.com/instinctual/plank/actions/runs/49228300941)
+changed just the bundled guides and source record on both architectures.
+The installed and catalogued packages below remain the original verified builds.
+
+Run `sha256sum -c SHA256SUMS` in both
+`artifacts/packages/candidates/1.7.13-dev-relay-auto-input/` and
+`artifacts/qualification/1.7.13-dev-relay-auto-input/`.
 
 | Candidate | SHA-256 |
 | --- | --- |
-| `linux/plank-avp-relay_1.7.12_amd64.deb` | `87458260d46b182109ae2e5f23b70102becad14c442e8cb14026d6f473aa378f` |
-| `linux/plank-avp-relay_1.7.12_arm64.deb` | `f1044e53fd9504f03e2688497c28b79a9b6fa3ff91ddf1969f07b5eb7e3fbc2d` |
-| `macos/plank-native-macos-1.7.12-dev-relay-auto-input-135.1-unsigned.zip` | `be61096016cf8070e2fe3fa415b2539cd49a3db8b61580fa91fc6857a0189a9b` |
+| `linux/plank-avp-relay_1.7.13_amd64.deb` | `1b884b52534d5c13fec2e82328adf0d3309098902dfa623e4dfb008e06d9642f` |
+| `linux/plank-avp-relay_1.7.13_arm64.deb` | `72acbe5b9ffd7182640217dea36c0951dbdc807eb76145a3a430f0f61147a0a0` |
+| `macos/plank-native-macos-1.7.13-dev-relay-auto-input-136.1-unsigned.zip` | `82bbfc4b1d1d6da42bf99645f1024752e1ffe83a551a089f3143b3fe66852a45` |
 
 ### Automatic relay input
 

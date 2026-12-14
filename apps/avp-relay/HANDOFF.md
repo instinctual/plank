@@ -1,26 +1,29 @@
 # AVP relay handoff
 
-## Live USB tests in 1.7.12
+## Live device previews in 1.7.13
 
 [Build and installation record](../../HANDOFF.md#live-usb-tests).
-Relay Dev 1.7.12 (24) and the ARM64 relay are installed. Vision Dev
-remains on 1.7.11 (23). The other headset apps did not change. Pairings,
-device selections and settings survived the upgrade. The management
-service reported the keyboard, mouse, Wacom and both Ethernet links.
+Use Relay Dev 1.7.13 (26), Vision Dev 1.7.11 (23) and Linux relay
+1.7.13. TestFlight deliveries are paused during Dev testing. The
+upgrade kept both registrations and all settings. The relay recognized
+one USB Wacom, keyboard and mouse, with USB Ethernet and LAN connected.
 
-Use **Keyboard → Test Keyboard** or **Mouse → Test Mouse** before
-connecting a desktop. The selected test is visible and exclusive. The
-existing encrypted management connection negotiates `previewVersion=1`.
-The relay reads only the chosen device for the active test. Snapshot
-replies contain held keys and brief key highlights, or mouse buttons and
-accumulated deltas. They carry no text history. The relay ends the test
-on loss of the owning connection, device removal, desktop input takeover,
-two seconds without a read, or the one-minute limit. Leaving the tab or
-app immediately clears the on-screen readings.
+The operator confirmed all three device tabs started immediately in
+build 25. The native text field also summoned the visionOS keyboard.
+Build 26 displays USB typing on the glass with a caret and Clear button.
+The active Keyboard tab owns the temporary US layout text. Leaving the
+tab or app clears it. Mouse shows movement, button presses and scroll
+direction. Tablet shows pressure and pen position inline.
 
-**Pending hardware checks** · Test short taps and held modifiers, scroll
-in both directions, press all three buttons and use **Recenter**. Change
-tabs mid-press, then reconnect Vision to check normal desktop input.
+The [preview protocol](docs/linux-ble-package.md#sharing-a-linux-host-with-the-raw-plank-relay)
+uses version 2. Tests with synthetic devices verify rapid presses and
+modifiers, device removal, stale connections and the desktop reclaiming
+the tablet. All 35 management and 27 drawing checks passed.
+
+**Remaining hardware checks** · Confirm build 26 keeps the virtual keyboard
+closed while typing. Change tabs mid-press and verify that
+the previous display clears. Start a Vision desktop during the tablet
+preview and verify normal pen, keyboard and mouse input.
 
 ## Automatic device selection in 1.7.11
 
@@ -155,7 +158,7 @@ Repeat on the packaged relay after a cold boot. Keep existing registrations.
    administrator should be able to manage the tablet and network.
 4. Check discovery with more than four relays and a changed Bonjour address.
    Query status while drawing. Confirm that competing capture requests and
-   **Test Tablet** cannot take control.
+   the Tablet preview cannot take control.
 5. Disconnect during a stroke. Check that the tip releases and the matching
    tablet returns with working buttons and pressure. Repeat with Bluetooth
    loss, a relay restart, sleep and a new desktop takeover.
