@@ -1,5 +1,16 @@
 # AVP relay handoff
 
+## PLANK 1.7.9 test builds
+
+[Both Linux packages](https://github.com/instinctual/plank/actions/runs/49200007489)
+passed clean installation and removal. [Relay Setup 84.1](https://github.com/instinctual/plank/actions/runs/49200007551)
+and [Vision 126.1](https://github.com/instinctual/plank/actions/runs/49200007581)
+passed unsigned checks. The [package catalog](../../HANDOFF.md#current-desktop-packages)
+records the downloads, source commit and hashes. The workstation browser
+was removed. The relay still advertises setup and drawing services. Confirm
+pairing and pen input on hardware before acceptance. There was no TestFlight
+upload or GitHub release.
+
 ## PLANK 1.7.8 release
 
 The [GitHub release](https://github.com/instinctual/plank/releases/tag/v1.7.8) includes both

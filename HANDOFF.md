@@ -10,15 +10,10 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 ## Build status and next work
 
-Workstation selection now uses saved bookmarks. Check Host status, sign-in,
-Wake PC and per-bookmark preferences using the saved address. The Linux Host
-no longer advertises a workstation service. The desktop Clients have no Git
-submodules. Vision, iPad and the native Mac pilot retain tablet and Pencil
-relay discovery. The published 1.7.8 packages below predate these changes.
-
 | Channel | Verified state on December 13, 2026 |
 | --- | --- |
-| Mainline packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
+| Mainline packages | [1.7.9](#current-desktop-packages), built for testing and unpublished |
+| Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
 | Internal TestFlight | [1.7.7](#internal-testflight-177) · Vision 121.1 and Relay Setup 81.1 |
 | External TestFlight | [1.7.5](#external-testflight-175) · Both builds awaiting Apple review |
 | Local development | Vision Dev and Relay Dev 1.7.2 (21), separate from TestFlight |
@@ -32,12 +27,20 @@ confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
 
-### PLANK 1.7.8 on main
+### PLANK 1.7.9 on main
 
-Built from [`7282e5cb05c207a39fbf74ce1cab010e99bcd0c8`](https://github.com/instinctual/plank/commit/7282e5cb05c207a39fbf74ce1cab010e99bcd0c8).
-The 13 external revisions in the [shared build catalog](#shared-build-catalog)
-are unchanged. The Ubuntu and macOS Clients use Qt 6.10.2. Host and relay
-behavior is unchanged from 1.7.7.
+Built from [`8589b2648fe9a83519b5dc2ff5d95906377c938b`](https://github.com/instinctual/plank/commit/8589b2648fe9a83519b5dc2ff5d95906377c938b).
+The desktop Clients and Vision now use bookmarks for workstation selection.
+The empty desktop launcher prompts for a hostname or IP address. Saved
+bookmarks keep independent names, display settings, identity and address.
+Direct status checks still report occupancy and the optional session user.
+
+The Linux Host no longer advertises itself through Avahi. The packaged
+`host.conf` omits the discovery section. An older customized file may log an
+unknown setting without blocking startup. There is no migration. The desktop
+Clients build without Git submodules. The [12 remaining external revisions](#shared-build-catalog)
+belong to the Linux Host. The two Linux tablet relay packages still use Avahi.
+The native apps retain Bonjour for their accessories.
 
 **[Wake PC](docs/user/client-interface.md#wake-an-offline-workstation)** ·
 The launcher names the selected bookmark while sending. After
@@ -45,63 +48,68 @@ the relay accepts the request, the notice stays for five seconds and fades
 over 250 ms. Normal polling updates the message if the workstation comes
 online. Errors stay visible until dismissed.
 
-Both the [development checks](https://github.com/instinctual/plank/actions/runs/49183791010)
+The [original Wake PC checks](https://github.com/instinctual/plank/actions/runs/49183791010)
 and the builds from main tested the empty TCP request, relay errors, status
 updates, a second request during the fade and manual dismissal. The Qt
 preview used simulated bookmarks to check scrolling, long names, clicks
 over a row and closing the launcher. No real workstation was woken.
 
-**Next check** · On Ubuntu and macOS with Wake PC enabled by policy, select
-an authorized offline bookmark. Confirm the message names that bookmark
-and the row shows Online only when the Host answers.
+**Next checks** · On Ubuntu and macOS, check the empty launcher with a
+fresh test profile. Reopen two bookmarks for the same Host and verify that
+each keeps its own settings. With Wake PC enabled by policy, choose an
+authorized offline bookmark. Confirm the message names that bookmark and
+the row shows Online only when the Host answers. On Vision, verify that a
+paired tablet relay still connects with the Setup app closed.
 
 ### Current desktop packages
 
-Published [PLANK 1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8) from [`7282e5cb0`](https://github.com/instinctual/plank/commit/7282e5cb05c207a39fbf74ce1cab010e99bcd0c8).
-All six installers, `manifest.json` and `SHA256SUMS` matched their public
-downloads. The [signed checksum record](https://github.com/instinctual/plank/commit/2a738836a160bb0ed5b6bb9c3ecd36b8a42c6d05) covers
-the installers and manifest. Linux packages have no embedded package signatures.
+The seven files below are in `artifacts/packages/releases/1.7.9/`. Run
+`sha256sum -c SHA256SUMS` there. Build receipts, workflow IDs, artifact
+hashes and the Qt report are in `artifacts/qualification/1.7.9/`.
+No tag, GitHub release, deployment or TestFlight upload was made for this build.
 
-- The [Ubuntu Client](https://github.com/instinctual/plank/actions/runs/49189793738) and [Rocky Host](https://github.com/instinctual/plank/actions/runs/49189790264)
-  passed package checks. The Host passed the transport loopback. Ubuntu
-  passed the launcher, sanitizer, PipeWire and Wayland checks. The runner’s
-  software driver could not exercise live GPU handoff.
-- The [Mac Client](https://github.com/instinctual/plank/actions/runs/49189784138) and [Mac Host](https://github.com/instinctual/plank/actions/runs/49189787315)
-  passed Developer ID signing, Apple notarization, stapling and Gatekeeper.
-  Both target Apple Silicon on macOS 26.7 or newer.
-- Both [Linux tablet relay packages](https://github.com/instinctual/plank/actions/runs/49189785046) passed fresh
-  installation and removal. The public release includes both architectures.
-- [Vision and the native pilots](https://github.com/instinctual/plank/actions/runs/49189796570) **124.1** and
-  [Relay Setup](https://github.com/instinctual/plank/actions/runs/49189785142) **83.1** passed unsigned checks.
-  The three native clients used Xcode 27.1 and Rust 1.99.1, with SDK 27.0
-  for Mac and Vision and SDK 27.1 for iPad.
-  The native Mac pilot ZIP stays in the local catalog. For the standard Mac
-  desktop Client use the signed PKG. There was no new TestFlight upload.
+- The [full desktop build](https://github.com/instinctual/plank/actions/runs/49200007512)
+  passed on Rocky, Ubuntu and macOS. The Qt 6.10.2 Clients passed bookmark
+  persistence and Wake PC tests. The Host passed its transport loopback.
+  Ubuntu passed the launcher, sanitizer, PipeWire and Wayland checks.
+  The Ubuntu DEB and Rocky RPM have no
+  direct Avahi dependency. Both configuration templates match the source.
+- The [Mac Client](https://github.com/instinctual/plank/actions/runs/49200044632)
+  and [Mac Host](https://github.com/instinctual/plank/actions/runs/49200047879)
+  passed Developer ID signing, Apple notarization, stapling and Gatekeeper
+  checks. The two PKGs target Apple Silicon on macOS 26.7 and newer.
+- Both [Linux tablet relay packages](https://github.com/instinctual/plank/actions/runs/49200007489)
+  passed clean installation and removal on Ubuntu 26.04 AMD64 and Debian 13 ARM64.
+- [Vision and the native pilots](https://github.com/instinctual/plank/actions/runs/49200007581)
+  **126.1** and [Relay Setup](https://github.com/instinctual/plank/actions/runs/49200007551)
+  **84.1** passed unsigned checks. The three native Clients used Xcode 27.1,
+  Rust 1.99.1 and SDK 27.0 for Mac and Vision or SDK 27.1 for iPad.
+  The native Mac pilot is the unsigned ZIP. Use the PKG for the desktop Client.
+- The [privacy checks](https://github.com/instinctual/plank/actions/runs/49200007510)
+  and [clipboard regressions](https://github.com/instinctual/plank/actions/runs/49200007601)
+  passed. Installed session and hardware checks remain open.
 
-The seven local files are in `artifacts/packages/releases/1.7.8/`. Check
-`SHA256SUMS` there. The build receipts, Qt report and publication proof are
-in `artifacts/qualification/1.7.8/`. The previous same-version build from
-[`9b5ef84e6`](https://github.com/instinctual/plank/commit/9b5ef84e637e87bf344473a958054c60dc837c5e)
-is retained separately under `artifacts/packages/runs/49185412610/releases/1.7.8/`.
-Its original receipts are in `artifacts/qualification/runs/49185412610/1.7.8/`.
-No user machine was updated. Installed testing remains open.
-
-| File | Bytes | SHA-256 |
+| Package | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `linux/plank-avp-relay_1.7.8_amd64.deb` | 600,014 | `4e51268345e8917f944f6aed6bdbd2002a29cc380a2adc8a5a08fb25f62cf5e6` |
-| `linux/plank-avp-relay_1.7.8_arm64.deb` | 516,808 | `3f67d94ab49c0dba6a61819c431a985eaa284f9f087d4cdea69b5a76bb97895d` |
-| `linux/plank-client_1.7.8_amd64.deb` | 15,139,552 | `bd750511d68ea0b7c017a8ae8446ba32bf65ef271a49d01140ca5217fad6da29` |
-| `linux/plank-host-1.7.8-1.el9.x86_64.rpm` | 5,505,441 | `00e232f34b4797de705a3c957710b62f91e6a820443092f1bee1a655feee07c9` |
-| `macos/plank-client_1.7.8_arm64.pkg` | 71,160,777 | `10d291172630bd3b8c760918e3c8dfc376486308ac644504bf776890ff272803` |
-| `macos/plank-host_1.7.8_arm64.pkg` | 6,652,380 | `808d2d385c7b5333c6d83d3d2981490daeedcda22724eeae2b9516294f5ee9d1` |
-| `macos/plank-native-macos-1.7.8-main-124.1-unsigned.zip` | 8,104,145 | `ef077ab328e9e96cb7b899a77d562bed2b93635607492d9154f623a0fe987d6e` |
+| `linux/plank-avp-relay_1.7.9_amd64.deb` | 599,996 | `7d20303bdd1a10f16a27c9045c5ebbf1b4dbd46ace933c3ebd6b703a6d5f9e80` |
+| `linux/plank-avp-relay_1.7.9_arm64.deb` | 516,728 | `b3a87caedbb584a4ebd87926ba843d25c671fc5ac3b830b3fde2269f89ba7442` |
+| `linux/plank-client_1.7.9_amd64.deb` | 15,072,928 | `65a464afafbd74e2c3e774799f05c0af3aaf777cde7247422258d6bf03f5b8ef` |
+| `linux/plank-host-1.7.9-1.el9.x86_64.rpm` | 5,499,246 | `39782d6b72e36d22ebbd06a7556808c7c5c90d59df1dc6141c119d88316290a0` |
+| `macos/plank-client_1.7.9_arm64.pkg` | 71,082,646 | `f3697e1f2417f45e0dba04e4fad505fc0bbf22f295fd0c274dd3af81a8995a98` |
+| `macos/plank-host_1.7.9_arm64.pkg` | 6,652,397 | `0aad5c73108566c7d90b20bb94ac8610ff8ad159e98901ed3903487222380827` |
+| `macos/plank-native-macos-1.7.9-main-126.1-unsigned.zip` | 8,101,953 | `7ce5eb3602addd7ee7e5f19819a35ba93142a6d7937f427211c840bd5b41f2d2` |
+
+The [1.7.8 build record](https://github.com/instinctual/plank/blob/8589b2648fe9a83519b5dc2ff5d95906377c938b/HANDOFF.md#current-desktop-packages)
+includes the previous installers, build receipts and publication checks.
+The [signed checksums](https://github.com/instinctual/plank/commit/2a738836a160bb0ed5b6bb9c3ecd36b8a42c6d05)
+cover the published 1.7.8 downloads.
 
 ### Internal TestFlight 1.7.7
 
 The 1.7.7 builds use [`f67c740a7925bd8a98b174fdfe4fab8a664653a9`](https://github.com/instinctual/plank/commit/f67c740a7925bd8a98b174fdfe4fab8a664653a9)
 on `main`, including [PR #49](https://github.com/instinctual/plank/pull/49)
-and the desktop and native Apple follow-ups. The 13 external revisions below
-are unchanged.
+and the desktop and native Apple follow-ups. Its 13 external revisions match the
+[1.7.8 catalog](https://github.com/instinctual/plank/blob/8589b2648fe9a83519b5dc2ff5d95906377c938b/HANDOFF.md#shared-build-catalog).
 
 On 2026-12-13 both receipts and App Store Connect
 confirmed `INTERNAL_ONLY`, `VALID`, membership in the respective internal
@@ -250,10 +258,9 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions used to build 1.7.8, including nested dependencies</summary>
+<summary>External Git revisions for 1.7.9, including nested dependencies</summary>
 
 ```text
-920c097ffa742e2968290f15d4dde6693aec02e5  apps/client/qmdnsengine/qmdnsengine
 546895a93a29062bb178367b46c7afb72da9881e  apps/host/linux/third-party/Simple-Web-Server
 76c070aa057b590b75343e848f8b98b03c496572  apps/host/linux/third-party/build-deps/third-party/FFmpeg/FFmpeg
 ca4ece43971296ea761ab4d80425b2bdc142db71  apps/host/linux/third-party/build-deps/third-party/FFmpeg/Vulkan-Headers
@@ -285,7 +292,7 @@ For the [PR #47](https://github.com/instinctual/plank/pull/47) playback comparis
 use the [signed Mac Host](https://github.com/instinctual/plank/actions/runs/49061915402/artifacts/16653589655)
 from `43317411bf2b0f098c299442f184eafdde9f043f` on `main`. The
 [signing run](https://github.com/instinctual/plank/actions/runs/49061915402)
-used SDK 27.0 and Rust 1.99.1 with the 13 external revisions listed above.
+used SDK 27.0 and Rust 1.99.1 with the 13 external revisions from the 1.7.8 catalog.
 The 98 transport tests, encrypted loopbacks, package checks, notarization,
 stapling and Gatekeeper passed. The downloaded arm64 executable targets
 macOS 26.7 and contains the three new sender timing fields.
