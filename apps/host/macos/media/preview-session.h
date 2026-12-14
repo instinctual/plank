@@ -18,11 +18,13 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
                    queue:(dispatch_queue_t)queue
                  started:(void (^)(uint32_t peakBitrate))started
                   failed:(void (^)(void))failed;
-// At most one replacement outstanding. Completion returns zero on failure;
-// stop cancels delivery and must wait for any replacement work to drain.
+// At most one rate update outstanding. Completion returns zero on failure;
+// stop cancels delivery and waits for any update work to drain.
 - (void)setBitrate:(uint32_t)bitrate completion:(void (^)(uint32_t peakBitrate))completion;
 - (void)stopWithCompletion:(void (^)(void))completion;
 @optional
+// Called only while authorized and waiting for a recovery keyframe.
+- (void)refreshIdleVideo;
 // Fill a snapshot only from the live capture and initialized encoder.
 - (BOOL)videoDetails:(PlankVideoDetails *)details target:(uint32_t)bitrate;
 @end

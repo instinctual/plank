@@ -91,6 +91,7 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
     dispatch_source_t _repeatWatch;
     uint32_t _bitrate;
     uint32_t _pendingBitrate;
+    uint32_t _pendingAckPeak;
     BOOL _changingBitrate;
     uint64_t _bitrateDue, _bitrateFirstRequest, _bitrateDeadline;
     BOOL _captureStarted;
@@ -302,7 +303,13 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
         if (self.state == PLANKMacPreviewStreaming) {
             [self receiveControls];
             [self applyPendingBitrate];
-            if (_videoDetailsPending) [self sendVideoDetails];
+            if (self.state != PLANKMacPreviewStreaming) return;
+            if (_pendingAckPeak) [self sendPendingBitrateReply];
+            if (self.state != PLANKMacPreviewStreaming) return;
+            if (_video.needsKeyFrame && [_capture respondsToSelector:@selector(refreshIdleVideo)])
+                [_capture refreshIdleVideo];
+            if (self.state != PLANKMacPreviewStreaming) return;
+            if (!_pendingAckPeak && _videoDetailsPending) [self sendVideoDetails];
             [_clipboard tick];
             [_microphone tick];
             [_camera tick];
@@ -371,6 +378,9 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
         typeof(self) owner = weakSelf;
         if (!owner || owner.state != PLANKMacPreviewStreaming) return;
         PLANKMacInputResult result = [owner->_input repeatAtTime:clock_gettime_nsec_np(CLOCK_UPTIME_RAW)];
+        if (result == PLANKMacInputTransportFailed) {
+            [owner stopOnQueueForReason:@"transport-ended"]; return;
+        }
         if (result == PLANKMacInputDenied || result == PLANKMacInputStopped || result == PLANKMacInputMalformed) {
             [owner stopOnQueueForReason:[NSString stringWithFormat:@"key-repeat-rejected result=%u", (unsigned)result]]; return;
         }
@@ -407,6 +417,9 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
                 PLANKMacInputResult delivered = [owner->_input consumeType:type
                     payload:[NSData dataWithBytes:payload length:size] time:clock_gettime_nsec_np(CLOCK_UPTIME_RAW)];
                 PLANKMacInputTimingNote(&owner->_inputDeliveryTiming, deliveryAt, clock_gettime_nsec_np(CLOCK_MONOTONIC));
+                if (delivered == PLANKMacInputTransportFailed) {
+                    [owner stopOnQueueForReason:@"transport-ended"]; return;
+                }
                 if (delivered == PLANKMacInputMalformed || delivered == PLANKMacInputDenied || delivered == PLANKMacInputStopped) {
                     NSString *cause = delivered == PLANKMacInputMalformed ? @"malformed" :
                         delivered == PLANKMacInputDenied ? @"denied" : @"stopped";
@@ -485,13 +498,23 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
     _videoDetailsPending = plank_transport_native_data_send(_endpoint, packet, size) == PLANK_TRANSPORT_TIMEOUT;
 }
 
-- (void)acknowledgeBitrate:(uint32_t)bitrate peak:(uint32_t)peak {
-    uint32_t values[] = {bitrate, bitrate, peak};
+- (int32_t)sendBitrateReply:(const uint8_t *)reply size:(size_t)size {
+    return plank_transport_native_data_send(_endpoint, reply, size);
+}
+- (void)sendPendingBitrateReply {
+    // One slot for the latest applied target and peak. Retry on the next
+    // owner tick without blocking input, changing the encoder or queuing history.
+    uint32_t values[] = {_bitrate, _bitrate, _pendingAckPeak};
     uint8_t reply[20]; size_t size = 0;
-    if (plank_transport_control_encode(PLANK_TRANSPORT_CONTROL_VIDEO_BITRATE_APPLIED,
-        values, 3, reply, sizeof(reply), &size) ||
-        plank_transport_native_data_send(_endpoint, reply, size) != PLANK_TRANSPORT_OK)
-        [self stopOnQueueForReason:@"bitrate-acknowledgment-failed"];
+    int32_t result = plank_transport_control_encode(PLANK_TRANSPORT_CONTROL_VIDEO_BITRATE_APPLIED,
+        values, 3, reply, sizeof(reply), &size) ? PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT :
+        [self sendBitrateReply:reply size:size];
+    if (result == PLANK_TRANSPORT_TIMEOUT) return;
+    _pendingAckPeak = 0;
+    if (result != PLANK_TRANSPORT_OK) {
+        [self stopOnQueueForReason:plank_transport_native_endpoint_state(_endpoint) == PLANK_TRANSPORT_STATE_FAILED ?
+            @"transport-ended" : @"bitrate-acknowledgment-failed"];
+    }
 }
 - (void)applyPendingBitrate {
     if (self.state != PLANKMacPreviewStreaming) return;
@@ -504,20 +527,21 @@ BOOL PLANKMacPreviewRequestMatchesTopology(NSDictionary *request, NSDictionary *
     }
     if (!_pendingBitrate || now < _bitrateDue) return;
     uint32_t bitrate = _pendingBitrate; _pendingBitrate = 0;
-    if (bitrate == _bitrate) { [self acknowledgeBitrate:bitrate peak:bitrate * 2]; return; }
+    if (bitrate == _bitrate) { _pendingAckPeak = bitrate * 2; return; }
     _changingBitrate = YES; _bitrateDeadline = now + 5*NSEC_PER_SEC;
     __weak typeof(self) weakSelf = self;
     [_capture setBitrate:bitrate completion:^(uint32_t peak) {
         typeof(self) owner = weakSelf;
         if (!owner || owner.state != PLANKMacPreviewStreaming) return;
         owner->_changingBitrate = NO;
-        if (peak < bitrate ||
-            plank_transport_native_set_video_bitrate(owner->_endpoint, bitrate, peak) != PLANK_TRANSPORT_OK) {
-            [owner stopOnQueueForReason:@"bitrate-update-failed"]; return;
+        if (peak < bitrate) { [owner stopOnQueueForReason:@"bitrate-update-failed"]; return; }
+        if (plank_transport_native_set_video_bitrate(owner->_endpoint, bitrate, peak) != PLANK_TRANSPORT_OK) {
+            [owner stopOnQueueForReason:plank_transport_native_endpoint_state(owner->_endpoint) == PLANK_TRANSPORT_STATE_FAILED ?
+                @"transport-ended" : @"bitrate-update-failed"]; return;
         }
         owner->_bitrate = bitrate;
         owner->_videoDetailsPending = owner->_videoDetailsEnabled;
-        [owner acknowledgeBitrate:bitrate peak:peak];
+        owner->_pendingAckPeak = peak;
     }];
 }
 

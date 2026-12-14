@@ -57,6 +57,8 @@ BUILD_INPUTS = {
         'scripts/test/check-macos-host-permissions.py', 'tests/packaging/macos-pkg-scripts.sh',
         'tests/auth/macos-display-cancellation.py', 'tests/auth/macos-topology-recovery.py',
         'tests/auth/macos-display-retirement.py', 'tests/auth/macos-display-lease.py',
+        'tests/auth/macos-preview-session.m', 'tests/input/macos-native-input.m',
+        'tests/video/macos-video-recovery.c', 'tests/video/macos-capture-recovery.m',
     },
     'macos-client': {
         'scripts/build/bootstrap-macos-client-deps.sh', 'scripts/build/build-macos-client.sh',

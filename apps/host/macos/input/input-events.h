@@ -10,6 +10,8 @@ typedef NS_ENUM(NSInteger, PLANKMacInputResult) {
     PLANKMacInputMalformed,
     PLANKMacInputStopped,
     PLANKMacInputDenied,
+    // Only the native adapter emits this after checking the live lease and desktop.
+    PLANKMacInputTransportFailed,
 };
 
 typedef struct { NSTimeInterval delay, interval; } PLANKMacKeyRepeatTiming;

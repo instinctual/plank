@@ -23,13 +23,20 @@ static PlankTransportConfig config(uint32_t mode, NSString *token) {
     value.initial_video_bitrate_kbps = 10000;
     return value;
 }
+// Force a real peer disconnect at a chosen point in the receive/delivery path.
+static void dropPeer(PlankTransportNativeEndpoint *client, PlankTransportNativeEndpoint *server) {
+    CHECK(plank_transport_native_endpoint_stop(client) == PLANK_TRANSPORT_OK);
+    for (unsigned i = 0; i < 300 && plank_transport_native_endpoint_state(server) == PLANK_TRANSPORT_STATE_READY; ++i)
+        usleep(10000);
+    CHECK(plank_transport_native_endpoint_state(server) == PLANK_TRANSPORT_STATE_FAILED);
+}
 int main(int argc, const char **argv) {
     if (argc != 4) return 2; // fixture cert/key/fingerprint, no real account
     alarm(60);
     struct rlimit noCore = {0, 0}; CHECK(!setrlimit(RLIMIT_CORE, &noCore));
     @autoreleasepool {
         CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStatePrivate); CHECK(source != NULL);
-        for (unsigned scenario = 0; scenario < 8; ++scenario) {
+        for (unsigned scenario = 0; scenario < 12; ++scenario) {
             __block PLANKMacGraphicalIdentity desktop = {true, 1, {123, {1}}, PLANKMacScopeDesktop};
             PLANKMacAuthenticationSession *sessions = [[PLANKMacAuthenticationSession alloc]
                 initWithGraphicalSnapshot:^{ return desktop; }];
@@ -65,6 +72,8 @@ int main(int argc, const char **argv) {
                     // the last bounded delivery check, without a racing thread.
                     if (scenario == 6 && validityCalls == 2) { [sessions revokeAll]; return NO; }
                     if (scenario == 7 && validityCalls == 4) { [sessions revokeAll]; return NO; }
+                    if ((scenario == 9 && validityCalls == 2) || (scenario == 10 && validityCalls == 4))
+                        dropPeer(client, server);
                     return topology && permission;
                 } deliver:^(CGEventRef event, BOOL userActivity) {
                     if (userActivity) ++activity;
@@ -83,8 +92,19 @@ int main(int argc, const char **argv) {
             uint8_t type = 0, payload[8192]; size_t size = 0;
             CHECK(plank_transport_native_input_receive(server, &type, payload, sizeof(payload), &size, 3000) == PLANK_TRANSPORT_OK);
             CHECK(type == 5 && size == sizeof(p) && !memcmp(p, payload, size));
+            if (scenario == 8 || scenario == 11) dropPeer(client, server);
+            if (scenario == 11) permission = NO; // denial still wins over a failed endpoint
             PLANKMacInputResult result = [input consumeType:type payload:[NSData dataWithBytes:payload length:size] time:1000000000];
-            if (scenario == 1 || scenario == 6) {
+            if (scenario == 8 || scenario == 9) {
+                CHECK(result == PLANKMacInputTransportFailed && delivered == 0);
+                CHECK([input repeatAtTime:1250000000] == PLANKMacInputStopped);
+                CHECK([input stop] == 0 && activity == 0);
+            } else if (scenario == 10) {
+                CHECK(result == PLANKMacInputEvent && delivered == 1);
+                CHECK([input repeatAtTime:1250000000] == PLANKMacInputTransportFailed);
+                CHECK(delivered == 1 && input.nextRepeatTime == 0);
+                CHECK([input stop] == 1 && delivered == 2 && activity == 1);
+            } else if (scenario == 1 || scenario == 6 || scenario == 11) {
                 CHECK(result == PLANKMacInputDenied && delivered == 0);
                 if (scenario == 1) CHECK([sessions activateStreamLease:lease]);
                 CHECK([input consumeType:type payload:[NSData dataWithBytes:p length:sizeof(p)] time:1000000001] == PLANKMacInputStopped);
@@ -132,7 +152,7 @@ int main(int argc, const char **argv) {
             plank_transport_native_endpoint_destroy(client); plank_transport_native_endpoint_destroy(server);
         }
         CFRelease(source);
-        printf("macos_native_input checks=%u scenarios=8 posted_events=0\n", checks);
+        printf("macos_native_input checks=%u scenarios=12 transport_race=1 posted_events=0\n", checks);
     }
     return 0;
 }

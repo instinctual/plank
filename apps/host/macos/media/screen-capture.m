@@ -9,6 +9,15 @@
 #include <time.h>
 #include <math.h>
 #include "frame-timing.h"
+#include "video-recovery.h"
+
+static NSDictionary<NSString *, id> *rateProperties(uint32_t bitrate) {
+    return @{
+        (__bridge NSString *)kVTCompressionPropertyKey_AverageBitRate: @((uint64_t)bitrate * 1000),
+        // Two times target over one second, in bytes.
+        (__bridge NSString *)kVTCompressionPropertyKey_DataRateLimits: @[@((uint64_t)bitrate * 250), @1]
+    };
+}
 
 @interface PLANKMacScreenCapture () <SCStreamOutput, SCStreamDelegate>
 @end
@@ -35,6 +44,9 @@
     size_t _width, _height;
     BOOL _fullChroma;
     CMTime _lastPTS;
+    CVPixelBufferRef _lastPixel;
+    uint64_t _lastCaptureNs, _lastRefreshNs;
+    CMTime _lastSubmitted;
     uint64_t _completeFrames, _preEncodeDrops, _encoderDrops, _sendDrops;
     uint64_t _maxEncodeNs, _maxCallbackQueueNs;
     PLANKFrameTiming *_timing;
@@ -56,16 +68,14 @@
     };
     if (VTCompressionSessionCreate(NULL, (int32_t)width, (int32_t)height, kCMVideoCodecType_HEVC,
         (__bridge CFDictionaryRef)spec, (__bridge CFDictionaryRef)surface, NULL, NULL, NULL, &encoder)) return NULL;
-    NSDictionary *properties = @{
+    NSMutableDictionary *properties = [rateProperties(bitrate) mutableCopy];
+    [properties addEntriesFromDictionary:@{
         (__bridge NSString *)kVTCompressionPropertyKey_RealTime: @YES,
         (__bridge NSString *)kVTCompressionPropertyKey_AllowFrameReordering: @NO,
         // Qualified mixed idle/motion behavior: preserve actual SCK timestamps.
         (__bridge NSString *)kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality: @YES,
         (__bridge NSString *)kVTCompressionPropertyKey_ExpectedFrameRate: @60,
         (__bridge NSString *)kVTCompressionPropertyKey_MaxKeyFrameInterval: @120,
-        (__bridge NSString *)kVTCompressionPropertyKey_AverageBitRate: @((uint64_t)bitrate * 1000),
-        // Two times target over one second, in bytes; not an added frame queue.
-        (__bridge NSString *)kVTCompressionPropertyKey_DataRateLimits: @[@((uint64_t)bitrate * 250), @1],
         // SDK27 exports this Main44410 value but does not declare it in headers.
         // Exact hardware setup must succeed; never fall back to Main10 here.
         (__bridge NSString *)kVTCompressionPropertyKey_ProfileLevel: (__bridge NSString *)(fullChroma ?
@@ -73,7 +83,7 @@
         (__bridge NSString *)kVTCompressionPropertyKey_ColorPrimaries: (__bridge NSString *)kCVImageBufferColorPrimaries_ITU_R_709_2,
         (__bridge NSString *)kVTCompressionPropertyKey_TransferFunction: (__bridge NSString *)kCVImageBufferTransferFunction_sRGB,
         (__bridge NSString *)kVTCompressionPropertyKey_YCbCrMatrix: (__bridge NSString *)kCVImageBufferYCbCrMatrix_ITU_R_709_2
-    };
+    }];
     BOOL valid = !VTSessionSetProperties(encoder, (__bridge CFDictionaryRef)properties) &&
         !VTCompressionSessionPrepareToEncodeFrames(encoder);
     CFTypeRef hardware = NULL;
@@ -82,6 +92,10 @@
     if (hardware) CFRelease(hardware);
     if (!valid) { VTCompressionSessionInvalidate(encoder); CFRelease(encoder); return NULL; }
     return encoder;
+}
+- (BOOL)prepareEncoder:(uint32_t)bitrate {
+    _encoder = [PLANKMacScreenCapture createEncoder:bitrate width:_width height:_height fullChroma:_fullChroma];
+    return _encoder != NULL;
 }
 - (BOOL)videoDetails:(PlankVideoDetails *)details target:(uint32_t)bitrate {
     if (!_encoder || _stopping || !details) return NO;
@@ -95,37 +109,56 @@
     return YES;
 }
 
++ (BOOL)updateEncoder:(VTCompressionSessionRef)encoder bitrate:(uint32_t)bitrate {
+    NSDictionary *rates = rateProperties(bitrate);
+    if (VTSessionSetProperties(encoder, (__bridge CFDictionaryRef)rates)) return NO;
+    // Some encoders accept only part of a change. Require both values before
+    // reporting the target and peak to transport or continuing this session.
+    for (NSString *key in rates) {
+        CFTypeRef value = NULL;
+        OSStatus status = VTSessionCopyProperty(encoder, (__bridge CFStringRef)key, NULL, &value);
+        id actual = CFBridgingRelease(value);
+        if (status || ![actual isEqual:rates[key]]) return NO;
+    }
+    return YES;
+}
 - (void)setBitrate:(uint32_t)bitrate completion:(void (^)(uint32_t))completion {
     if (!_encoder || !completion || _stopping || _changingEncoder || bitrate < 10000 || bitrate > 150000) {
         if (completion) completion(0); return;
     }
     _changingEncoder = YES; _replacementBitrate = bitrate;
     _replacementCompletion = [completion copy];
-    [self replaceEncoderWhenDrained];
+    [self updateEncoderWhenDrained];
 }
-- (void)replaceEncoderWhenDrained {
+- (void)updateEncoderWhenDrained {
     if (!_changingEncoder || _buildingEncoder || _inFlight || _stopping) return;
     _buildingEncoder = YES;
     size_t width = _width, height = _height;
     uint32_t bitrate = _replacementBitrate;
     BOOL fullChroma = _fullChroma;
-    // No old frame can cross the switch. Framework setup is off the session
-    // queue so input, audio, network control and cancellation stay responsive.
-    VTCompressionSessionInvalidate(_encoder); CFRelease(_encoder); _encoder = NULL;
+    // Transfer sole ownership while drained. Keep framework calls off the
+    // session queue so control, input, audio and cancellation remain responsive.
+    VTCompressionSessionRef current = _encoder;
+    _encoder = NULL;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        VTCompressionSessionRef replacement = [PLANKMacScreenCapture createEncoder:bitrate width:width height:height fullChroma:fullChroma];
+        BOOL updated = [PLANKMacScreenCapture updateEncoder:current bitrate:bitrate];
+        VTCompressionSessionRef selected = current;
+        if (!updated) {
+            VTCompressionSessionInvalidate(current); CFRelease(current);
+            selected = [PLANKMacScreenCapture createEncoder:bitrate width:width height:height fullChroma:fullChroma];
+        }
         dispatch_async(self->_queue, ^{
             self->_buildingEncoder = NO; self->_changingEncoder = NO;
             if (self->_stopping) {
-                if (replacement) { VTCompressionSessionInvalidate(replacement); CFRelease(replacement); }
+                if (selected) { VTCompressionSessionInvalidate(selected); CFRelease(selected); }
                 [self finishStop]; return;
             }
-            self->_encoder = replacement;
-            [self->_video requestKeyFrame];
+            self->_encoder = selected;
+            if (selected && !updated) [self->_video requestKeyFrame];
             void (^completion)(uint32_t) = self->_replacementCompletion;
             self->_replacementCompletion = nil;
-            NSLog(@"PLANK encoder replacement: target=%u Kbps peak=%u Kbps ready=%d", bitrate, bitrate * 2, replacement != NULL);
-            if (completion) completion(replacement ? bitrate * 2 : 0);
+            NSLog(@"PLANK encoder rate: target=%u Kbps peak=%u Kbps in-place=%d ready=%d", bitrate, bitrate * 2, updated, selected != NULL);
+            if (completion) completion(selected ? bitrate * 2 : 0);
         });
     });
 }
@@ -216,8 +249,7 @@
                 self->_failed(); return;
             }
             uint32_t peak = bitrate * 2;
-            self->_encoder = [PLANKMacScreenCapture createEncoder:bitrate width:self->_width height:self->_height fullChroma:self->_fullChroma];
-            if (!self->_encoder) {
+            if (![self prepareEncoder:bitrate]) {
                 NSLog(@"PLANK capture startup failed: VideoToolbox encoder initialization"); self->_failed(); return;
             }
             SCStreamConfiguration *config = [SCStreamConfiguration new];
@@ -293,6 +325,18 @@
     // Keep local suppression until routing restoration completes (or times out).
     if (route) [route stopWithCompletion:stopTap]; else stopTap();
 }
+- (void)clearIdleFrame {
+    if (_lastPixel) { CFRelease(_lastPixel); _lastPixel = NULL; }
+}
+- (void)refreshIdleVideo {
+    if (_stopping || _changingEncoder || _inFlight || !_encoder || !_lastPixel) return;
+    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+    if (!PLANKMacIdleRecoveryDue(now, _lastCaptureNs, _lastRefreshNs) || ![_video beginKeyFrameRequest]) return;
+    _lastRefreshNs = now;
+    // Stay on the source timeline even after a long still.
+    CMTime pts = CMTimeAdd(_lastPTS, CMTimeMake((int64_t)(now - _lastCaptureNs), NSEC_PER_SEC));
+    [self encodePixel:_lastPixel pts:pts forceKey:YES timing:NULL];
+}
 - (void)stream:(SCStream *)stream didOutputSampleBuffer:(CMSampleBufferRef)sample ofType:(SCStreamOutputType)type {
     (void)stream;
     if (_stopping) return;
@@ -304,9 +348,14 @@
         }
         return;
     }
-    if (type != SCStreamOutputTypeScreen || !CMSampleBufferIsValid(sample)) return;
+    if (type != SCStreamOutputTypeScreen) return;
+    if (!CMSampleBufferIsValid(sample)) { [self clearIdleFrame]; return; }
     NSArray *attachments = (__bridge NSArray *)CMSampleBufferGetSampleAttachmentsArray(sample, false);
     NSNumber *status = attachments.firstObject[SCStreamFrameInfoStatus];
+    if ([status isKindOfClass:NSNumber.class] && status.integerValue == SCFrameStatusIdle) return;
+    // Only Idle preserves a previous picture. In particular never replay a
+    // desktop after a blank, suspended or stopped capture notification.
+    [self clearIdleFrame];
     if (![status isKindOfClass:NSNumber.class] || status.integerValue != SCFrameStatusComplete) return;
     CVPixelBufferRef pixel = CMSampleBufferGetImageBuffer(sample);
     CMTime pts = CMSampleBufferGetPresentationTimeStamp(sample);
@@ -318,10 +367,13 @@
         (CMTIME_IS_VALID(_lastPTS) && CMTimeCompare(pts, _lastPTS) <= 0)) {
         fprintf(stderr, "macos_capture_failure stage=video-sample\n"); _failed(); return;
     }
+    // One reference to the latest complete IOSurface, no CPU pixel copy.
+    CFRetain(pixel); _lastPixel = pixel;
     _lastPTS = pts;
+    _lastCaptureNs = clock_gettime_nsec_np(CLOCK_MONOTONIC);
     PLANKFrameTimingRecord *timing = NULL;
     if (_timing) {
-        uint64_t captured = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+        uint64_t captured = _lastCaptureNs;
         if (!_timing->origin_ns) {
             _timing->origin_ns = captured;
             _timing->wall_ns = clock_gettime_nsec_np(CLOCK_REALTIME);
@@ -337,12 +389,20 @@
         if (timing) timing->stage = 1; // pre-encode skip
         ++_preEncodeDrops; return; // no encoded reference-frame dependency
     }
+    [self encodePixel:pixel pts:pts forceKey:[_video beginKeyFrameRequest] timing:timing];
+}
+- (void)encodePixel:(CVPixelBufferRef)pixel pts:(CMTime)pts forceKey:(BOOL)forceKey timing:(PLANKFrameTimingRecord *)timing {
+    // A real sample can already be on its way when the idle key is submitted.
+    // Preserve source PTS unless it would repeat or precede a 90 kHz wire tick.
+    CMTime ticks = CMTimeConvertScale(pts, 90000, kCMTimeRoundingMethod_RoundTowardZero);
+    if (CMTIME_IS_VALID(_lastSubmitted) && ticks.value <= _lastSubmitted.value)
+        pts = ticks = CMTimeMake(_lastSubmitted.value + 1, 90000);
+    _lastSubmitted = ticks;
     // Explicit qualified SDK-27 xf20/xf44 full-range interpretation, distinct from the
     // BT.709 encoded output. Revalidate on final OS; no CPU color conversion.
     CVBufferSetAttachment(pixel, kCVImageBufferColorPrimariesKey, kCVImageBufferColorPrimaries_ITU_R_709_2, kCVAttachmentMode_ShouldPropagate);
     CVBufferSetAttachment(pixel, kCVImageBufferTransferFunctionKey, kCVImageBufferTransferFunction_sRGB, kCVAttachmentMode_ShouldPropagate);
     CVBufferSetAttachment(pixel, kCVImageBufferYCbCrMatrixKey, kCVImageBufferYCbCrMatrix_ITU_R_601_4, kCVAttachmentMode_ShouldPropagate);
-    BOOL forceKey = [_video beginKeyFrameRequest];
     NSDictionary *options = forceKey ? @{(__bridge NSString *)kVTEncodeFrameOptionKey_ForceKeyFrame: @YES} : nil;
     uint64_t submitted = clock_gettime_nsec_np(CLOCK_MONOTONIC);
     if (timing) { timing->submitted_ns = submitted; timing->forced = options != nil; }
@@ -383,7 +443,7 @@
             else if (timing) timing->stage = 5; // stop suppressed delivery
             if (forceKey) [self->_video completeKeyFrameRequest];
             if (output) CFRelease(output);
-            [self replaceEncoderWhenDrained];
+            [self updateEncoderWhenDrained];
             [self finishStop];
         });
     });
@@ -401,6 +461,7 @@
 - (void)stopWithCompletion:(void (^)(void))completion {
     if (_stopping) return; // owner calls once and fans out its own completions
     _stopping = YES; _failed = nil; _drained = [completion copy];
+    [self clearIdleFrame];
     _audioRestartPending = NO;
     _replacementCompletion = nil;
     [_audioEncoder stop]; _audioEncoder = nil;
@@ -431,5 +492,8 @@
     void (^completion)(void) = _drained; _drained = nil;
     if (completion) completion();
 }
-- (void)dealloc { free(_timing); }
+- (void)dealloc {
+    if (_lastPixel) CFRelease(_lastPixel);
+    free(_timing);
+}
 @end

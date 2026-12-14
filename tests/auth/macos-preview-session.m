@@ -38,6 +38,20 @@ PLANKMacAuthenticationResult PLANKMacVerifyAccountIsolated(
     *identity = valid ? (PLANKMacAccountIdentity){123, {1}} : (PLANKMacAccountIdentity){0};
     return valid ? PLANKMacAuthenticationVerified : PLANKMacAuthenticationDenied;
 }
+// Exercise bounded control backpressure without filling an OS socket queue.
+@interface PLANKMacPreviewSession (ReplyBoundary)
+- (int32_t)sendBitrateReply:(const uint8_t *)reply size:(size_t)size;
+@end
+@interface TestSession : PLANKMacPreviewSession
+@property unsigned blockedReplies, replyAttempts;
+@end
+@implementation TestSession
+- (int32_t)sendBitrateReply:(const uint8_t *)reply size:(size_t)size {
+    self.replyAttempts++;
+    if (self.replyAttempts <= self.blockedReplies) return PLANK_TRANSPORT_TIMEOUT;
+    return [super sendBitrateReply:reply size:size];
+}
+@end
 @interface PLANKFakeCapture : NSObject <PLANKMacPreviewCapture>
 @property unsigned starts, stops;
 @property unsigned bitrateChanges;
@@ -244,8 +258,9 @@ int main(int argc, const char **argv) {
             source.deferStop = scenario == 8 || scenario == 11;
             source.deferBitrate = scenario == 16 || scenario == 18;
             source.failBitrate = scenario == 17;
-            PLANKMacPreviewSession *session = [[PLANKMacPreviewSession alloc] initWithSessions:auth token:token peer:peer
+            TestSession *session = [[TestSession alloc] initWithSessions:auth token:token peer:peer
                 request:(scenario == 0 ? request : withoutDetails) topology:snapshot config:&cfg capture:source input:input microphoneGeneration:0];
+            if (scenario == 15 || scenario == 19) session.blockedReplies = 3;
             CHECK(session && session.state == PLANKMacPreviewPrepared);
             CHECK(atomic_load(&displayAssertions)==0);
             __block atomic_uint stopNotifications = 0;
@@ -325,7 +340,10 @@ int main(int argc, const char **argv) {
                     PlankTransportControlPacket ack;
                     CHECK(!plank_transport_control_decode(control, length, &ack));
                     CHECK(ack.type == PLANK_TRANSPORT_CONTROL_VIDEO_BITRATE_APPLIED &&
-                        plank_transport_control_read_u32(ack.payload + 4) == rate);
+                        plank_transport_control_read_u32(ack.payload) == rate &&
+                        plank_transport_control_read_u32(ack.payload + 4) == rate &&
+                        plank_transport_control_read_u32(ack.payload + 8) == rate * 2);
+                    CHECK(session.replyAttempts == 4);
                     CHECK(source.bitrateChanges == (scenario == 15 ? 1u : 0u));
                 } else if (scenario == 16 || scenario == 18) {
                     CHECK(until(^BOOL { return source.pendingBitrate != nil; }));
