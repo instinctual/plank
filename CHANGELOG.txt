@@ -4,6 +4,43 @@ Newest releases first. Dates use Pacific time.
 The original standalone AVP Relay releases are listed at the end.
 
 
+PLANK 1.8.2     December 14, 2026
+
+  Before upgrading
+    PLANK no longer searches the local network for workstations. Use an
+    existing bookmark or click + and enter the Host name or IP address.
+    Nearby tablet relays can still be found automatically.
+
+  Client
+    Toolbar readings and Performance Statistics update with video frames.
+    The panel stays steady as the numbers change, and hidden readings
+    no longer trigger redraws.
+
+    Playback reuses video buffers. You can disconnect promptly while the
+    Client is waiting for a fresh picture.
+
+  Host
+    On a Mac, a still desktop can send a fresh picture after packet loss.
+    Bitrate changes can use the running encoder, and a brief interruption
+    during keyboard or mouse input can use automatic reconnect.
+
+    The Linux Host checks the available NVIDIA encoding profiles at
+    startup and uses less CPU while waiting for a display to be ready.
+    It no longer advertises workstations on the local network.
+
+  Apple Vision Pro and AVP Relay
+    Open multiple workstation windows in PLANK Vision. Choose a Wacom,
+    USB keyboard or USB mouse per bookmark. Only the active desktop
+    receives relay input. Keyboard and mouse forwarding start disabled.
+
+    Try the devices in the Tablet, Keyboard and Mouse tabs of the relay
+    app. A USB relay mouse keeps its own speed.
+
+    After signing in, choose Take Over to move your session from another
+    Client. Cancel leaves the original session connected. The headset
+    apps are distributed separately through TestFlight.
+
+
 PLANK 1.7.8     December 13, 2026
 
   Before upgrading

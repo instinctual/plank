@@ -1,8 +1,15 @@
-## 1.8.2 — Performance Statistics
+## 1.8.2 — Desktop playback and session recovery
 
 ### Client
 
-- Keep the statistics panel layout steady as readings change. Calculate the extra readings only while the panel is expanded.
+- The statistics panel stays steady as readings change. Hidden readings no longer trigger redraws.
+- Open a saved bookmark or click **+** to add a workstation by name or IP address. Automatic workstation discovery has been removed.
+
+### Host
+
+- Mac Hosts can refresh a still picture after packet loss and adjust bitrate without restarting the encoder when supported.
+- A network interruption during keyboard or mouse input on a Mac can now use automatic reconnect.
+- Linux Hosts use less CPU while waiting for a display during startup.
 
 ## 1.8.1 — Desktop playback
 
