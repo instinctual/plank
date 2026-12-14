@@ -67,6 +67,35 @@ in this window recorded 74 statistics updates, no layout passes and one
 repeat draw about 815 ms after a panel update. The first pass met the
 0.25% target. The longer observation did not sustain it.
 
+## Pinned toolbar and expanded statistics
+
+The repeat used the same five-minute protocol and clip on both versions.
+The operator confirmed the expanded view. The 1.8.2 trace recorded 341
+toolbar and 296 statistics notifications, with no visibility changes.
+Every notification arrived within 2 ms of video assignment.
+
+| Measurement | 1.8.1 | 1.8.2 |
+| --- | ---: | ---: |
+| Decoded frames | 17,993 | 17,948 |
+| Queue drops | 105 (0.58%) | 130 (0.72%) |
+| Presented fps | 59.65 | 59.57 |
+| Mean video Mbps | 72.01 | 72.04 |
+| Mean Host processing ms | 6.70 | 8.48 |
+| Mean Client queue ms | 2.76 | 1.84 |
+| Layout passes | 455 | 0 |
+| Repeated draws | 51 | 0 |
+
+Neither pass had missing video frames after FEC or receive overflow.
+The independent 1.8.2 trace captured 125 skips. In every case a second
+frame reached the video item before Qt synchronized the scene. Only one
+skip occurred within 25 ms of a statistics notification.
+
+Across eleven bitrate-aligned repeats, 1.8.2 had more skips in seven and
+fewer in four. Its first minute had 36 drops and its last had 11, while
+mean Host processing fell from 9.30 to 7.91 ms. The layout change removed
+the observed redraws. This comparison did not demonstrate fewer dropped
+frames. Varying Host timing makes it hard to isolate the remaining cause.
+
 ## Capture to swap submission
 
 The Linux Host places a capture timestamp in the 90 kHz media clock and

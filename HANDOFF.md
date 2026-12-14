@@ -64,13 +64,13 @@ only the Client package and preserved the administrator configuration.
 The running binary matched the one in the DEB with SHA-256
 `09ad6e5e24ef46b096c35e1f91118e665abbf2f50c9128dc033a36afcd43466d`.
 
-The installed five-minute test with expanded statistics recorded 41
-queue drops out of 17,946 decoded frames (0.23%). All 296 traced updates
-arrived with a video frame. No layout pass or repeat draw followed.
-The toolbar was unpinned. Repeat with both overlays visible for a direct
-comparison. The following five minutes had 53 drops in 17,903 frames
-(0.30%) and a separate seven-frame network gap. The next Host investigation
-is the Linux compositor handoff. Capture-to-copy varied from 2.64 to
+With the toolbar pinned and statistics expanded, the five-minute Ubuntu
+retest recorded 130 queue drops in 17,948 frames (0.72%). The matched
+1.8.1 setup recorded 0.58%. The new layout eliminated repeated draws in
+the trace, but skips still exceeded 0.25%. The earlier 0.23% result was
+with the toolbar unpinned. See the [pinned comparison](docs/development/investigations/qt-presentation-timing.md#pinned-toolbar-and-expanded-statistics)
+for timing differences. Next, compare frame arrival and Qt scene sync
+at similar Host processing times. Capture-to-copy varied from 2.64 to
 8.25 ms on average between runs. NVENC through send submission stayed
 near 5.2 ms. Keep the Host and display timing tests separate from the
 panel regression check.
