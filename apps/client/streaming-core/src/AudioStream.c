@@ -24,6 +24,7 @@ int LiSubmitPlankAudioPacket(const unsigned char* packet,
         return -1;
     }
 
+    if (!AudioCallbacks.decodeAndPlaySample) return 0;
     const int64_t frameDurationUs = (int64_t)frameSamples * 1000000 / 48000;
     if (missingSamples != 0) {
         uint32_t missingFrames = missingSamples / frameSamples;
@@ -47,32 +48,18 @@ int LiSubmitPlankAudioPacket(const unsigned char* packet,
 }
 
 void stopAudioStream(void) {
-    AudioCallbacks.stop();
-    AudioCallbacks.cleanup();
+    if (AudioCallbacks.stop) AudioCallbacks.stop();
+    if (AudioCallbacks.cleanup) AudioCallbacks.cleanup();
 }
 
 int startAudioStream(void* audioContext, int arFlags) {
-    OPUS_MULTISTREAM_CONFIGURATION chosenConfig;
-
-    if (HighQualitySurroundEnabled) {
-        LC_ASSERT(HighQualitySurroundSupported);
-        LC_ASSERT(HighQualityOpusConfig.channelCount != 0);
-        LC_ASSERT(HighQualityOpusConfig.streams != 0);
-        chosenConfig = HighQualityOpusConfig;
-    }
-    else {
-        LC_ASSERT(NormalQualityOpusConfig.channelCount != 0);
-        LC_ASSERT(NormalQualityOpusConfig.streams != 0);
-        chosenConfig = NormalQualityOpusConfig;
-    }
-
-    chosenConfig.samplesPerFrame = 48 * AudioPacketDuration;
-    const int err = AudioCallbacks.init(StreamConfig.audioConfiguration,
-                                        &chosenConfig, audioContext, arFlags);
+    OPUS_MULTISTREAM_CONFIGURATION chosenConfig = SessionOpusConfig;
+    const int err = AudioCallbacks.init ? AudioCallbacks.init(StreamConfig.audioConfiguration,
+                                        &chosenConfig, audioContext, arFlags) : 0;
     if (err != 0) {
         return err;
     }
 
-    AudioCallbacks.start();
+    if (AudioCallbacks.start) AudioCallbacks.start();
     return 0;
 }

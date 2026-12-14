@@ -21,25 +21,20 @@ static void stageFailed(int value, int error) { CHECK(value == failStage); CHECK
 static void connectionStarted(void) { started++; }
 static void connectionTerminated(int error) { (void)error; CHECK(false); }
 
-int initializePlatform(void) { return 0; }
+int initializePlatform(void) { return failStage == STAGE_PLATFORM_INIT ? -7 : 0; }
 void cleanupPlatform(void) {}
 void PltSleepMs(int ms) { (void)ms; }
-void fixupMissingCallbacks(PDECODER_RENDERER_CALLBACKS* video,
-                          PAUDIO_RENDERER_CALLBACKS* audio,
-                          PCONNECTION_LISTENER_CALLBACKS* listener) {
-    CHECK(*video != NULL && *audio != NULL && *listener != NULL);
-}
 int initializeAudioStream(void) { audioInit++; return failStage == STAGE_AUDIO_STREAM_INIT ? -7 : 0; }
 int startAudioStream(void* context, int flags) {
     (void)context; (void)flags; audioStart++; return failStage == STAGE_AUDIO_STREAM_START ? -7 : 0;
 }
 void stopAudioStream(void) { audioStop++; }
 void destroyAudioStream(void) { audioDestroy++; }
-int initializeInputStream(void) { inputInit++; return 0; }
+int initializeInputStream(void) { inputInit++; return failStage == STAGE_INPUT_STREAM_INIT ? -7 : 0; }
 int startInputStream(void) { inputStart++; return failStage == STAGE_INPUT_STREAM_START ? -7 : 0; }
 int stopInputStream(void) { inputStop++; return 0; }
 void destroyInputStream(void) { inputDestroy++; }
-void initializeVideoStream(void) { videoInit++; }
+int initializeVideoStream(void) { videoInit++; return failStage == STAGE_VIDEO_STREAM_INIT ? -7 : 0; }
 int startVideoStream(void* context, int flags) {
     (void)context; (void)flags; videoStart++; return failStage == STAGE_VIDEO_STREAM_START ? -7 : 0;
 }
@@ -70,17 +65,12 @@ static PLANK_NATIVE_SESSION_CONFIGURATION configuration(bool linuxSession) {
 
 static void exercise(bool linuxSession, int failure) {
     PLANK_NATIVE_SESSION_CONFIGURATION c = configuration(linuxSession);
-    SERVER_INFORMATION server = {0};
     STREAM_CONFIGURATION stream = {0};
     DECODER_RENDERER_CALLBACKS video = {0};
     AUDIO_RENDERER_CALLBACKS audio = {0};
     CONNECTION_LISTENER_CALLBACKS listener = {0};
     // DNS and route selection belong to the already connected QUIC owner.
     // No socket or resolver stubs are linked into this lifecycle fixture.
-    server.address = "must-not-resolve.invalid";
-    // Native session setup must work without a legacy application version.
-    server.serverInfoAppVersion = NULL;
-    server.serverCodecModeSupport = 1;
     stream.width = 1920; stream.height = 1080; stream.fps = 60;
     // No invented audio configuration is needed by the video-only session.
     stream.audioConfiguration = linuxSession ? AUDIO_CONFIGURATION_STEREO : 0;
@@ -94,9 +84,10 @@ static void exercise(bool linuxSession, int failure) {
     controlInit = controlStart = controlStop = controlDestroy = 0;
     started = completed = 0; failStage = failure;
     CHECK(LiSetPlankNativeSessionConfiguration(&c) == 0);
-    CHECK(LiStartConnection(&server, &stream, &listener, &video, &audio,
+    CHECK(LiStartConnection(1, &stream, &listener, &video, &audio,
                            NULL, 0, NULL, 0) == (failure ? -7 : 0));
     CHECK(!NativeSessionConfigurationPending);
+    CHECK(!video.start && !audio.start && listener.connectionTerminated == connectionTerminated);
     if (!failure) {
         CHECK(started == 1 && completed == STAGE_INPUT_STREAM_START);
         CHECK(LiSetPlankNativeSessionConfiguration(&c) == -1);
@@ -158,12 +149,15 @@ int main(void) {
     for (int i = 0; i < 3; i++) {
         exercise(true, 0); exercise(false, 0);
     }
+    exercise(true, STAGE_PLATFORM_INIT);
     exercise(true, STAGE_AUDIO_STREAM_INIT);
     exercise(true, STAGE_AUDIO_STREAM_START);
+    exercise(true, STAGE_INPUT_STREAM_INIT);
     exercise(true, STAGE_INPUT_STREAM_START);
     for (int i = 0; i < 2; i++) {
         exercise(i != 0, STAGE_CONTROL_STREAM_INIT);
         exercise(i != 0, STAGE_CONTROL_STREAM_START);
+        exercise(i != 0, STAGE_VIDEO_STREAM_INIT);
         exercise(i != 0, STAGE_VIDEO_STREAM_START);
     }
     printf("native optional services: %u checks passed\n", checks);

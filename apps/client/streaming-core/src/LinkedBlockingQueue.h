@@ -16,13 +16,13 @@ typedef struct _LINKED_BLOCKING_QUEUE_ENTRY {
 } LINKED_BLOCKING_QUEUE_ENTRY, *PLINKED_BLOCKING_QUEUE_ENTRY;
 
 typedef struct _LINKED_BLOCKING_QUEUE {
-    PLT_MUTEX mutex;
-    PLT_COND cond;
+    pthread_mutex_t mutex;
+    pthread_cond_t cond, space;
     PLINKED_BLOCKING_QUEUE_ENTRY head;
     PLINKED_BLOCKING_QUEUE_ENTRY tail;
     int sizeBound;
     int currentSize;
-    int lifetimeSize;
+    unsigned waitingProducers;
     bool shutdown;
     bool draining;
     bool pendingUserWake;

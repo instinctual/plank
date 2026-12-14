@@ -271,21 +271,6 @@ FocusScope {
                         }
 
                         PlankSettingLabel {
-                            text: qsTr("Connection quality warnings")
-                        }
-
-                        PlankSwitch {
-                            id: connectionWarningsCheck
-                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
-                            text: ""
-                            Accessible.name: qsTr("Show connection quality warnings")
-                            checked: StreamingPreferences.connectionWarnings
-                            onCheckedChanged: {
-                                StreamingPreferences.connectionWarnings = checked
-                            }
-                        }
-
-                        PlankSettingLabel {
                             text: qsTr("Keep display awake while streaming")
                         }
 

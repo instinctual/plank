@@ -294,7 +294,6 @@ bool PipeWireAudioRenderer::submitAudio(int bytes, qint64 sourceUs)
     return true;
 }
 
-int PipeWireAudioRenderer::getCapabilities() { return CAPABILITY_SUPPORTS_ARBITRARY_AUDIO_DURATION; }
 int PipeWireAudioRenderer::getQueuedAudioDurationMs() { return m_Impl->ring ? m_Impl->ring->queued() * 1000 / m_Impl->rate : -1; }
 int PipeWireAudioRenderer::getDeviceBufferDurationMs() {
     const auto c = m_Impl->snapshot.get();

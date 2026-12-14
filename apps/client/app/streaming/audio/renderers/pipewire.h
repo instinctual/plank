@@ -13,7 +13,6 @@ public:
     bool prepareForPlayback(const OPUS_MULTISTREAM_CONFIGURATION*) override;
     void* getAudioBuffer(int* size) override;
     bool submitAudio(int bytesWritten, qint64 sourceTimeUs) override;
-    int getCapabilities() override;
     AudioFormat getAudioBufferFormat() override { return AudioFormat::Float32NE; }
     int getQueuedAudioDurationMs() override;
     int getDeviceBufferDurationMs() override;

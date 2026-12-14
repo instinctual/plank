@@ -230,7 +230,6 @@ public:
     Q_PROPERTY(int fps MEMBER fps NOTIFY displayModeChanged)
     Q_PROPERTY(bool enableVsync MEMBER enableVsync NOTIFY enableVsyncChanged)
     Q_PROPERTY(bool playAudioOnHost MEMBER playAudioOnHost NOTIFY playAudioOnHostChanged)
-    Q_PROPERTY(bool connectionWarnings MEMBER connectionWarnings NOTIFY connectionWarningsChanged)
     Q_PROPERTY(int quicUdpPayloadMtu MEMBER quicUdpPayloadMtu NOTIFY quicUdpPayloadMtuChanged)
     Q_PROPERTY(int plankUnreachableTimeoutSeconds MEMBER plankUnreachableTimeoutSeconds NOTIFY plankUnreachableTimeoutChanged)
     Q_PROPERTY(PlankUnreachableAction plankUnreachableAction MEMBER plankUnreachableAction NOTIFY plankUnreachableActionChanged)
@@ -281,7 +280,6 @@ public:
     int fps;
     bool enableVsync;
     bool playAudioOnHost;
-    bool connectionWarnings;
     bool showPerformanceOverlay;
     bool muteOnFocusLoss;
     bool keepAwake;
@@ -309,7 +307,6 @@ signals:
     void microphoneAutomaticChanged();
     void microphoneAutomaticInputChanged();
     void plankToolbarPinnedChanged();
-    void connectionWarningsChanged();
     void quicUdpPayloadMtuChanged();
     void plankUnreachableTimeoutChanged();
     void plankUnreachableActionChanged();

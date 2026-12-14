@@ -1,11 +1,6 @@
 #include "client_stream_internal.h"
 #include <stdatomic.h>
-
-typedef struct _QUEUED_REFERENCE_FRAME_CONTROL {
-    uint32_t startFrame;
-    uint32_t endFrame;
-    LINKED_BLOCKING_QUEUE_ENTRY entry;
-} QUEUED_REFERENCE_FRAME_CONTROL, *PQUEUED_REFERENCE_FRAME_CONTROL;
+#include <errno.h>
 
 typedef enum _PLANK_CALLBACK_TYPE {
     SC_CALLBACK_RAW_HID_CONTROL,
@@ -16,7 +11,6 @@ typedef enum _PLANK_CALLBACK_TYPE {
 
 typedef struct _QUEUED_ASYNC_CALLBACK {
     PLANK_CALLBACK_TYPE type;
-    unsigned char* variableData;
     unsigned int variableLength;
     union {
         struct {
@@ -26,45 +20,38 @@ typedef struct _QUEUED_ASYNC_CALLBACK {
         } videoBitrateApplied;
     } data;
     LINKED_BLOCKING_QUEUE_ENTRY entry;
+    unsigned char variableData[]; // Bounded by the corresponding wire type.
 } QUEUED_ASYNC_CALLBACK, *PQUEUED_ASYNC_CALLBACK;
 
-static PLT_THREAD invalidateRefFramesThread;
 static PLT_THREAD requestIdrFrameThread;
 static PLT_THREAD asyncCallbackThread;
-static LINKED_BLOCKING_QUEUE referenceFrameControlQueue;
 static LINKED_BLOCKING_QUEUE asyncCallbackQueue;
-static PLT_EVENT idrFrameRequiredEvent;
+// Only one request can be pending, including during a rate-limit wait.
+// Closing the stream wakes both waits through this same condition variable.
+static pthread_mutex_t idrMutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t idrChanged = PTHREAD_COND_INITIALIZER;
+static bool idrPending;
 
 static PlankNativeControlSender nativeControlSender;
 static void* nativeControlSenderContext;
 static atomic_bool stopping = true;
 static atomic_bool initialized;
 static bool started;
-static bool referenceFrameThreadStarted;
 // One atomic snapshot keeps callback type and start time consistent for the
 // failure diagnostic. Zero means idle; low byte is type+1, upper bits are ms.
 static atomic_uint_fast64_t activeAsyncCallback;
-static uint32_t lastSeenFrame;
+static atomic_bool receivedFrame;
 
 // A large 4K IDR can occupy the configured stream for several hundred
 // milliseconds. Keep retries far enough apart that they cannot overlap and
 // amplify loss into an IDR bitrate storm.
 #define IDR_FRAME_REQUEST_MIN_INTERVAL_MS 1000
 
-static void freeReferenceFrameList(PLINKED_BLOCKING_QUEUE_ENTRY entry) {
-    while (entry != NULL) {
-        PLINKED_BLOCKING_QUEUE_ENTRY nextEntry = entry->flink;
-        free(entry->data);
-        entry = nextEntry;
-    }
-}
-
 static void freeAsyncCallbackList(PLINKED_BLOCKING_QUEUE_ENTRY entry) {
     while (entry != NULL) {
         PQUEUED_ASYNC_CALLBACK queuedCb =
             (PQUEUED_ASYNC_CALLBACK)entry->data;
         PLINKED_BLOCKING_QUEUE_ENTRY nextEntry = entry->flink;
-        free(queuedCb->variableData);
         free(queuedCb);
         entry = nextEntry;
     }
@@ -76,29 +63,24 @@ int initializeControlStream(void) {
         return -1;
     }
 
+    int err = LbqInitializeLinkedBlockingQueue(&asyncCallbackQueue, 30);
+    if (err) return err;
+    atomic_store(&activeAsyncCallback, 0);
+    receivedFrame = false;
+    pthread_mutex_lock(&idrMutex);
+    idrPending = false;
     stopping = false;
     initialized = true;
-    started = false;
-    referenceFrameThreadStarted = false;
-    atomic_store(&activeAsyncCallback, 0);
-    lastSeenFrame = 0;
-
-    PltCreateEvent(&idrFrameRequiredEvent);
-    LbqInitializeLinkedBlockingQueue(&referenceFrameControlQueue, 20);
-    LbqInitializeLinkedBlockingQueue(&asyncCallbackQueue, 30);
+    pthread_mutex_unlock(&idrMutex);
     return 0;
 }
 
 void destroyControlStream(void) {
-    LC_ASSERT(stopping);
     LC_ASSERT(!started);
-
-    PltCloseEvent(&idrFrameRequiredEvent);
-    freeReferenceFrameList(
-        LbqDestroyLinkedBlockingQueue(&referenceFrameControlQueue));
+    stopping = true;
+    initialized = false;
     freeAsyncCallbackList(
         LbqDestroyLinkedBlockingQueue(&asyncCallbackQueue));
-    initialized = false;
 }
 
 static void terminateForNativeSendFailure(const char* operation, int error) {
@@ -131,121 +113,58 @@ static void requestIdrFrame(void) {
     }
 }
 
-static void requestInvalidateReferenceFrames(uint32_t startFrame,
-                                             uint32_t endFrame) {
-    LC_ASSERT(startFrame <= endFrame);
-
-    if (sendNativeControl(
-            LI_SC_NATIVE_CONTROL_INVALIDATE_REFERENCE_FRAMES,
-            startFrame, endFrame, "reference-frame invalidation request")) {
-        Limelog("Native invalidate reference frame request sent (%u to %u)\n",
-                startFrame, endFrame);
-    }
-}
-
 void LiRequestIdrFrame(void) {
-    if (!initialized || stopping) {
-        return;
+    pthread_mutex_lock(&idrMutex);
+    if (initialized && !stopping && !idrPending) {
+        idrPending = true;
+        pthread_cond_signal(&idrChanged);
     }
-
-    freeReferenceFrameList(
-        LbqFlushQueueItems(&referenceFrameControlQueue));
-    PltSetEvent(&idrFrameRequiredEvent);
+    pthread_mutex_unlock(&idrMutex);
 }
 
-void connectionDetectedFrameLoss(uint32_t startFrame, uint32_t endFrame) {
-    PQUEUED_REFERENCE_FRAME_CONTROL request;
-
-    if (!initialized || stopping || startFrame > endFrame) {
-        return;
-    }
-    if (!isReferenceFrameInvalidationEnabled()) {
-        LiRequestIdrFrame();
-        return;
-    }
-
-    request = malloc(sizeof(*request));
-    if (request == NULL) {
-        LiRequestIdrFrame();
-        return;
-    }
-    request->startFrame = startFrame;
-    request->endFrame = endFrame;
-    if (LbqOfferQueueItem(&referenceFrameControlQueue, request,
-                          &request->entry) != LBQ_SUCCESS) {
-        free(request);
-        LiRequestIdrFrame();
-    }
-}
-
-void connectionReceivedCompleteFrame(uint32_t frameIndex, bool frameIsLTR) {
-    (void)frameIsLTR;
-    lastSeenFrame = frameIndex;
+void connectionReceivedCompleteFrame(void) {
+    receivedFrame = true;
 }
 
 static void requestIdrFrameFunc(void* context) {
-    uint64_t lastIdrRequestTimeMs = 0;
     (void)context;
+    struct timespec nextRequest = {0};
+    bool rateLimited = false;
 
-    while (!PltIsThreadInterrupted(&requestIdrFrameThread)) {
-        uint64_t now;
-
-        PltWaitForEvent(&idrFrameRequiredEvent);
-        PltClearEvent(&idrFrameRequiredEvent);
-        if (stopping) {
-            return;
+    pthread_mutex_lock(&idrMutex);
+    while (!stopping) {
+        if (!idrPending) {
+            pthread_cond_wait(&idrChanged, &idrMutex);
+            continue;
         }
-
-        now = PltGetMillis();
-        if (lastIdrRequestTimeMs != 0 &&
-                now - lastIdrRequestTimeMs <
-                    IDR_FRAME_REQUEST_MIN_INTERVAL_MS) {
-            uint64_t delayMs = IDR_FRAME_REQUEST_MIN_INTERVAL_MS -
-                               (now - lastIdrRequestTimeMs);
-            Limelog("Delaying repeated IDR frame request by %llu ms\n",
-                    (unsigned long long)delayMs);
-            PltSleepMs((int)delayMs);
-            if (stopping ||
-                    PltIsThreadInterrupted(&requestIdrFrameThread)) {
+        if (rateLimited) {
+            int err = PltWaitUntil(&idrChanged, &idrMutex, &nextRequest);
+            if (!err) continue;
+            if (err != ETIMEDOUT) {
+                pthread_mutex_unlock(&idrMutex);
+                terminateForNativeSendFailure("keyframe request wait", -err);
                 return;
             }
+            rateLimited = false;
+            continue;
         }
 
-        freeReferenceFrameList(
-            LbqFlushQueueItems(&referenceFrameControlQueue));
+        idrPending = false;
+        pthread_mutex_unlock(&idrMutex);
         requestIdrFrame();
-        lastIdrRequestTimeMs = PltGetMillis();
+        nextRequest = PltDeadlineAfterMs(IDR_FRAME_REQUEST_MIN_INTERVAL_MS);
+        rateLimited = true;
+        pthread_mutex_lock(&idrMutex);
     }
+    pthread_mutex_unlock(&idrMutex);
 }
 
-static void referenceFrameControlFunc(void* context) {
-    (void)context;
-
-    while (!PltIsThreadInterrupted(&invalidateRefFramesThread)) {
-        PQUEUED_REFERENCE_FRAME_CONTROL request;
-        uint32_t startFrame;
-        uint32_t endFrame;
-
-        if (LbqWaitForQueueElement(&referenceFrameControlQueue,
-                                   (void**)&request) != LBQ_SUCCESS) {
-            return;
-        }
-
-        startFrame = request->startFrame;
-        endFrame = request->endFrame;
-        free(request);
-        while (LbqPollQueueElement(&referenceFrameControlQueue,
-                                   (void**)&request) == LBQ_SUCCESS) {
-            if (request->startFrame < startFrame) {
-                startFrame = request->startFrame;
-            }
-            if (request->endFrame > endFrame) {
-                endFrame = request->endFrame;
-            }
-            free(request);
-        }
-        requestInvalidateReferenceFrames(startFrame, endFrame);
-    }
+static void stopIdrWorker(void) {
+    pthread_mutex_lock(&idrMutex);
+    stopping = true;
+    pthread_cond_signal(&idrChanged);
+    pthread_mutex_unlock(&idrMutex);
+    PltJoinThread(&requestIdrFrameThread);
 }
 
 static bool callbackMatches(const void* data, const void* context) {
@@ -287,7 +206,6 @@ static void asyncCallbackThreadFunc(void* context) {
             while (LbqPollQueueElementIf(&asyncCallbackQueue,
                       (void**)&nextCb, callbackMatches, queuedCb) == LBQ_SUCCESS) {
                 LC_ASSERT(nextCb != queuedCb);
-                free(queuedCb->variableData);
                 free(queuedCb);
                 queuedCb = nextCb;
             }
@@ -302,7 +220,6 @@ static void asyncCallbackThreadFunc(void* context) {
         }
 
         atomic_store(&activeAsyncCallback, 0);
-        free(queuedCb->variableData);
         free(queuedCb);
     }
 }
@@ -325,27 +242,8 @@ int startControlStream(void) {
     err = PltCreateThread("CtrlAsyncCb", asyncCallbackThreadFunc, NULL,
                           &asyncCallbackThread);
     if (err != 0) {
-        stopping = true;
-        PltSetEvent(&idrFrameRequiredEvent);
-        PltInterruptThread(&requestIdrFrameThread);
-        PltJoinThread(&requestIdrFrameThread);
+        stopIdrWorker();
         return err;
-    }
-
-    if (isReferenceFrameInvalidationEnabled()) {
-        err = PltCreateThread("InvRefFrames", referenceFrameControlFunc,
-                              NULL, &invalidateRefFramesThread);
-        if (err != 0) {
-            stopping = true;
-            PltSetEvent(&idrFrameRequiredEvent);
-            LbqSignalQueueShutdown(&asyncCallbackQueue);
-            PltInterruptThread(&requestIdrFrameThread);
-            PltJoinThread(&requestIdrFrameThread);
-            PltInterruptThread(&asyncCallbackThread);
-            PltJoinThread(&asyncCallbackThread);
-            return err;
-        }
-        referenceFrameThreadStarted = true;
     }
 
     started = true;
@@ -360,20 +258,9 @@ int stopControlStream(void) {
     }
 
     stopping = true;
-    LbqSignalQueueShutdown(&referenceFrameControlQueue);
     LbqSignalQueueDrain(&asyncCallbackQueue);
-    PltSetEvent(&idrFrameRequiredEvent);
-
-    PltInterruptThread(&requestIdrFrameThread);
-    PltInterruptThread(&asyncCallbackThread);
-    PltJoinThread(&requestIdrFrameThread);
+    stopIdrWorker();
     PltJoinThread(&asyncCallbackThread);
-
-    if (referenceFrameThreadStarted) {
-        PltInterruptThread(&invalidateRefFramesThread);
-        PltJoinThread(&invalidateRefFramesThread);
-        referenceFrameThreadStarted = false;
-    }
     started = false;
     return 0;
 }
@@ -399,15 +286,11 @@ static bool queueAsyncCallback(PQUEUED_ASYNC_CALLBACK queuedCb) {
         &queuedCb->entry, 100,
         queuedCb->type == SC_CALLBACK_CURSOR_POSITION ? isCursorPositionCallback : NULL,
         (void**)&replaced);
-    if (replaced != NULL) {
-        free(replaced->variableData);
-        free(replaced);
-    }
+    free(replaced);
     if (result == LBQ_SUCCESS) {
         return true;
     }
 
-    free(queuedCb->variableData);
     free(queuedCb);
     if (result == LBQ_BOUND_EXCEEDED && !atomic_exchange(&stopping, true)) {
         const uint64_t active = atomic_load(&activeAsyncCallback);
@@ -429,15 +312,8 @@ static void queueNativeVariableCallback(PLANK_CALLBACK_TYPE type,
     if (!initialized || stopping || data == NULL || length == 0) {
         return;
     }
-    queuedCb = calloc(1, sizeof(*queuedCb));
-    if (queuedCb == NULL) {
-        return;
-    }
-    queuedCb->variableData = malloc(length);
-    if (queuedCb->variableData == NULL) {
-        free(queuedCb);
-        return;
-    }
+    queuedCb = malloc(sizeof(*queuedCb) + length);
+    if (!queuedCb) return;
     memcpy(queuedCb->variableData, data, length);
     queuedCb->variableLength = length;
     queuedCb->type = type;
@@ -506,7 +382,7 @@ void LiNotifyPlankHostTermination(uint32_t errorCode) {
         errorCode = ML_ERROR_PROTECTED_CONTENT;
         break;
     case 0x80030023:
-        errorCode = lastSeenFrame != 0 ?
+        errorCode = receivedFrame ?
                     ML_ERROR_GRACEFUL_TERMINATION :
                     ML_ERROR_UNEXPECTED_EARLY_TERMINATION;
         break;
@@ -523,7 +399,7 @@ void LiSetPlankNativeControlSender(
 }
 
 int LiSetVideoBitrate(int bitrateKbps) {
-    if (!(SunshineFeatureFlags & LI_FF_DYNAMIC_VIDEO_BITRATE) ||
+    if (!(PlankHostFeatures & LI_FF_DYNAMIC_VIDEO_BITRATE) ||
             bitrateKbps < 500 || bitrateKbps > 500000 ||
             nativeControlSender == NULL) {
         return -1;

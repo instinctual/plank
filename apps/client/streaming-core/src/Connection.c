@@ -14,13 +14,8 @@ CONNECTION_LISTENER_CALLBACKS ListenerCallbacks;
 DECODER_RENDERER_CALLBACKS VideoCallbacks;
 AUDIO_RENDERER_CALLBACKS AudioCallbacks;
 int NegotiatedVideoFormat;
-bool HighQualitySurroundSupported;
-bool HighQualitySurroundEnabled;
-OPUS_MULTISTREAM_CONFIGURATION NormalQualityOpusConfig;
-OPUS_MULTISTREAM_CONFIGURATION HighQualityOpusConfig;
-int AudioPacketDuration;
-bool ReferenceFrameInvalidationSupported;
-uint32_t SunshineFeatureFlags;
+OPUS_MULTISTREAM_CONFIGURATION SessionOpusConfig;
+uint32_t PlankHostFeatures;
 
 // Connection stages
 static const char* stageNames[STAGE_MAX] = {
@@ -39,7 +34,7 @@ static const char* stageNames[STAGE_MAX] = {
 
 // Get the name of the current stage based on its number
 const char* LiGetStageName(int stage) {
-    return stageNames[stage];
+    return stage >= 0 && stage < STAGE_MAX ? stageNames[stage] : "unknown";
 }
 
 int LiSetPlankNativeSessionConfiguration(
@@ -109,76 +104,59 @@ uint32_t LiGetPlankNativeServiceFlags(void) {
     return ActiveServiceFlags;
 }
 
-// Stop the connection by undoing the step at the current stage and those before it
+// Advance only after success. A partial startup therefore releases precisely
+// the resources acquired by this session, in reverse order.
+static int startStage(int next, void* videoContext, int videoFlags, void* audioContext, int audioFlags) {
+    switch (next) {
+    case STAGE_PLATFORM_INIT: return initializePlatform();
+    case STAGE_AUDIO_STREAM_INIT:
+        return (ActiveServiceFlags & PLANK_NATIVE_SERVICE_AUDIO) ? initializeAudioStream() : 0;
+    case STAGE_SESSION_NEGOTIATION:
+        // QUIC is already connected. No second DNS lookup or socket probe.
+        SessionOpusConfig = NativeSessionConfiguration.opusConfiguration;
+        SessionOpusConfig.samplesPerFrame = 48 * (int)NativeSessionConfiguration.audioPacketDurationMs;
+        return 0;
+    case STAGE_CONTROL_STREAM_INIT: return initializeControlStream();
+    case STAGE_VIDEO_STREAM_INIT: return initializeVideoStream();
+    case STAGE_INPUT_STREAM_INIT:
+        return (ActiveServiceFlags & PLANK_NATIVE_SERVICE_INPUT) ? initializeInputStream() : 0;
+    case STAGE_CONTROL_STREAM_START: return startControlStream();
+    case STAGE_VIDEO_STREAM_START: return startVideoStream(videoContext, videoFlags);
+    case STAGE_AUDIO_STREAM_START:
+        return (ActiveServiceFlags & PLANK_NATIVE_SERVICE_AUDIO) ? startAudioStream(audioContext, audioFlags) : 0;
+    case STAGE_INPUT_STREAM_START:
+        return (ActiveServiceFlags & PLANK_NATIVE_SERVICE_INPUT) ? startInputStream() : 0;
+    default: return -1;
+    }
+}
+
 void LiStopConnection(void) {
-    // Disable termination callbacks now
-    alreadyTerminated = true;
-
-    // Set the interrupted flag
     LiInterruptConnection();
-
-    if (stage == STAGE_INPUT_STREAM_START) {
-        Limelog("Stopping input stream...");
-        if (ActiveServiceFlags & PLANK_NATIVE_SERVICE_INPUT) stopInputStream();
-        stage--;
-        Limelog("done\n");
+    while (stage != STAGE_NONE) {
+        switch (stage) {
+        case STAGE_INPUT_STREAM_START:
+            if (ActiveServiceFlags & PLANK_NATIVE_SERVICE_INPUT) stopInputStream();
+            break;
+        case STAGE_AUDIO_STREAM_START:
+            if (ActiveServiceFlags & PLANK_NATIVE_SERVICE_AUDIO) stopAudioStream();
+            break;
+        case STAGE_VIDEO_STREAM_START: stopVideoStream(); break;
+        case STAGE_CONTROL_STREAM_START: stopControlStream(); break;
+        case STAGE_INPUT_STREAM_INIT:
+            if (ActiveServiceFlags & PLANK_NATIVE_SERVICE_INPUT) destroyInputStream();
+            break;
+        case STAGE_VIDEO_STREAM_INIT: destroyVideoStream(); break;
+        case STAGE_CONTROL_STREAM_INIT: destroyControlStream(); break;
+        case STAGE_SESSION_NEGOTIATION: break;
+        case STAGE_AUDIO_STREAM_INIT:
+            if (ActiveServiceFlags & PLANK_NATIVE_SERVICE_AUDIO) destroyAudioStream();
+            break;
+        case STAGE_PLATFORM_INIT: cleanupPlatform(); break;
+        default: LC_ASSERT(false); break;
+        }
+        --stage;
     }
-    if (stage == STAGE_AUDIO_STREAM_START) {
-        Limelog("Stopping audio stream...");
-        if (ActiveServiceFlags & PLANK_NATIVE_SERVICE_AUDIO) stopAudioStream();
-        stage--;
-        Limelog("done\n");
-    }
-    if (stage == STAGE_VIDEO_STREAM_START) {
-        Limelog("Stopping video stream...");
-        stopVideoStream();
-        stage--;
-        Limelog("done\n");
-    }
-    if (stage == STAGE_CONTROL_STREAM_START) {
-        Limelog("Stopping control stream...");
-        stopControlStream();
-        stage--;
-        Limelog("done\n");
-    }
-    if (stage == STAGE_INPUT_STREAM_INIT) {
-        Limelog("Cleaning up input stream...");
-        if (ActiveServiceFlags & PLANK_NATIVE_SERVICE_INPUT) destroyInputStream();
-        stage--;
-        Limelog("done\n");
-    }
-    if (stage == STAGE_VIDEO_STREAM_INIT) {
-        Limelog("Cleaning up video stream...");
-        destroyVideoStream();
-        stage--;
-        Limelog("done\n");
-    }
-    if (stage == STAGE_CONTROL_STREAM_INIT) {
-        Limelog("Cleaning up control stream...");
-        destroyControlStream();
-        stage--;
-        Limelog("done\n");
-    }
-    if (stage == STAGE_SESSION_NEGOTIATION) {
-        // Nothing to do
-        stage--;
-    }
-    if (stage == STAGE_AUDIO_STREAM_INIT) {
-        Limelog("Cleaning up audio stream...");
-        if (ActiveServiceFlags & PLANK_NATIVE_SERVICE_AUDIO) destroyAudioStream();
-        stage--;
-        Limelog("done\n");
-    }
-    if (stage == STAGE_PLATFORM_INIT) {
-        Limelog("Cleaning up platform...");
-        cleanupPlatform();
-        stage--;
-        Limelog("done\n");
-    }
-    LC_ASSERT(stage == STAGE_NONE);
     ActiveServiceFlags = 0;
-    
-
 }
 
 // Notify on the producer thread. Owners enqueue recovery/teardown on their
@@ -187,14 +165,15 @@ void LiStopConnection(void) {
 // session or leak into a replacement connection. No detached callback thread.
 static void ClInternalConnectionTerminated(int errorCode)
 {
-    if (!atomic_exchange(&alreadyTerminated, true)) {
+    if (!atomic_exchange(&alreadyTerminated, true) && originalTerminationCallback) {
         originalTerminationCallback(errorCode);
     }
 }
 
 // Starts the connection to the streaming machine
-int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION streamConfig, PCONNECTION_LISTENER_CALLBACKS clCallbacks,
-    PDECODER_RENDERER_CALLBACKS drCallbacks, PAUDIO_RENDERER_CALLBACKS arCallbacks, void* renderContext, int drFlags,
+int LiStartConnection(int serverCodecModeSupport, const STREAM_CONFIGURATION* streamConfig,
+    const CONNECTION_LISTENER_CALLBACKS* clCallbacks, const DECODER_RENDERER_CALLBACKS* drCallbacks,
+    const AUDIO_RENDERER_CALLBACKS* arCallbacks, void* renderContext, int drFlags,
     void* audioContext, int arFlags) {
     int err;
 
@@ -204,54 +183,26 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
     }
     ActiveServiceFlags = NativeSessionConfiguration.serviceFlags;
 
-    if (drCallbacks != NULL && (drCallbacks->capabilities & CAPABILITY_PULL_RENDERER) && drCallbacks->submitDecodeUnit) {
-        Limelog("CAPABILITY_PULL_RENDERER cannot be set with a submitDecodeUnit callback\n");
-        LC_ASSERT(false);
-        err = -1;
-        goto Cleanup;
-    }
-
-    if (drCallbacks != NULL && (drCallbacks->capabilities & CAPABILITY_PULL_RENDERER) && (drCallbacks->capabilities & CAPABILITY_DIRECT_SUBMIT)) {
-        Limelog("CAPABILITY_PULL_RENDERER and CAPABILITY_DIRECT_SUBMIT cannot be set together\n");
-        LC_ASSERT(false);
-        err = -1;
-        goto Cleanup;
-    }
-
-    if (serverInfo->serverCodecModeSupport == 0) {
-        Limelog("serverCodecModeSupport field in SERVER_INFORMATION must be set!\n");
-        LC_ASSERT(false);
-        err = -1;
-        goto Cleanup;
-    }
-
-    // Native PLANK setup is authoritative, not an upstream appversion string.
-
-    // Replace missing callbacks with placeholders
-    fixupMissingCallbacks(&drCallbacks, &arCallbacks, &clCallbacks);
-    memcpy(&VideoCallbacks, drCallbacks, sizeof(VideoCallbacks));
-    memcpy(&AudioCallbacks, arCallbacks, sizeof(AudioCallbacks));
-
-
-
-    // Hook the termination callback so we can avoid issuing a termination callback
-    // after LiStopConnection() is called.
-    //
-    // Initialize ListenerCallbacks before anything that could call Limelog().
-    originalTerminationCallback = clCallbacks->connectionTerminated;
-    memcpy(&ListenerCallbacks, clCallbacks, sizeof(ListenerCallbacks));
+    // Never write defaults into callback tables shared by future connections.
+    ListenerCallbacks = clCallbacks ? *clCallbacks : (CONNECTION_LISTENER_CALLBACKS){0};
+    originalTerminationCallback = ListenerCallbacks.connectionTerminated;
     ListenerCallbacks.connectionTerminated = ClInternalConnectionTerminated;
+    VideoCallbacks = drCallbacks ? *drCallbacks : (DECODER_RENDERER_CALLBACKS){0};
+    AudioCallbacks = arCallbacks ? *arCallbacks : (AUDIO_RENDERER_CALLBACKS){0};
+    if (!serverCodecModeSupport || !streamConfig) {
+        Limelog("Missing negotiated Host codec modes or stream settings\n");
+        err = -1;
+        goto Cleanup;
+    }
 
     NegotiatedVideoFormat = (int)NativeSessionConfiguration.negotiatedVideoFormat;
-    SunshineFeatureFlags = NativeSessionConfiguration.hostFeatureFlags;
-    ReferenceFrameInvalidationSupported =
-        NativeSessionConfiguration.referenceFrameInvalidationSupported != 0;
+    PlankHostFeatures = NativeSessionConfiguration.hostFeatureFlags;
     memcpy(&StreamConfig, streamConfig, sizeof(StreamConfig));
 
     Limelog("Native QUIC session negotiation is complete\n");
 
     alreadyTerminated = false;
-    
+
     // Validate the audio configuration
     if ((ActiveServiceFlags & PLANK_NATIVE_SERVICE_AUDIO) &&
             (MAGIC_BYTE_FROM_AUDIO_CONFIG(StreamConfig.audioConfiguration) != 0xCA ||
@@ -274,130 +225,18 @@ int LiStartConnection(PSERVER_INFORMATION serverInfo, PSTREAM_CONFIGURATION stre
         Limelog("WARNING: Streaming at resolutions above 8K will likely fail! Trying anyway!\n");
     }
 
-    
-    Limelog("Initializing platform...");
-    ListenerCallbacks.stageStarting(STAGE_PLATFORM_INIT);
-    err = initializePlatform();
-    if (err != 0) {
-        Limelog("failed: %d\n", err);
-        ListenerCallbacks.stageFailed(STAGE_PLATFORM_INIT, err);
-        goto Cleanup;
+    for (int next = STAGE_PLATFORM_INIT; next < STAGE_MAX; ++next) {
+        if (ListenerCallbacks.stageStarting) ListenerCallbacks.stageStarting(next);
+        err = startStage(next, renderContext, drFlags, audioContext, arFlags);
+        if (err) {
+            Limelog("Failed during %s: %d\n", LiGetStageName(next), err);
+            if (ListenerCallbacks.stageFailed) ListenerCallbacks.stageFailed(next, err);
+            goto Cleanup;
+        }
+        stage = next;
+        if (ListenerCallbacks.stageComplete) ListenerCallbacks.stageComplete(stage);
     }
-    stage++;
-    LC_ASSERT(stage == STAGE_PLATFORM_INIT);
-    ListenerCallbacks.stageComplete(STAGE_PLATFORM_INIT);
-    Limelog("done\n");
-
-    // The owner has already authenticated and connected the native transport.
-    // Media setup must not perform a second DNS/socket reachability check.
-    Limelog("Initializing audio stream...");
-    ListenerCallbacks.stageStarting(STAGE_AUDIO_STREAM_INIT);
-    err = (ActiveServiceFlags & PLANK_NATIVE_SERVICE_AUDIO) ? initializeAudioStream() : 0;
-    if (err != 0) {
-        Limelog("failed: %d\n", err);
-        ListenerCallbacks.stageFailed(STAGE_AUDIO_STREAM_INIT, err);
-        goto Cleanup;
-    }
-    stage++;
-    LC_ASSERT(stage == STAGE_AUDIO_STREAM_INIT);
-    ListenerCallbacks.stageComplete(STAGE_AUDIO_STREAM_INIT);
-    Limelog("done\n");
-
-    HighQualitySurroundSupported = false;
-    HighQualitySurroundEnabled = false;
-    NormalQualityOpusConfig = NativeSessionConfiguration.opusConfiguration;
-    memset(&HighQualityOpusConfig, 0, sizeof(HighQualityOpusConfig));
-    AudioPacketDuration = (int)NativeSessionConfiguration.audioPacketDurationMs;
-
-    Limelog("Starting session negotiation...");
-    ListenerCallbacks.stageStarting(STAGE_SESSION_NEGOTIATION);
-    stage++;
-    LC_ASSERT(stage == STAGE_SESSION_NEGOTIATION);
-    ListenerCallbacks.stageComplete(STAGE_SESSION_NEGOTIATION);
-    Limelog("done\n");
-
-    Limelog("Initializing control stream...");
-    ListenerCallbacks.stageStarting(STAGE_CONTROL_STREAM_INIT);
-    err = initializeControlStream();
-    if (err != 0) {
-        Limelog("failed: %d\n", err);
-        ListenerCallbacks.stageFailed(STAGE_CONTROL_STREAM_INIT, err);
-        goto Cleanup;
-    }
-    stage++;
-    LC_ASSERT(stage == STAGE_CONTROL_STREAM_INIT);
-    ListenerCallbacks.stageComplete(STAGE_CONTROL_STREAM_INIT);
-    Limelog("done\n");
-
-    Limelog("Initializing video stream...");
-    ListenerCallbacks.stageStarting(STAGE_VIDEO_STREAM_INIT);
-    initializeVideoStream();
-    stage++;
-    LC_ASSERT(stage == STAGE_VIDEO_STREAM_INIT);
-    ListenerCallbacks.stageComplete(STAGE_VIDEO_STREAM_INIT);
-    Limelog("done\n");
-
-    Limelog("Initializing input stream...");
-    ListenerCallbacks.stageStarting(STAGE_INPUT_STREAM_INIT);
-    if (ActiveServiceFlags & PLANK_NATIVE_SERVICE_INPUT) initializeInputStream();
-    stage++;
-    LC_ASSERT(stage == STAGE_INPUT_STREAM_INIT);
-    ListenerCallbacks.stageComplete(STAGE_INPUT_STREAM_INIT);
-    Limelog("done\n");
-
-    Limelog("Starting control stream...");
-    ListenerCallbacks.stageStarting(STAGE_CONTROL_STREAM_START);
-    err = startControlStream();
-    if (err != 0) {
-        Limelog("failed: %d\n", err);
-        ListenerCallbacks.stageFailed(STAGE_CONTROL_STREAM_START, err);
-        goto Cleanup;
-    }
-    stage++;
-    LC_ASSERT(stage == STAGE_CONTROL_STREAM_START);
-    ListenerCallbacks.stageComplete(STAGE_CONTROL_STREAM_START);
-    Limelog("done\n");
-
-    Limelog("Starting video stream...");
-    ListenerCallbacks.stageStarting(STAGE_VIDEO_STREAM_START);
-    err = startVideoStream(renderContext, drFlags);
-    if (err != 0) {
-        Limelog("Video stream start failed: %d\n", err);
-        ListenerCallbacks.stageFailed(STAGE_VIDEO_STREAM_START, err);
-        goto Cleanup;
-    }
-    stage++;
-    LC_ASSERT(stage == STAGE_VIDEO_STREAM_START);
-    ListenerCallbacks.stageComplete(STAGE_VIDEO_STREAM_START);
-    Limelog("done\n");
-
-    Limelog("Starting audio stream...");
-    ListenerCallbacks.stageStarting(STAGE_AUDIO_STREAM_START);
-    err = (ActiveServiceFlags & PLANK_NATIVE_SERVICE_AUDIO) ? startAudioStream(audioContext, arFlags) : 0;
-    if (err != 0) {
-        Limelog("Audio stream start failed: %d\n", err);
-        ListenerCallbacks.stageFailed(STAGE_AUDIO_STREAM_START, err);
-        goto Cleanup;
-    }
-    stage++;
-    LC_ASSERT(stage == STAGE_AUDIO_STREAM_START);
-    ListenerCallbacks.stageComplete(STAGE_AUDIO_STREAM_START);
-    Limelog("done\n");
-
-    Limelog("Starting input stream...");
-    ListenerCallbacks.stageStarting(STAGE_INPUT_STREAM_START);
-    err = (ActiveServiceFlags & PLANK_NATIVE_SERVICE_INPUT) ? startInputStream() : 0;
-    if (err != 0) {
-        Limelog("Input stream start failed: %d\n", err);
-        ListenerCallbacks.stageFailed(STAGE_INPUT_STREAM_START, err);
-        goto Cleanup;
-    }
-    stage++;
-    LC_ASSERT(stage == STAGE_INPUT_STREAM_START);
-    ListenerCallbacks.stageComplete(STAGE_INPUT_STREAM_START);
-    Limelog("done\n");
-    
-    ListenerCallbacks.connectionStarted();
+    if (ListenerCallbacks.connectionStarted) ListenerCallbacks.connectionStarted();
 
 Cleanup:
     NativeSessionConfigurationPending = false;

@@ -204,7 +204,7 @@ cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
     "$build/streaming-core/libstreaming-core.a" \
     -o "$build/tests/native-input-bounds"
 "$build/tests/native-input-bounds"
-for fixture in native-input-wire queue-ownership; do
+for fixture in native-input-wire queue-ownership control-recovery; do
     xcrun clang -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
         -mmacosx-version-min="$MACOSX_DEPLOYMENT_TARGET" \
         -I"$client/streaming-core/src" \

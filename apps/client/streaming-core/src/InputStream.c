@@ -28,9 +28,11 @@ typedef struct _PACKET_HOLDER {
 int initializeInputStream(void) {
     initialized = false;
     inputFailed = false;
-    LbqInitializeLinkedBlockingQueue(&packetQueue, MAX_QUEUED_INPUT_PACKETS);
-    LbqInitializeLinkedBlockingQueue(&packetHolderFreeList, MAX_QUEUED_INPUT_PACKETS);
-    return 0;
+    int err = LbqInitializeLinkedBlockingQueue(&packetQueue, MAX_QUEUED_INPUT_PACKETS);
+    if (err) return err;
+    err = LbqInitializeLinkedBlockingQueue(&packetHolderFreeList, MAX_QUEUED_INPUT_PACKETS);
+    if (err) LbqDestroyLinkedBlockingQueue(&packetQueue);
+    return err;
 }
 
 void destroyInputStream(void) {
@@ -158,7 +160,7 @@ static size_t utf8CodePointLength(const uint8_t* text, size_t remaining) {
 static void inputSendThreadProc(void* context) {
     (void)context;
     uint64_t lastMousePacketTime = 0, lastPenPacketTime = 0;
-    while (!PltIsThreadInterrupted(&inputSendThread)) {
+    for (;;) {
         PPACKET_HOLDER holder;
         if (LbqWaitForQueueElement(&packetQueue, (void**)&holder) != LBQ_SUCCESS) return;
         bool mouse = holder->type == PLANK_TRANSPORT_INPUT_ABSOLUTE_MOUSE;
@@ -269,7 +271,7 @@ int LiSendUtf8TextEvent(const char* text, unsigned int length) {
 
 int LiSendRawHidEvent(const unsigned char* data, unsigned int length) {
     if (!initialized) return -2;
-    if (!(SunshineFeatureFlags & LI_FF_RAW_HID_TABLET) || !nativeInputSender) return -3;
+    if (!(PlankHostFeatures & LI_FF_RAW_HID_TABLET) || !nativeInputSender) return -3;
     if (!data || length < sizeof(PLANK_RAW_HID_WIRE_HEADER) ||
             length > sizeof(PLANK_RAW_HID_WIRE_HEADER) + PLANK_RAW_HID_MAX_PAYLOAD_SIZE) return -4;
     PPACKET_HOLDER holder = allocatePacketHolder(PLANK_TRANSPORT_INPUT_RAW_HID_WACOM, length);
@@ -294,7 +296,7 @@ int LiSendPenEvent(uint8_t eventType, uint8_t toolType, uint8_t penButtons,
                    float contactAreaMajor, float contactAreaMinor,
                    uint16_t rotation, uint8_t tilt) {
     if (!initialized) return -2;
-    if (!(SunshineFeatureFlags & LI_FF_PEN_TOUCH_EVENTS)) return LI_ERR_UNSUPPORTED;
+    if (!(PlankHostFeatures & LI_FF_PEN_TOUCH_EVENTS)) return LI_ERR_UNSUPPORTED;
     PPACKET_HOLDER holder = allocatePacketHolder(PLANK_TRANSPORT_INPUT_PEN, PLANK_TRANSPORT_INPUT_PEN_SIZE);
     if (!holder) return -1;
     plank_transport_input_encode_pen(holder->payload, eventType, toolType, penButtons, tilt,

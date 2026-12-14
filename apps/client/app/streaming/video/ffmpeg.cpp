@@ -83,16 +83,8 @@ int FFmpegVideoDecoder::getDecoderCapabilities()
             qInfo("Encoder configured for %d slices per frame",
                         slices);
             capabilities |= CAPABILITY_SLICES_PER_FRAME(slices);
-
-            // Enable HEVC RFI when using the FFmpeg software decoder
-            capabilities |= CAPABILITY_REFERENCE_FRAME_INVALIDATION_HEVC;
         }
     }
-
-    // We use our own decoder thread with the "pull" model. This cannot
-    // be overridden using the by the user because it is critical to
-    // our operation.
-    capabilities |= CAPABILITY_PULL_RENDERER;
 
     return capabilities;
 }

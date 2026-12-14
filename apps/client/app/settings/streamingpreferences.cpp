@@ -17,7 +17,6 @@
 #define SER_MICROPHONE_AUTOMATIC "microphone-automatic"
 #define SER_MICROPHONE_AUTOMATIC_INPUT "microphone-automatic-host-input"
 #define SER_PLANK_TOOLBAR_PINNED "planktoolbarpinned"
-#define SER_CONNWARNINGS "connwarnings"
 #define SER_QUIC_UDP_PAYLOAD_MTU "plank-quic-udp-payload-mtu"
 #define SER_PLANK_UNREACHABLE_TIMEOUT "plank-unreachable-timeout-seconds"
 #define SER_PLANK_UNREACHABLE_ACTION "plank-unreachable-action"
@@ -85,7 +84,6 @@ void StreamingPreferences::reload()
     cameraDevice = settings.value(SER_CAMERA_DEVICE, QString()).toString();
     microphoneAutomatic = settings.value(SER_MICROPHONE_AUTOMATIC, false).toBool();
     microphoneAutomaticInput = settings.value(SER_MICROPHONE_AUTOMATIC_INPUT, true).toBool();
-    connectionWarnings = settings.value(SER_CONNWARNINGS, true).toBool();
     showPerformanceOverlay = settings.value(SER_SHOWPERFOVERLAY, false).toBool();
     quicUdpPayloadMtu = settings.value(SER_QUIC_UDP_PAYLOAD_MTU, 0).toInt();
     if (quicUdpPayloadMtu != 0 &&
@@ -232,7 +230,6 @@ void StreamingPreferences::save()
     settings.setValue(SER_CAMERA_DEVICE, cameraDevice);
     settings.setValue(SER_MICROPHONE_AUTOMATIC, microphoneAutomatic);
     settings.setValue(SER_MICROPHONE_AUTOMATIC_INPUT, microphoneAutomaticInput);
-    settings.setValue(SER_CONNWARNINGS, connectionWarnings);
     settings.setValue(SER_QUIC_UDP_PAYLOAD_MTU, quicUdpPayloadMtu);
     settings.setValue(SER_PLANK_UNREACHABLE_TIMEOUT,
                       plankUnreachableTimeoutSeconds);

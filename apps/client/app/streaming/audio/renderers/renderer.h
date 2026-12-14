@@ -15,7 +15,6 @@ public:
     // Return false if an unrecoverable error has occurred and the renderer must be reinitialized
     virtual bool submitAudio(int bytesWritten, qint64 sourceTimeUs) = 0;
 
-    virtual int getCapabilities() = 0;
 
     // Return the renderer-managed queue duration, or -1 when unavailable.
     virtual int getQueuedAudioDurationMs() {

@@ -1684,7 +1684,7 @@ cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
   "$build_dir/streaming-core/libstreaming-core.a" \
   -lcrypto -lpthread -lm -o "$build_dir/tests/native-input-backpressure"
 timeout 30 "$build_dir/tests/native-input-backpressure"
-for fixture in native-input-wire queue-ownership; do
+for fixture in native-input-wire queue-ownership control-recovery; do
   cc -std=gnu11 -Wall -Wextra -Werror -Wno-unused-parameter -DNDEBUG \
     -I"$source_dir/streaming-core/src" \
     -I"$plank_transport_dir/include" \

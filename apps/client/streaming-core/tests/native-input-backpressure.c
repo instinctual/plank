@@ -58,7 +58,7 @@ int main(void) {
     CHECK(initializePlatform() == 0);
     ListenerCallbacks.connectionTerminated = terminated;
     ListenerCallbacks.logMessage = logMessage;
-    SunshineFeatureFlags = LI_FF_RAW_HID_TABLET;
+    PlankHostFeatures = LI_FF_RAW_HID_TABLET;
     LiSetPlankNativeInputSender(sender, NULL);
     CHECK(initializeInputStream() == 0 && startInputStream() == 0);
     atomic_store(&busy, true);

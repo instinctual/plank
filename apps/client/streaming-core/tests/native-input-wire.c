@@ -34,7 +34,7 @@ static void sendPen(uint8_t event, uint8_t buttons, float position) {
 }
 int main(void) {
     CHECK(initializePlatform() == 0);
-    SunshineFeatureFlags = LI_FF_PEN_TOUCH_EVENTS | LI_FF_RAW_HID_TABLET;
+    PlankHostFeatures = LI_FF_PEN_TOUCH_EVENTS | LI_FF_RAW_HID_TABLET;
     LiSetPlankNativeInputSender(sendNative, NULL);
     CHECK(initializeInputStream() == 0 && startInputStream() == 0);
     CHECK(LiSendMousePositionEvent(123, 456, 1920, 1080) == 0); waitFor(1);

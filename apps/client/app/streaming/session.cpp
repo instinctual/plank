@@ -69,12 +69,10 @@ CONNECTION_LISTENER_CALLBACKS Session::k_ConnCallbacks = {
     nullptr,
     Session::clConnectionTerminated,
     Session::clLogMessage,
-    Session::clConnectionStatusUpdate,
     Session::clRawHidControl,
     Session::clVideoBitrateApplied,
     Session::clCursorChunk,
     Session::clCursorPosition,
-    nullptr, // Native transport publishes the paired FEC counters directly.
 };
 
 Session* Session::s_ActiveSession;
@@ -205,17 +203,6 @@ void Session::clLogMessage(const char* format, ...)
     const auto message = QString::vasprintf(format, ap);
     va_end(ap);
     qInfo().noquote() << message;
-}
-
-void Session::clConnectionStatusUpdate(int connectionStatus)
-{
-    if (s_ActiveSession->m_Lifecycle.recovering() || !s_ActiveSession->m_Preferences->connectionWarnings) return;
-    if (connectionStatus == CONN_STATUS_POOR) {
-        s_ActiveSession->setPlankReconnectStatus(s_ActiveSession->m_StreamConfig.bitrate > 5000 ?
-            "Slow connection to PC\nReduce your bitrate" : "Poor connection to PC", true);
-    } else if (connectionStatus == CONN_STATUS_OKAY) {
-        s_ActiveSession->setPlankReconnectStatus("", false);
-    }
 }
 
 void Session::clRawHidControl(const unsigned char* data, unsigned int length)
@@ -387,14 +374,6 @@ int Session::drSetup(int videoFormat, int width, int height, int frameRate, void
     return 0;
 }
 
-int Session::drSubmitDecodeUnit(PDECODE_UNIT du)
-{
-    // Reconnect/teardown owns the decoder while this lock is unavailable.
-    std::unique_lock<std::mutex> lock(s_ActiveSession->m_DecoderLock, std::try_to_lock);
-    if (!lock || !s_ActiveSession->m_VideoDecoder) return DR_OK;
-    return s_ActiveSession->m_VideoDecoder->submitDecodeUnit(du);
-}
-
 Session::DecoderAvailability
 Session::getDecoderAvailability(int videoFormat, int width, int height, int frameRate,
                                 bool enableIdentityGbr)
@@ -447,14 +426,6 @@ bool Session::populateDecoderProperties()
     }
 
     m_VideoCallbacks.capabilities = decoder->getDecoderCapabilities();
-    if (m_VideoCallbacks.capabilities & CAPABILITY_PULL_RENDERER) {
-        // It is an error to pass a push callback when in pull mode
-        m_VideoCallbacks.submitDecodeUnit = nullptr;
-    }
-    else {
-        m_VideoCallbacks.submitDecodeUnit = drSubmitDecodeUnit;
-    }
-
     if (m_PlankCaptureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT) {
         // This profile has an exact, negotiated color contract. An environment
         // override must not reinterpret its YCbCr samples as full-range or RGB.
@@ -753,13 +724,11 @@ bool Session::negotiatePlankTransportSession(quint16 sessionPort, QString& error
                 m_StreamConfig.audioConfiguration);
     const bool highQualityAudio =
             m_StreamConfig.bitrate >= 15000 &&
-            (m_AudioCallbacks.capabilities & CAPABILITY_SLOW_OPUS_DECODER) == 0 &&
             (audioChannels <= 2 ||
              !NvComputer::isVpnReachability(
                  m_Computer->getActiveAddressReachability()));
-    const int packetDurationMs =
-            (m_AudioCallbacks.capabilities & CAPABILITY_SLOW_OPUS_DECODER) != 0 ?
-                10 : 5;
+    // Both desktop backends request 5 ms and honor the negotiated duration.
+    constexpr int packetDurationMs = 5;
 
     QJsonObject request {
         {QStringLiteral("video"), QJsonObject {
@@ -1120,8 +1089,8 @@ void Session::stopPlankTransportMediaReceivers()
 void Session::plankTransportVideoReceiveLoop()
 {
     ClientFrameFlowTrace frameFlow("receive");
-    constexpr size_t InitialFrameCapacity = 1024 * 1024;
-    constexpr size_t MaximumFrameCapacity = 64 * 1024 * 1024;
+    constexpr size_t InitialFrameCapacity = PLANK_VIDEO_RECEIVE_CAPACITY;
+    constexpr size_t MaximumFrameCapacity = PLANK_VIDEO_BUFFER_LIMIT;
     using VideoBuffer = std::unique_ptr<PLANK_VIDEO_BUFFER, decltype(&LiReleaseVideoBuffer)>;
     size_t capacity = InitialFrameCapacity;
     VideoBuffer frame(LiAllocateVideoBuffer(int(capacity)), LiReleaseVideoBuffer);
@@ -1209,8 +1178,10 @@ void Session::plankTransportVideoReceiveLoop()
                     frame.get(), static_cast<int>(frameSize),
                     static_cast<uint32_t>(info.frame_number), flags,
                     info.pts, info.host_processing_latency);
-        // The assembler/decoder retain this frame. Never overwrite their bytes.
-        capacity = std::max(InitialFrameCapacity, frameSize);
+        // Reuse only idle slots. One oversized keyframe must not determine
+        // the size of every subsequent receive allocation.
+        frame.reset();
+        capacity = InitialFrameCapacity;
         frame.reset(LiAllocateVideoBuffer(int(capacity)));
         if (submitResult < 0) {
             qWarning() << "Native KyProto video frame submission failed:"
@@ -1601,7 +1572,6 @@ bool Session::initialize(IFFmpegRendererFactory* presenter)
     m_AudioCallbacks.init = arInit;
     m_AudioCallbacks.cleanup = arCleanup;
     m_AudioCallbacks.decodeAndPlaySample = arDecodeAndPlaySample;
-    m_AudioCallbacks.capabilities = getAudioRendererCapabilities(m_StreamConfig.audioConfiguration);
 
     qInfo("Audio channel count: %d",
                 CHANNEL_COUNT_FROM_AUDIO_CONFIGURATION(m_StreamConfig.audioConfiguration));
@@ -2400,23 +2370,7 @@ bool Session::startConnectionAsync(bool reconnecting,
         return false;
     }
 
-    QByteArray hostnameStr = m_Computer->activeAddress.address().toLatin1();
-    QByteArray siAppVersion = m_Computer->appVersion.toLatin1();
-
-    SERVER_INFORMATION hostInfo;
-    LiInitializeServerInformation(&hostInfo);
-    hostInfo.address = hostnameStr.data();
-    hostInfo.serverInfoAppVersion = siAppVersion.data();
-    hostInfo.serverCodecModeSupport = m_Computer->serverCodecModeSupport;
-
-    // streaming-core fills missing callbacks in the caller-owned table.
-    // Restore the pull/push decoder contract before every reuse of this
-    // Session for a PLANK desktop handoff.
-    m_VideoCallbacks.submitDecodeUnit =
-            (m_VideoCallbacks.capabilities & CAPABILITY_PULL_RENDERER) ?
-                nullptr : drSubmitDecodeUnit;
-
-    int err = LiStartConnection(&hostInfo, &m_StreamConfig, &k_ConnCallbacks,
+    int err = LiStartConnection(m_Computer->serverCodecModeSupport, &m_StreamConfig, &k_ConnCallbacks,
                                 &m_VideoCallbacks, &m_AudioCallbacks,
                                 NULL, 0, NULL, 0);
     if (err != 0) {
