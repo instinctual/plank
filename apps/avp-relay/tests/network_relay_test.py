@@ -189,7 +189,7 @@ class NetworkTests(unittest.TestCase):
             (self.path / 'carrier').write_text('0')
             self.assertFalse(direct_usb_peer(sock, self.path))
 
-    def test_first_usb_input_setup_requires_cable_then_explicit_grant(self):
+    def test_first_usb_input_setup_requires_cable_and_verified_headset(self):
         token, key = 'e'*64, 'a'*64
         self.core.usb.scan = lambda: {token: ('keyboard', 'Test Keyboard', '1-2', '', '')}
         sock, client, connected = self.connect()
@@ -206,19 +206,25 @@ class NetworkTests(unittest.TestCase):
             status = self.request(sock, client)
             self.assertTrue(status['headsetAuthorized'] and status['canManage'])
             self.assertNotIn('canSetUpUSBInput', status)
-        self.assertEqual(self.core.usb.grants, {})
-        def command(action):
-            return self.request(sock, client, 'usb-input', id=1, action=action, kind='keyboard',
-                                device=token, clientIdentity=key)
-        self.assertTrue(command('allow')['devices'][0]['approved'])
+        self.assertEqual(self.core.usb.clients, set())
+        def sync(client_key):
+            return self.request(sock, client, 'usb-input', id=1, action='sync', kind='',
+                                device='', clientIdentity=client_key)
+        self.assertTrue(sync(key)['devices'][0]['approved'])
         sock.close()
         self.pump()
         sock, client, connected = self.connect(private=bytes(range(2, 34)))
         self.assertTrue(connected)
+        other = 'b'*64
+        self.assertFalse(sync(other)['ok'])
+        self.assertEqual(self.core.usb.clients, {key})
         with patch('avp_relay.network.direct_usb_peer', return_value=True):
             self.assertFalse(self.request(sock, client, 'setup-usb-input')['ok'])
-            self.assertFalse(command('forget')['ok'])
-            self.assertEqual(self.core.usb.grants, {'keyboard': [token, key]})
+            status = self.request(sock, client)
+            self.assertTrue(status['canManageUSBInput'] and not status['canManage'])
+            self.assertTrue(sync(other)['ok'])
+            self.assertEqual(self.core.usb.clients, {key, other})
+        self.assertFalse(sync('d'*64)['ok'])
 
     def test_direct_usb_wire_and_drawing_grant_do_not_claim_management(self):
         from avp_relay import drawing_enrollment
@@ -232,6 +238,7 @@ class NetworkTests(unittest.TestCase):
         self.assertFalse(self.core.native.has_clients)
         self.core.capture.discover = MagicMock()
         self.core.capture.usb_status = MagicMock(return_value=[dict(active=True)])
+        self.core.usb.scan = lambda: {}
         route = dict(address='127.0.0.1', port=28990)
         self.core.read_drawing_handoff = lambda: dict(state='ready',
             descriptor=dict(routes=[route], drawingIdentity=key.hex()))
@@ -260,6 +267,11 @@ class NetworkTests(unittest.TestCase):
                 action='prepare', requestID='11'*16, clientIdentity='22'*32, drawingIdentity='33'*32))
             self.assertFalse(self.core.capture.lease.held)
             self.assertFalse(self.core.native.has_clients)
+            self.assertEqual(self.core.usb.clients, {'22'*32})
+            # A wired headset may also start with just a USB keyboard.
+            self.core.capture.usb_status.return_value = []
+            self.core.usb.scan = lambda: {'f'*64: ('keyboard','Test','1-1','','')}
+            self.assertTrue(self.core.prepare_usb_drawing(request, '127.0.0.1'))
 
     def test_authorized_noise_management_and_input(self):
         self.approve()

@@ -43,6 +43,7 @@ public struct TabletSetupStatus: Decodable, Equatable, Sendable {
     public let drawingAccessVersion: Int?
     public let headsetAuthorized: Bool?
     public let canSetUpUSBInput: Bool?
+    public let canManageUSBInput: Bool?
     public let relayKey: String?
     public let tcpPort: UInt16?
     public let networkAddresses: [String]?
@@ -57,7 +58,7 @@ public struct TabletSetupStatus: Decodable, Equatable, Sendable {
         case version, id, ok, hostname, phase, message, canManage, initialSetup, attached
         case captureActive, captureBusy, selected, secondsRemaining, tablets, candidates
         case usbTablets, bluetoothAvailable, enrollmentVersion, drawingAccessVersion, headsetAuthorized, relayKey
-        case tcpPort, networkAddresses, canSetUpUSBInput
+        case tcpPort, networkAddresses, canSetUpUSBInput, canManageUSBInput
     }
 
     public static func decode(_ data: Data, request: Int) throws -> Self {

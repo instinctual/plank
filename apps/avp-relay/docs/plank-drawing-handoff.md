@@ -41,7 +41,7 @@ The **Devices** tab shows how the Wacom connects to the Linux relay.
 The **PLANK** tab shows available drawing connections. During a session the
 Vision **Pen** menu shows which connection actually authenticated.
 
-Keyboard and mouse approval is separate from drawing access. Follow
+Keyboard and mouse pairing is separate from drawing-only access. Follow
 [the USB device steps](../README.md#usb-keyboard-and-mouse) on the
 administrator headset. Relay Setup can stay closed while Vision switches
 between workstations.

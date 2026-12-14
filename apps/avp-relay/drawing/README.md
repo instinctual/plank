@@ -26,8 +26,8 @@ the authenticated, ordered stream carries the following messages.
 | INPUT (15) | 10 | Kind and value followed by four 16-bit words. Kind 0 reports the present USB mask. Kind 2 reports key up or down and a keyboard-page HID usage. Kind 4 reports left, middle and right button bits, signed X and Y motion and vertical and horizontal wheel units (120 per detent). Unused words are zero. |
 
 The management service checks the drawing service’s Unix credentials
-and the Noise client key against each device approval. It opens only
-selected USB keyboard and mouse interfaces for that route or an explicit
+and the Noise client key against the paired headset identities. It opens
+only the USB interfaces requested by the current route or an explicit
 five-second local activity test. Unplug, lost synchronization, revocation
 or loss of the local link clears the device state. The drawing service
 never receives input from the activity test. No typed text or key history

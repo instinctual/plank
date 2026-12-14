@@ -104,20 +104,26 @@ class RelayCore:
             raise ProtocolError('Tablet in use.')
         self.capture.discover(active=False)
         devices = self.capture.usb_status()
-        if len(devices) != 1 or not devices[0]['active']:
-            raise ProtocolError('Direct drawing requires one active USB tablet.')
+        if not (len(devices) == 1 and devices[0]['active']) and not self.usb.scan():
+            raise ProtocolError('Connect a USB input device to the relay.')
         handoff = self.read_drawing_handoff()
-        return drawing_enrollment.prepare_usb(request, address, handoff)
+        response = drawing_enrollment.prepare_usb(request, address, handoff)
+        self.usb.remember_headset(request[17:].hex())
+        return response
 
     def request(self, data, peer, authenticated=False, enrolling=False, *, drawing_only=False):
         command = json.loads(data)
         # Only the encrypted request callback supplies a role. Discovery is
         # read-only even while a different connection is authorized.
         can_draw = (authenticated or drawing_only) and self.owner is not None and peer == self.owner
+        # Drawing-only registrations on a shared network do not establish
+        # ownership of a physical keyboard. A verified USB cable does.
+        usb_manager = can_draw and not enrolling and (authenticated and not drawing_only or
+            getattr(self, 'direct_usb', None) and self.direct_usb())
         if isinstance(command, dict) and command.get('op') == 'usb-input':
             reply = dict(version=1, id=1, ok=False)
             try:
-                if not authenticated or not can_draw or drawing_only or enrolling or len(data) > 1024:
+                if not usb_manager or len(data) > 1024:
                     raise ValueError('Use the original authorized Setup app to manage USB devices.')
                 result = self.usb.request(json.loads(data, object_pairs_hook=drawing_enrollment.unique))
                 reply.update(result, ok=True)
@@ -200,6 +206,8 @@ class RelayCore:
                 response['canSetUpUSBInput'] = True
             if command.get('op') == 'status' and can_draw:
                 if drawing_only:
+                    if usb_manager:
+                        response['canManageUSBInput'] = True
                     # Older Setup builds use headsetAuthorized to decide whether
                     # to offer Vision registration. canManage gates configuration.
                     response.update(headsetAuthorized=True, canManage=False)
@@ -215,6 +223,9 @@ class RelayCore:
                     if type(command.get('drawingHandoffVersion')) is int and command['drawingHandoffVersion'] == 2
                     else self.read_drawing_handoff())
         encoded = json.dumps(response, separators=(',', ':'), ensure_ascii=False).encode()
+        if len(encoded) > 4096 and 'canManageUSBInput' in response:
+            del response['canManageUSBInput']
+            encoded = json.dumps(response, separators=(',', ':'), ensure_ascii=False).encode()
         if len(encoded) > 4096 and isinstance(response.get('drawingHandoff'), dict) and \
                 response['drawingHandoff'].get('state') == 'ready':
             # Report the bound rather than truncating a descriptor, and shed the

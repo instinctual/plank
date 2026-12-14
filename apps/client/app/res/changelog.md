@@ -1,3 +1,11 @@
+## 1.7.11 — USB input
+
+### Client
+
+- Connect a USB keyboard or mouse to your paired AVP relay without approving each device or USB port.
+- Choose devices per bookmark in Vision. The toolbar shows which devices are ready, disconnected or off in the bookmark.
+- Headset Mouse Speed affects only a mouse connected directly to Vision Pro. A USB relay mouse uses its original movement.
+
 ## 1.7.10 — Relay devices
 
 ### Client

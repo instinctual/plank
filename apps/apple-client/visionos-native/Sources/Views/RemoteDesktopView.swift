@@ -89,7 +89,6 @@ struct RemoteDesktopView: View {
             if shown { mouseReleaseGeneration &+= 1 }
             else { requestKeyboardFocus() }
         }
-        .onChange(of: mouseSensitivity) { _, _ in client.refreshRelayCanvas() }
         .onChange(of: audioVolume) { _, _ in applyAudioVolume() }
         .onChange(of: audioMuted) { _, _ in applyAudioVolume() }
         .onChange(of: scenePhase) { _, phase in handleScenePhase(phase) }

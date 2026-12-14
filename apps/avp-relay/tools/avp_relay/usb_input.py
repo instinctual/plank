@@ -119,11 +119,11 @@ def open_device(entry, token, scan):
 
 
 class USBDevices:
-    """Management owns permissions. Drawing must prove the approved client key."""
+    """The authenticated Vision client owns the route, independent of USB ports."""
     def __init__(self, directory, scan=inventory):
         self.path = Path(directory) / 'usb-devices.json'
         self.scan = scan
-        self.grants = {}
+        self.clients = set()
         self.running = threading.Event()
         self.thread = None
         self.lock = threading.Lock()
@@ -131,13 +131,39 @@ class USBDevices:
         self.detected = None
         self.busy = set()
         try:
-            grants = json.loads(self.path.read_bytes())
-            if isinstance(grants, dict):
-                self.grants = {k: v for k, v in grants.items() if k in KINDS and
-                               isinstance(v, list) and len(v) == 2 and
-                               all(isinstance(x, str) and re.fullmatch('[a-f0-9]{64}', x) for x in v)}
+            data = json.loads(self.path.read_bytes())
+            if isinstance(data, dict):
+                # 1.7.10 recorded [device, Vision public key] for each input.
+                # Keep the headset identities when the hub or device changes.
+                clients = data.get('clients', [v[1] for k, v in data.items()
+                    if k in KINDS and isinstance(v, list) and len(v) == 2 and self.valid_id(v[0])])
+                if isinstance(clients, list):
+                    self.clients = {key for key in clients if self.valid_id(key)}
         except (OSError, ValueError):
             pass
+
+    @staticmethod
+    def valid_id(value):
+        return isinstance(value, str) and re.fullmatch('[a-f0-9]{64}', value) and int(value, 16) != 0
+
+    def remember_headset(self, client):
+        # Called only from the authenticated administrator or an isolated
+        # cable setup. The drawing service must still verify the private key.
+        if not self.valid_id(client):
+            raise ValueError('Open PLANK Vision on this headset first.')
+        with self.lock:
+            if client in self.clients:
+                return
+            if len(self.clients) >= 16:
+                raise ValueError('Headset registration limit reached.')
+            updated = self.clients | {client}
+            save(self.path, {'clients': sorted(updated)})
+            self.clients = updated
+
+    @staticmethod
+    def connected(devices, kind):
+        choices = [token for token, entry in devices.items() if entry[0] == kind]
+        return choices[0] if len(choices) == 1 else None
 
     def request(self, cmd):
         if (set(cmd) != {'version', 'id', 'op', 'action', 'kind', 'device', 'clientIdentity'} or
@@ -146,43 +172,25 @@ class USBDevices:
                 not all(isinstance(cmd[k], str) for k in ('action', 'kind', 'device', 'clientIdentity'))):
             raise ValueError('Invalid USB device request.')
         action, kind, selected, client = (cmd[k] for k in ('action', 'kind', 'device', 'clientIdentity'))
-        if action == 'list' and (kind or selected):
-            raise ValueError('Invalid device list request.')
-        if client and not re.fullmatch('[a-f0-9]{64}', client):
+        if client and not self.valid_id(client):
             raise ValueError('Invalid headset identity.')
         devices = self.scan()
+        if action in ('list', 'sync') and not kind and not selected:
+            if action == 'sync':
+                self.remember_headset(client)
+        elif action == 'test' and kind in KINDS and selected == self.connected(devices, kind):
+            with self.lock:
+                if self.busy:
+                    raise ValueError('Pause desktop input before testing.')
+                self.detected = None
+                self.test = (kind, selected, time.monotonic() + 5)
+        else:
+            raise ValueError('Refresh the connected USB devices.')
         with self.lock:
-            if action != 'list':
-                if kind not in KINDS:
-                    raise ValueError('Select a keyboard or mouse.')
-                if action == 'forget':
-                    self.grants.pop(kind, None)
-                    self.detected = None
-                    self.test = None
-                elif action in ('allow', 'test') and selected in devices and devices[selected][0] == kind:
-                    if action == 'allow':
-                        if not client or not int(client, 16):
-                            raise ValueError('Open PLANK Vision on this headset first.')
-                        self.test = None
-                        self.detected = None
-                        self.grants[kind] = [selected, client]
-                    else:
-                        if self.busy or self.grants.get(kind) != [selected, client]:
-                            raise ValueError('Allow this device and pause desktop input before testing.')
-                        self.detected = None
-                        self.test = (kind, selected, time.monotonic() + 5)
-                else:
-                    raise ValueError('Reconnect the selected USB device.')
-                if action != 'test':
-                    try:
-                        save(self.path, self.grants)
-                    except OSError:
-                        self.grants.clear()
-                        raise
             rows = [dict(id=token, kind=k, name=n, port=port,
-                         approved=self.grants.get(k) == [token, client], active=k in self.busy and
-                         self.grants.get(k) == [token, client]) for token,(k,n,port,_,_) in devices.items()]
-            return dict(devices=rows[:8], configured=list(self.grants), tested=self.detected,
+                         approved=client in self.clients, active=k in self.busy and client in self.clients)
+                    for token, (k,n,port,_,_) in devices.items()]
+            return dict(devices=rows[:8], tested=self.detected,
                         testing=self.test[0] if self.test else None)
 
     def start(self):
@@ -233,23 +241,22 @@ class USBDevices:
                     if self.test and self.test[2] <= now:
                         self.test = None
                     test = self.test
-                    desired = {k: token for k,(token,owner) in self.grants.items()
-                               if owner == client and mask & KINDS[k]}
+                    requested = {k for k, bit in KINDS.items() if mask & bit} if client in self.clients else set()
                 if test and not channel:
-                    desired[test[0]] = test[1]
-                if channel and test and not desired:
-                    # An inactive desktop must not compete with Setup's test.
+                    requested = {test[0]}
+                if channel and test and not requested:
                     return
                 if not channel and not test:
                     return
                 for k in list(opened):
-                    if opened[k][1] != desired.get(k):
+                    if k not in requested or (not channel and opened[k][1] != test[1]):
                         drop(k)
-                if now >= next_scan and len(desired) > len(opened):
+                if now >= next_scan and requested.difference(opened):
                     next_scan = now + 0.5
                     devices = self.scan()
-                    for k,token in desired.items():
-                        if k not in opened and token in devices and devices[token][0] == k:
+                    for k in requested.difference(opened):
+                        token = self.connected(devices, k) if channel else test[1]
+                        if token in devices and devices[token][0] == k:
                             try:
                                 fd = open_device(devices[token], token, self.scan)
                             except OSError:
@@ -283,7 +290,7 @@ class USBDevices:
                     if not packets:
                         continue
                     with self.lock:
-                        if channel and self.grants.get(k) == [token, client]:
+                        if channel and client in self.clients:
                             for packet in packets:
                                 channel.sendall(packet)
                         elif not channel and test == self.test:

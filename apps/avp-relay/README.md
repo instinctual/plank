@@ -52,28 +52,28 @@ input to Vision over Bluetooth. See the [connection and recovery guide](docs/pla
 
 ## USB keyboard and mouse
 
-Use version 1.7.10 or later on the Linux relay and in both headset apps.
-Connect a keyboard and mouse to the relay’s USB host port. A powered hub
-lets you keep a USB Wacom connected too.
+Use version 1.7.11 or later on the Linux relay and both headset apps.
+Plug one USB keyboard and one USB mouse into the relay. A powered hub
+lets you keep the Wacom connected too. Moving the hub or replacing the
+mouse keeps your settings.
 
-1. Open PLANK Vision once. In **PLANK AVP Relay**, select your relay from
-   the headset that originally set it up. For the first setup without a
-   Wacom, connect the headset directly to the relay’s USB device port,
-   unplug Ethernet and choose **Set Up USB Keyboard or Mouse**.
-2. In **Devices**, expand **USB Keyboard** or **USB Mouse**, choose the
-   device and confirm **Allow on This Headset**. **Test** shows only
-   whether it detected activity. It does not display or save what you type.
-3. Check the **PLANK** tab. Once the relay is selected in Vision, close
-   Setup. In the Vision bookmark, enable each device under **Connection →
-   Relay Devices**. The keyboard and mouse can work without a Wacom.
-4. Connect. To change workstations, tap the other desktop or choose
-   **Control** above it. Check device status in the **Pen** menu.
+1. Open Vision once. In **PLANK AVP Relay**, select your relay on the
+   headset that set it up. You can also connect the headset directly
+   to the relay’s USB device port with Ethernet unplugged. For first
+   setup without a Wacom, choose **Set Up Relay** if prompted.
+2. **Devices** lists the connected keyboard and mouse. **Test** is
+   optional and reports only whether it detected activity. It does not
+   show or store what you type. Setup can stay closed after registration.
+3. In **Vision → Edit Bookmark → Connection**, enable **USB Keyboard**
+   and **USB Mouse** as needed. Both start off. Save and reconnect.
+4. To change workstations, select the other desktop. Open the pen icon
+   to check each device. **Off in bookmark** means the device is disabled
+   for this workstation. **Ready** means Vision has the device.
 
-One keyboard and one mouse can be approved at a time. These approvals
-are tied to the headset and USB port. Moving to a different hub or port
-can require approval again. Use **Refresh** after plugging in a device.
-Use **Stop Sharing** to revoke approval, including when it is unplugged.
-A headset registered only for drawing cannot access these devices.
+Pairing for drawing alone over a shared network does not grant access
+to the keyboard or mouse. Use the original Setup app or connect the
+headset directly by USB to establish the input pairing. Dev and TestFlight
+use separate app identities.
 
 ## Development
 

@@ -24,7 +24,7 @@ The app has four tabs.
 - **Select Relay** finds a nearby relay over Bluetooth or the network.
 - **Devices** manages the Wacom, USB keyboard and USB mouse. Each has
   its own section. **Test Tablet** is optional. For keyboards and mice
-  follow [the USB device approval steps](../README.md#usb-keyboard-and-mouse).
+  follow [the USB connection steps](../README.md#usb-keyboard-and-mouse).
   Expand **Tests and Diagnostics** for **Test Relay Connection** and **Check Drawing Access**.
 - **Network** manages USB networking and Wi-Fi after headset authorization.
 - **PLANK** shows the saved Vision registration, drawing preference and
@@ -226,8 +226,9 @@ use a restricted Noise session. Tablet verification promotes only the
 initiating headset key to persistent ownership. An unclaimed relay with
 a USB keyboard or mouse can instead use **Set Up USB Keyboard or Mouse**
 over the isolated headset cable. Setup verifies ownership on the next
-encrypted status check. Neither path grants keyboard or mouse access
-until you approve a device. Readings open a fresh authenticated
+encrypted status check. A keyboard or mouse on the paired relay is
+available to bookmarks that enable it, even after moving ports.
+Readings open a fresh authenticated
 connection. Initial identity pinning uses trust on first use. Existing
 pins are never silently replaced.
 Additional headsets can test the selected tablet and register Vision. Only the

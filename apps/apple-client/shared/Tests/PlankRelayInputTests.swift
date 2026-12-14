@@ -17,6 +17,11 @@ struct PlankRelayInputTests {
         let copy = try JSONDecoder().decode(HostBookmark.self, from: JSONEncoder().encode(saved))
         precondition(copy.usbInputMask == 6 && !copy.useWacomRelay)
 
+        let status = PlankUSBInputStatus.connected(present: 2)
+        precondition(status.hasDevice && status.label(2, enabled: 6) == "Ready")
+        precondition(status.label(4, enabled: 6) == "Not connected")
+        precondition(status.label(2, enabled: 0) == "Off in bookmark")
+        precondition(!PlankUSBInputStatus.paused.hasDevice)
         var route = PlankRelayRoute()
         precondition(route.select(8) == nil)
         let a = route.select(7)!
@@ -32,6 +37,11 @@ struct PlankRelayInputTests {
         precondition(route.acknowledge(a) && !route.acknowledged)
         precondition(route.acknowledge(again))
 
+        // Shared application preferences must never change the relay's gain.
+        let settings = UserDefaults.standard
+        let previous = settings.object(forKey: PlankMouseSensitivity.storageKey)
+        defer { settings.set(previous, forKey: PlankMouseSensitivity.storageKey) }
+        settings.set(0.25, forKey: PlankMouseSensitivity.storageKey)
         let first = PlankInputQueue(), second = PlankInputQueue()
         second.setDesktopInput(false)
         var input = PlankRelayInput()

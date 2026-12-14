@@ -63,7 +63,7 @@ private final class PlankRelayHub: @unchecked Sendable {
                 guard let target = self.owner else { return }
                 guard let result else {
                     target.reportState("Check the selected relay and its connection in Settings.")
-                    target.reportUSB("Relay unavailable")
+                    target.reportUSB(.unavailable)
                     target.reportLink(.failed)
                     self.retry(request)
                     return
@@ -78,11 +78,11 @@ private final class PlankRelayHub: @unchecked Sendable {
                         self.owner?.ready = false
                         self.owner?.reportLink(.closed(wasReady: wasReady))
                         self.owner?.reportState("Relay disconnected. Reconnecting…")
-                        self.owner?.reportUSB(reason == .sessionReplaced
-                            ? "Update the Linux relay for keyboard and mouse." : "Relay disconnected")
+                        self.owner?.reportUSB(reason == .sessionReplaced ? .needsUpdate : .unavailable)
                         if reason != .sessionReplaced || self.owner?.wantsTablet == true { self.retry(request) }
                     }
                 ) else {
+                    target.reportUSB(.unavailable)
                     target.reportLink(.failed)
                     self.retry(request)
                     return
@@ -150,7 +150,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
     let preflight: PlankWacomPreflight
     let reportState: @Sendable (String) -> Void
     let reportLink: @Sendable (PlankRelayLinkEvent) -> Void
-    let reportUSB: @Sendable (String) -> Void
+    let reportUSB: @Sendable (PlankUSBInputStatus) -> Void
     let usbMask: UInt8
     fileprivate var closing: PlankRelayLiveLink?
     fileprivate var started = false
@@ -164,7 +164,7 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
     var devices: UInt8 { usbMask | (wantsTablet ? 1 : 0) }
 
     init(inputQueue: PlankInputQueue, preflight: PlankWacomPreflight, usbMask: UInt8,
-         reportUSB: @escaping @Sendable (String) -> Void,
+         reportUSB: @escaping @Sendable (PlankUSBInputStatus) -> Void,
          reportLink: @escaping @Sendable (PlankRelayLinkEvent) -> Void,
          reportState: @escaping @Sendable (String) -> Void) {
         self.inputQueue = inputQueue
@@ -218,13 +218,12 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         await link?.waitForClose()
     }
 
-    func updateCanvas(width: Int, height: Int, sensitivity: Double) {
+    func updateCanvas(width: Int, height: Int) {
         guard usbMask & 4 != 0 else { return }
         hub.queue.async { [self] in
             if usb.width != width || usb.height != height { usb.penMoved() }
             usb.width = width
             usb.height = height
-            usb.sensitivity = sensitivity
         }
     }
 
@@ -244,19 +243,12 @@ final class PlankRelaySessionBridge: @unchecked Sendable {
         ready = true
         hub.connected(self)
         guard usbMask != 0 else { return }
-        guard routed else {
-            reportUSB("Update the Linux relay for keyboard and mouse.")
-            return
-        }
-        var labels: [String] = []
-        if usbMask & 2 != 0 { labels.append(usb.present & 2 != 0 ? "Keyboard connected" : "Keyboard unavailable") }
-        if usbMask & 4 != 0 { labels.append(usb.present & 4 != 0 ? "Mouse connected" : "Mouse unavailable") }
-        reportUSB(labels.joined(separator: " · "))
+        reportUSB(routed ? .connected(present: usb.present) : .needsUpdate)
     }
 
     func releaseDevices() {
         usb.reset(emit: inputQueue.appendUSB)
-        if usbMask != 0 { reportUSB("USB devices paused") }
+        if usbMask != 0 { reportUSB(.paused) }
     }
 
     func acceptGeneration(_ generation: UInt16) -> Bool {

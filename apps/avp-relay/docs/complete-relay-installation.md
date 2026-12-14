@@ -38,9 +38,8 @@ manages its own forwarding rules on supported boards.
 
 ## Check input across two Vision desktops
 
-Approval for a keyboard or mouse is separate from Wacom drawing access.
-The management service holds the selections in its private state directory.
-It supplies approved events over a local socket to the authenticated drawing
+Keyboard and mouse access belongs to the paired headset. Device selection
+belongs to the Vision bookmark. The management service supplies events over a local socket to the authenticated drawing
 service. The same installer and ports serve all three device types.
 
 1. Use a powered hub with a Wacom, USB keyboard and mouse. Follow
@@ -52,7 +51,7 @@ service. The same installer and ports serve all three device types.
 3. Hold Shift and a mouse button while switching. Check the old desktop for
    releases and the new one for an unintended click. Repeat during pen
    contact. Check tip pressure, both wheel directions and ordinary typing.
-4. Unplug and reconnect each device. Test **Stop Sharing**, backgrounding,
+4. Move the keyboard and mouse to different USB ports. Test bookmark opt-out, backgrounding,
    an interrupted stream, a relay restart and closing the selected desktop.
    No other desktop should take over without a deliberate selection.
 5. Repeat over the direct headset cable, LAN and Bluetooth. On an unclaimed

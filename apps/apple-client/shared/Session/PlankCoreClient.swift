@@ -196,13 +196,7 @@ final class PlankCoreClient: ObservableObject {
     @Published private(set) var tabletConnectionCheck: PlankTabletAvailability?
     private var tabletCheckTask: Task<Void, Never>?
     private var skipRelayForDesktop = false
-    @Published private(set) var usbInputStatus = ""
-    func refreshRelayCanvas() {
-        guard let size = frameDimensions else { return }
-        let speed = UserDefaults.standard.object(forKey: PlankMouseSensitivity.storageKey) as? Double ?? 1.0
-        tabletBridge?.updateCanvas(width: size.width, height: size.height, sensitivity: speed)
-    }
-
+    @Published private(set) var usbInputStatus: PlankUSBInputStatus = .paused
     @Published private(set) var checkingTabletAgain = false
     @Published private(set) var tabletRelayStatus = "Choose a Tablet Relay in Settings."
     @Published private(set) var tabletPreflightSummary = "No active Wacom preflight."
@@ -555,11 +549,13 @@ final class PlankCoreClient: ObservableObject {
             // while a paired Wacom sleeps. Reconnects do not repeat this gate.
             // A second desktop reuses this app's authenticated drawing link.
             // Its own lease would otherwise look like a busy external client.
-            if !skipRelayForDesktop && !PlankRelaySessionBridge.hasOpenLink {
+            if (!skipRelayForDesktop || host.usbInputMask != 0) && !PlankRelaySessionBridge.hasOpenLink {
                 let check = Task { [weak self] in
                     if PlankTabletStatusProbe.selectedRelay() == nil {
                         await PlankRelayHandoffInbox.shared.connectFirstUSB()
                     }
+                    // A keyboard-only session never waits for Wacom readiness.
+                    guard self?.skipRelayForDesktop == false else { return }
                     await PlankTabletAvailability.wait(
                         selected: PlankTabletStatusProbe.selectedRelay, check: PlankTabletStatusProbe.check
                     ) { status in
@@ -778,7 +774,7 @@ final class PlankCoreClient: ObservableObject {
         )
         let startRelay = tabletInputPolicy.waitsForTablet
         let usbMask = connectedHost.usbInputMask
-        usbInputStatus = usbMask == 0 ? "" : "Waiting for relay devices…"
+        usbInputStatus = usbMask == 0 ? .paused : .connecting
 
         let sessionTabletBridge = PlankRelaySessionBridge(
             inputQueue: inputQueue, preflight: preflight, usbMask: usbMask,
@@ -939,7 +935,7 @@ final class PlankCoreClient: ObservableObject {
                         if changed {
                             self.frameDimensions = dimensions
 #if PLANK_TABLET_RELAY
-                            self.refreshRelayCanvas()
+                            sessionTabletBridge.updateCanvas(width: dimensions.width, height: dimensions.height)
 #endif
                         }
                         self.videoSurfaces.frame(newest)
@@ -1403,7 +1399,7 @@ final class PlankCoreClient: ObservableObject {
         stoppingTabletBridge = closingTabletBridge
         tabletBridge = nil
         tabletSceneActive = false
-        usbInputStatus = ""
+        usbInputStatus = .paused
         tabletRelayStatus = "Tablet link idle; start a desktop session to connect."
         applyRelayLink(.sessionEnded)
         tabletPreflightSummary = "No active Wacom preflight."

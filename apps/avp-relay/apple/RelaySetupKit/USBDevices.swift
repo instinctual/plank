@@ -14,14 +14,18 @@ public struct RelayUSBStatus: Decodable, Sendable {
     let version: Int, id: Int, ok: Bool
     let error: String?
     public let devices: [RelayUSBDevice]?
-    public let configured: [String]?
     public let testing: String?
     public let tested: String?
 }
 
 extension SetupCoordinator {
-    public func usbDevices(_ action: String = "list", kind: String = "", device: String = "") {
-        guard canAdminister, let address = state.address, let id = state.beginCheck() else { return }
+    public var canUseUSBInput: Bool {
+        state.hasTrust && tabletStatus?.headsetAuthorized == true &&
+            (canAdminister || tabletStatus?.canManageUSBInput == true)
+    }
+
+    public func usbDevices(_ action: String = "sync", kind: String = "", device: String = "") {
+        guard canUseUSBInput, let address = state.address, let id = state.beginCheck() else { return }
         let identity = DrawingRegistrationReceipt.clientIdentity ?? ""
         usbMessage = ""
         task = Task { [weak self] in
@@ -31,7 +35,7 @@ extension SetupCoordinator {
                 if self.state.operation == id {
                     self.state.cancel()
                     self.task = nil
-                    if action == "allow" { self.offerVisionRegistration() }
+                    if action == "sync" { self.offerVisionRegistration() }
                 }
             }
             do {
@@ -46,7 +50,8 @@ extension SetupCoordinator {
                         let version = 1, id = 1, op = "usb-input"
                         let action: String, kind: String, device: String, clientIdentity: String
                     }
-                    let request = Request(action: pass == 0 ? action : "list", kind: pass == 0 ? kind : "",
+                    let update = pass == 0 && (action != "sync" || !identity.isEmpty)
+                    let request = Request(action: update ? action : "list", kind: pass == 0 ? kind : "",
                                           device: pass == 0 ? device : "", clientIdentity: identity)
                     let replies = try await self.client.managementRequests(address: address,
                         privateKey: privateKey, relayKey: relayKey, payloads: [try JSONEncoder().encode(request)])
@@ -56,7 +61,7 @@ extension SetupCoordinator {
                     guard reply.version == 1, reply.id == 1, reply.ok,
                           let devices = reply.devices, devices.count <= 8,
                           Set(devices.map(\.id)).count == devices.count else {
-                        throw RelaySetupError.rejected(reply.error ?? "Update the Linux relay to manage USB input.")
+                        throw RelaySetupError.rejected(reply.error ?? "Update the Linux relay to use automatic USB input.")
                     }
                     self.usbStatus = reply
                     if action != "test" { break }

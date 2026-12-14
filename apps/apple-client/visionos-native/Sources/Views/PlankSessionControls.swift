@@ -22,7 +22,7 @@ struct PlankSessionControls: View {
     private var reading: PlankToolbarReadings { metrics.readings }
     private var relayConnected: Bool {
 #if PLANK_TABLET_RELAY
-        if client.tabletReady { return true }
+        if client.tabletReady || client.usbInputStatus.hasDevice { return true }
 #endif
 #if PLANK_PENCIL_RELAY_RECEIVER
         return client.pencilRelay.connected
@@ -136,7 +136,7 @@ struct PlankSessionControls: View {
             .buttonStyle(.automatic)
             .lineLimit(nil)
             .padding(24)
-            .frame(width: item == .video ? 470 : (item == .performance ? 430 : 388))
+            .frame(width: (item == .video || item == .pen) ? 470 : (item == .performance ? 430 : 388))
             .background(SessionControlWindowMarker(owner: controlWindows))
         }
     }
@@ -252,10 +252,8 @@ struct PlankSessionControls: View {
 
     @ViewBuilder private var tablet: some View {
 #if PLANK_TABLET_RELAY
-        if !client.usbInputStatus.isEmpty {
-            Text(client.usbInputStatus).font(.callout)
-            Divider()
-        }
+        LabeledContent("USB keyboard", value: client.usbInputStatus.label(2, enabled: host.usbInputMask))
+        LabeledContent("USB mouse", value: client.usbInputStatus.label(4, enabled: host.usbInputMask))
         LabeledContent("Wacom tablet", value: client.tabletStatusTitle)
         if let transport = client.tabletRelayTransport {
             LabeledContent("Connection", value: transport)
@@ -274,14 +272,14 @@ struct PlankSessionControls: View {
 
     @ViewBuilder private var session: some View {
         VStack(spacing: 8) {
-            LabeledContent("Mouse speed", value: "\(Int((PlankMouseSensitivity.normalized(mouseSensitivity) * 100).rounded()))%")
+            LabeledContent("Headset mouse speed", value: "\(Int((PlankMouseSensitivity.normalized(mouseSensitivity) * 100).rounded()))%")
                 .monospacedDigit()
             Slider(value: Binding(
                 get: { PlankMouseSensitivity.normalized(mouseSensitivity) },
                 set: { mouseSensitivity = PlankMouseSensitivity.normalized($0) }
             ), in: PlankMouseSensitivity.minimum...PlankMouseSensitivity.maximum, step: 0.05)
             .tint(.cyan)
-            .accessibilityLabel("Desktop mouse speed")
+            .accessibilityLabel("Headset mouse speed")
         }
         Button(action: moveOrResize) {
             Label("Move or Resize Window", systemImage: "arrow.up.left.and.arrow.down.right")

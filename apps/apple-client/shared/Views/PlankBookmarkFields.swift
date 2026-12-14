@@ -47,7 +47,7 @@ struct PlankBookmarkFields: View {
         Toggle("USB Mouse", isOn: $draft.host.useRelayMouse)
             .accessibilityIdentifier("plank.bookmark.useRelayMouse")
         if draft.host.usbInputMask != 0 {
-            Text("Allow the device in AVP Relay → Devices. Input goes to the active desktop only.")
+            Text("Connected USB devices control the selected desktop. Relay Setup can stay closed.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
 #endif

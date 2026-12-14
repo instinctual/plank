@@ -53,12 +53,12 @@ to resume control. Two bookmarks for the same address and port share a
 ### USB keyboard and mouse
 
 Use [Relay Setup → Devices](../../avp-relay/README.md#usb-keyboard-and-mouse)
-to allow a keyboard or mouse for this headset. For each bookmark open
+to check the connected keyboard or mouse. For each bookmark open
 **Connection → Relay Devices** and turn on the devices you want. Both
 USB options start off. They are independent of **Use Wacom tablet**.
 The relay keyboard controls the remote desktop, including its OS login
 screen. Use visionOS input for PLANK sign-in and local apps. Check the
-**Pen** menu for USB availability. Setup can stay closed during use.
+pen icon to see **Devices** and check each device’s status. Setup can stay closed during use.
 
 ## Workstation bookmarks
 
@@ -183,7 +183,7 @@ window, including when you move it. A pinned bar leaves desktop input active.
 | Video | Shows the active capture source, encoder, profile, color, decoder, desktop dimensions and PLANK QUIC MTU. |
 | Encoder Target | Changes the live bitrate from 10 to 150 Mbps when supported. The bookmark retains its starting target. |
 | Speaker | Adjusts volume or mutes workstation audio in the headset. |
-| Pen | Shows Wacom, USB keyboard and mouse status, and iPad image sharing. |
+| Pen | Opens Devices with Wacom, USB keyboard and mouse status, and iPad image sharing. |
 | Sliders | Adjusts mouse speed, shows window controls or opens the bookmark browser. |
 
 Choose **FPS → Open in Window** to keep Performance beside the session.
@@ -200,12 +200,13 @@ the QUIC round trip. A dash means no measurement is available.
 
 ### Mouse speed
 
-Open the sliders button on the session toolbar. **Mouse speed** defaults
+Open the sliders button on the session toolbar. **Headset mouse speed** defaults
 to 100% and ranges from 25% to 150%. Vision remembers one value across
 bookmarks. After closing the controls, move the mouse over the active
-desktop. The setting scales raw and relay mouse movement for both Linux and Mac
-Hosts. It leaves Wacom pen movement, scrolling and the Host’s mouse
-preferences unchanged. If visionOS supplies only pointer positions,
+desktop. The setting scales raw movement from a mouse connected to the
+headset for both Linux and Mac Hosts. A USB mouse on the relay uses one
+desktop pixel per movement count. Wacom pen movement, scroll and Host
+mouse preferences are unchanged. If visionOS supplies only pointer positions,
 the slider has no effect.
 
 ## Session window

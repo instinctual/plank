@@ -9,7 +9,7 @@ struct PlankSessionToolbar: Equatable, Sendable {
         case video = "Video details"
         case target = "Encoder Target"
         case audio = "Audio"
-        case pen = "Tablet"
+        case pen = "Devices"
         case controls = "Session controls"
     }
 

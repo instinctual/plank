@@ -22,8 +22,8 @@ class InputTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.usb = USBDevices(self.temp.name, lambda: {TOKEN: ('keyboard', 'Keyboard', '1-1', '', '')})
-        self.cmd = dict(version=1, id=1, op='usb-input', action='allow', kind='keyboard',
-                        device=TOKEN, clientIdentity=PEER)
+        self.cmd = dict(version=1, id=1, op='usb-input', action='sync', kind='',
+                        device='', clientIdentity=PEER)
 
     def test_approval(self):
         core = RelayCore.__new__(RelayCore)
@@ -33,15 +33,57 @@ class InputTests(unittest.TestCase):
                                               ('setup', False, False, False), ('setup', True, True, False)]:
             self.assertFalse(json.loads(core.request(json.dumps(self.cmd), owner, auth, enrolling,
                                                     drawing_only=draw))['ok'])
-        self.assertEqual(self.usb.grants, {})
+        self.assertEqual(self.usb.clients, set())
         data = json.dumps(self.cmd).encode()
         self.assertTrue(json.loads(core.request(data, 'setup', True))['ok'])
-        self.assertEqual(USBDevices(self.temp.name).grants, {'keyboard': [TOKEN, PEER]})
+        self.assertEqual(USBDevices(self.temp.name).clients, {PEER})
         self.assertFalse(json.loads(core.request(data[:-1]+b',"id":2}', 'setup', True))['ok'])
         with self.assertRaises(ValueError):
             self.usb.request(dict(self.cmd, kind='mouse'))
-        self.usb.request(dict(self.cmd, action='forget'))
-        self.assertEqual(USBDevices(self.temp.name).grants, {})
+        with self.assertRaises(ValueError):
+            self.usb.request(dict(self.cmd, clientIdentity='0'*64))
+
+    def test_old_port_selection_keeps_only_its_headset(self):
+        self.usb.path.write_text(json.dumps({'keyboard': ['e'*64, PEER], 'mouse': ['bad', 'd'*64]}))
+        upgraded = USBDevices(self.temp.name)
+        self.assertEqual(upgraded.clients, {PEER})
+        self.assertEqual(upgraded.connected(self.usb.scan(), 'keyboard'), TOKEN)
+        self.assertIsNone(upgraded.connected({}, 'keyboard'))
+        multiple = dict(self.usb.scan())
+        multiple['e'*64] = ('keyboard', 'Second', '1-2', '', '')
+        self.assertIsNone(upgraded.connected(multiple, 'keyboard'))
+
+    def test_hotplug_does_not_require_setup_or_a_fixed_usb_port(self):
+        self.usb.request(self.cmd)
+        self.usb.running.set()
+        inventory = {}
+        self.usb.scan = lambda: inventory.copy()
+        with patch('avp_relay.usb_input.open_device') as acquire:
+            left, right = socket.socketpair(type=socket.SOCK_SEQPACKET)
+            with left, right:
+                worker = threading.Thread(target=self.usb._serve, args=(left,2,PEER), daemon=True)
+                right.settimeout(3)
+                worker.start()
+                try:
+                    self.assertEqual(right.recv(10), bytes(10))
+                    for port, token in [('1-1', TOKEN), ('1-2', 'e'*64)]:
+                        reader, writer = os.pipe()
+                        acquire.return_value = reader
+                        inventory[token] = ('keyboard','Test',port,'','')
+                        try:
+                            self.assertEqual(right.recv(10), PACKET.pack(0,2,0,0,0,0))
+                            os.write(writer, EVENT.pack(0,0,1,42,1))
+                            self.assertEqual(right.recv(10), PACKET.pack(2,1,225,0,0,0))
+                        finally:
+                            inventory.clear()
+                            os.close(writer)
+                        self.assertEqual(right.recv(10), bytes(10))
+                finally:
+                    right.shutdown(socket.SHUT_RDWR)
+                    worker.join(2)
+                    self.usb.close()
+                self.assertEqual(acquire.call_count, 2)
+                self.assertFalse(self.usb.busy)
 
     def test_button_motion_scroll_and_keys(self):
         mouse = Reports('mouse')

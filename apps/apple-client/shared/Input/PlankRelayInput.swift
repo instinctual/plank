@@ -28,13 +28,34 @@ struct PlankRelayRoute {
     }
 }
 
+/// Keep the bookmark choice distinct from what the Linux relay reports.
+enum PlankUSBInputStatus: Equatable, Sendable {
+    case connecting, paused, unavailable, needsUpdate
+    case connected(present: UInt8)
+
+    func label(_ device: UInt8, enabled: UInt8) -> String {
+        guard enabled & device != 0 else { return "Off in bookmark" }
+        switch self {
+        case .connecting: return "Connecting…"
+        case .paused: return "Paused"
+        case .unavailable: return "Relay unavailable"
+        case .needsUpdate: return "Update relay"
+        case let .connected(mask): return mask & device != 0 ? "Ready" : "Not connected"
+        }
+    }
+
+    var hasDevice: Bool {
+        if case let .connected(mask) = self { return mask != 0 }
+        return false
+    }
+}
+
 /// Physical input is decoded only inside the authenticated, active route.
 /// The transport already has keyboard, absolute mouse and wheel messages.
 struct PlankRelayInput {
     var width = 0
     var height = 0
     var cursor: CGPoint?
-    var sensitivity = 1.0
     private var position = PlankCapturedMousePosition()
     private var buttons = PlankMouseButtons()
     private var keys: [UInt16: UInt16] = [:]
@@ -98,7 +119,9 @@ struct PlankRelayInput {
             position.anchor(cursor, in: bounds)
         }
         if signed(2) != 0 || signed(4) != 0 {
-            if let p = position.move(x: Double(signed(2)), y: -Double(signed(4)), in: bounds, sensitivity: sensitivity) {
+            // USB relative counts map directly to desktop pixels. The
+            // headset's GCMouse slider scales a different input source.
+            if let p = position.move(x: Double(signed(2)), y: -Double(signed(4)), in: bounds) {
                 emit(.pointer(x: UInt16(p.x.rounded()), y: UInt16(p.y.rounded()),
                               maximumX: UInt16(width-1), maximumY: UInt16(height-1)))
             }

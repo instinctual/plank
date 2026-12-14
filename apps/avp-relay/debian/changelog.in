@@ -1,9 +1,16 @@
 plank-avp-relay (@VERSION@) experimental; urgency=medium
 
+  * Use connected USB keyboards and mice automatically for the paired
+    headset. Keep device choices in the Vision bookmark.
+
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  @DATE@
+
+plank-avp-relay (1.7.10) experimental; urgency=medium
+
   * Forward approved USB keyboards and mice to the active desktop alongside
     a Wacom. Keep the existing tablet connection available to older clients.
 
- -- PLANK contributors <625982+alatteri@users.noreply.github.com>  @DATE@
+ -- PLANK contributors <625982+alatteri@users.noreply.github.com>  Sun, 13 Dec 2026 21:06:43 -0800
 
 plank-avp-relay (1.7.9) experimental; urgency=medium
 
