@@ -4,7 +4,7 @@ The [native build and delivery guide](../../../docs/development/build/apple-nati
 covers unsigned GitHub builds and TestFlight delivery from PLANK main.
 
 Use the PLANK AVP Relay app on Apple Vision Pro to configure a
-[Linux Wacom relay](../README.md). PLANK Vision handles the remote desktop.
+[Linux relay](../README.md). PLANK Vision handles the remote desktop.
 You can close Setup after registration. The Mac build is a UI preview.
 
 On first launch, Setup requests Bluetooth access automatically, then starts
@@ -22,7 +22,9 @@ saved relays are not listed. There are no Local or Simulation tabs.
 The app has four tabs.
 
 - **Select Relay** finds a nearby relay over Bluetooth or the network.
-- **Tablet** pairs and manages tablets. **Test Tablet** is optional.
+- **Devices** manages the Wacom, USB keyboard and USB mouse. Each has
+  its own section. **Test Tablet** is optional. For keyboards and mice
+  follow [the USB device approval steps](../README.md#usb-keyboard-and-mouse).
   Expand **Tests and Diagnostics** for **Test Relay Connection** and **Check Drawing Access**.
 - **Network** manages USB networking and Wi-Fi after headset authorization.
 - **PLANK** shows the saved Vision registration, drawing preference and
@@ -33,10 +35,10 @@ The app has four tabs.
 Unknown Wi-Fi status is never rendered as an off switch, and an unknown USB
 mode is not presented as a selected configuration.
 
-Leaving Tablet automatically stops an active or
+Leaving Devices automatically stops an active or
 connecting tablet test. The destination waits for its connection to close
 before relay selection or network refresh becomes available. The same path handles
-**Stop Testing**, including a test still connecting. Returning to Tablet does
+**Stop Testing**, including a test still connecting. Returning to Devices does
 not restart testing. Relay selection and saved authorization are retained.
 Use the Select Relay tab to change relays; there is no duplicate footer button.
 Network mode is an editable Bridge/Router selector with Apply changes. Its
@@ -115,8 +117,8 @@ and saved-tablet actions are unavailable while the adapter is absent, without
 resetting the relay identity, network connection or saved Bluetooth bonds.
 Unplugging clears the current readings; replugging restores USB capture and
 removing USB allows the saved Bluetooth tablet to resume when available.
-Use Manage Tablets or Check tablet status to refresh after plugging a tablet
-into an idle main Tablet page. During testing, input hotplug is automatic.
+After connecting a tablet, choose Manage Tablets or Check tablet status
+in Devices. Test Tablet detects new connections automatically.
 
 On a host also running the raw PLANK tablet relay, discovery and tablet status
 remain available while PLANK owns input. Setup reports capture as busy and
@@ -217,13 +219,17 @@ disables testing until a tablet is paired or selected again.
 One Done button closes management, including canceling an in-progress setup.
 Progress is shown only while opening, scanning, changing or closing setup;
 idle monitoring does not show a spinner. Connection Diagnostics stays on the
-main Tablet page.
+Devices tab.
 
-The read-only setup endpoint supplies the public relay identity. Mutations use
-a restricted Noise session; tablet verification promotes only its initiating
-headset key to persistent ownership. Readings open a fresh authenticated
-connection. Initial identity pinning is trust on first use, not out-of-band
-verification of a nearby relay. Existing pins are never silently replaced.
+The read-only setup endpoint supplies the public relay identity. Changes
+use a restricted Noise session. Tablet verification promotes only the
+initiating headset key to persistent ownership. An unclaimed relay with
+a USB keyboard or mouse can instead use **Set Up USB Keyboard or Mouse**
+over the isolated headset cable. Setup verifies ownership on the next
+encrypted status check. Neither path grants keyboard or mouse access
+until you approve a device. Readings open a fresh authenticated
+connection. Initial identity pinning uses trust on first use. Existing
+pins are never silently replaced.
 Additional headsets can test the selected tablet and register Vision. Only the
 original setup identity can administer the relay. See
 [headless setup and recovery](../docs/bluetooth-tablet-pairing.md).
@@ -333,7 +339,7 @@ not evidence about gaze/pinch, headset behavior or Bluetooth hardware.
 
 ## Direct headset testing
 
-Under **Tablet → Tests and Diagnostics**, set **Test connection** to
+Under **Devices → Tests and Diagnostics**, set **Test connection** to
 Automatic or Bluetooth only. It applies to tablet test
 preflight/readings/retries, Test Relay Connection and Check Headset Authorization.
 Bluetooth-only fails if the selected relay has no Bluetooth route; it never

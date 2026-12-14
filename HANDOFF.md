@@ -1,6 +1,6 @@
 # PLANK handoff
 
-All PLANK applications share **1.7.9** from [packaging/VERSION](packaging/VERSION).
+On `dev-relay-input`, all PLANK applications share **1.7.10** from [packaging/VERSION](packaging/VERSION).
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
 
@@ -12,6 +12,7 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 
 | Channel | Verified state on December 13, 2026 |
 | --- | --- |
+| Feature branch | [1.7.10 relay input and Vision sessions](#relay-devices-and-vision-sessions) · unsigned checks passed, device testing pending |
 | Mainline packages | [1.7.9](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
 | Internal TestFlight | [1.7.9](#internal-testflight-179) · Vision 127.1 and Relay Setup 85.2 |
@@ -26,6 +27,46 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm both releases even though their GitHub release pages are missing.
 For the next release, follow the [changelog and download checks](docs/development/build/release-build-runbook.md#release-recording)
 before publishing. The 1.7.8 downloads and signed checksums are unchanged.
+
+### Relay devices and Vision sessions
+
+Candidate source [`bb74667e060fa60fcf32cf6c09d2518db9ce6c7d`](https://github.com/instinctual/plank/commit/bb74667e060fa60fcf32cf6c09d2518db9ce6c7d)
+on `dev-relay-input` uses the [same external revisions as 1.7.9](#shared-build-catalog).
+All six push workflows passed. The [native builds](https://github.com/instinctual/plank/actions/runs/49214858523)
+verified Vision, iPad and the native Mac pilot, including 37 focus checks
+and the keyboard, mouse, unplug and stale route tests. The
+[Setup builds](https://github.com/instinctual/plank/actions/runs/49214858587)
+covered the device, simulator and Mac preview. Both
+[Linux relay packages](https://github.com/instinctual/plank/actions/runs/49214858476)
+passed installation, upgrade and removal checks.
+
+The candidate catalog is `artifacts/packages/candidates/1.7.10-dev-relay-input/`.
+Run `sha256sum -c SHA256SUMS` there and in
+`artifacts/qualification/1.7.10-dev-relay-input/` for package and receipt checks.
+The unsigned Vision, iPad and Setup archives remain in Actions. Each archive,
+executable and package was checked against its build receipt.
+
+| Product | Build or architecture | SHA-256 |
+| --- | --- | --- |
+| Vision | 131.1 | `b0ad12bf384a674c7caf9a66da7816161f07da72dd2d01f6a05cb668383d58fc` |
+| Relay Setup | 88.1 | `a41a4c2871d5982cb09d3dcd9307b3d9d333b8bdb19cec7cef8d369e089316e2` |
+| Linux relay, Debian 13 | arm64 | `3116971ec31327c61016ca035f4fbb1c841f2b8532c95fa32bbea067d0f04008` |
+| Linux relay, Ubuntu 26.04 | amd64 | `3e533db2a0c472473dd3d802b371d3da08e77f8d914c108a87b2782ece53b691` |
+| Native Mac pilot | 131.1 | `3895061876f73b0441e618c6f3d4013334f80f67d53fc4a57c0cda81698d69c9` |
+| iPad pilot | 131.1 | `45883cef5392d8dd6bf0e03a2eed87a5f4806d39d93d208a27f2fb4545411f6c` |
+
+[Vision](apps/apple-client/visionos-native/README.md#work-with-two-desktops)
+opens separate desktops for different workstations. Only the selected
+desktop receives input and plays audio. The Apple clients share the
+relay codec and input handling. The headset owns the multi-window UI
+and per-bookmark USB switches because it shares its approval identity
+with Setup. Existing Wacom preferences are preserved. Neither workstation
+Host requires a new protocol.
+
+**Next check** · Follow the [two-desktop hardware test](apps/avp-relay/docs/complete-relay-installation.md#check-input-across-two-vision-desktops).
+The [relay handoff](apps/avp-relay/HANDOFF.md#relay-input-candidate-1710)
+records the isolated results. No hardware installation, TestFlight delivery
+or release has been made for this branch.
 
 ### PLANK 1.7.9 on main
 

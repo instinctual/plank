@@ -17,8 +17,8 @@ The managed `plank-avp-relay.deb` builds and installs both executables:
 
 | Service | Account | Purpose |
 | --- | --- | --- |
-| `plank-avp-relay` | root, existing restricted capabilities | Setup management, preview and the opaque L2CAP drawing bridge |
-| `plank-tablet-relay` | plank-relay | Authenticated raw HID drawing, reverse Host control, shared capture lease and public status |
+| `plank-avp-relay` | root, existing restricted capabilities | Setup management, tablet preview, approved USB keyboard and mouse input, and the L2CAP bridge |
+| `plank-tablet-relay` | plank-relay | Authenticated drawing and input routing, reverse Host control, shared capture lease and public status |
 
 The raw executable is package-owned at `/usr/libexec/plank-tablet-relay`.
 The package creates its service account, installs scoped Wacom USB/Bluetooth
@@ -36,14 +36,38 @@ own local socket and does not depend on this network bind. The drawing service
 does not change firewall rules. The [USB appliance helper](linux-ble-package.md#usb-ethernet-appliance-040)
 manages its own forwarding rules on supported boards.
 
+## Check input across two Vision desktops
+
+Approval for a keyboard or mouse is separate from Wacom drawing access.
+The management service holds the selections in its private state directory.
+It supplies approved events over a local socket to the authenticated drawing
+service. The same installer and ports serve all three device types.
+
+1. Use a powered hub with a Wacom, USB keyboard and mouse. Follow
+   [the headset setup steps](../README.md#usb-keyboard-and-mouse), verify
+   the activity tests and close Setup. Use only synthetic test input.
+2. Open different Linux and Mac workstations on the same headset. Confirm
+   that both videos update and that only the selected desktop plays audio.
+   Try distinct bookmark device selections and a bookmark with all three off.
+3. Hold Shift and a mouse button while switching. Check the old desktop for
+   releases and the new one for an unintended click. Repeat during pen
+   contact. Check tip pressure, both wheel directions and ordinary typing.
+4. Unplug and reconnect each device. Test **Stop Sharing**, backgrounding,
+   an interrupted stream, a relay restart and closing the selected desktop.
+   No other desktop should take over without a deliberate selection.
+5. Repeat over the direct headset cable, LAN and Bluetooth. On an unclaimed
+   test relay, check first setup with only a USB keyboard or mouse over the
+   isolated cable. A drawing-only headset must have no keyboard or mouse
+   access.
+
 ## Check a USB tablet with the headset on Wi-Fi
 
 On a fresh headset, leave Setup closed, connect only the headset and one Wacom
 to the two USB ports, enable **Use Wacom tablet** and connect. Verify automatic
 registration, hover, pressure and tip clicks. Reconnect after a cold boot. On
 a configured relay, verify Dev and TestFlight each work without losing the
-other registration. Try a second session while drawing and check that the first
-session keeps control.
+other registration. Try another headset while drawing and check that it
+cannot take the first headset’s active tablet lease.
 
 For the saved relay and transport switching checks, use the following steps.
 

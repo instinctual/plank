@@ -1,5 +1,34 @@
 # AVP relay handoff
 
+## Relay input candidate 1.7.10
+
+The [build record](../../HANDOFF.md#relay-devices-and-vision-sessions)
+has the exact source, Actions runs, package catalog and checksums.
+[Setup → Devices](README.md#usb-keyboard-and-mouse) approves one USB
+keyboard and one USB mouse separately for the headset. Only the
+administrator can change these approvals. A drawing-only registration
+does not authorize either device. The direct cable can commission an
+unowned relay without a tablet. Both new bookmark options default off.
+
+The [drawing protocol](drawing/README.md#active-desktop-routing) uses a
+new encrypted selection and acknowledgement on the existing link. A
+switch releases old input, discards old reports and starts a fresh Wacom
+generation. A temporary tablet capture lease can delay Wacom attachment
+while the other devices remain usable.
+
+**Isolated verification** · All 35 management and 27 drawing tests passed.
+The drawing suite also passed with address and undefined-behavior
+sanitizers. A separate Linux test used synthetic evdev pipes and the
+production local broker, drawing session and Noise codec in an isolated
+network namespace. The TCP and Bluetooth stream modes each passed 100
+route changes and 1,600 synthetic input records. The test did not use a
+physical tablet, keyboard, mouse, headset or Bluetooth radio.
+
+**Pending** · Use the [device test plan](docs/complete-relay-installation.md#check-input-across-two-vision-desktops)
+with separate Linux and Mac Hosts. Verify hardware decode, active audio,
+selection, held input, end-of-session cleanup, unplug, reconnect and
+approval revocation. TestFlight remains at 1.7.9.
+
 ## Internal TestFlight 1.7.9
 
 [Vision 127.1](https://github.com/instinctual/plank/actions/runs/49202510569)
