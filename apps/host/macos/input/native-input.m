@@ -25,10 +25,13 @@
     }
     return self;
 }
+- (uint32_t)transportState {
+    return plank_transport_native_endpoint_state(_endpoint);
+}
 // Check the endpoint only after the lease, permissions and topology. A real
 // denial must never be reclassified by a later, unrelated transport failure.
 - (BOOL)transportReady {
-    uint32_t state = plank_transport_native_endpoint_state(_endpoint);
+    uint32_t state = [self transportState];
     _transportFailed = state == PLANK_TRANSPORT_STATE_FAILED;
     return state == PLANK_TRANSPORT_STATE_READY;
 }

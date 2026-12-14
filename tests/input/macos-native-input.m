@@ -23,13 +23,19 @@ static PlankTransportConfig config(uint32_t mode, NSString *token) {
     value.initial_video_bitrate_kbps = 10000;
     return value;
 }
-// Force a real peer disconnect at a chosen point in the receive/delivery path.
-static void dropPeer(PlankTransportNativeEndpoint *client, PlankTransportNativeEndpoint *server) {
-    CHECK(plank_transport_native_endpoint_stop(client) == PLANK_TRANSPORT_OK);
-    for (unsigned i = 0; i < 300 && plank_transport_native_endpoint_state(server) == PLANK_TRANSPORT_STATE_READY; ++i)
-        usleep(10000);
-    CHECK(plank_transport_native_endpoint_state(server) == PLANK_TRANSPORT_STATE_FAILED);
+// Real QUIC delivery up to the check. Inject failure at one specific read
+// instead of depending on a peer close arriving while input is being posted.
+@interface PLANKMacNativeInput (StateBoundary)
+- (uint32_t)transportState;
+@end
+@interface TestInput : PLANKMacNativeInput
+@property unsigned failAt, reads;
+@end
+@implementation TestInput
+- (uint32_t)transportState {
+    return ++_reads == _failAt ? PLANK_TRANSPORT_STATE_FAILED : [super transportState];
 }
+@end
 int main(int argc, const char **argv) {
     if (argc != 4) return 2; // fixture cert/key/fingerprint, no real account
     alarm(60);
@@ -65,15 +71,13 @@ int main(int argc, const char **argv) {
             events.keyRepeatTiming = ^PLANKMacKeyRepeatTiming { return (PLANKMacKeyRepeatTiming){0.25, 0.05}; };
             __block unsigned delivered = 0, activity = 0, validityCalls = 0;
             __block BOOL topology = YES, permission = YES;
-            PLANKMacNativeInput *input = [[PLANKMacNativeInput alloc] initWithEndpoint:server
+            TestInput *input = [[TestInput alloc] initWithEndpoint:server
                 sessions:sessions lease:lease events:events validity:^BOOL {
                     ++validityCalls;
                     // Simulate ownership loss between event construction and
                     // the last bounded delivery check, without a racing thread.
                     if (scenario == 6 && validityCalls == 2) { [sessions revokeAll]; return NO; }
                     if (scenario == 7 && validityCalls == 4) { [sessions revokeAll]; return NO; }
-                    if ((scenario == 9 && validityCalls == 2) || (scenario == 10 && validityCalls == 4))
-                        dropPeer(client, server);
                     return topology && permission;
                 } deliver:^(CGEventRef event, BOOL userActivity) {
                     if (userActivity) ++activity;
@@ -92,7 +96,9 @@ int main(int argc, const char **argv) {
             uint8_t type = 0, payload[8192]; size_t size = 0;
             CHECK(plank_transport_native_input_receive(server, &type, payload, sizeof(payload), &size, 3000) == PLANK_TRANSPORT_OK);
             CHECK(type == 5 && size == sizeof(p) && !memcmp(p, payload, size));
-            if (scenario == 8 || scenario == 11) dropPeer(client, server);
+            if (scenario == 8 || scenario == 11) input.failAt = 1;
+            if (scenario == 9) input.failAt = 2; // final delivery
+            if (scenario == 10) input.failAt = 4; // final repeat delivery
             if (scenario == 11) permission = NO; // denial still wins over a failed endpoint
             PLANKMacInputResult result = [input consumeType:type payload:[NSData dataWithBytes:payload length:size] time:1000000000];
             if (scenario == 8 || scenario == 9) {
@@ -106,6 +112,7 @@ int main(int argc, const char **argv) {
                 CHECK([input stop] == 1 && delivered == 2 && activity == 1);
             } else if (scenario == 1 || scenario == 6 || scenario == 11) {
                 CHECK(result == PLANKMacInputDenied && delivered == 0);
+                if (scenario == 11) CHECK(input.reads == 0);
                 if (scenario == 1) CHECK([sessions activateStreamLease:lease]);
                 CHECK([input consumeType:type payload:[NSData dataWithBytes:p length:sizeof(p)] time:1000000001] == PLANKMacInputStopped);
                 CHECK([input stop] == 0 && [input stop] == 0 && delivered == 0);
