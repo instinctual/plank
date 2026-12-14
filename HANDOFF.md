@@ -14,7 +14,7 @@ workflow. [Signing instructions](docs/development/build/github-builds.md#macos-d
 | --- | --- |
 | Mainline packages | [1.7.9](#current-desktop-packages), built for testing and unpublished |
 | Published packages | [1.7.8](https://github.com/instinctual/plank/releases/tag/v1.7.8), six public installers verified |
-| Internal TestFlight | [1.7.7](#internal-testflight-177) · Vision 121.1 and Relay Setup 81.1 |
+| Internal TestFlight | [1.7.9](#internal-testflight-179) · Vision 127.1 and Relay Setup 85.2 |
 | External TestFlight | [1.7.5](#external-testflight-175) · Both builds awaiting Apple review |
 | Local development | Vision Dev and Relay Dev 1.7.2 (21), separate from TestFlight |
 
@@ -66,7 +66,8 @@ paired tablet relay still connects with the Setup app closed.
 The seven files below are in `artifacts/packages/releases/1.7.9/`. Run
 `sha256sum -c SHA256SUMS` there. Build receipts, workflow IDs, artifact
 hashes and the Qt report are in `artifacts/qualification/1.7.9/`.
-No tag, GitHub release, deployment or TestFlight upload was made for this build.
+The desktop and Linux relay packages remain unpublished. The separate
+[internal TestFlight builds](#internal-testflight-179) use the same app sources.
 
 - The [full desktop build](https://github.com/instinctual/plank/actions/runs/49200007512)
   passed on Rocky, Ubuntu and macOS. The Qt 6.10.2 Clients passed bookmark
@@ -104,25 +105,25 @@ includes the previous installers, build receipts and publication checks.
 The [signed checksums](https://github.com/instinctual/plank/commit/2a738836a160bb0ed5b6bb9c3ecd36b8a42c6d05)
 cover the published 1.7.8 downloads.
 
-### Internal TestFlight 1.7.7
+### Internal TestFlight 1.7.9
 
-The 1.7.7 builds use [`f67c740a7925bd8a98b174fdfe4fab8a664653a9`](https://github.com/instinctual/plank/commit/f67c740a7925bd8a98b174fdfe4fab8a664653a9)
-on `main`, including [PR #49](https://github.com/instinctual/plank/pull/49)
-and the desktop and native Apple follow-ups. Its 13 external revisions match the
-[1.7.8 catalog](https://github.com/instinctual/plank/blob/8589b2648fe9a83519b5dc2ff5d95906377c938b/HANDOFF.md#shared-build-catalog).
+The two protected workflows used [`c3d616a172299cc4382aff52666a6544cad2fca5`](https://github.com/instinctual/plank/commit/c3d616a172299cc4382aff52666a6544cad2fca5)
+on `main`. Only the handoff files changed after the desktop package build.
+On December 13, 2026, Apple confirmed both uploads as `VALID`, `INTERNAL_ONLY` and
+`IN_BETA_TESTING`. Each workflow verified its build in the configured
+internal group for that app. Neither build was submitted for external review.
 
-On 2026-12-13 both receipts and App Store Connect
-confirmed `INTERNAL_ONLY`, `VALID`, membership in the respective internal
-groups and `IN_BETA_TESTING`. Neither build has an external group or beta
-review. The hashes cover the device archives before signing.
+Relay Setup 85.1 stopped before upload confirmation. The full workflow retry
+produced 85.2. The SHA-256 values cover the device archives before signing. The archive
+and TestFlight receipts are in `artifacts/qualification/1.7.9/<run-id>/`.
 
 | App | Build | Archive SHA-256 |
 | --- | --- | --- |
-| PLANK Vision | [121.1](https://github.com/instinctual/plank/actions/runs/49157489352) | `ac5126bb0a51d1a98e5400a858bd8a85030d83fafd0bad0c10f209abc34ccaaa` |
-| PLANK AVP Relay | [81.1](https://github.com/instinctual/plank/actions/runs/49157491863) | `2cffcb4f43c2b13b64a18bf0545cd6e6d4669e4ea7b46494c498744c16aabb73` |
+| PLANK Vision | [127.1](https://github.com/instinctual/plank/actions/runs/49202510569) | `654f47f6512d8a25a0112628fb2af7ef6ea90756d88046994df4d940f67be2ed` |
+| PLANK AVP Relay | [85.2](https://github.com/instinctual/plank/actions/runs/49202513129) | `e6dc300719592bb6521602013e4210edb97a3dc940260a9537c9b4713c9bb804` |
 
-The [1.7.7 package catalog](https://github.com/instinctual/plank/blob/e739194dc63ec56cc8a544cdc99811c66ef696e4/HANDOFF.md#current-desktop-packages)
-records the previous installers, checksums and verification runs.
+The [previous TestFlight record](https://github.com/instinctual/plank/blob/c3d616a172299cc4382aff52666a6544cad2fca5/HANDOFF.md#internal-testflight-177)
+covers Vision 121.1 and Relay Setup 81.1 on 1.7.7.
 
 **Mac display readiness**
 

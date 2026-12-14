@@ -1,5 +1,13 @@
 # AVP relay handoff
 
+## Internal TestFlight 1.7.9
+
+[Vision 127.1](https://github.com/instinctual/plank/actions/runs/49202510569)
+and [Relay Setup 85.2](https://github.com/instinctual/plank/actions/runs/49202513129)
+are available to their respective internal groups. Apple confirmed both
+builds are in beta testing. The [delivery record](../../HANDOFF.md#internal-testflight-179)
+includes the source commit, archive checksums and receipt locations.
+
 ## PLANK 1.7.9 test builds
 
 [Both Linux packages](https://github.com/instinctual/plank/actions/runs/49200007489)
@@ -8,8 +16,7 @@ and [Vision 126.1](https://github.com/instinctual/plank/actions/runs/49200007581
 passed unsigned checks. The [package catalog](../../HANDOFF.md#current-desktop-packages)
 records the downloads, source commit and hashes. The workstation browser
 was removed. The relay still advertises setup and drawing services. Confirm
-pairing and pen input on hardware before acceptance. There was no TestFlight
-upload or GitHub release.
+pairing and pen input on hardware before acceptance. The Linux packages remain unpublished.
 
 ## PLANK 1.7.8 release
 
@@ -22,13 +29,12 @@ ARM64. The downloaded packages match the published checksums.
 [Vision 124.1](https://github.com/instinctual/plank/actions/runs/49189796570) passed unsigned build checks.
 The [Wake PC update](../../HANDOFF.md#build-status-and-next-work) belongs to
 the Qt desktop Clients. Tablet pairing and drawing are unchanged.
-Internal TestFlight remains on 1.7.7.
 
 ## Internal TestFlight and Linux relay 1.7.7
 
 [Relay Setup 81.1](https://github.com/instinctual/plank/actions/runs/49157491863)
 and [Vision 121.1](https://github.com/instinctual/plank/actions/runs/49157489352)
-are available to internal testers. Both use `main` at
+were the previous internal builds. Both used `main` at
 `f67c740a7925bd8a98b174fdfe4fab8a664653a9`. The
 [Linux packages](https://github.com/instinctual/plank/actions/runs/49157508128)
 passed clean installations on both architectures. The new Mac display wait
