@@ -21,6 +21,27 @@ Rectangle {
         const times = [snapshot.hostMinMs, snapshot.hostMaxMs, snapshot.hostAvgMs]
         return times.every(v => Number.isFinite(v) && v >= 0) ? times.map(v => v.toFixed(1)).join(" / ") + " ms" : "—"
     }
+    // Only a change in line count should resize a row. Let the text change
+    // its natural width without invalidating the surrounding Qt layout.
+    component ValueCell: Item {
+        id: cell
+        required property string value
+        property bool rightAligned: false
+        implicitHeight: reading.implicitHeight
+        Text {
+            id: reading
+            width: parent.width
+            anchors.verticalCenter: parent.verticalCenter
+            text: cell.value
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
+            horizontalAlignment: cell.rightAligned ? Text.AlignRight : Text.AlignLeft
+            font.pixelSize: cell.rightAligned ? 12 : 14
+            font.weight: cell.rightAligned ? Font.Normal : Font.DemiBold
+            font.features: ({ "tnum": 1 })
+            color: theme.textPrimary
+        }
+    }
     implicitWidth: expanded ? 448 : 384
     implicitHeight: 2 * inset + heading.implicitHeight + headingGap + body.implicitHeight
     color: theme.surface
@@ -79,6 +100,7 @@ Rectangle {
         ScrollBar.vertical: ScrollBar { policy: scroll.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
         ColumnLayout {
             id: body
+            objectName: "statisticsBody"
             width: Math.max(1, scroll.width - 8)
             spacing: 7
             component MetricGroup: ColumnLayout {
@@ -100,7 +122,7 @@ Rectangle {
                             width: group.width / Math.max(1, group.labels.length)
                             spacing: 1
                             Label { width: parent.width; wrapMode: Text.Wrap; text: modelData; font.pixelSize: 11; color: theme.textSecondary }
-                            Label { width: parent.width; wrapMode: Text.Wrap; text: group.values[index]; font.features: ({ "tnum": 1 }); font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textPrimary }
+                            ValueCell { width: parent.width; value: group.values[index] }
                         }
                     }
                 }
@@ -132,6 +154,7 @@ Rectangle {
                 onClicked: panel.expanded = !panel.expanded
             }
             ColumnLayout {
+                objectName: "statisticsDetails"
                 visible: panel.expanded
                 Layout.fillWidth: true
                 spacing: 4
@@ -146,10 +169,10 @@ Rectangle {
                         Layout.preferredWidth: Math.min(178, body.width * 0.45); Layout.minimumWidth: 0
                         text: detail.label; wrapMode: Text.Wrap; color: theme.textSecondary; font.pixelSize: 12
                     }
-                    Label {
-                        Layout.fillWidth: true; Layout.minimumWidth: 0; horizontalAlignment: Text.AlignRight
-                        text: detail.value; textFormat: Text.PlainText; wrapMode: Text.Wrap
-                        color: theme.textPrimary; font.pixelSize: 12
+                    ValueCell {
+                        Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0
+                        rightAligned: true
+                        value: detail.value
                     }
                 }
                 DetailRow {
@@ -157,13 +180,16 @@ Rectangle {
                     value: panel.details.source || panel.bookmark || "—"
                 }
                 DetailRow { label: qsTr("Encoder"); value: panel.details.encoder || "—" }
-                DetailRow { label: qsTr("Presentation precision"); value: panel.snapshot.identityBits ? qsTr("%1-bit RGB identity").arg(panel.snapshot.identityBits) : "—" }
-                DetailRow { label: qsTr("Host processing (min / max / avg)"); value: panel.hostTimes() }
-                DetailRow { label: qsTr("Client queue drops"); value: panel.metric("queueDropsPercent", 2, "%") }
+                DetailRow {
+                    label: qsTr("Presentation precision")
+                    value: panel.expanded && panel.snapshot.identityBits ? qsTr("%1-bit RGB identity").arg(panel.snapshot.identityBits) : "—"
+                }
+                DetailRow { label: qsTr("Host processing (min / max / avg)"); value: panel.expanded ? panel.hostTimes() : "" }
+                DetailRow { label: qsTr("Client queue drops"); value: panel.expanded ? panel.metric("queueDropsPercent", 2, "%") : "" }
                 DetailRow {
                     objectName: "lastStatisticsRow"
                     label: qsTr("Render / overflow drops")
-                    value: panel.metric("renderDrops", 0, "") + " / " + panel.metric("overflowDrops", 0, "")
+                    value: panel.expanded ? panel.metric("renderDrops", 0, "") + " / " + panel.metric("overflowDrops", 0, "") : ""
                 }
             }
         }

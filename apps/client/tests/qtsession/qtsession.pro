@@ -1,4 +1,4 @@
-QT += testlib
+QT += testlib qmltest
 CONFIG += console testcase c++17 link_pkgconfig
 PKGCONFIG += fontconfig
 TEMPLATE = app

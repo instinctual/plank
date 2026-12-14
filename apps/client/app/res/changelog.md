@@ -1,3 +1,9 @@
+## 1.8.2 — Performance Statistics
+
+### Client
+
+- Keep the statistics panel layout steady as readings change. Calculate the extra readings only while the panel is expanded.
+
 ## 1.8.1 — Desktop playback
 
 ### Client

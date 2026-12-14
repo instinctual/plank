@@ -144,6 +144,16 @@ private slots:
         const auto compact = stats->height();
         click(expand);
         QTRY_VERIFY(stats->height() > compact);
+        auto* drops = stats->findChild<QQuickItem*>("lastStatisticsRow");
+        QVERIFY(drops);
+        const auto expandedSize = stats->size();
+        for (int count : {2, 100, 7}) {
+            scene.setStatistics({{"renderDrops", count}, {"overflowDrops", 0}, {"renderedFps", count}});
+            scene.flushVideoReadouts();
+            control.polishItems();
+            QCOMPARE(drops->property("value").toString(), QString::number(count) + QStringLiteral(" / 0"));
+            QCOMPARE(stats->size(), expandedSize);
+        }
         click(fps);
         QVERIFY(!scene.statisticsVisible());
         QCOMPARE(buttons.count(), 2);

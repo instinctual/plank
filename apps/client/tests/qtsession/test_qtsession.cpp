@@ -3,6 +3,7 @@
 #include <QEnterEvent>
 #include <QTemporaryDir>
 #include <QQuickView>
+#include <QtQuickTest/quicktest.h>
 #include <QtTest>
 #include <QGuiApplication>
 #include <QQuickItem>
@@ -435,6 +436,42 @@ private slots:
         window.setWaiting(false);
         QCOMPARE(statistics.count(), 4);
         QCOMPARE(panel->property("snapshot").toMap().value("renderedFps").toDouble(), 3.0);
+    }
+
+    void statisticsNumbersKeepLayoutStable()
+    {
+        QtSessionWindow window;
+        prepare(window, {1280, 900});
+        window.setLiveSession(true);
+        window.setStatisticsVisible(true);
+        auto* panel = window.rootObject()->findChild<QQuickItem*>("performanceStatistics");
+        QVERIFY(panel);
+        auto* body = panel->findChild<QQuickItem*>("statisticsBody");
+        auto* details = panel->findChild<QQuickItem*>("statisticsDetails");
+        auto* drops = panel->findChild<QQuickItem*>("lastStatisticsRow");
+        QVERIFY(body && details && drops);
+        const auto update = [&](int n) {
+            window.setStatistics({{"videoMbps", n}, {"renderedFps", n}, {"rtt", n},
+                                  {"beforeFec", n / 10.0}, {"renderDrops", n}, {"overflowDrops", 0},
+                                  {"hostMinMs", 1.0}, {"hostAvgMs", 2.0}, {"hostMaxMs", n}});
+            window.flushVideoReadouts();
+        };
+        for (bool expanded : {false, true}) {
+            panel->setProperty("expanded", expanded);
+            update(1);
+            QVERIFY(!window.grabWindow().isNull());
+            QTRY_VERIFY(!QQuickTest::qIsPolishScheduled(body) && !QQuickTest::qIsPolishScheduled(details));
+            const auto size = panel->size();
+            for (int n : {10, 100, 8, 93}) {
+                update(n);
+                QCOMPARE(panel->property("snapshot").toMap().value("renderDrops").toInt(), n);
+                QCOMPARE(drops->property("value").toString(),
+                         expanded ? QString::number(n) + QStringLiteral(" / 0") : QString());
+                QVERIFY(!QQuickTest::qIsPolishScheduled(body));
+                QVERIFY(!QQuickTest::qIsPolishScheduled(details));
+                QCOMPARE(panel->size(), size);
+            }
+        }
     }
 
     void performanceStatisticsShowReportedDetails()
