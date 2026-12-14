@@ -945,10 +945,6 @@ namespace stream {
       }
 
       auto *session = static_cast<session_t *>(packet->channel_data);
-      std::string_view payload {
-        reinterpret_cast<const char *>(packet->data.data()),
-        packet->data.size()
-      };
 #ifdef PLANK_TRANSPORT
       if (!session->plank_transport_endpoint) {
         BOOST_LOG(error) << "Native video frame has no PlankTransport endpoint"sv;
@@ -970,7 +966,7 @@ namespace stream {
       }
 
       frame_info.flags = packet->idr ? PLANK_TRANSPORT_NATIVE_VIDEO_FLAG_KEY : 0;
-      frame_info.frame_number = static_cast<std::uint64_t>(packet->frame_index);
+      frame_info.frame_number = packet->frame_index;
       const auto frame_time = packet->frame_timestamp.value_or(
         std::chrono::steady_clock::now()
       );
@@ -1004,8 +1000,8 @@ namespace stream {
       const auto result = plank_transport_native_video_send(
         endpoint,
         &frame_info,
-        reinterpret_cast<const std::uint8_t *>(payload.data()),
-        payload.size()
+        packet->data.data(),
+        packet->data.size()
       );
       frame_transport_latency_logger.second_point_now_and_log();
       if (result < PLANK_TRANSPORT_OK) {

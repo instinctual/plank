@@ -14,6 +14,7 @@
 
 // local includes
 #include "input.h"
+#include "nvenc/profile_probe.h"
 #include "platform/common.h"
 #include "thread_safe.h"
 #include "video_colorspace.h"
@@ -64,110 +65,16 @@ namespace video {
    */
   struct encoder_platform_formats_t {
     platf::mem_type_e dev_type;  ///< Platform memory type required by this encoder.
-    platf::pix_fmt_e pix_fmt_8bit;  ///< 8-bit 4:2:0 input format accepted by this encoder.
-    platf::pix_fmt_e pix_fmt_10bit;  ///< 10-bit 4:2:0 input format accepted by this encoder.
     platf::pix_fmt_e pix_fmt_yuv444_8bit;  ///< 8-bit 4:4:4 input format accepted by this encoder.
     platf::pix_fmt_e pix_fmt_yuv444_10bit;  ///< 10-bit 4:4:4 input format accepted by this encoder.
   };
 
 
-  /**
-   * @brief Encoder name and feature flags advertised by Sunshine.
-   */
+  /** @brief CUDA encoder formats and independently qualified bookmark profiles. */
   struct encoder_t {
-    std::string_view name;  ///< Encoder name used in logs, configuration, and capability probes.
-
-    /**
-     * @brief Capability flags that describe which stream modes an encoder supports.
-     */
-    enum flag_e {
-      PASSED,  ///< Indicates the encoder is supported.
-      REF_FRAMES_RESTRICT,  ///< Set maximum reference frames.
-      TEN_BIT,  ///< 10-bit support.
-      YUV444,  ///< YUV 4:4:4 support.
-      TEN_BIT_YUV444,  ///< YUV 4:4:4 ten-bit support.
-      VUI_PARAMETERS,  ///< AMD encoder with VAAPI doesn't add VUI parameters to SPS.
-      MAX_FLAGS  ///< Maximum number of flags.
-    };
-
-    /**
-     * @brief Convert an encoder capability flag to its diagnostic string.
-     *
-     * @param flag Feature flag to name.
-     * @return Stable string used in logs and probe output.
-     */
-    static std::string_view from_flag(flag_e flag) {
-#ifndef DOXYGEN
-  #define _CONVERT(x) \
-    case flag_e::x: \
-      return std::string_view(#x)
-#endif
-      switch (flag) {
-        _CONVERT(PASSED);
-        _CONVERT(REF_FRAMES_RESTRICT);
-        _CONVERT(TEN_BIT);
-        _CONVERT(YUV444);
-        _CONVERT(TEN_BIT_YUV444);
-        _CONVERT(VUI_PARAMETERS);
-        _CONVERT(MAX_FLAGS);
-      }
-#undef _CONVERT
-
-      return {"unknown"};
-    }
-
-    const encoder_platform_formats_t platform_formats;  ///< Platform-specific memory and pixel formats accepted by the encoder.
-
-    /**
-     * @brief Codec capabilities for HEVC or H.264.
-     */
-    struct codec_t {
-      std::string name;  ///< Codec name passed to the encoder backend.
-      std::bitset<MAX_FLAGS> capabilities;  ///< Capability flags supported by this codec on the encoder.
-
-      /**
-       * @brief Test whether a codec capability is enabled.
-       *
-       * @param flag Feature flag to test or modify.
-       * @return True when the requested video flag is set.
-       */
-      bool operator[](flag_e flag) const {
-        return capabilities[(std::size_t) flag];
-      }
-
-      /**
-       * @brief Return a mutable reference to a codec capability flag.
-       *
-       * @param flag Feature flag to test or modify.
-       * @return Mutable bitset reference for the requested capability.
-       */
-      std::bitset<MAX_FLAGS>::reference operator[](flag_e flag) {
-        return capabilities[(std::size_t) flag];
-      }
-    };
-
-    codec_t hevc;  ///< HEVC codec capability and option set.
-    codec_t h264;  ///< H.264 codec capability and option set.
-
-    /**
-     * @brief Select the codec descriptor requested by a stream configuration.
-     *
-     * @param config Configuration values to apply.
-     * @return Codec descriptor for H.264 or HEVC.
-     */
-    const codec_t &codec_from_config(const config_t &config) const {
-      switch (config.videoFormat) {
-        default:
-          BOOST_LOG(error) << "Unknown video format " << config.videoFormat << ", falling back to H.264";
-          // fallthrough
-        case 0:
-          return h264;
-        case 1:
-          return hevc;
-      }
-    }
-
-    uint32_t flags;  ///< Encoder execution and format capability flags.
+    std::string_view name;  ///< Backend identifier.
+    const encoder_platform_formats_t platform_formats;  ///< CUDA surfaces used for the selected bit depth.
+    nvenc::supported_profiles supported {};  ///< Exact profiles that passed a test encode.
   };
 
   // Product encoder descriptors exposed for hardware qualification.
@@ -175,16 +82,14 @@ namespace video {
   extern encoder_t nvenc_direct;
 #endif
 
-  struct encoded_packet_t {
-    std::vector<uint8_t> data;
-    int64_t frame_index;
-    bool idr;
-    void *channel_data;
-    bool after_ref_frame_invalidation;
-    std::optional<std::chrono::steady_clock::time_point> frame_timestamp;
+  /** @brief One movable video queue entry, owning its compressed payload. */
+  struct packet_t {
+    std::vector<uint8_t> data;  ///< Compressed access unit.
+    uint64_t frame_index;  ///< Transport sequence number.
+    bool idr;  ///< Independent refresh picture.
+    void *channel_data;  ///< Session that owns the transport.
+    std::optional<std::chrono::steady_clock::time_point> frame_timestamp;  ///< Original capture time.
   };
-
-  using packet_t = std::unique_ptr<encoded_packet_t>;
 
   extern bool last_encoder_probe_supported_ref_frames_invalidation;
 
@@ -217,14 +122,12 @@ namespace video {
   );
 
   /**
-   * @brief Validate encoder before it is used.
-   *
-   * @param encoder Encoder configuration or encoder instance.
-   * @param expect_failure Expect failure.
-   * @param test_hevc Probe HEVC support for an exact PLANK HEVC backend.
-   * @return True when encoder validation matches `expect_failure`.
+   * @brief Verify negotiated profiles against an actual display and NVENC.
+   * @param encoder Destination for the verified capabilities.
+   * @param source Capture backend to test.
+   * @return True if at least one eligible profile produced a valid frame.
    */
-  bool validate_encoder(encoder_t &encoder, bool expect_failure, bool test_hevc = false);
+  bool validate_encoder(encoder_t &encoder, capture_source_e source);
 
   /**
    * @brief Probe encoders and select the preferred encoder.

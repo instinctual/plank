@@ -104,16 +104,8 @@ namespace platf {
    * @brief Enumerates supported pix fmt options.
    */
   enum class pix_fmt_e {
-    yuv420p,  ///< YUV 4:2:0
-    yuv420p10,  ///< YUV 4:2:0 10-bit
-    yuv422p,  ///< Planar 8-bit YUV 4:2:2
-    yuv422p10,  ///< Planar 10-bit YUV 4:2:2
-    nv12,  ///< NV12
-    p010,  ///< P010
-    ayuv,  ///< AYUV
     yuv444p16,  ///< Planar 10-bit (shifted to 16-bit) YUV 4:4:4
     yuv444p,  ///< Planar 8-bit YUV 4:4:4
-    y410,  ///< Y410
     unknown  ///< Unknown
   };
 
@@ -131,16 +123,8 @@ namespace platf {
       return #x##sv
 #endif
     switch (pix_fmt) {
-      _CONVERT(yuv420p);
-      _CONVERT(yuv420p10);
-      _CONVERT(yuv422p);
-      _CONVERT(yuv422p10);
-      _CONVERT(nv12);
-      _CONVERT(p010);
-      _CONVERT(ayuv);
       _CONVERT(yuv444p16);
       _CONVERT(yuv444p);
-      _CONVERT(y410);
       _CONVERT(unknown);
     }
 #undef _CONVERT
@@ -374,16 +358,6 @@ namespace platf {
      */
     virtual std::unique_ptr<nvenc_encode_device_t> make_nvenc_encode_device(pix_fmt_e pix_fmt) {
       return nullptr;
-    }
-
-    /**
-     * @brief Check that a given codec is supported by the display device.
-     * @param name The FFmpeg codec name (or similar for non-FFmpeg codecs).
-     * @param config The codec configuration.
-     * @return `true` if supported, `false` otherwise.
-     */
-    virtual bool is_codec_supported(std::string_view name, const ::video::config_t &config) {
-      return true;
     }
 
     uint8_t actual_source {};  ///< Verified backend selected for this capture object.

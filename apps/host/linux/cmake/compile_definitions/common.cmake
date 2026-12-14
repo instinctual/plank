@@ -64,14 +64,9 @@ set(NVENC_PUBLIC_SOURCES
 set(NVENC_SOURCES ${NVENC_PUBLIC_SOURCES})
 
 if(CUDA_FOUND)
-    # Linux currently consumes the prepared API 13 headers used by the
-    # qualified NVIDIA driver baseline. Build the platform-neutral standalone
-    # NVENC core here so the CUDA input adapter can use reference-picture
-    # invalidation without routing through FFmpeg's private NVENC state.
+    # Keep the prepared NVENC SDK headers isolated from FFmpeg and CUDA callers.
     add_library(nvenc_sdk_1300 OBJECT
-            "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_base.cpp"
             "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_cuda.cpp"
-            "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_cuda_factory.cpp"
             "${CMAKE_SOURCE_DIR}/src/nvenc/nvenc_utils.cpp"
     )
     target_include_directories(nvenc_sdk_1300 BEFORE PRIVATE "${NV_CODEC_HEADERS_13_INCLUDE_DIR}")
