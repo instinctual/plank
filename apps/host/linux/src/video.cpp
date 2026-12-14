@@ -907,7 +907,7 @@ namespace video {
                            encoder.platform_formats.pix_fmt_yuv444_8bit;
     {
       const auto encoder_name = config.videoFormat == 1 ? "hevc_nvenc"sv : "h264_nvenc"sv;
-      BOOST_LOG(info) << "Creating encoder " << logging::bracket(encoder_name);
+      BOOST_LOG(info) << "Creating encoder ["sv << encoder_name << ']';
 
       const bool native_x11_10bit =
         disp.actual_source == PLANK_VIDEO_MUTTER || disp.actual_source == PLANK_VIDEO_XSHM;
