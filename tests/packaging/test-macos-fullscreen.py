@@ -22,6 +22,17 @@ class NativeFullscreenTests(unittest.TestCase):
         info = plistlib.loads((client / 'app/Info.plist').read_bytes())
         self.assertIs(info['NSPrefersDisplaySafeAreaCompatibilityMode'], False)
 
+    def test_failed_launch_detaches_windows_before_synchronous_focus_change(self):
+        runtime = (client / 'app/streaming/qt/sessionruntime.cpp').read_text()
+        finish = runtime.split('void QtSessionRuntime::finishWorker()', 1)[1].split(
+            'void QtSessionRuntime::setStreaming', 1)[0]
+        # A failed launch can still have a key window when QWindow destroys it.
+        # AppKit can synchronously call updateFocus before the destructor returns.
+        self.assertNotIn('m_Windows.clear()', finish)
+        detach = finish.index('std::exchange(m_Windows, {}).clear()')
+        self.assertLess(finish.index('m_Presenter.reset()'), detach)
+        self.assertLess(detach, finish.index('emit session->sessionFinished()'))
+
     def test_authentication_and_session_share_native_display_geometry(self):
         for name in ('app/backend/computermanager.cpp', 'app/streaming/qt/sessionruntime.cpp'):
             code = (client / name).read_text()

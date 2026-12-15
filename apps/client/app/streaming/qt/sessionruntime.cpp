@@ -22,6 +22,7 @@
 #include <QScopedValueRollback>
 #include <algorithm>
 #include <tuple>
+#include <utility>
 
 QtSessionRuntime::QtSessionRuntime(Session* session) : QObject(session), m_Session(session)
 {
@@ -520,7 +521,9 @@ void QtSessionRuntime::finishWorker()
     if (m_Presenter) m_Presenter->stop();
     m_Factory.reset();
     m_Presenter.reset();
-    m_Windows.clear();
+    // Destroying a key window can synchronously re-enter updateFocus(), even
+    // on failed startup. Detach every shell before the first surface goes away.
+    std::exchange(m_Windows, {}).clear();
     if (m_OwnsSession) {
         m_Session->m_RendererFactory = nullptr;
         Session::s_ActiveSession = nullptr;
