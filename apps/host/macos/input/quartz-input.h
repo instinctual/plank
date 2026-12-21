@@ -13,7 +13,9 @@
 
 // Requires existing Device Control/Accessibility consent. No prompt, root
 // helper, permission bypass, global event tap or private capture API.
+@class PLANKMacFixedCapture;
 @interface PLANKMacQuartzInput : NSObject <PLANKMacInputDevice>
+@property(nonatomic, strong) PLANKMacFixedCapture *signInDisplay;
 @end
 
 // Session-owned, serial input-queue use only. No timer/thread, display-mode

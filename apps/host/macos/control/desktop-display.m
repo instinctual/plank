@@ -158,7 +158,11 @@ static BOOL supportedAPI(void) {
     BOOL localDesktop = !_display || !_readyWidth || !_readyHeight ||
         (self.mirrorHostDisplays && !_layout.pending);
     CGDirectDisplayID target = localDesktop ? CGMainDisplayID() : self.displayID;
-    if (displayAwake(target)) { completion(YES); return; }
+    // The login picture can come from a sleeping physical primary even
+    // while the owned stream canvas is already awake.
+    if (displayAwake(target) && (!_signIn || displayAwake(CGMainDisplayID()))) {
+        completion(YES); return;
+    }
     NSLog(@"PLANK authenticated display recovery starting: owned=%d", _display != nil);
     if (!localDesktop) {
         [self prepareWidth:_readyWidth height:_readyHeight scale:_readyScale valid:valid completion:^(BOOL ready) {
@@ -296,7 +300,8 @@ static BOOL supportedAPI(void) {
         }
         if (attempted && !consolidated) allowed = NO;
         BOOL ready = allowed && selected && (!_layout.pending || (consolidated && [_layout matchesDisplay:display])) &&
-            displayAwake(display) && currentModeMatches(display, width, height, scale);
+            displayAwake(display) && currentModeMatches(display, width, height, scale) &&
+            (!self->_signIn || displayAwake(CGMainDisplayID()));
         if (ready || !allowed || now >= deadline) {
             dispatch_source_cancel(timer);
             dispatch_source_set_event_handler(timer, nil);

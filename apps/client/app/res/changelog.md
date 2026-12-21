@@ -1,3 +1,13 @@
+## 1.8.3 — Mac sign-in
+
+### Client
+
+- A failed connection can close the session window safely while macOS changes keyboard focus.
+
+### Host
+
+- With a monitor attached, the Mac Host shows the main macOS login screen and fits it to the session window. Headless sign-in still uses PLANK's virtual display.
+
 ## 1.8.2 — Desktop playback and session recovery
 
 ### Client

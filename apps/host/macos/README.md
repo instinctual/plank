@@ -91,6 +91,12 @@ see [project licensing](../../../README.md#credits-and-licensing).
 
 ## Display mirroring and reconnects
 
+At the macOS login screen, PLANK captures the main display where macOS
+puts the sign-in controls. On a headless Mac this is normally the PLANK
+virtual display. If the screen and bookmark have different proportions,
+the login picture has black bars. Mouse and pen input follow the picture.
+After login, PLANK switches to the usual desktop layout.
+
 A Mac Host presents one virtual desktop. The optional
 `[general] mirror_host_displays=true` setting makes connected physical
 screens show the same workspace during a session. It defaults to off.

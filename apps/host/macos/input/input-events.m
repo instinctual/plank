@@ -104,7 +104,7 @@ static int64_t nextMouseEventNumber(int64_t number) {
 
 typedef struct {
     CGPoint position, clickPosition[5];
-    BOOL keys[256], buttons[5], stopped;
+    BOOL keys[256], buttons[5], stopped, inPadding;
     CGEventFlags flags;
     uint64_t lastTime, clickTime[5];
     unsigned clickCount[5];
@@ -120,8 +120,8 @@ typedef struct {
 // Values match the shared pen payload contract (see protocol/macos-pen-input.md).
 typedef struct {
     CGPoint position;
-    BOOL near, down;
-    uint8_t tool, buttons;
+    BOOL near, down, inPadding, suppressedTip;
+    uint8_t tool, buttons, suppressedButtons;
     double pressure;
     uint64_t clickTime;
     CGPoint clickPosition;
@@ -146,6 +146,9 @@ static int penEventIndex(CGEventType kind, unsigned sideButtons) {
     CGEventSourceRef _source;
     CGRect _bounds;
     CGSize _pixels;
+    CGRect _contentRect;
+    CGSize _frame;
+    BOOL _geometryLocked;
     PLANKMacInputState _state;
     PLANKMacPenState _pen;
     uint64_t _doubleClickNS;
@@ -173,6 +176,35 @@ static int penEventIndex(CGEventType kind, unsigned sideButtons) {
     return self;
 }
 - (void)dealloc { if (_source) CFRelease(_source); }
+- (BOOL)setContentRect:(CGRect)rect inFrame:(CGSize)frame {
+    if (_geometryLocked || _state.stopped) return NO;
+    double values[] = {rect.origin.x, rect.origin.y, rect.size.width, rect.size.height, frame.width, frame.height};
+    for (unsigned i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
+        if (!isfinite(values[i]) || values[i] < 0 || values[i] > 65536 || floor(values[i]) != values[i]) return NO;
+    if (rect.size.width < 2 || rect.size.height < 2 ||
+        CGRectGetMaxX(rect) > frame.width || CGRectGetMaxY(rect) > frame.height) return NO;
+    if (!CGSizeEqualToSize(rect.size, frame)) {
+        _contentRect = rect;
+        _frame = frame;
+    }
+    _geometryLocked = YES;
+    return YES;
+}
+- (CGPoint)positionForX:(double)x y:(double)y inPadding:(BOOL *)padding {
+    *padding = NO;
+    if (_frame.width) {
+        // Wire endpoints address the first and last pixels, inclusively.
+        // Classify the nearest output pixel, keeping subpixel motion intact.
+        x = x * (_frame.width - 1) - _contentRect.origin.x;
+        y = y * (_frame.height - 1) - _contentRect.origin.y;
+        *padding = x < -.5 || x >= _contentRect.size.width - .5 ||
+                   y < -.5 || y >= _contentRect.size.height - .5;
+        x = fmin(1, fmax(0, x / (_contentRect.size.width - 1)));
+        y = fmin(1, fmax(0, y / (_contentRect.size.height - 1)));
+    }
+    return CGPointMake(_bounds.origin.x + x * (_bounds.size.width - _bounds.size.width / _pixels.width),
+        _bounds.origin.y + y * (_bounds.size.height - _bounds.size.height / _pixels.height));
+}
 - (CGPoint)clamp:(CGPoint)p {
     return CGPointMake(fmax(_bounds.origin.x, fmin(p.x, CGRectGetMaxX(_bounds) - _bounds.size.width / _pixels.width)),
         fmax(_bounds.origin.y, fmin(p.y, CGRectGetMaxY(_bounds) - _bounds.size.height / _pixels.height)));
@@ -192,11 +224,7 @@ static int penEventIndex(CGEventType kind, unsigned sideButtons) {
             unsigned x = plank_transport_input_read_u16(p), y = plank_transport_input_read_u16(p + 2);
             unsigned mx = plank_transport_input_read_u16(p + 4), my = plank_transport_input_read_u16(p + 6);
             if (!mx || !my || x > mx || y > my) return PLANKMacInputMalformed;
-            // Wire maxima are inclusive (Client referenceWidth/Height minus 1).
-            // Map to the last physical pixel, expressed in global Quartz points.
-            CGPoint target = CGPointMake(_bounds.origin.x + (double)x / mx *
-                (_bounds.size.width - _bounds.size.width / _pixels.width),
-                _bounds.origin.y + (double)y / my * (_bounds.size.height - _bounds.size.height / _pixels.height));
+            CGPoint target = [self positionForX:(double)x / mx y:(double)y / my inPadding:&_state.inPadding];
             CGEventType kind = kCGEventMouseMoved;
             unsigned index = 0;
             for (unsigned i = 0; i < 5; ++i) if (_state.buttons[i]) {
@@ -226,7 +254,8 @@ static int penEventIndex(CGEventType kind, unsigned sideButtons) {
             if (payload.length != 2 || p[0] < 1 || p[0] > 5 || p[1] > 1)
                 return PLANKMacInputMalformed;
             unsigned index = p[0] - 1; BOOL down = p[1];
-            if (_state.buttons[index] == down) return PLANKMacInputNoEvent;
+            // Keep drags and releases at the edge but never start a press in a bar.
+            if (_state.buttons[index] == down || (down && _state.inPadding)) return PLANKMacInputNoEvent;
             unsigned clicks = _state.clickCount[index];
             if (down) clicks = clicks && time - _state.clickTime[index] <= _doubleClickNS &&
                 hypot(_state.position.x - _state.clickPosition[index].x, _state.position.y - _state.clickPosition[index].y) <= 4
@@ -330,6 +359,7 @@ static int penEventIndex(CGEventType kind, unsigned sideButtons) {
     // A packet revoked between construction and delivery was never posted.
     // Roll back *all* state so cleanup cannot release an undelivered key/button.
     if (!accepted) { _state = previous; return PLANKMacInputDenied; }
+    _geometryLocked = YES;
     return PLANKMacInputEvent;
 }
 
@@ -390,7 +420,8 @@ static int penEventIndex(CGEventType kind, unsigned sideButtons) {
             _state.nextMouseEventNumber = number;
             _state.penEventNumber[index] = number;
         }
-        _pen = next; _state.position = next.position; _state.lastTime = time;
+        _geometryLocked = YES;
+        _pen = next; _state.position = next.position; _state.inPadding = next.inPadding; _state.lastTime = time;
     }
     return delivered;
 }
@@ -436,6 +467,7 @@ static int penEventIndex(CGEventType kind, unsigned sideButtons) {
         }
         if (next.near) {
             next.near = NO; next.buttons = 0;
+            next.suppressedTip = NO; next.suppressedButtons = 0;
             if (![self deliverPen:next kind:kCGEventTabletProximity time:time accept:accept])
                 return _state.stopped ? PLANKMacInputStopped : PLANKMacInputDenied;
             delivered = YES;
@@ -444,17 +476,24 @@ static int penEventIndex(CGEventType kind, unsigned sideButtons) {
     }
     if (action == 5 && !_pen.near) return PLANKMacInputNoEvent;
     PLANKMacPenState next = _pen;
-    if (action != 5) {
-        next.position = CGPointMake(_bounds.origin.x + x * (_bounds.size.width - _bounds.size.width / _pixels.width),
-            _bounds.origin.y + y * (_bounds.size.height - _bounds.size.height / _pixels.height));
-    }
+    if (action != 5) next.position = [self positionForX:x y:y inPadding:&next.inPadding];
     if (!next.near) {
         if (next.tool != tool) next.clickCount = 0;
         next.near = YES; next.tool = tool; next.down = NO; next.pressure = 0; next.buttons = 0;
         if (![self deliverPen:next kind:kCGEventTabletProximity time:time accept:accept])
             return _state.stopped ? PLANKMacInputStopped : PLANKMacInputDenied;
     }
-    if (action != 5) { next.down = action == 1 || action == 3; next.pressure = next.down ? pressure : 0; }
+    // A contact or barrel press begun in padding stays suppressed until
+    // release, even when subsequent samples move back over the picture.
+    next.suppressedButtons &= p[2];
+    if (next.inPadding) next.suppressedButtons |= p[2] & ~next.buttons;
+    if (action != 5) {
+        BOOL contact = action == 1 || action == 3;
+        if (!contact) next.suppressedTip = NO;
+        if (contact && next.inPadding && !_pen.down) next.suppressedTip = YES;
+        next.down = contact && !next.suppressedTip;
+        next.pressure = next.down ? pressure : 0;
+    }
     if (next.down && !_pen.down) {
         next.clickCount = next.clickCount && time - next.clickTime <= _doubleClickNS &&
             hypot(next.position.x - next.clickPosition.x, next.position.y - next.clickPosition.y) <= 4 ?
@@ -470,11 +509,17 @@ static int penEventIndex(CGEventType kind, unsigned sideButtons) {
             return _state.stopped ? PLANKMacInputStopped : PLANKMacInputDenied;
         delivered = YES;
     }
-    for (unsigned bit = 1; bit <= 4; bit <<= 1) if ((next.buttons ^ p[2]) & bit) {
+    unsigned buttons = p[2] & ~next.suppressedButtons;
+    for (unsigned bit = 1; bit <= 4; bit <<= 1) if ((next.buttons ^ buttons) & bit) {
         next.buttons ^= bit;
         if (![self deliverPen:next kind:penButtonKind(bit, (next.buttons & bit) != 0) time:time accept:accept])
             return _state.stopped ? PLANKMacInputStopped : PLANKMacInputDenied;
         delivered = YES;
+    }
+    // A buttons-only packet can change suppression without a Quartz event.
+    if (action == 5 && _pen.suppressedButtons != next.suppressedButtons) {
+        _pen.suppressedButtons = next.suppressedButtons;
+        _state.lastTime = time;
     }
     return delivered ? PLANKMacInputEvent : PLANKMacInputNoEvent;
 }

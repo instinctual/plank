@@ -238,7 +238,10 @@ static int graphical(const char *service, NSString *role, NSString *directory, B
         workstationUUID:[[NSUUID alloc] initWithUUIDString:config[@"UUID"]] version:@PLANK_MACOS_HOST_VERSION
         streaming:YES occupied:(phase == PLANKMacScopeDesktop)
         sessionUser:[config[@"PublishSessionUser"] boolValue] ? desktopAccountName : nil];
-    PLANKMacFixedCapture *capture = [PLANKMacFixedCapture new];
+    PLANKMacFixedCapture *capture = phase == PLANKMacScopeSignIn ?
+        [[PLANKMacFixedCapture alloc] initForSignIn] : [PLANKMacFixedCapture new];
+    if (!capture) { CFRelease(identity); return startupFailure("display-observation"); }
+    PLANKMacFixedCapture *signInDisplay = phase == PLANKMacScopeSignIn ? capture : nil;
     PLANKMacDesktopDisplay *desktopDisplay = phase == PLANKMacScopeSignIn ?
         [[PLANKMacDesktopDisplay alloc] initForSignIn] : [PLANKMacDesktopDisplay new];
     desktopDisplay.mirrorHostDisplays = phase == PLANKMacScopeDesktop && [config[@"MirrorHostDisplays"] boolValue];
@@ -301,6 +304,7 @@ static int graphical(const char *service, NSString *role, NSString *directory, B
             // Root LoginWindow retains its existing session-scoped SCK path;
             // never construct a global root Core Audio tap.
             PLANKMacScreenCapture *capture = [[PLANKMacScreenCapture alloc] initWithDesktopAudioTap:phase == PLANKMacScopeDesktop];
+            capture.signInDisplay = signInDisplay;
             if (phase == PLANKMacScopeDesktop) capture.outputRoute = ^PLANKMacOutputRoute *(dispatch_queue_t queue) {
                 PLANKMacGraphicalIdentity scope = [weakAgent bindGraphicalScope:[authority snapshot]];
                 if (!plank_macos_graphical_identity_valid(scope)) return nil;
@@ -313,7 +317,11 @@ static int graphical(const char *service, NSString *role, NSString *directory, B
             };
             return capture;
         }
-        input:^id<PLANKMacInputDevice> { return [PLANKMacQuartzInput new]; }];
+        input:^id<PLANKMacInputDevice> {
+            PLANKMacQuartzInput *input = [PLANKMacQuartzInput new];
+            input.signInDisplay = signInDisplay;
+            return input;
+        }];
     NSMutableDictionary *metrics = [config[@"Metrics"] mutableCopy];
     if (![metrics[@"Valid"] boolValue]) NSLog(@"PLANK metrics disabled: invalid metrics configuration");
     metrics[@"WorkstationID"] = config[@"UUID"];

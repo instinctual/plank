@@ -1,15 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "screen-capture.h"
+#import "fixed-capture.h"
 #import "opus-encoder.h"
 #import "audio-tap.h"
 #import "../audio-device/output-route.h"
-#import "fixed-capture.h"
 #import <ScreenCaptureKit/ScreenCaptureKit.h>
 #import <VideoToolbox/VideoToolbox.h>
 #include <time.h>
 #include <math.h>
 #include "frame-timing.h"
 #include "video-recovery.h"
+
+static SCStreamConfiguration *displayStreamConfiguration(CGSize frame, CGSize filterPixels,
+                                                          const PLANKMacSignInSource *login) {
+    // Only the sign-in worker can supply a separate, verified source.
+    CGSize expected = login ? login->pixels : frame;
+    if (!CGSizeEqualToSize(filterPixels, expected) || !isfinite(expected.width) || !isfinite(expected.height))
+        return nil;
+    SCStreamConfiguration *config = [SCStreamConfiguration new];
+    config.width = frame.width;
+    config.height = frame.height;
+    if (login && !CGSizeEqualToSize(expected, frame)) {
+        // The image has already been fitted and chroma-aligned. Use the
+        // exact same rectangle as the pointer mapper without a second fit.
+        config.preservesAspectRatio = NO;
+        config.destinationRect = login->contentRect;
+        config.backgroundColor = CGColorGetConstantColor(kCGColorBlack);
+    }
+    return config;
+}
 
 static NSDictionary<NSString *, id> *rateProperties(uint32_t bitrate) {
     return @{
@@ -216,6 +235,13 @@ static NSDictionary<NSString *, id> *rateProperties(uint32_t bitrate) {
     _width = [topology[@"capture"][@"width"] unsignedIntegerValue];
     _height = [topology[@"capture"][@"height"] unsignedIntegerValue];
     NSString *identifier = topology[@"capture"][@"id"];
+    PLANKMacSignInSource login = {0};
+    if (_signInDisplay) {
+        if (![_signInDisplay getSignInSource:&login forTopology:topology]) {
+            NSLog(@"PLANK capture startup failed: login display changed"); failed(); return;
+        }
+        identifier = [NSString stringWithFormat:@"cgdisplay:%u", login.displayID];
+    }
     NSDictionary *profile = topology[@"capture"][@"encoding_profile"];
     if (![profile isEqual:PLANKMacEncodingProfile(profile[@"encoding_mode"])]) {
         NSLog(@"PLANK capture startup failed: invalid encoding profile"); failed(); return;
@@ -240,20 +266,28 @@ static NSDictionary<NSString *, id> *rateProperties(uint32_t bitrate) {
                 NSLog(@"PLANK capture startup failed: display discovery error=%ld display-found=%d", (long)error.code, selected != nil);
                 self->_failed(); return;
             }
+            if (self->_signInDisplay) {
+                PLANKMacSignInSource current;
+                if (![self->_signInDisplay getSignInSource:&current forTopology:topology] ||
+                        current.displayID != selected.displayID) {
+                    NSLog(@"PLANK login display changed during discovery"); self->_failed(); return;
+                }
+            }
             SCContentFilter *filter = [[SCContentFilter alloc] initWithDisplay:selected excludingWindows:@[]];
             double w = filter.contentRect.size.width * filter.pointPixelScale;
             double h = filter.contentRect.size.height * filter.pointPixelScale;
-            if (!isfinite(w) || !isfinite(h) || w != self->_width || h != self->_height) {
+            SCStreamConfiguration *config = displayStreamConfiguration(
+                CGSizeMake(self->_width, self->_height), CGSizeMake(w, h), login.displayID ? &login : NULL);
+            if (!config) {
+                CGSize expected = login.displayID ? login.pixels : CGSizeMake(self->_width, self->_height);
                 NSLog(@"PLANK capture startup failed: geometry mismatch requested=%lux%lu actual=%.0fx%.0f",
-                    (unsigned long)self->_width, (unsigned long)self->_height, w, h);
+                    (unsigned long)expected.width, (unsigned long)expected.height, w, h);
                 self->_failed(); return;
             }
             uint32_t peak = bitrate * 2;
             if (![self prepareEncoder:bitrate]) {
                 NSLog(@"PLANK capture startup failed: VideoToolbox encoder initialization"); self->_failed(); return;
             }
-            SCStreamConfiguration *config = [SCStreamConfiguration new];
-            config.width = self->_width; config.height = self->_height;
             // Native cadence on the qualified 60 Hz displays. An explicit 1/60
             // SCK throttle skipped refresh intervals in capture-only tests.
             config.minimumFrameInterval = kCMTimeZero; config.queueDepth = 3;

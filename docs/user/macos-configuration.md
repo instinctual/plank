@@ -32,7 +32,10 @@ Administrator settings are installed as root-owned, mode0644 files in
   leaving an idle virtual mirror master that macOS could select again on wake.
   It does not create independent virtual monitors
   for each Client display. Application window and Spaces placement remains under
-  macOS control. LoginWindow is unaffected. This new mode
+  macOS control. Mirroring applies only after login. The sign-in stream
+  follows the main macOS login screen even when a monitor is attached and
+  mirroring is off. The Host fits that picture inside the bookmark size.
+  Any black bars disappear when the desktop fills the requested size. This new mode
   requires a matching signed Host candidate and physical qualification before
   deployment; do not enable it in an older installed Host.
   `[network] port` sets its TCP/UDP port. Default port28989. The Host always

@@ -23,6 +23,38 @@ static void displayChanged(CGDirectDisplayID display, CGDisplayChangeSummaryFlag
     } while (!atomic_compare_exchange_weak(&displayRevision, &previous, next));
 }
 
+typedef struct {
+    int32_t mode;
+    CGSize pixels;
+    CGRect bounds;
+} DisplayGeometry;
+
+static BOOL readGeometry(CGDirectDisplayID display, DisplayGeometry *geometry) {
+    if (!display || !CGDisplayIsActive(display)) return NO;
+    CGDisplayModeRef mode = CGDisplayCopyDisplayMode(display);
+    if (!mode) return NO;
+    geometry->mode = CGDisplayModeGetIODisplayModeID(mode);
+    geometry->pixels = CGSizeMake(CGDisplayModeGetPixelWidth(mode), CGDisplayModeGetPixelHeight(mode));
+    CGDisplayModeRelease(mode);
+    geometry->bounds = CGDisplayBounds(display);
+    return YES;
+}
+
+static BOOL matchesGeometry(CGDirectDisplayID display, DisplayGeometry original) {
+    DisplayGeometry current;
+    return readGeometry(display, &current) && current.mode == original.mode &&
+        CGSizeEqualToSize(current.pixels, original.pixels) && CGRectEqualToRect(current.bounds, original.bounds);
+}
+
+// Fit the entire login display. Use an even size for both 4:2:0 and 4:4:4
+// and give the input mapper exactly the same integer pixel rectangle.
+static CGRect loginContentRect(CGSize pixels, CGSize canvas) {
+    double scale = fmin(canvas.width / pixels.width, canvas.height / pixels.height);
+    double width = fmax(2, 2 * round(pixels.width * scale / 2));
+    double height = fmax(2, 2 * round(pixels.height * scale / 2));
+    return CGRectMake((canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+}
+
 NSDictionary *PLANKMacEncodingProfile(NSString *mode) {
     if (![mode isKindOfClass:NSString.class]) return nil;
     const PlankEncodingProfile *profile = plank_encoding_profile_named(mode.UTF8String,
@@ -62,6 +94,8 @@ NSDictionary *PLANKMacFixedCaptureDescription(NSString *generation, NSString *id
     NSString *_encodingMode;
     NSString *_generation;
     NSString *_unavailableReason;
+    BOOL _signIn;
+    PLANKMacSignInSource _signInSource;
 }
 - (NSDictionary *)unavailable:(NSString *)reason {
     if (![_unavailableReason isEqual:reason]) NSLog(@"PLANK capture geometry unavailable: %@", reason);
@@ -77,6 +111,18 @@ NSDictionary *PLANKMacFixedCaptureDescription(NSString *generation, NSString *id
     self = [super init];
     if (self) _encodingMode = @"hevc-10-420-videotoolbox";
     return self;
+}
+- (instancetype)initForSignIn {
+    self = [self init];
+    if (self) _signIn = YES;
+    return self;
+}
+- (BOOL)getSignInSource:(PLANKMacSignInSource *)source forTopology:(NSDictionary *)topology {
+    @synchronized(self) {
+        if (!_signIn || !source || !topology || ![[self snapshot] isEqual:topology]) return NO;
+        *source = _signInSource;
+        return YES;
+    }
 }
 - (CGDirectDisplayID)selectedDisplay { @synchronized(self) { return _selectedDisplay; } }
 - (void)setSelectedDisplay:(CGDirectDisplayID)display {
@@ -108,34 +154,53 @@ NSDictionary *PLANKMacFixedCaptureDescription(NSString *generation, NSString *id
         CGDirectDisplayID selection = _selectedDisplay;
         NSString *encodingMode = _encodingMode;
         if (!PLANKMacEncodingProfile(encodingMode)) return [self unavailable:@"unsupported encoding mode"];
+        if (_signIn && !selection) return [self unavailable:@"login canvas unavailable"];
         CGDirectDisplayID display = selection ?: CGMainDisplayID();
-        if (!display || !CGDisplayIsActive(display)) return [self unavailable:@"selected display is inactive"];
-        CGDisplayModeRef mode = CGDisplayCopyDisplayMode(display);
-        if (!mode) return [self unavailable:@"display mode unavailable"];
-        size_t width = CGDisplayModeGetPixelWidth(mode), height = CGDisplayModeGetPixelHeight(mode);
-        int32_t modeID = CGDisplayModeGetIODisplayModeID(mode);
-        CGDisplayModeRelease(mode);
-        CGRect bounds = CGDisplayBounds(display);
-        CGDisplayModeRef check = CGDisplayCopyDisplayMode(display);
-        BOOL stable = check && selection == self.selectedDisplay && [encodingMode isEqual:self.encodingMode] &&
-            display == (selection ?: CGMainDisplayID()) && CGDisplayIsActive(display) &&
-            modeID == CGDisplayModeGetIODisplayModeID(check) &&
-            width == CGDisplayModeGetPixelWidth(check) && height == CGDisplayModeGetPixelHeight(check) &&
-            CGRectEqualToRect(bounds, CGDisplayBounds(display)) &&
+        DisplayGeometry canvas;
+        if (!readGeometry(display, &canvas)) return [self unavailable:@"selected display is inactive"];
+        // Decide after creating the virtual display. A headless Mac can have a
+        // temporary system display before PLANK's output becomes the main one.
+        CGDirectDisplayID sourceID = _signIn ? CGMainDisplayID() : display;
+        DisplayGeometry source = canvas;
+        if (sourceID != display && !readGeometry(sourceID, &source))
+            return [self unavailable:@"login display is inactive"];
+        if (_signIn && (CGDisplayIsAsleep(sourceID) || source.pixels.width < 2 || source.pixels.height < 2 ||
+                        source.pixels.width > 65536 || source.pixels.height > 65536 ||
+                        CGRectIsEmpty(source.bounds) || !isfinite(source.bounds.origin.x) ||
+                        !isfinite(source.bounds.origin.y) || !isfinite(source.bounds.size.width) ||
+                        !isfinite(source.bounds.size.height)))
+            return [self unavailable:@"login display is asleep or invalid"];
+        BOOL stable = matchesGeometry(display, canvas) &&
+            (sourceID == display || matchesGeometry(sourceID, source)) &&
+            selection == self.selectedDisplay && [encodingMode isEqual:self.encodingMode] &&
+            display == (selection ?: CGMainDisplayID()) &&
+            (!_signIn || (sourceID == CGMainDisplayID() && !CGDisplayIsAsleep(sourceID))) &&
             revision == atomic_load(&displayRevision);
-        if (check) CGDisplayModeRelease(check);
         if (!stable) return [self unavailable:@"display changed during snapshot"];
         NSString *identifier = [NSString stringWithFormat:@"cgdisplay:%u", display];
         // Refresh/mode identity is part of the generation even if pixel size
         // is unchanged. No guessed point-to-pixel ratio or monitor provenance.
-        NSDictionary *fingerprint = @{@"display": @(display), @"mode": @(modeID), @"revision": @(revision),
-            @"width": @(width), @"height": @(height), @"encoding_mode": encodingMode,
-            @"bounds": [NSValue valueWithRect:NSRectFromCGRect(bounds)]};
+        NSDictionary *fingerprint = @{@"display": @(display), @"mode": @(canvas.mode), @"revision": @(revision),
+            @"width": @(canvas.pixels.width), @"height": @(canvas.pixels.height), @"encoding_mode": encodingMode,
+            @"bounds": [NSValue valueWithRect:NSRectFromCGRect(canvas.bounds)]};
+        if (_signIn) {
+            fingerprint = @{@"canvas":fingerprint, @"source":@(sourceID), @"mode":@(source.mode),
+                @"pixels":[NSValue valueWithSize:NSSizeFromCGSize(source.pixels)],
+                @"bounds":[NSValue valueWithRect:NSRectFromCGRect(source.bounds)]};
+        }
         if (![_previous isEqual:fingerprint]) {
             _generation = NSUUID.UUID.UUIDString.lowercaseString;
             _previous = fingerprint;
+            if (_signIn) {
+                _signInSource = (PLANKMacSignInSource){sourceID, source.pixels, source.bounds,
+                    loginContentRect(source.pixels, canvas.pixels)};
+                NSLog(@"PLANK sign-in display: canvas=%u main=%u source=%.0fx%.0f output=%.0fx%.0f",
+                    display, sourceID, source.pixels.width, source.pixels.height,
+                    canvas.pixels.width, canvas.pixels.height);
+            }
         }
-        NSDictionary *description = PLANKMacFixedCaptureDescription(_generation, identifier, width, height, bounds, encodingMode);
+        NSDictionary *description = PLANKMacFixedCaptureDescription(_generation, identifier,
+            canvas.pixels.width, canvas.pixels.height, canvas.bounds, encodingMode);
         if (!description) return [self unavailable:@"unsupported pixel or desktop bounds"];
         _unavailableReason = nil;
         _cached = description; _cachedRevision = revision; _cachedAt = now;

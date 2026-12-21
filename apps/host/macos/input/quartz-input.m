@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #import "quartz-input.h"
+#import "../control/fixed-capture.h"
 #import <AppKit/AppKit.h>
 #import <ApplicationServices/ApplicationServices.h>
 #import <IOKit/pwr_mgt/IOPMLib.h>
@@ -109,6 +110,11 @@ double PLANKMacScrollLinesForPreference(CFTypeRef value) {
         NSLog(@"PLANK input startup failed: Accessibility/event-posting permission required"); return nil;
     }
     NSDictionary *capture = topology[@"capture"], *bounds = capture[@"logical_bounds"];
+    CGSize frame = CGSizeMake([capture[@"width"] doubleValue], [capture[@"height"] doubleValue]);
+    CGRect desktop = CGRectMake([bounds[@"x"] doubleValue], [bounds[@"y"] doubleValue],
+        [bounds[@"width"] doubleValue], [bounds[@"height"] doubleValue]);
+    PLANKMacSignInSource login = {0};
+    if (_signInDisplay && ![_signInDisplay getSignInSource:&login forTopology:topology]) return nil;
     // The session owner has already validated the exact trusted topology.
     CGEventSourceRef source = CGEventSourceCreate(kCGEventSourceStatePrivate);
     CGEventRef current = CGEventCreate(NULL);
@@ -119,16 +125,16 @@ double PLANKMacScrollLinesForPreference(CFTypeRef value) {
         return nil;
     }
     PLANKMacInputEvents *events = [[PLANKMacInputEvents alloc] initWithSource:source
-        bounds:CGRectMake([bounds[@"x"] doubleValue], [bounds[@"y"] doubleValue],
-            [bounds[@"width"] doubleValue], [bounds[@"height"] doubleValue])
-        pixels:CGSizeMake([capture[@"width"] doubleValue], [capture[@"height"] doubleValue])
+        bounds:(_signInDisplay ? login.bounds : desktop)
+        pixels:(_signInDisplay ? login.pixels : frame)
         initialPosition:CGEventGetLocation(current) doubleClickInterval:NSEvent.doubleClickInterval];
+    CFRelease(current); CFRelease(source);
+    if (_signInDisplay && ![events setContentRect:login.contentRect inFrame:frame]) return nil;
     PLANKMacScrollPreference *preference = [PLANKMacScrollPreference new];
     events.scrollLinesPerNotch = ^double { return [preference lines]; };
     events.keyRepeatTiming = ^PLANKMacKeyRepeatTiming {
         return (PLANKMacKeyRepeatTiming){NSEvent.keyRepeatDelay, NSEvent.keyRepeatInterval};
     };
-    CFRelease(current); CFRelease(source);
     return events;
 }
 - (void)postEvent:(CGEventRef)event userActivity:(BOOL)userActivity {

@@ -148,7 +148,20 @@ static void step(PLANKMacDesktopDisplay *display, unsigned index) {
         }]; break;
     }
     case 2: {
-        [display recoverWithValidity:valid completion:^(BOOL ok) { assert(ok && wakes == priorWake && !selections); next(); }]; break;
+        [display recoverWithValidity:valid completion:^(BOOL ok) {
+            assert(ok && wakes == priorWake && !selections);
+            // The owned canvas (42) is awake, but the main login display
+            // (43) has slept. Do not report readiness until it wakes.
+            bootstrapAsleep = YES;
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 125*NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+                bootstrapAsleep = NO;
+            });
+            [display recoverWithValidity:valid completion:^(BOOL awake) {
+                assert(awake && !bootstrapAsleep && wakes == priorWake + 1 && releases == priorRelease + 1);
+                assert(creations == 1 && applications == 1 && !selections);
+                next();
+            }];
+        }]; break;
     }
     case 3: {
         active = NO;
@@ -264,7 +277,7 @@ static void step(PLANKMacDesktopDisplay *display, unsigned index) {
         }]; break;
     }
     case 18: {
-        online = active = YES;
+        online = active = YES; bootstrapID = 42; // The owned canvas is now the headless main display.
         [display prepareWidth:3024 height:1964 valid:valid completion:^(BOOL ok) {
             assert(ok && pixelWidth == 3024 && pixelHeight == 1964 && applications == 2); next();
         }]; break;

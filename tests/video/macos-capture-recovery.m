@@ -80,9 +80,27 @@ static void frame(PLANKMacScreenCapture *capture, SCFrameStatus status, int64_t 
     [capture stream:(SCStream *)(id)capture didOutputSampleBuffer:sample ofType:SCStreamOutputTypeScreen];
     CFRelease(sample); CFRelease(format); CFRelease(pixel);
 }
+static void checkLoginCanvas(void) {
+    // Exercise actual SCK configuration objects without requesting any pixels.
+    CGSize frame = CGSizeMake(5120, 2160);
+    PLANKMacSignInSource login = {1, {3840, 2160}, {{0, 0}, {1920, 1080}}, {{640, 0}, {3840, 2160}}};
+    assert(displayStreamConfiguration(frame, frame, NULL));
+    assert(!displayStreamConfiguration(frame, login.pixels, NULL));
+    assert(!displayStreamConfiguration(frame, frame, &login));
+    SCStreamConfiguration *config = displayStreamConfiguration(frame, login.pixels, &login);
+    assert(config.width == 5120 && config.height == 2160);
+    assert(!config.preservesAspectRatio && CGRectEqualToRect(config.destinationRect, login.contentRect));
+    login.pixels = CGSizeMake(2160, 3840);
+    login.contentRect = CGRectMake(1952, 0, 1216, 2160);
+    config = displayStreamConfiguration(frame, login.pixels, &login);
+    assert(config && !config.preservesAspectRatio && CGRectEqualToRect(config.destinationRect, login.contentRect));
+    puts("macos_login_canvas=pass geometry_checked=1 capture_started=0");
+}
+
 int main(void) {
     alarm(10);
     @autoreleasepool {
+        checkLoginCanvas();
         dispatch_queue_t owner = dispatch_queue_create("plank.test.video-recovery", DISPATCH_QUEUE_SERIAL);
         PLANKMacScreenCapture *capture = [PLANKMacScreenCapture new];
         FakeVideo *video = [FakeVideo new];

@@ -20,6 +20,7 @@ static int64_t sequence(CGEventRef event) {
 static CGEventRef sendInput(PLANKMacInputEvents *mapper, uint8_t type, NSData *data, PLANKMacInputResult expected) {
     __block CGEventRef event = NULL;
     CHECK([mapper consumeType:type payload:data time:now++ accept:^BOOL(CGEventRef value) {
+        CHECK(!event);
         event = (CGEventRef)CFRetain(value); return YES;
     }] == expected);
     CHECK((event != NULL) == (expected == PLANKMacInputEvent));
@@ -27,6 +28,11 @@ static CGEventRef sendInput(PLANKMacInputEvents *mapper, uint8_t type, NSData *d
 }
 static NSData *motion(unsigned x, unsigned y, unsigned mx, unsigned my) {
     uint8_t data[8]; plank_transport_input_encode_absolute_mouse(data, x, y, mx, my);
+    return packet(data, sizeof(data));
+}
+static NSData *pen(unsigned action, unsigned buttons, float x, float y) {
+    uint8_t data[PLANK_TRANSPORT_INPUT_PEN_SIZE];
+    plank_transport_input_encode_pen(data, action, 1, buttons, 255, 65535, x, y, .5, 0, 0);
     return packet(data, sizeof(data));
 }
 static NSData *key(unsigned code, BOOL down, unsigned mods, unsigned flags) {
@@ -45,6 +51,112 @@ static void checkDelta(CGEventRef event, double x, double y) {
     // does not prove that an AppKit selection/resize consumer sees motion.
     NSEvent *native = [NSEvent eventWithCGEvent:event]; CHECK(native != nil);
     CHECK(native.deltaX == x && native.deltaY == y);
+}
+static void checkPosition(CGEventRef event, double x, double y) {
+    CGPoint point = CGEventGetLocation(event);
+    CHECK(fabs(point.x - x) < .001 && fabs(point.y - y) < .001);
+}
+static void checkContentRect(CGEventSourceRef source) {
+    // A Retina main display with a nonzero origin, fitted into a wider frame.
+    CGRect bounds = CGRectMake(-1920, 90, 1920, 1080);
+    CGSize pixels = CGSizeMake(3840, 2160), frame = CGSizeMake(2560, 1080);
+    CGRect content = CGRectMake(320, 0, 1920, 1080);
+    PLANKMacInputEvents *mapper = make(source, bounds, pixels);
+    CHECK(![mapper setContentRect:CGRectZero inFrame:frame]);
+    CHECK(![mapper setContentRect:CGRectMake(NAN, 0, 100, 100) inFrame:frame]);
+    CHECK(![mapper setContentRect:CGRectMake(0, -1, 100, 100) inFrame:frame]);
+    CHECK(![mapper setContentRect:CGRectMake(.5, 0, 100, 100) inFrame:frame]);
+    CHECK(![mapper setContentRect:CGRectMake(0, 0, 100, 1) inFrame:frame]);
+    CHECK(![mapper setContentRect:CGRectMake(641, 0, 1920, 1080) inFrame:frame]);
+    CHECK(![mapper setContentRect:content inFrame:CGSizeMake(2560, INFINITY)]);
+    CHECK(![mapper setContentRect:content inFrame:CGSizeMake(2560, 1079)]);
+    CHECK([mapper setContentRect:content inFrame:frame]);
+    CHECK(![mapper setContentRect:CGRectMake(0, 0, 2560, 1080) inFrame:frame]);
+    NSData *down = packet((uint8_t[]){1, 1}, 2), *up = packet((uint8_t[]){1, 0}, 2);
+    CGEventRef event = sendInput(mapper, 1, motion(319, 0, 2559, 1079), PLANKMacInputEvent);
+    checkPosition(event, -1920, 90); CFRelease(event);
+    sendInput(mapper, 2, down, PLANKMacInputNoEvent);
+    sendInput(mapper, 2, up, PLANKMacInputNoEvent);
+    event = sendInput(mapper, 1, motion(320, 0, 2559, 1079), PLANKMacInputEvent);
+    checkPosition(event, -1920, 90); CFRelease(event);
+    // A denied move into padding cannot block the next legitimate press.
+    CHECK([mapper consumeType:1 payload:motion(0, 0, 2559, 1079) time:now++ accept:^BOOL(CGEventRef value) {
+        (void)value; return NO;
+    }] == PLANKMacInputDenied);
+    event = sendInput(mapper, 2, down, PLANKMacInputEvent);
+    int64_t number = sequence(event); CFRelease(event);
+    // A different reference size still maps one quarter across the actual image.
+    event = sendInput(mapper, 1, motion(4 * 320 + 1919, 3 * 1079, 4 * 2559, 4 * 1079), PLANKMacInputEvent);
+    checkPosition(event, -1440.125, 899.625); CFRelease(event);
+    event = sendInput(mapper, 1, motion(2239, 1079, 2559, 1079), PLANKMacInputEvent);
+    checkPosition(event, -.5, 1169.5); CFRelease(event);
+    event = sendInput(mapper, 1, motion(2559, 1079, 2559, 1079), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventLeftMouseDragged && sequence(event) == number);
+    checkPosition(event, -.5, 1169.5); CFRelease(event);
+    event = sendInput(mapper, 2, up, PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventLeftMouseUp && sequence(event) == number); CFRelease(event);
+    sendInput(mapper, 2, down, PLANKMacInputNoEvent);
+    event = sendInput(mapper, 3, packet((uint8_t[]){0, 120}, 2), PLANKMacInputEvent);
+    checkPosition(event, -.5, 1169.5); CFRelease(event);
+    event = sendInput(mapper, 5, key(0x0d, YES, 0, 0), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventKeyDown); CFRelease(event);
+    event = sendInput(mapper, 5, key(0x0d, NO, 0, 0), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventKeyUp); CFRelease(event);
+    CHECK([mapper stopAndCopyReleaseEvents].count == 0);
+
+    // Letterboxing. Point samples use normalized floats, including the two
+    // boundary pixels. Padding suppresses new tip and barrel button presses.
+    mapper = make(source, bounds, pixels);
+    CHECK([mapper setContentRect:CGRectMake(0, 180, 1280, 720) inFrame:CGSizeMake(1280, 1080)]);
+    __block unsigned count = 0;
+    CHECK([mapper consumeType:7 payload:pen(0, 0, 0, 180.f / 1079) time:now++ accept:^BOOL(CGEventRef value) {
+        CHECK(CGEventGetType(value) == (count++ ? kCGEventMouseMoved : kCGEventTabletProximity));
+        if (CGEventGetType(value) == kCGEventMouseMoved) checkPosition(value, -1920, 90);
+        return YES;
+    }] == PLANKMacInputEvent && count == 2);
+    event = sendInput(mapper, 7, pen(1, 1, .5, 0), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventMouseMoved);
+    CHECK(CGEventGetDoubleValueField(event, kCGTabletEventPointPressure) == 0);
+    checkPosition(event, -960.25, 90); CFRelease(event);
+    // The tip and first barrel button began above the image. Press a
+    // second barrel button there, then cross into the image holding all three.
+    sendInput(mapper, 7, pen(5, 3, NAN, NAN), PLANKMacInputNoEvent);
+    event = sendInput(mapper, 7, pen(3, 3, .5, .5), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventMouseMoved);
+    CHECK(CGEventGetIntegerValueField(event, kCGTabletEventPointButtons) == 0);
+    CHECK(CGEventGetDoubleValueField(event, kCGTabletEventPointPressure) == 0);
+    checkPosition(event, -960.25, 629.75); CFRelease(event);
+    sendInput(mapper, 7, pen(5, 3, NAN, NAN), PLANKMacInputNoEvent);
+    event = sendInput(mapper, 7, pen(2, 0, 1, 899.f / 1079), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventMouseMoved);
+    checkPosition(event, -.5, 1169.5); CFRelease(event);
+    event = sendInput(mapper, 7, pen(5, 1, NAN, NAN), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventRightMouseDown); number = sequence(event); CFRelease(event);
+    event = sendInput(mapper, 7, pen(0, 1, .5, 1), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventRightMouseDragged && sequence(event) == number); CFRelease(event);
+    event = sendInput(mapper, 7, pen(5, 0, NAN, NAN), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventRightMouseUp && sequence(event) == number); CFRelease(event);
+    // A hover ends the previous contact even if the tip-up sample was lost.
+    event = sendInput(mapper, 7, pen(1, 0, .5, 1), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventMouseMoved); CFRelease(event);
+    event = sendInput(mapper, 7, pen(0, 0, .5, .5), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventMouseMoved); CFRelease(event);
+    event = sendInput(mapper, 7, pen(1, 0, .5, .5), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventLeftMouseDown);
+    checkPosition(event, -960.25, 629.75); number = sequence(event); CFRelease(event);
+    event = sendInput(mapper, 7, pen(3, 0, 1, 1), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventLeftMouseDragged && sequence(event) == number);
+    checkPosition(event, -.5, 1169.5); CFRelease(event);
+    event = sendInput(mapper, 7, pen(2, 0, 1, 1), PLANKMacInputEvent);
+    CHECK(CGEventGetType(event) == kCGEventLeftMouseUp && sequence(event) == number); CFRelease(event);
+    CHECK([mapper stopAndCopyReleaseEvents].count == 1); // proximity exit only
+
+    // Full-frame input uses the same transform even when output pixels differ.
+    mapper = make(source, bounds, pixels);
+    CHECK([mapper setContentRect:CGRectMake(0, 0, 2560, 1080) inFrame:frame]);
+    event = sendInput(mapper, 1, motion(1, 3, 4, 4), PLANKMacInputEvent);
+    checkPosition(event, -1440.125, 899.625); CFRelease(event);
+    CHECK([mapper stopAndCopyReleaseEvents].count == 0);
 }
 static void checkMouseMotion(CGEventSourceRef source) {
     CGRect bounds[] = {CGRectMake(0, 0, 5120, 2160), CGRectMake(-2560, 90, 2560, 1080)};
@@ -118,6 +230,7 @@ int main(void) {
         CHECK(source != NULL);
         CGEventSourceSetPixelsPerLine(source, 10);
         checkMouseMotion(source);
+        checkContentRect(source);
         // Independent expected endpoints, including negative origin and Retina.
         CGRect rectangles[] = {CGRectMake(0, 0, 1920, 1080), CGRectMake(0, 0, 1920, 1080),
             CGRectMake(-2560, -100, 2560, 2160), CGRectMake(40, 90, 1280, 720)};

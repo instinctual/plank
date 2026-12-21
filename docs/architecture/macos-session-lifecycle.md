@@ -121,10 +121,30 @@ Sign-in and desktop advertise and select the same qualified display modes.
 The sign-in agent bootstraps at 1920x1080 before discovery; an authenticated
 `/plank/display` request selects the bookmark resolution before streaming.
 The Client sends that same resolution again after a graphical-role transition.
-Preparation verifies actual pixel and logical dimensions and fails explicitly
-if they do not match; SCStream output scaling is not a display-mode substitute.
+Preparation verifies the PLANK display's pixel and logical dimensions and
+fails explicitly on a mismatch. The desktop worker captures that display
+at its actual size.
 Both roles retain independent virtual-display identities and the same bounded
 scope-checked transaction. This does not extend input or capture authority.
+
+### LoginWindow with a monitor attached
+
+The sign-in worker reads the main display **after** preparing its virtual
+display. Headless systems can initially have a temporary system display.
+When the PLANK output is main, sign-in continues to use it directly.
+When another display is main, macOS puts the login controls there and can
+leave the PLANK screen grey. ScreenCaptureKit captures the main display in
+that case and fits its full image inside the prepared output. The Host
+does not switch the physical monitor's mode or change the mirror policy.
+
+The negotiated virtual canvas still has the exact requested mode and
+schema 13 geometry. The sign-in worker binds a private source display ID,
+mode, pixel dimensions and Quartz bounds to that same generation. The
+capturer checks the filter against the source pixels. Absolute mouse and
+pen coordinates use the inverse of its centered destination rectangle.
+A change of primary or source geometry invalidates the generation, even
+if the canvas is unchanged. The old stream must end before another
+source can receive input. No new source selection is accepted over the wire.
 
 The experimental role-private startup directory is owned by that role's UID,
 mode 0700. `host.conf`, `identity.plist`, `cert.der`, `key.der`, `cert.pem`, `key.pem`

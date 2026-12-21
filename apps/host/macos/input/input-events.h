@@ -33,6 +33,9 @@ typedef struct { NSTimeInterval delay, interval; } PLANKMacKeyRepeatTiming;
 - (instancetype)initWithSource:(CGEventSourceRef)source bounds:(CGRect)bounds
                         pixels:(CGSize)pixels initialPosition:(CGPoint)position
            doubleClickInterval:(NSTimeInterval)interval;
+// Optional, once before delivery. The content rect is the displayed image in
+// encoded frame pixels. By default the image occupies the entire frame.
+- (BOOL)setContentRect:(CGRect)rect inFrame:(CGSize)frame;
 // time is the owner's monotonic nanosecond clock, never a remote timestamp.
 // accept receives a borrowed event and must synchronously return whether it was
 // accepted. False rolls back ALL packet state; no cleanup release will be made
