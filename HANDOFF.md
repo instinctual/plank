@@ -1,8 +1,9 @@
 # PLANK handoff
 
-All products share **1.8.2** from [packaging/VERSION](packaging/VERSION).
+All products share **1.8.3** from [packaging/VERSION](packaging/VERSION).
+Only the [Mac Host candidate](#183-mac-host-sign-in) was built at this version.
 The desktop modernization series began on the 1.7.14 main baseline.
-The [1.8.2 release](#current-desktop-packages) supersedes the branch packages.
+The [1.8.2 release](#current-desktop-packages) is the published baseline.
 The playback measurements below were made with candidates.
 The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
 Vision and Setup have separate TestFlight build numbers.
@@ -15,8 +16,9 @@ for reviewed feature branches. Between builds `macos-signing` permits only
 
 ## Build status and next work
 
-| Channel | Verified state on December 14, 2026 |
+| Channel | Last verified state |
 | --- | --- |
+| Mac Host candidate | [1.8.3](#183-mac-host-sign-in) · signed December 20, installed sign-in tests pending |
 | Published release | [1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2) · [six installers and three records verified](#current-desktop-packages) |
 | Desktop checks | [Ubuntu playback](#182-performance-statistics) · installed Mac playback pending |
 | Native clients | 1.8.2 unsigned checks passed · [live takeover checks pending](#native-session-takeover) |
@@ -33,6 +35,39 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm those releases despite their missing GitHub release pages.
 Use the [release recording steps](docs/development/build/release-build-runbook.md#release-recording)
 for each publication.
+
+### 1.8.3 Mac Host sign-in
+
+The [signed Host build](https://github.com/instinctual/plank/actions/runs/50704422651)
+used `93a3cf1d3ccfd45458d3e48b53b94650022da9b0` on `macos-login-display`.
+The 12 recursive external revisions match the [shared catalog](#shared-build-catalog).
+The [privacy check](https://github.com/instinctual/plank/actions/runs/50704418050)
+and policy tests passed. The GitHub-hosted Apple Silicon job used SDK 27.0
+and a 26.7 deployment target. Notarization, stapling, Gatekeeper and cleanup
+passed. The signing environment again permits only `main`.
+
+LoginWindow can leave a secondary display grey even while the Host sends
+every frame. The [sign-in worker](docs/architecture/macos-session-lifecycle.md#loginwindow-with-a-monitor-attached)
+now binds the main display and its input mapping to the prepared canvas
+generation. The desktop worker retains its usual display selection.
+The synthetic tests covered source replacement, sleep, headless reuse,
+ScreenCaptureKit fitting and input in the margins. The input fixture ran
+4,502 checks without posting events.
+
+- [Host PKG](https://github.com/instinctual/plank/actions/runs/50704422651/artifacts/17398315721)
+  (6,657,155 bytes) is under
+  `artifacts/packages/candidates/1.8.3-macos-login-display/macos/plank-host_1.8.3-macos-login-display_arm64.pkg`.
+- PKG SHA-256 `b08719a64f990a70df597545b9815b69ae4864b65dff902311014a39cfdc0990`.
+- Executable SHA-256 `2659ad6d15ad0190dd1cea89c8e429356c7af7bab1a2090814b78a59f18a644d`.
+- Provenance and checksums are in
+  `artifacts/qualification/1.8.3-macos-login-display/50704422651/`.
+
+With the same installer on 26.7 and 27, verify a visible login prompt,
+pointer alignment and password entry with an external monitor attached,
+then verify automatic transition to the desktop. Repeat with mismatched
+aspect ratios and with no physical monitor. Check wake and reconnect
+after removing or attaching a monitor. The sign-in log reports the
+canvas and main display IDs and pixel sizes.
 
 ### 1.8.2 performance statistics
 
