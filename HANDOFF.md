@@ -1,7 +1,8 @@
 # PLANK handoff
 
-All products share **1.8.3** from [packaging/VERSION](packaging/VERSION).
-Only the [Mac Host candidate](#183-mac-host-sign-in) was built at this version.
+All products share **1.8.4** from [packaging/VERSION](packaging/VERSION).
+This branch produced [Linux Host and Client candidates](#184-linux-udp-send-buffers).
+The latest signed Mac Host candidate remains [1.8.3](#183-mac-host-sign-in).
 The desktop modernization series began on the 1.7.14 main baseline.
 The [1.8.2 release](#current-desktop-packages) is the published baseline.
 The playback measurements below were made with candidates.
@@ -18,7 +19,8 @@ for reviewed feature branches. Between builds `macos-signing` permits only
 
 | Channel | Last verified state |
 | --- | --- |
-| Mac Host candidate | [1.8.3](#183-mac-host-sign-in) · signed December 20, installed sign-in tests pending |
+| Linux candidates | [1.8.4](#184-linux-udp-send-buffers) · Host and Client packages verified December 22, live comparison pending |
+| Mac Host candidate | [1.8.3](#183-mac-host-sign-in) · physical-monitor login confirmed on 27.3 |
 | Published release | [1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2) · [six installers and three records verified](#current-desktop-packages) |
 | Desktop checks | [Ubuntu playback](#182-performance-statistics) · installed Mac playback pending |
 | Native clients | 1.8.2 unsigned checks passed · [live takeover checks pending](#native-session-takeover) |
@@ -35,6 +37,45 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm those releases despite their missing GitHub release pages.
 Use the [release recording steps](docs/development/build/release-build-runbook.md#release-recording)
 for each publication.
+
+### 1.8.4 Linux UDP send buffers
+
+The `linux-udp-send-buffer` branch builds on `9219525be` from
+`macos-login-display`. Both installers use `0f3460a66789b21c91af4dc7e401c9599ee366de`.
+The 12 external revisions match the [shared catalog](#shared-build-catalog).
+The [Rocky Host](https://github.com/instinctual/plank/actions/runs/51163108558),
+[Ubuntu Client](https://github.com/instinctual/plank/actions/runs/51163100499),
+[transport](https://github.com/instinctual/plank/actions/runs/51163157062)
+and [privacy checks](https://github.com/instinctual/plank/actions/runs/51163163268)
+passed on GitHub Actions. The packages are under
+`artifacts/packages/candidates/1.8.4-linux-udp-send-buffer/linux/`.
+Build evidence and recursive pins are in `artifacts/qualification/1.8.4-linux-udp-send-buffer/`.
+
+| Package | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `plank-client_1.8.4-linux-udp-send-buffer_amd64.deb` | 15,065,656 | `192fd5b4354ea69a81413e031312eec63aa0aa82eabe370b14b51d428d9cd7ea` |
+| `plank-host-1.8.4-0.linux_udp_send_buffer.1.el9.x86_64.rpm` | 5,480,547 | `d431b7a167a3f6b8640848e4452e0c357feb3def44cc961c512f5d9d83a593b8` |
+
+Both Linux endpoints request 2 MiB of send space on new QUIC sockets.
+The [separate send policy](packaging/common/linux/10-plank-send-buffer.conf)
+raises the ceiling for explicit requests independently of the existing
+receive policy. Larger running ceilings and later administrator overrides
+are respected. The [runbook](docs/development/build/release-build-runbook.md#native-transport-lifecycle-qualification)
+lists startup log values and packaging checks. No wire, FEC, pacing or
+Quinn queue changes. The Host can be upgraded independently for video.
+
+The disposable Linux transport runner started with a 4 MiB send ceiling.
+Both production sockets reported 4 MiB send and 8 MiB receive after Linux
+accounting. The local capped check reported 425,984 bytes for each send
+buffer and still connected. Package fixtures covered raising a low ceiling,
+retaining a higher one and preserving administrator edits. Three synthetic
+150 Mbps matrices recovered all 2,700 frames through 5% induced loss.
+The worst per-phase p95 delivery was 7.964 ms. Hosted Mac transport
+functionality passed with the existing OS send policy.
+
+No live system was modified. A system-wide UDP error count alone cannot
+identify the sending process. A real session comparison of blocked sends,
+queue evictions, post-FEC loss and delivery latency remains open.
 
 ### 1.8.3 Mac Host sign-in
 
@@ -62,12 +103,12 @@ ScreenCaptureKit fitting and input in the margins. The input fixture ran
 - Provenance and checksums are in
   `artifacts/qualification/1.8.3-macos-login-display/50704422651/`.
 
-With the same installer on 26.7 and 27, verify a visible login prompt,
-pointer alignment and password entry with an external monitor attached,
-then verify automatic transition to the desktop. Repeat with mismatched
-aspect ratios and with no physical monitor. Check wake and reconnect
-after removing or attaching a monitor. The sign-in log reports the
-canvas and main display IDs and pixel sizes.
+On macOS 27.3 the operator could see and use the login prompt with a
+physical monitor attached. A desktop connection followed. Separately,
+enabling desktop mirroring and restarting the desktop worker produced a
+single workspace with PLANK as the main display. Check disconnect restoration,
+unequal aspect ratios, headless sign-in and hotplug recovery. The identical
+signed installer still needs macOS 26.7 validation.
 
 ### 1.8.2 performance statistics
 
