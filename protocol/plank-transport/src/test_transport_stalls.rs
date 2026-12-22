@@ -30,17 +30,10 @@ struct Received {
 fn test_endpoint(config: Option<quinn::ServerConfig>) -> (quinn::Endpoint, std::net::UdpSocket) {
     let socket = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
     let options = socket2::SockRef::from(&socket);
-    // This fixture measures the application queue and recovery, not the
-    // capacity of the worker's default UDP socket. A delayed ACK release can
-    // immediately emit more than that default holds. Request bounded burst
-    // headroom only on these test sockets; keep system/product settings intact.
-    options
-        .set_recv_buffer_size(kynet::quinn::DATAGRAM_SEND_BUFFER_BYTES)
-        .unwrap();
-    eprintln!(
-        "stall_endpoint_receive_buffer_bytes={}",
-        options.recv_buffer_size().unwrap()
-    );
+    // This fixture constructs Quinn endpoints directly. Use the production
+    // socket policy here too so delayed ACK bursts exercise the same limits.
+    let buffers = kynet::quinn::configure_socket_buffers(&options).unwrap();
+    eprintln!("stall_endpoint_socket_buffers={buffers:?}");
     let monitor = socket.try_clone().unwrap();
     let endpoint = quinn::Endpoint::new(
         Default::default(),

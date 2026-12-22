@@ -103,6 +103,7 @@ SHARED_INPUTS = {
     'apps/client/app/res/changelog.md': CLIENTS,
     'packaging/client/config/plank-client.conf': CLIENTS,
     'packaging/common/linux/10-plank-receive-buffer.conf': LINUX_PRODUCTS,
+    'packaging/common/linux/10-plank-send-buffer.conf': LINUX_PRODUCTS,
     'scripts/ci/install-linux-deps.sh': LINUX_PRODUCTS,
     'scripts/ci/compiler-cache.py': LINUX_PRODUCTS,
     'scripts/ci/sign-macos.py': MAC_PRODUCTS,

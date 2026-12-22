@@ -116,24 +116,24 @@ pub struct QuinnClientOptions {
 #[derive(Debug)]
 pub(crate) struct QuinnConnectionDriver {
     conn: quinn::Connection,
-    receive_buffer: Option<crate::UdpReceiveBuffer>,
+    socket_buffers: Option<crate::UdpSocketBuffers>,
 }
 
 impl QuinnConnectionDriver {
     pub(crate) fn wrap(conn: quinn::Connection) -> Self {
         Self {
             conn,
-            receive_buffer: None,
+            socket_buffers: None,
         }
     }
 
-    pub(crate) fn with_receive_buffer(
+    pub(crate) fn with_socket_buffers(
         conn: quinn::Connection,
-        receive_buffer: crate::UdpReceiveBuffer,
+        socket_buffers: crate::UdpSocketBuffers,
     ) -> Self {
         Self {
             conn,
-            receive_buffer: Some(receive_buffer),
+            socket_buffers: Some(socket_buffers),
         }
     }
 
@@ -197,7 +197,7 @@ impl QuinnConnectionDriver {
             Type::DGRAM,
             Some(Protocol::UDP),
         )?;
-        let receive_buffer = super::udp_socket::configure_receive_buffer(&socket)?;
+        let socket_buffers = super::udp_socket::configure_socket_buffers(&socket)?;
         if bind_addr.is_ipv6()
             && let Err(error) = socket.set_only_v6(false)
         {
@@ -223,9 +223,9 @@ impl QuinnConnectionDriver {
             .connect_with(config, addr, server_name)?
             .await
             .map_err(handshake_error)?;
-        Ok(Connection::new(Self::with_receive_buffer(
+        Ok(Connection::new(Self::with_socket_buffers(
             conn,
-            receive_buffer,
+            socket_buffers,
         )))
     }
 }
@@ -324,7 +324,7 @@ impl ConnectionDriver for QuinnConnectionDriver {
         ConnectionStats {
             rtt: Some(stats.path.rtt),
             packets_lost: Some(stats.path.lost_packets),
-            udp_receive_buffer: self.receive_buffer,
+            udp_socket_buffers: self.socket_buffers,
         }
     }
 }

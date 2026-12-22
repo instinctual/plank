@@ -658,6 +658,14 @@ bool Session::startPlankTransportDataPlane(quint16 port,
         qInfo() << "QUIC UDP receive buffer: requested bytes" << receiveRequested
                 << "OS-reported bytes" << receiveReported;
     }
+#ifdef Q_OS_LINUX
+    uint64_t sendRequested = 0, sendReported = 0;
+    if (plank_transport_native_endpoint_udp_send_buffer(
+                endpoint, &sendRequested, &sendReported) == PLANK_TRANSPORT_OK) {
+        qInfo() << "QUIC UDP send buffer: requested bytes" << sendRequested
+                << "OS-reported bytes" << sendReported;
+    }
+#endif
     return true;
 #endif
 }

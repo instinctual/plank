@@ -224,15 +224,45 @@ int main(int argc, char **argv) {
     if (plank_transport_native_endpoint_udp_receive_buffer(client,
             &receive_requested, &receive_requested) != PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT)
         goto failure;
-    PlankTransportNativeEndpoint *receive_endpoints[] = {server, client};
+#ifdef __linux__
+    const char *require_send_buffer = getenv("PLANK_REQUIRE_UDP_SEND_BUFFER");
+    uint64_t send_requested = 0, send_reported = 0;
+    if (plank_transport_native_endpoint_udp_send_buffer(NULL,
+            &send_requested, &send_reported) != PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT)
+        goto failure;
+#endif
+    PlankTransportNativeEndpoint *endpoints[] = {server, client};
     for (size_t i = 0; i < 2; ++i) {
-        if (plank_transport_native_endpoint_udp_receive_buffer(receive_endpoints[i],
+        const char *role = i == 0 ? "server" : "client";
+        if (plank_transport_native_endpoint_udp_receive_buffer(endpoints[i],
                 &receive_requested, &receive_reported) != PLANK_TRANSPORT_OK ||
             receive_requested != 4u * 1024u * 1024u || receive_reported == 0)
             goto failure;
         printf("native_udp_receive_buffer role=%s requested=%llu os_reported=%llu\n",
-            i == 0 ? "server" : "client", (unsigned long long)receive_requested,
+            role, (unsigned long long)receive_requested,
             (unsigned long long)receive_reported);
+#ifdef __linux__
+        if (plank_transport_native_endpoint_udp_send_buffer(endpoints[i],
+                NULL, &send_reported) != PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT ||
+            plank_transport_native_endpoint_udp_send_buffer(endpoints[i],
+                &send_requested, NULL) != PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT ||
+            plank_transport_native_endpoint_udp_send_buffer(endpoints[i],
+                &send_requested, &send_requested) != PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT)
+            goto failure;
+        send_requested = send_reported = 0;
+        if (plank_transport_native_endpoint_udp_send_buffer(endpoints[i],
+                &send_requested, &send_reported) != PLANK_TRANSPORT_OK ||
+            send_requested != 2u * 1024u * 1024u || send_reported == 0)
+            goto failure;
+        printf("native_udp_send_buffer role=%s requested=%llu os_reported=%llu\n",
+            role, (unsigned long long)send_requested, (unsigned long long)send_reported);
+        /* Linux reports twice the request. Only the configured runner requires a full grant. */
+        if (require_send_buffer && strcmp(require_send_buffer, "1") == 0 &&
+            send_reported < 2 * send_requested) {
+            fprintf(stderr, "%s did not receive the full Linux SO_SNDBUF allowance\n", role);
+            goto failure;
+        }
+#endif
     }
 
     /* Optional peripherals use their own reliable endpoint on this connection.

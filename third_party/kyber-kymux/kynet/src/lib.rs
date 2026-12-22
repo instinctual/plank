@@ -47,6 +47,7 @@ pub mod quinn {
     pub use crate::driver::quinn::{
         CongestionControllerFactory, DATAGRAM_SEND_BUFFER_BYTES, QuinnClientOptions,
     };
+    pub use crate::driver::udp_socket::configure_socket_buffers;
 }
 
 #[cfg(all(feature = "kynet-webtransport-js", target_family = "wasm"))]
@@ -185,17 +186,24 @@ impl Connection {
 }
 
 #[derive(Debug, Copy, Clone)]
-pub struct UdpReceiveBuffer {
+pub struct UdpBufferSize {
     pub requested_bytes: usize,
-    /// Actual SO_RCVBUF result, including Linux's doubled accounting allowance.
+    /// Socket limit reported by the OS, including Linux's bookkeeping allowance.
     pub reported_bytes: usize,
+}
+
+#[derive(Debug, Copy, Clone)]
+pub struct UdpSocketBuffers {
+    pub receive: UdpBufferSize,
+    /// Only native Linux sockets request and report a send limit.
+    pub send: Option<UdpBufferSize>,
 }
 
 #[derive(Debug, Copy, Clone)]
 pub struct ConnectionStats {
     pub rtt: Option<Duration>,
     pub packets_lost: Option<u64>,
-    pub udp_receive_buffer: Option<UdpReceiveBuffer>,
+    pub udp_socket_buffers: Option<UdpSocketBuffers>,
 }
 
 #[derive(Debug)]

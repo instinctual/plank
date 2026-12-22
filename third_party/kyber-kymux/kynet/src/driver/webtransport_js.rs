@@ -314,7 +314,7 @@ impl ConnectionDriver for WebTransportJSConnectionDriver {
         ConnectionStats {
             rtt: None,
             packets_lost: None,
-            udp_receive_buffer: None,
+            udp_socket_buffers: None,
         }
     }
 }

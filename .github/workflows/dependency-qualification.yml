@@ -26,27 +26,31 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Apply the installed Linux receive-buffer policy on this disposable runner
+      - name: Check the packaged Linux UDP ceilings on this disposable runner
         run: |
-          policy=packaging/common/linux/10-plank-receive-buffer.conf
-          required=$(awk '$1 == "net.core.rmem_max" && $2 == "=" {print $3}' "$policy")
-          test "$required" -gt 0
-          current=$(sysctl -n net.core.rmem_max)
-          echo "Initial UDP receive ceiling: $current bytes. Packaged ceiling: $required bytes."
-          if (( current < required )); then
-            sudo sysctl --load "$policy"
-          fi
-          python3 - "$required" <<'PY'
+          python3 - <<'PY'
+          from pathlib import Path
           import socket
-          import sys
+          import subprocess
 
-          requested = int(sys.argv[1])
           with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
-              probe.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, requested)
-              granted = probe.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
-          print(f"Loopback SO_RCVBUF requested={requested} reported={granted}")
-          if granted < 2 * requested:
-              sys.exit("Linux did not grant the packaged receive-buffer allowance")
+              for direction, key, option, requested in (
+                  ("receive", "net.core.rmem_max", socket.SO_RCVBUF, 4194304),
+                  ("send", "net.core.wmem_max", socket.SO_SNDBUF, 2097152),
+              ):
+                  policy = Path(f"packaging/common/linux/10-plank-{direction}-buffer.conf")
+                  settings = [line for line in policy.read_text().splitlines() if line and not line.startswith("#")]
+                  if settings != [f"{key} = {requested}"]:
+                      raise SystemExit(f"Unexpected socket policy in {policy}")
+                  current = int(subprocess.check_output(["sysctl", "-n", key]))
+                  print(f"{key} initial={current} packaged={requested}")
+                  if current < requested:
+                      subprocess.run(["sudo", "sysctl", "-w", f"{key}={requested}"], check=True)
+                  probe.setsockopt(socket.SOL_SOCKET, option, requested)
+                  granted = probe.getsockopt(socket.SOL_SOCKET, option)
+                  print(f"UDP {direction} requested={requested} reported={granted}")
+                  if granted < 2 * requested:
+                      raise SystemExit(f"Linux capped the packaged {direction} allowance")
           PY
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         id: rust-cache
@@ -85,6 +89,8 @@ jobs:
       - name: Validate optional metrics through the real Telegraf parser
         run: python3 scripts/test/test-metrics-telegraf.py --download-test-agent --release
       - name: Exercise the C media API with metrics disabled and a stalled collector
+        env:
+          PLANK_REQUIRE_UDP_SEND_BUFFER: '1'
         run: bash scripts/test/run-plank-transport-native-ffi-loopback.sh
       - name: Compare delayed acknowledgments and receiver pauses
         run: bash scripts/test/run-plank-transport-stalls.sh

@@ -77,6 +77,8 @@ install -D -m 0644 "$repo_dir/packaging/host/linux/config/plank-host.conf" \
   "$payload_dir/etc/plank/host.conf"
 install -D -m 0644 "$repo_dir/packaging/common/linux/10-plank-receive-buffer.conf" \
   "$payload_dir/etc/sysctl.d/10-plank-receive-buffer.conf"
+install -D -m 0644 "$repo_dir/packaging/common/linux/10-plank-send-buffer.conf" \
+  "$payload_dir/etc/sysctl.d/10-plank-send-buffer.conf"
 install -D -m 0644 "$repo_dir/packaging/host/linux/logrotate/plank-host" \
   "$payload_dir/etc/logrotate.d/plank-host"
 if rg -n '^\[video\]$|^[[:space:]]*(capture|encoder)[[:space:]]*=' \
@@ -287,4 +289,6 @@ rg -Fxq 'Wants=modprobe@vhci_hcd.service' "$host_unit"
 rg -Fxq 'After=modprobe@vhci_hcd.service' "$host_unit"
 cmp "$repo_dir/packaging/common/linux/10-plank-receive-buffer.conf" \
   "$work_dir/final-payload/etc/sysctl.d/10-plank-receive-buffer.conf"
+cmp "$repo_dir/packaging/common/linux/10-plank-send-buffer.conf" \
+  "$work_dir/final-payload/etc/sysctl.d/10-plank-send-buffer.conf"
 plank_collect_package "$repo_dir" host linux x86_64 rocky-9.7 "$rpm_file"

@@ -152,6 +152,13 @@ uint32_t plank_transport_native_endpoint_state(
 int32_t plank_transport_native_endpoint_udp_receive_buffer(
         const PlankTransportNativeEndpoint *endpoint,
         uint64_t *requested_bytes, uint64_t *os_reported_bytes);
+#ifdef __linux__
+/* Linux SO_SNDBUF target and readback, in bytes. The readback includes
+ * kernel accounting. Returns TIMEOUT if no reading is available. */
+int32_t plank_transport_native_endpoint_udp_send_buffer(
+        const PlankTransportNativeEndpoint *endpoint,
+        uint64_t *requested_bytes, uint64_t *os_reported_bytes);
+#endif
 
 /*
  * A Client config with certificate_sha256 == NULL pauses in PEER_VALIDATION.

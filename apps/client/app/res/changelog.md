@@ -1,3 +1,13 @@
+## 1.8.4 — Linux streaming
+
+### Client
+
+- Ubuntu Clients request more room for outgoing bursts on each PLANK connection.
+
+### Host
+
+- Rocky Linux Hosts request a larger UDP send buffer for high-bitrate video. The Host log shows how much Linux granted.
+
 ## 1.8.3 — Mac sign-in
 
 ### Client

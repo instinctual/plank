@@ -304,7 +304,7 @@ struct NativeShared {
     data_receive_changed: Condvar,
     data_receive_space: tokio::sync::Notify,
     stats: NativeStats,
-    udp_receive_buffer: std::sync::OnceLock<kynet::UdpReceiveBuffer>,
+    udp_socket_buffers: std::sync::OnceLock<kynet::UdpSocketBuffers>,
     metrics: std::sync::OnceLock<Arc<crate::metrics::Reporter>>,
     rate_policy: Arc<TransportRatePolicy>,
     microphone: microphone_lane::Microphone,
@@ -343,7 +343,7 @@ impl NativeShared {
             data_receive_changed: Condvar::new(),
             data_receive_space: tokio::sync::Notify::new(),
             stats: NativeStats::default(),
-            udp_receive_buffer: std::sync::OnceLock::new(),
+            udp_socket_buffers: std::sync::OnceLock::new(),
             metrics: std::sync::OnceLock::new(),
             rate_policy: TransportRatePolicy::new(initial_video_bitrate_bps),
             microphone: microphone_lane::Microphone::default(),
@@ -978,8 +978,8 @@ fn active_lane_result(result: Result<()>, lane: &str) -> Result<()> {
 
 async fn hold_server(shared: Arc<NativeShared>, protocols: NativeServerProtocols) -> Result<()> {
     let stats_provider = protocols.connection().stats_provider();
-    if let Some(buffer) = stats_provider.connection_stats().await.udp_receive_buffer {
-        let _ = shared.udp_receive_buffer.set(buffer);
+    if let Some(buffers) = stats_provider.connection_stats().await.udp_socket_buffers {
+        let _ = shared.udp_socket_buffers.set(buffers);
     }
     let (connection, video, audio, input, data) = protocols.into_parts();
     let mut video = Box::pin(send_video(shared.clone(), video));
@@ -1015,8 +1015,8 @@ async fn hold_client(shared: Arc<NativeShared>, protocols: NativeClientProtocols
         let _ = shared.video_timing.set(timing);
     }
     let stats_provider = protocols.connection().stats_provider();
-    if let Some(buffer) = stats_provider.connection_stats().await.udp_receive_buffer {
-        let _ = shared.udp_receive_buffer.set(buffer);
+    if let Some(buffers) = stats_provider.connection_stats().await.udp_socket_buffers {
+        let _ = shared.udp_socket_buffers.set(buffers);
     }
     let (connection, video, audio, input, data, peer_certificate_der) = protocols.into_parts();
     *shared.peer_certificate.lock().unwrap() = peer_certificate_der;
@@ -2068,13 +2068,11 @@ pub unsafe extern "C" fn plank_transport_native_data_receive(
     })
 }
 
-/// # Safety
-/// Both outputs must name distinct writable u64 storage; `endpoint` remains live.
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn plank_transport_native_endpoint_udp_receive_buffer(
+unsafe fn read_udp_buffer(
     endpoint: *const PlankTransportNativeEndpoint,
     requested_bytes: *mut u64,
     os_reported_bytes: *mut u64,
+    select: fn(&kynet::UdpSocketBuffers) -> Option<kynet::UdpBufferSize>,
 ) -> i32 {
     catch_result(|| {
         if requested_bytes == os_reported_bytes {
@@ -2085,13 +2083,36 @@ pub unsafe extern "C" fn plank_transport_native_endpoint_udp_receive_buffer(
         }) else {
             return PLANK_TRANSPORT_ERROR_INVALID_ARGUMENT;
         };
-        let Some(buffer) = endpoint.shared.udp_receive_buffer.get() else {
+        let Some(buffer) = endpoint.shared.udp_socket_buffers.get().and_then(select) else {
             return PLANK_TRANSPORT_TIMEOUT;
         };
         *requested = buffer.requested_bytes as u64;
         *reported = buffer.reported_bytes as u64;
         PLANK_TRANSPORT_OK
     })
+}
+
+/// # Safety
+/// Both outputs must name distinct writable u64 storage; `endpoint` remains live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plank_transport_native_endpoint_udp_receive_buffer(
+    endpoint: *const PlankTransportNativeEndpoint,
+    requested_bytes: *mut u64,
+    os_reported_bytes: *mut u64,
+) -> i32 {
+    unsafe { read_udp_buffer(endpoint, requested_bytes, os_reported_bytes, |b| Some(b.receive)) }
+}
+
+#[cfg(target_os = "linux")]
+/// # Safety
+/// Both outputs must name distinct writable u64 storage; `endpoint` remains live.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plank_transport_native_endpoint_udp_send_buffer(
+    endpoint: *const PlankTransportNativeEndpoint,
+    requested_bytes: *mut u64,
+    os_reported_bytes: *mut u64,
+) -> i32 {
+    unsafe { read_udp_buffer(endpoint, requested_bytes, os_reported_bytes, |b| b.send) }
 }
 
 /// # Safety

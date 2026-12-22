@@ -459,6 +459,10 @@ namespace session_stream {
     return result;
   }
 
+  /**
+   * @brief Log the socket buffer limits once QUIC is ready and process the launch request.
+   * @param launch_session Pending session that owns the native endpoint.
+   */
   void process_native_launch(const std::shared_ptr<launch_session_t> &launch_session) {
     auto complete_launch = util::fail_guard([&]() {
       if (launch_session) {
@@ -495,6 +499,13 @@ namespace session_stream {
         ) == PLANK_TRANSPORT_OK) {
       BOOST_LOG(info) << "QUIC UDP receive buffer: requested bytes="sv << receive_requested
                       << " OS-reported bytes="sv << receive_reported;
+    }
+    std::uint64_t send_requested {}, send_reported {};
+    if (plank_transport_native_endpoint_udp_send_buffer(
+          endpoint, &send_requested, &send_reported
+        ) == PLANK_TRANSPORT_OK) {
+      BOOST_LOG(info) << "QUIC UDP send buffer: requested bytes="sv << send_requested
+                      << " OS-reported bytes="sv << send_reported;
     }
 
     std::vector<std::uint8_t> packet(PLANK_TRANSPORT_SETUP_MAX_PACKET_SIZE);

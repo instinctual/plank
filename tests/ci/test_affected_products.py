@@ -45,8 +45,9 @@ class AffectedProducts(unittest.TestCase):
     def test_policy_and_packaged_inputs(self):
         self.assertEqual(module.affected(['tests/ci/test_context.py', 'scripts/ci/affected-products.py']), [])
         self.assertEqual(module.affected(['packaging/client/config/plank-client.conf']), list(module.CLIENTS))
-        self.assertEqual(module.affected(['packaging/common/linux/10-plank-receive-buffer.conf']),
-                         sorted(module.LINUX_PRODUCTS))
+        for direction in ('receive', 'send'):
+            self.assertEqual(module.affected([f'packaging/common/linux/10-plank-{direction}-buffer.conf']),
+                             sorted(module.LINUX_PRODUCTS))
         self.assertEqual(module.affected(['scripts/ci/test-qt-session.sh', 'scripts/build/build-macos-host.sh']),
                          ['linux-client', 'macos-host'])
 

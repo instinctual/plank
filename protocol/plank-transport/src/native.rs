@@ -605,8 +605,8 @@ mod tests {
             assert_eq!(sample.router_drops, 0);
         }
         let video_protocol_stats = client_connection.protocol_stats();
-        eprintln!("native_roundtrip_receive_buffer={:?}",
-            client_connection.stats_provider().connection_stats().await.udp_receive_buffer);
+        eprintln!("native_roundtrip_socket_buffers={:?}",
+            client_connection.stats_provider().connection_stats().await.udp_socket_buffers);
         assert!(
             video_protocol_stats
                 .video_fec_source_symbols
@@ -845,8 +845,8 @@ mod tests {
         let sender_stats = server_connection.stats_provider();
         let receiver_stats = client_connection.stats_provider();
         eprintln!("fec_loss_socket_buffers sender={:?} receiver={:?}",
-            sender_stats.connection_stats().await.udp_receive_buffer,
-            receiver_stats.connection_stats().await.udp_receive_buffer);
+            sender_stats.connection_stats().await.udp_socket_buffers,
+            receiver_stats.connection_stats().await.udp_socket_buffers);
         let submitted_count = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let submitted_time_us = Arc::new(std::sync::atomic::AtomicU64::new(0));
         let receive_progress = submitted_count.clone();

@@ -11,6 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location('qt_package', ROOT / 'scripts/test/check-client-qt-package.py')
 AUDIT = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(AUDIT)
+RECEIVE_POLICY = 'etc/sysctl.d/10-plank-receive-buffer.conf'
+SEND_POLICY = 'etc/sysctl.d/10-plank-send-buffer.conf'
+CONFFILES = f'/etc/plank/client.conf\n/{RECEIVE_POLICY}\n/{SEND_POLICY}\n'
 
 
 @unittest.skipUnless(shutil.which('dpkg-deb'), 'requires the Ubuntu package tool')
@@ -29,7 +32,9 @@ class QtPackageTests(unittest.TestCase):
         self.tangent_rule = (ROOT / 'packaging/client/linux/udev/70-plank-client-tangent.rules').read_text()
         self.write('usr/lib/udev/rules.d/70-plank-client-tangent.rules', self.tangent_rule)
         self.receive_policy = (ROOT / 'packaging/common/linux/10-plank-receive-buffer.conf').read_text()
-        self.write('etc/sysctl.d/10-plank-receive-buffer.conf', self.receive_policy)
+        self.send_policy = (ROOT / 'packaging/common/linux/10-plank-send-buffer.conf').read_text()
+        self.write(RECEIVE_POLICY, self.receive_policy)
+        self.write(SEND_POLICY, self.send_policy)
         template = (ROOT / 'packaging/client/config/plank-client.conf').read_text()
         self.write('usr/share/doc/plank-client/client.conf.example', template)
         self.write('etc/plank/client.conf', template)
@@ -42,7 +47,7 @@ class QtPackageTests(unittest.TestCase):
                         'Architecture: amd64\nMaintainer: Fixture <fixture@example.invalid>\n'
                         'Description: Uninstalled package fixture\n')
         self.write('DEBIAN/control', self.control)
-        self.write('DEBIAN/conffiles', '/etc/plank/client.conf\n/etc/sysctl.d/10-plank-receive-buffer.conf\n')
+        self.write('DEBIAN/conffiles', CONFFILES)
         for name in ('postinst', 'postrm'):
             self.write('DEBIAN/' + name, (ROOT / 'packaging/client/linux/deb' / name).read_text())
             (self.stage / 'DEBIAN' / name).chmod(0o755)
@@ -93,12 +98,19 @@ class QtPackageTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unexpected directory'):
             AUDIT.validate(self.package())
 
-    def test_receive_policy_is_exact_and_does_not_change_other_network_defaults(self):
-        path = 'etc/sysctl.d/10-plank-receive-buffer.conf'
-        self.write(path, self.receive_policy + 'net.core.rmem_default = 4194304\n')
-        with self.assertRaisesRegex(ValueError, 'policy upgrade input'):
-            AUDIT.validate(self.package())
-        self.write(path, self.receive_policy)
+    def test_buffer_policies_are_exact_and_do_not_change_network_defaults(self):
+        for path, policy, key in ((RECEIVE_POLICY, self.receive_policy, 'rmem_default'),
+                                  (SEND_POLICY, self.send_policy, 'wmem_default')):
+            with self.subTest(path=path):
+                (self.stage / path).unlink()
+                self.write('DEBIAN/conffiles', CONFFILES.replace(f'/{path}\n', ''))
+                with self.assertRaisesRegex(ValueError, 'missing required files'):
+                    AUDIT.validate(self.package())
+                self.write(path, policy + f'net.core.{key} = 4194304\n')
+                self.write('DEBIAN/conffiles', CONFFILES)
+                with self.assertRaisesRegex(ValueError, 'policy upgrade input'):
+                    AUDIT.validate(self.package())
+                self.write(path, policy)
         self.write('etc/sysctl.d/99-unrelated.conf', 'net.core.wmem_max = 4194304\n')
         with self.assertRaisesRegex(ValueError, 'outside Client namespace'):
             AUDIT.validate(self.package())
@@ -109,9 +121,11 @@ class QtPackageTests(unittest.TestCase):
             AUDIT.validate(self.package())
 
     def test_rejects_wrong_config_ownership(self):
-        self.write('DEBIAN/conffiles', '/usr/bin/plank-client\n')
-        with self.assertRaisesRegex(ValueError, 'conffile'):
-            AUDIT.validate(self.package())
+        for conffiles in ('/usr/bin/plank-client\n', CONFFILES.removesuffix(f'/{SEND_POLICY}\n')):
+            with self.subTest(conffiles=conffiles):
+                self.write('DEBIAN/conffiles', conffiles)
+                with self.assertRaisesRegex(ValueError, 'conffile'):
+                    AUDIT.validate(self.package())
 
     def test_rejects_unreviewed_hook(self):
         self.write('DEBIAN/postrm', '#!/bin/sh\nexit 0\n')
@@ -142,18 +156,28 @@ class QtPackageTests(unittest.TestCase):
             AUDIT.validate(self.package())
 
     def test_upgrade_preserves_admin_and_user_state(self):
+        self.check_upgrade(owns_receive_policy=False)
+
+    def test_upgrade_adds_send_policy_alongside_edited_receive_policy(self):
+        self.check_upgrade(owns_receive_policy=True)
+
+    def check_upgrade(self, *, owns_receive_policy):
         # Synthetic files in an isolated dpkg root; hooks must honor DPKG_ROOT.
         self.write('DEBIAN/control', self.control.replace('1.2.00', '1.1.039'))
         self.write('usr/bin/plank-client', 'old client\n')
         (self.stage / 'usr/lib/udev/rules.d/70-plank-client-tangent.rules').unlink()
-        (self.stage / 'etc/sysctl.d/10-plank-receive-buffer.conf').unlink()
-        self.write('DEBIAN/conffiles', '/etc/plank/client.conf\n')
+        (self.stage / SEND_POLICY).unlink()
+        if not owns_receive_policy:
+            (self.stage / RECEIVE_POLICY).unlink()
+        self.write('DEBIAN/conffiles', '/etc/plank/client.conf\n' +
+                   (f'/{RECEIVE_POLICY}\n' if owns_receive_policy else ''))
         previous = self.package('previous')
         self.write('DEBIAN/control', self.control)
         self.write('usr/bin/plank-client', 'Qt client\n')
         self.write('usr/lib/udev/rules.d/70-plank-client-tangent.rules', self.tangent_rule)
-        self.write('etc/sysctl.d/10-plank-receive-buffer.conf', self.receive_policy)
-        self.write('DEBIAN/conffiles', '/etc/plank/client.conf\n/etc/sysctl.d/10-plank-receive-buffer.conf\n')
+        self.write(RECEIVE_POLICY, self.receive_policy)
+        self.write(SEND_POLICY, self.send_policy)
+        self.write('DEBIAN/conffiles', CONFFILES)
         # Package default changed; the administrator's conffile still wins.
         self.write('etc/plank/client.conf', 'new default\n')
         candidate = self.package('candidate')
@@ -171,13 +195,17 @@ class QtPackageTests(unittest.TestCase):
                                      'internet_check_enabled=false\n',
             'home/test/.config/Instinctual/PLANK.conf': 'bookmarks and preferences\n',
             'home/test/.local/share/PLANK/pinned-host.pem': 'existing trusted certificate\n',
-            'etc/sysctl.d/10-plank-receive-buffer.conf': '# administrator ceiling\nnet.core.rmem_max = 16777216\n',
+            RECEIVE_POLICY: '# administrator ceiling\nnet.core.rmem_max = 16777216\n',
         }
         for name, content in preserved.items():
             target = install_root / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content)
         dpkg('--install', str(candidate))
+        self.assertEqual((install_root / RECEIVE_POLICY).read_text(), preserved[RECEIVE_POLICY])
+        self.assertEqual((install_root / SEND_POLICY).read_text(), self.send_policy)
+        preserved[SEND_POLICY] = '# administrator ceiling\nnet.core.wmem_max = 8388608\n'
+        (install_root / SEND_POLICY).write_text(preserved[SEND_POLICY])
         policy = (install_root / 'etc/plank/client.conf').read_text()
         self.assertIn('port=30001\n', policy)
         self.assertIn('internet_check_enabled=false\n', policy)
@@ -198,6 +226,9 @@ class QtPackageTests(unittest.TestCase):
         self.assertFalse((install_root / 'usr/bin/plank-client').exists())
         for name, content in preserved.items():
             self.assertEqual((install_root / name).read_text(), content)
+        dpkg('--purge', 'plank-client')
+        for path in (RECEIVE_POLICY, SEND_POLICY):
+            self.assertFalse((install_root / path).exists())
 
 
 class IdentityContractTests(unittest.TestCase):

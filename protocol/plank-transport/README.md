@@ -70,6 +70,15 @@ the reported budget is not an independent hard wire-rate limiter. A larger
 minimum window can therefore also allow larger/faster transmission bursts.
 The Client's existing default Quinn controller is unchanged.
 
+The Linux Host and Ubuntu Client request 2 MiB of kernel send space and
+4 MiB of receive space per native QUIC socket. Linux includes bookkeeping
+in the reported limits, normally 4 MiB for send and 8 MiB for receive.
+The connection log shows each target and OS grant. Smaller grants do not
+block startup. [Linux packaging](../../docs/development/build/release-build-runbook.md#native-transport-lifecycle-qualification)
+sets ceilings for explicit requests and leaves system defaults alone.
+The send limit is separate from Quinn's outgoing datagram queue, congestion
+window and pacing. Apple send-buffer settings are unchanged.
+
 The [sender-window investigation](../../docs/development/investigations/sender-window-recovery.md)
 records measured comparisons, the bounded-stall regression and live-test limits.
 

@@ -61,6 +61,12 @@ if [ -r /proc/sys/net/core/rmem_max ] && \
   /usr/lib/systemd/systemd-sysctl --prefix=/net/core/rmem_max \
     >>/var/log/plank/host-install.log 2>&1 || :
 fi
+if [ -r /proc/sys/net/core/wmem_max ] && \
+   read -r plank_send_limit < /proc/sys/net/core/wmem_max && \
+   [ "$plank_send_limit" -lt 2097152 ]; then
+  /usr/lib/systemd/systemd-sysctl --prefix=/net/core/wmem_max \
+    >>/var/log/plank/host-install.log 2>&1 || :
+fi
 /usr/bin/udevadm control --reload-rules >/dev/null 2>&1 || :
 /usr/sbin/modprobe uhid >/dev/null 2>&1 || :
 # Configure a provisioned Tangent driver only when it exists for this kernel.
@@ -93,6 +99,7 @@ echo 'You must reboot this workstation to complete the PLANK Host installation.'
 /etc/pam.d/plank-host
 %config(noreplace) /etc/plank/host.conf
 %config(noreplace) /etc/sysctl.d/10-plank-receive-buffer.conf
+%config(noreplace) /etc/sysctl.d/10-plank-send-buffer.conf
 %config(noreplace) /etc/logrotate.d/plank-host
 %dir %attr(0755,root,root) /etc/plank
 %dir %attr(0700,root,root) /etc/plank/tls

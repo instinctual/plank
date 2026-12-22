@@ -356,28 +356,30 @@ least the deliberate loss. Any frame failure remains a failure, regardless of
 proxy drops. Do not loosen assertions, add retries, tune machine-wide sysctls,
 or change product pacing/FEC/latency to hide a fixture limitation.
 
-The shared QUIC socket path requests 4 MiB of kernel receive headroom and records
-the actual `SO_RCVBUF` result. Linux reports twice the requested value to account
-for kernel overhead; a successful setsockopt can still be capped by `rmem_max`.
-Qualification prints the granted sender/receiver limits. Do not mistake a
-requested size for a granted size or relax loss/latency assertions when capped.
-The policy adds capacity without deliberately waiting to fill the socket.
+The Linux Host and Ubuntu Client ship two editable files in `/etc/sysctl.d/`.
+Linux doubles explicit socket requests for accounting. Compare the OS grant
+logged at connection startup with the expected values below.
 
-Linux Host/Client packages own the administrator-editable
-`/etc/sysctl.d/10-plank-receive-buffer.conf`, which sets only `net.core.rmem_max`
-to 4194304. They preserve an already higher running ceiling during installation
-and otherwise apply only that sysctl prefix, honoring later sysctl.d overrides.
-The disposable Ubuntu transport-test runner applies this same packaged floor and
-checks the socket's actual grant before testing. Its log records the initial
-ceiling. This reproduces the installed Linux configuration for the 1.6 MB
-keyframe test and keeps all loss and latency assertions in force.
-`rmem_default`, send buffers and network-device queues are unchanged. Keep a
-higher administrator ceiling in this file or a later sysctl.d file; normal boot
-ordering applies. Removal does not shrink live socket buffers or reset running
-kernel values. DEB removal retains conffiles; purge removes the policy. No Client
-service, autostart entry, privileged runtime helper or forced-buffer capability
-is introduced. Candidate package fixtures must verify conffile preservation and
-the absence of changes to unrelated network defaults.
+| Policy file | Kernel ceiling | PLANK request in bytes | Expected readback in bytes |
+| --- | --- | ---: | ---: |
+| `10-plank-receive-buffer.conf` | `net.core.rmem_max` | 4194304 | 8388608 |
+| `10-plank-send-buffer.conf` | `net.core.wmem_max` | 2097152 | 4194304 |
+
+An upgrade adds the send policy independently of edits to the receive file.
+The installer applies each key separately when its live ceiling is too low.
+It preserves higher live ceilings and honors later administrator overrides.
+Keep higher persistent values in these files or later sysctl.d files for boot.
+The system defaults, network-device queues, Quinn queue and pacing stay unchanged.
+Removal leaves the live kernel values alone. DEB removal retains conffiles
+until purge.
+
+Check a new session after deployment. A lower ceiling can cap a successful
+request. The transport keeps an existing larger grant and leaves the send
+buffer alone if it cannot read the ceiling. The disposable Ubuntu transport
+runner applies the packaged floors and checks both endpoints through the C
+API. Other test environments may report a cap. Keep the original loss and
+latency assertions in force. Correlate UDP errors with session-specific
+queue evictions, post-FEC loss and delivery delays before attributing drops.
 
 For native transport lifecycle changes, run the Rust completion tests and the
 real C ABI stress runner on Linux and the dedicated Mac:
