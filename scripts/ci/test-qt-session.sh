@@ -2,7 +2,7 @@
 # No product installation, credentials, remote desktop, or physical GPU required.
 set -euo pipefail
 : "${PLANK_SOURCE_ROOT:?}" "${PLANK_DEP_ROOT:?}" "${PLANK_WORK_ROOT:?}"
-test "${GITHUB_ACTIONS:-}" = true
+[[ ${GITHUB_ACTIONS:-} == true || ( ${PLANK_LOCAL_CONTAINER:-} == linux-client && -f /run/.containerenv ) ]]
 source /etc/os-release
 test "$ID:$VERSION_ID" = ubuntu:26.04
 test "$(qmake6 -query QT_VERSION)" = 6.10.2

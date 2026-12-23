@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-test "${GITHUB_ACTIONS:-}" = true
+[[ ${GITHUB_ACTIONS:-} == true || ( ${PLANK_LOCAL_CONTAINER:-} == linux-client && -f /run/.containerenv ) ]]
 test $# -eq 1 && test -x "$1"
 source_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 runtime=$(mktemp -d /tmp/plank-qt-audio.XXXXXXXX)
