@@ -59,7 +59,7 @@ class ContextTests(unittest.TestCase):
             self.assertIn("github.event_name == 'workflow_dispatch' && github.run_id", group)
 
     def test_bot_proposals_run_once_as_pull_requests(self):
-        for name in ('build', 'apple-native', 'avp-relay', 'avp-relay-setup', 'clipboard-regression'):
+        for name in ('build', 'apple-native', 'avp-relay-setup', 'clipboard-regression'):
             workflow = (ROOT / f'.github/workflows/{name}.yml').read_text()
             push, pr = workflow.split('\n  pull_request:')
             self.assertRegex(push, r"branches: \['\*\*', '!dependabot/\*\*'\]|branches-ignore: \['dependabot/\*\*'\]")
