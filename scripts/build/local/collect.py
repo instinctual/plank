@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Collect a single validated local build into the operator's package catalog."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+
+def collect(work, root, branch, sha):
+    manifest, = (work / 'packages').glob('*/*/manifest.json')
+    data = json.loads(manifest.read_text())
+    record, = data['packages']
+    if (data['branch'], record['source_commit'], record['platform'], record['validation']['package']) != (
+            branch, sha, 'linux', 'passed'):
+        raise ValueError('Package provenance does not match this build')
+    package = (manifest.parent / record['path']).resolve(strict=True)
+    if package.parent != manifest.parent / 'linux':
+        raise ValueError('Unexpected catalog location')
+    subprocess.run([sys.executable, str(root / 'scripts/package/collect-package.py'),
+                    '--source-root', str(root), '--source-commit', sha, '--branch', branch,
+                    '--product', record['product'], '--platform', 'linux',
+                    '--target-os', record['target_os'], '--architecture', record['architecture'],
+                    '--package', str(package), '--expected-sha256', record['sha256'],
+                    '--validation', 'passed'], check=True)
+
+
+if __name__ == '__main__':
+    collect(Path(sys.argv[1]), Path(sys.argv[2]), *sys.argv[3:])
