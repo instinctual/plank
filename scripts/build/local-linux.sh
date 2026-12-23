@@ -46,7 +46,13 @@ fi
 mkdir -p "$store"/{work,logs,cache}
 exec 8>"$store/$product.lock"
 flock -n 8 || { echo "$product is already building." >&2; exit 1; }
-export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [[ ! -O ${XDG_RUNTIME_DIR:-/} ]]; then
+  export XDG_RUNTIME_DIR=/run/user/$(id -u)
+  if [[ ! -O $XDG_RUNTIME_DIR ]]; then
+    export XDG_RUNTIME_DIR="$store/runtime"
+    mkdir -p -m 700 "$XDG_RUNTIME_DIR"
+  fi
+fi
 unset DBUS_SESSION_BUS_ADDRESS
 pod() {
   podman --root "$store/cache/overlay-store" --runroot "$store/run-overlay" \

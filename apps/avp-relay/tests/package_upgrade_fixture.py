@@ -7,7 +7,9 @@ import shutil
 import subprocess
 import sys
 
-if os.environ.get('GITHUB_ACTIONS') != 'true' or os.geteuid() != 0:
+hosted = os.environ.get('GITHUB_ACTIONS') == 'true' and Path('/.dockerenv').exists()
+local = os.environ.get('PLANK_LOCAL_CONTAINER') == 'relay-install' and Path('/run/.containerenv').exists()
+if os.geteuid() != 0 or not (hosted or local):
     raise SystemExit('This fixture is restricted to a disposable root CI container.')
 
 scratch = Path('/tmp/plank-namespace-upgrade')

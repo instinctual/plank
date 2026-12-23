@@ -21,7 +21,7 @@ case $1 in
     done
     apt-get -o Acquire::Retries=3 update
     apt-get install -y --no-install-recommends ca-certificates git python3
-    bash scripts/ci/test-relay-deb.sh install "$arch"
+    PLANK_LOCAL_CONTAINER=relay-install bash scripts/ci/test-relay-deb.sh install "$arch"
     source /etc/os-release
     package=(apps/avp-relay/artifacts/deb/"$(<packaging/VERSION)"/"$ID-$VERSION_ID"/"$arch"/plank-avp-relay_*.deb)
     python3 scripts/package/collect-package.py --source-root "$PWD" --product avp-relay \
