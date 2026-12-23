@@ -1,5 +1,12 @@
 # PLANK Builder VM Bootstrap
 
+For current trusted Linux builds, follow [local provisioning](local-linux.md).
+One VM now hosts the Rocky and Ubuntu toolchains in separate containers.
+Use the dedicated local root in the path manifest. The shared checkout holds
+the editable source and finished catalog. The local clone, work directories
+and caches remain on local storage. The role-specific sections below describe
+the underlying tools and the standalone builder layout.
+
 This document reconstructs the qualified PLANK build inputs on clean builder
 VMs. It complements `release-build-runbook.md`: this document prepares a
 canonical builder once; the release runbook creates a clean worktree for every

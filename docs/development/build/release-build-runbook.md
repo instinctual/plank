@@ -1,14 +1,16 @@
 # PLANK Release Build Runbook
 
-For desktop packages, start with [GitHub-hosted builds](github-builds.md).
-The Linux builder examples below document the toolchain and paths. Use
-GitHub Actions for the Ubuntu Client. Use Python 3.11+ for the local CI suite
-because archive checks use `hashlib.file_digest`. The native Apple build
-scripts require Python 3.12+.
+Use the [dedicated Linux Builder](local-linux.md) for the Linux Host, Ubuntu
+Client and Linux relay packages. Use [GitHub-hosted builds](github-builds.md)
+for macOS and the native Apple products. The separate Linux VM commands
+below document the underlying role-specific toolchains for maintenance.
+The local runner provides these paths inside its disposable containers.
+Use Python 3.11+ for the CI suite and Python 3.12+ for native Apple tooling.
 
-A normal push with a shared version change starts the desktop builds, both
-Linux relay packages, native Apple clients and Relay Setup. Match the
-workflow source SHA before starting another job for the same product.
+A push changing `packaging/VERSION` selects the affected Apple builds.
+Run the Linux package commands explicitly on the Builder. Public pull
+requests and manual comparison builds still use isolated hosted workers.
+Check the workflow source SHA before starting another job for the same product.
 The automatic Mac jobs run unsigned checks. For candidate installers,
 follow [Signed Mac candidates](github-builds.md#signed-mac-candidates)
 on the reviewed feature branch. Include the desktop Host and Client PKGs
@@ -22,7 +24,7 @@ all cache restore and save when qualifying a fresh bootstrap.
 Those workflows establish the same OS, dependency, clean-source and package
 contracts through `scripts/ci/`; they do not deploy or replace hardware gates.
 
-[Development checks](github-builds.md#fast-development-builds) on `dev-`
+[Development checks](github-builds.md#fast-development-builds) on Apple `dev-`
 branch pushes and explicit `--development` dispatches compile the product
 without producing an installer. For a candidate, use a normal dispatch
 without that flag. Confirm the full checks and package manifest for the

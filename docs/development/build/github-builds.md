@@ -1,7 +1,9 @@
 # GitHub-hosted builds
 
 `Hosted builds` compiles the four desktop products from clean Git worktrees.
-It runs on pushes, pull requests and manual dispatch. Dependabot changes
+Linux packages run here on pull requests and manual dispatch. Ordinary Linux
+builds use the [dedicated Builder](local-linux.md). Pushes still select the
+affected Apple products and run repository checks. Dependabot changes
 run through pull requests, avoiding a second product build on the bot branch.
 Privacy checks still cover pushes. For new branches the selector looks for a
 merge base with the remote default branch. Renames count as removal and
@@ -30,8 +32,8 @@ these jobs. Actions are pinned to commit IDs and receive read-only permissions.
 ### Fast development builds
 
 For repeated edits, use a scratch branch named `dev-<topic>`, such as
-`dev-toolbar`. Pushing to that branch compiles the affected desktop products
-and runs focused checks. Open a pull request or dispatch a normal build on
+`dev-toolbar`. Pushing to that branch compiles affected Mac products
+and runs focused checks. Use the dedicated Builder for Linux edits. Open a pull request or dispatch a normal build on
 the same commit for full validation. Ordinary branches keep their usual
 builds.
 

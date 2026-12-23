@@ -31,6 +31,8 @@
   covers the experimental fork, evidence, regression risks and linked PR plan.
   [macOS 26.7 Host PR review](development/reviews/macos26-host-pr32-review.md)
   records the candidate packaging concern and remaining qualification gates.
+  [Local Linux builds](development/build/local-linux.md) covers development,
+  candidates and package collection on the dedicated Builder.
   [GitHub-hosted builds](development/build/github-builds.md) covers CI scope,
   artifacts and signing boundaries.
   [Build time review](development/reviews/build-time-review.md) separates

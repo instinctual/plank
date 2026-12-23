@@ -209,8 +209,8 @@ Do not compile Linux packages on the Mac or restore inherited prebuilts.
 Builder and hardware-test roles are deliberately separate:
 
 The Ubuntu Client uses the Qt session frontend and direct PipeWire playback
-under the ordinary `plank-client` identity. Build and test it on GitHub-hosted
-Actions, not the retained Ubuntu VM. Use `linux-client` for the component,
+under the ordinary `plank-client` identity. Build and test it with the dedicated
+Linux Builder. Use `scripts/build/local-linux.sh client candidate` for the component,
 sanitizer, compositor, launcher and package-upgrade gates and the resulting DEB.
 There is no separate Qt product or experimental configuration namespace.
 Preserve existing bookmarks, Host trust, administrator policy and log paths.
@@ -231,16 +231,20 @@ hosted workers failed it with both the accepted baseline and candidate. Keep
 functional/package checks on GitHub and all loss/latency thresholds unchanged;
 see the release runbook's native transport qualification section.
 
-Use [GitHub-hosted builds](docs/development/build/github-builds.md) for ordinary
-desktop work. The Rocky Linux 9.7 container builds the Host RPM. Ubuntu 26.04
+Use the [dedicated Linux Builder](docs/development/build/local-linux.md) for
+trusted Linux Host, Ubuntu Client and both Linux relay builds. Use
+`scripts/build/local-linux.sh client dev` or `host dev` for fast edits.
+Keep compilation and caches local to that VM. Use the shared checkout for
+editing and collecting packages. Keep public PRs, Apple builds and manual
+fallback runs on [GitHub-hosted workers](docs/development/build/github-builds.md). The Rocky Linux 9.7 container builds the Host RPM. Ubuntu 26.04
 builds the Client DEB with Qt 6.10.2 and the pinned private FFmpeg 9.0.3 tree.
 Apple Silicon runners use macOS 27 and SDK 27 or newer. Public pull requests
 must not receive signing or deployment credentials or run on internal machines.
 
 Check the Actions runs for the pushed commit before dispatching more builds.
-A `dev-*` desktop push runs focused checks without installers. A regular push
-that changes `packaging/VERSION` selects the full desktop matrix, native Apple
-clients, Relay Setup and Linux relay packages. A build request alone does
+A `dev-*` push can run focused Apple checks. A regular push that changes
+`packaging/VERSION` selects the Apple products. Run the required Linux
+package commands on the dedicated Builder separately. A build request alone does
 not authorize deployment, GitHub publication or TestFlight delivery.
 
 For every requested macOS desktop Host or Client candidate, deliver a
@@ -289,8 +293,7 @@ machine. Builder paths come from its documented `PLANK_*` path contract and
 must not be inferred from an old session or hardcoded for a new VM. Recreate
 the canonical Git clone, Rust/Cargo cache, Client FFmpeg, Host FFmpeg, Boost,
 local submodule sources, and qualification SDK input from pinned sources; do
-not copy old prepared trees. The Linux Host and Client builders are the canonical
-package builders. The hardware test Host and Development NUC are installation and
+not copy old prepared trees. The dedicated VM hosts the two isolated Linux package environments. The hardware test Host and Development NUC are installation and
 hardware-test targets, not fallback build machines.
 
 For Native10 component experiments, use the hosted `linux-native10-tests` job
@@ -302,7 +305,7 @@ per-object compiler/header/flag validation, fresh linking/tests, trusted-success
 cache saves and the full CUDA architecture set. Do not reuse candidate build
 trees or cached installers. See the build runbook for qualification status.
 
-Use clean Git worktrees as source snapshots. Reuse the prepared, Git-ignored
+Use clean Git source snapshots for packages. Only local development builds may reuse their own generated projects. Reuse the prepared, Git-ignored
 host and client FFmpeg trees; creating a worktree does not recreate those build
 inputs. Desktop Clients no longer build, link or package SDL/SDL_ttf. Linux
 uses direct PipeWire, macOS uses native Core Audio, and both share Qt session
@@ -326,9 +329,9 @@ Retain exact root and recursive-submodule commit provenance in `HANDOFF.md`.
 Keep the Linux Client builder minimal after an accepted candidate is copied to
 `artifacts/packages/` and all commits are pushed. Retain only the canonical
 clone and prepared dependency/cache paths named by its `PLANK_*` manifest.
-Remove exact old candidate worktrees, builds, artifacts, and bundles; do not
-accumulate ad hoc top-level source copies, package extracts, logs, captures,
-or reproduction trees. Runtime settings and persistent logs belong on the
+The local runner replaces its own per-product package scratch directory.
+Retain the managed development build trees, toolchains and caches. Remove
+obsolete transfer bundles and loose diagnostics after verification. Runtime settings and persistent logs belong on the
 hardware-test targets and are not build inputs.
 
 A Rocky-only candidate initializes the external sources under `apps/host/linux`.
