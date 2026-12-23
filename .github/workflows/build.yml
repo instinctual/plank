@@ -134,7 +134,7 @@ jobs:
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
 
   linux-host:
-    if: ${{ (!inputs.product && contains(fromJSON(needs.policy.outputs.products), 'linux-host')) || inputs.product == 'all' || inputs.product == 'linux-host' }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(needs.policy.outputs.products), 'linux-host')) || inputs.product == 'all' || inputs.product == 'linux-host' }}
     needs: policy
     # Supersede only the same product. A docs push must never cancel an RPM.
     concurrency:
@@ -319,7 +319,7 @@ jobs:
           retention-days: 7
 
   linux-client:
-    if: ${{ (!inputs.product && contains(fromJSON(needs.policy.outputs.products), 'linux-client')) || inputs.product == 'all' || inputs.product == 'linux-client' }}
+    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(needs.policy.outputs.products), 'linux-client')) || inputs.product == 'all' || inputs.product == 'linux-client' }}
     needs: policy
     concurrency:
       group: desktop-linux-client-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'auto' }}

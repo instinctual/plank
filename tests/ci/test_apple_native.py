@@ -44,9 +44,13 @@ class NativePolicyTests(unittest.TestCase):
         workflows = {}
         for name in ('apple-native', 'avp-relay-setup', 'avp-relay'):
             workflow = (ROOT / f'.github/workflows/{name}.yml').read_text()
-            filters = re.search(r'    paths: &(\S+)\n((?:      - [^\n]+\n)+)', workflow)
+            filters = re.search(r'    paths:(?: &(\S+))?\n((?:      - [^\n]+\n)+)', workflow)
             self.assertIsNotNone(filters, name)
-            self.assertIn('    paths: *' + filters[1], workflow)
+            if name == 'avp-relay':
+                self.assertNotIn('\n  push:', workflow)
+                self.assertIn('\n  pull_request:', workflow)
+            else:
+                self.assertIn('    paths: *' + filters[1], workflow)
             workflows[name] = re.findall(r"      - '([^']+)'", filters[2])
 
         def selected(path):

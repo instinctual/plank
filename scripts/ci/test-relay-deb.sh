@@ -12,7 +12,7 @@ platform=$ID-$VERSION_ID
 case "$platform/$architecture" in ubuntu-26.04/amd64|debian-13/arm64) ;; *) exit 2 ;; esac
 case $1 in
   package)
-    set -o pipefail
+    mkdir -p artifacts/logs
     package_version=$(<"$repo/packaging/VERSION")
     package=(artifacts/deb/"$package_version"/$platform/$architecture/plank-avp-relay_*.deb)
     test "${#package[@]}" = 1

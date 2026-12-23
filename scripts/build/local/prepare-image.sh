@@ -12,6 +12,8 @@ case "${1:?product required}" in
       --enablerepo=ci-baseos --enablerepo=ci-appstream \
       install -y git tar gzip python3 dnf-plugins-core
     bash scripts/ci/install-linux-deps.sh host
+    dnf install -y --setopt=install_weak_deps=False \
+      gcc-toolset-14-libasan-devel gcc-toolset-14-libubsan-devel
     dnf clean all
     ;;
   linux-client|relay-*)
@@ -26,7 +28,7 @@ case "${1:?product required}" in
       apt-get install -y --no-install-recommends sudo ca-certificates
       bash scripts/ci/install-linux-deps.sh client
       apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends \
-        gnome-shell dbus-x11 pipewire wireplumber libusb-1.0-0-dev \
+        gnome-shell dbus-x11 pipewire wireplumber libusb-1.0-0-dev python3-dbusmock \
         mesa-vulkan-drivers libvulkan-dev libgl1-mesa-dri \
         qml6-module-qtquick qml6-module-qtquick-window qml6-module-qtquick-controls \
         qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtqml-workerscript

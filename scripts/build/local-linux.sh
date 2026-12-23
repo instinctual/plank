@@ -40,7 +40,7 @@ if [[ $mode != dev && -n $(git status --porcelain --ignore-submodules=none) ]]; 
   echo 'Commit the changes before preparing a package or a toolchain.' >&2
   exit 2
 fi
-if [[ $mode == dev && -n $(git ls-files --others --exclude-standard | head -n1) ]]; then
+if [[ $mode == dev && -n $(git ls-files --others --exclude-standard) ]]; then
   echo 'Stage new files before a development build.' >&2; exit 2
 fi
 mkdir -p "$store"/{work,logs,cache}
@@ -97,6 +97,16 @@ mirror="$store/source"
     git -C "$mirror" checkout -q --detach "$sha"
     git -C "$mirror" submodule update --init --recursive --jobs 4 -- apps/host/linux
   fi
+  # Package builds always start from a new Git checkout. Preserve the
+  # fingerprinted Host dependency outside that tree during replacement.
+  media=apps/host/linux/third-party/build-deps/build
+  if [[ $mode != dev && -e $source_dir ]]; then
+    if [[ $product == linux-host && -d $source_dir/$media ]]; then
+      test ! -e "$work/cache/host-media"
+      mv "$source_dir/$media" "$work/cache/host-media"
+    fi
+    rm -rf -- "$source_dir"
+  fi
   if [[ ! -d $source_dir/.git ]]; then
     git clone -q --local --no-checkout --no-recurse-submodules "$mirror" "$source_dir"
   fi
@@ -106,7 +116,7 @@ mirror="$store/source"
     index="$work/cache/edit-index"
     rm -f -- "$index"
     GIT_INDEX_FILE="$index" git -C "$source_dir" read-tree "$sha"
-    git diff --no-ext-diff --binary HEAD | GIT_INDEX_FILE="$index" git -C "$source_dir" apply --cached --allow-empty
+    git diff --no-ext-diff --binary "$sha" | GIT_INDEX_FILE="$index" git -C "$source_dir" apply --cached --allow-empty
     tree=$(GIT_INDEX_FILE="$index" git -C "$source_dir" write-tree)
     if [[ $tree != $(git -C "$source_dir" rev-parse "$sha^{tree}") ]]; then
       sha=$(git -C "$source_dir" -c user.name=PLANK -c user.email=build@example.org commit-tree "$tree" -p "$sha" -m 'Local development snapshot')
@@ -115,6 +125,9 @@ mirror="$store/source"
   git -C "$source_dir" checkout -q --detach "$sha"
   if [[ $product == linux-host ]]; then
     bash scripts/build/init-product-submodules.sh "$mirror" "$source_dir" apps/host/linux
+    if [[ -d $work/cache/host-media ]]; then
+      mv "$work/cache/host-media" "$source_dir/$media"
+    fi
   fi
 )
 test -z "$(git -C "$source_dir" status --porcelain)"
@@ -123,7 +136,7 @@ log="$store/logs/$product-$mode.log"
 rm -rf -- "$work/packages" "$work/work"
 mkdir "$work/packages" "$work/work"
 runtime=("${run[@]}" --rm -v "$work:/plank" -w /plank/source -e PLANK_BUILD_BRANCH="$branch"
-         -e PLANK_BUILD_JOBS="$jobs" -e DEBIAN_FRONTEND=noninteractive)
+         -e PLANK_TOOLCHAIN_ID="$fingerprint" -e PLANK_BUILD_JOBS="$jobs" -e DEBIAN_FRONTEND=noninteractive)
 case $product in
   linux-*)
     pod run "${runtime[@]}" "$image" bash scripts/build/local/desktop.sh "$product" "$mode" 2>&1 | tee "$log"
