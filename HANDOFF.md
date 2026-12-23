@@ -1,7 +1,9 @@
 # PLANK handoff
 
 All products share **1.8.4** from [packaging/VERSION](packaging/VERSION).
-This branch produced [Linux Host and Client candidates](#184-linux-udp-send-buffers).
+The [local Linux Builder](docs/development/build/local-linux.md) now builds
+the Host, Client and both Linux relays. [Migration results](#linux-builder-migration)
+cover trusted development and candidate builds. Public PRs stay hosted.
 The latest signed Mac Host candidate remains [1.8.3](#183-mac-host-sign-in).
 The desktop modernization series began on the 1.7.14 main baseline.
 The [1.8.2 release](#current-desktop-packages) is the published baseline.
@@ -19,7 +21,7 @@ for reviewed feature branches. Between builds `macos-signing` permits only
 
 | Channel | Last verified state |
 | --- | --- |
-| Linux candidates | [1.8.4](#184-linux-udp-send-buffers) · Host and Client packages verified December 22, live comparison pending |
+| Linux candidates | [1.8.4](#linux-builder-migration) · four packages verified locally December 23, live comparison pending |
 | Mac Host candidate | [1.8.3](#183-mac-host-sign-in) · physical-monitor login confirmed on 27.3 |
 | Published release | [1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2) · [six installers and three records verified](#current-desktop-packages) |
 | Desktop checks | [Ubuntu playback](#182-performance-statistics) · installed Mac playback pending |
@@ -37,6 +39,48 @@ and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
 confirm those releases despite their missing GitHub release pages.
 Use the [release recording steps](docs/development/build/release-build-runbook.md#release-recording)
 for each publication.
+
+### Linux Builder migration
+
+The production history at `6cbc0f7f2` contains the Mac login-display fix
+and the Linux UDP policy. The shared authoring checkout and catalog moved
+to NFS. Rootless Podman uses local XFS for compilation, prepared dependencies,
+compiler caches and scratch checkouts. See the private path manifest for
+machine-specific locations. The 12 external revisions still match the
+[shared catalog](#shared-build-catalog). The six dependency proposals
+remain independent. Apple builds, signing and delivery are unchanged.
+
+On December 23 the local runner passed 222 CI tests and the layout check.
+The [development commands](docs/development/build/local-linux.md#edit-and-test)
+took 5 seconds for an isolated Qt bookmark text change and 21 seconds for
+a Host C++ change. Both were reverted. Initial development builds took
+137 and 227 seconds respectively. After a change to the build tools, focused
+checks with warm compiler caches took 40 and 85 seconds. The full Client and
+Host package runs took 961 and 439 seconds with other builds in progress.
+These timings include tests and vary with contention. The Rocky compiler
+cache reported three nonfatal C/C++ errors on the full run and two during
+the later focused run. Ubuntu reported zero.
+
+The new Host passed the unchanged loopback test after raising the Builder
+UDP ceilings. All three 900-frame loss matrices recovered every frame.
+The Ubuntu candidate passed Wayland, scale, PipeWire, sanitizer, launcher
+and package checks. Its installed file list and FFmpeg decoder and hardware
+configuration inventories matched the hosted candidate. The local DEB lacks
+the optional LZMA dependency. The AMD64 and emulated ARM64 relay packages
+passed clean install, upgrade and removal checks. ARM64 used the corrected
+Podman upgrade fixture from `40634fffc` against the original verified DEB.
+
+The packages below are build-system candidates from successive commits,
+stored under `artifacts/packages/candidates/1.8.4-local-linux-builder/linux/`.
+Use fresh builds from one main commit for distribution. No release, live
+deployment, hardware acceptance or TestFlight upload accompanied this work.
+
+| Linux package | Source commit | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| avp-relay amd64 | `40634fffcecab435546fc21bea36e580dc8dc007` | 606946 | `46b6adf2d27e16ab111130e06b84045d921de85cb96369cff57e7756964ab1ff` |
+| avp-relay arm64 | `1d7572b43e2e5ba5f9462dcfc4fc56f018d7a4ca` | 524256 | `d96293ed392bd0333b125044a2ed0bfd002dd94115b83a7a7cbaafe1b73f1e15` |
+| client amd64 | `3d2b66da6cc9624e400a6ece3602e32798550cac` | 14427104 | `7779ccb14a8be08c021a134e27b0ba50531ff4c3dd68c77728ac18fceaff0ed7` |
+| host x86_64 | `40634fffcecab435546fc21bea36e580dc8dc007` | 5480179 | `8b066495b8e907b811464366cea0a9bec03bbe1d0631038ae41758d7e556189e` |
 
 ### 1.8.4 Linux UDP send buffers
 
