@@ -25,6 +25,9 @@ fi
 store=$(realpath -e "$PLANK_LOCAL_ROOT")
 [[ $store != / && -O $store && $store != "$root" && $store != *[[:space:]:]* ]] || exit 2
 case $(stat -f -c %T "$store") in xfs|ext2/ext3|btrfs) ;; *) echo 'Local build storage required.' >&2; exit 2 ;; esac
+[[ -f $store/.plank1-builder && -O $store/.plank1-builder && ! -L $store/work && ! -L $store/work/$product ]] || {
+  echo 'Use the dedicated workspace created during provisioning.' >&2; exit 2;
+}
 jobs=${PLANK_BUILD_JOBS:-8}
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || exit 2
 branch=$(git symbolic-ref --short HEAD)
@@ -111,7 +114,9 @@ mirror="$store/source"
       test ! -e "$work/cache/host-media"
       mv "$source_dir/$media" "$work/cache/host-media"
     fi
-    rm -rf -- "$source_dir"
+    # Source archives can contain subordinate UIDs. Remove only this
+    # product's scratch checkout with the same user namespace as the build.
+    pod unshare rm -rf -- "$source_dir"
   fi
   if [[ ! -d $source_dir/.git ]]; then
     git clone -q --local --no-checkout --no-recurse-submodules "$mirror" "$source_dir"
@@ -129,6 +134,7 @@ mirror="$store/source"
     fi
   fi
   git -C "$source_dir" checkout -q --detach "$sha"
+  echo "$sha" >"$work/snapshot"
   if [[ $product == linux-host ]]; then
     bash scripts/build/init-product-submodules.sh "$mirror" "$source_dir" apps/host/linux
     if [[ -d $work/cache/host-media ]]; then
@@ -137,9 +143,10 @@ mirror="$store/source"
   fi
 )
 test -z "$(git -C "$source_dir" status --porcelain)"
+if [[ $mode != dev ]]; then test "$(<"$work/snapshot")" = "$sha"; fi
 echo "Building $product $mode at $(git -C "$source_dir" rev-parse HEAD)"
 log="$store/logs/$product-$mode.log"
-rm -rf -- "$work/packages" "$work/work"
+pod unshare rm -rf -- "$work/packages" "$work/work"
 mkdir "$work/packages" "$work/work"
 runtime=("${run[@]}" --rm -v "$work:/plank" -w /plank/source -e PLANK_BUILD_BRANCH="$branch"
          -e PLANK_TOOLCHAIN_ID="$fingerprint" -e PLANK_BUILD_JOBS="$jobs" -e DEBIAN_FRONTEND=noninteractive)
