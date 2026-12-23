@@ -16,6 +16,8 @@ class LocalBuilderTests(unittest.TestCase):
         accepts = incremental['eligible']
         self.assertTrue(accepts('linux-client', 'M\tapps/client/app/gui/PcView.qml\n'))
         self.assertTrue(accepts('linux-host', 'M\tapps/host/linux/src/video.cpp\n'))
+        self.assertTrue(accepts('linux-client', 'M\tHANDOFF.md\nA\tdocs/development/test.md'))
+        self.assertFalse(accepts('linux-client', 'M\tapps/client/app/res/changelog.md'))
         for change in ['A\tapps/client/app/new.cpp', 'D\tapps/client/app/old.h',
                        'M\tapps/client/app/app.pro', 'M\tpackaging/VERSION',
                        'M\tapps/host/linux/src/video.cpp', 'M\tscripts/ci/build.sh',

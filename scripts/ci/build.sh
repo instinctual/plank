@@ -25,8 +25,12 @@ case $role in
       bash "$PLANK_SOURCE_ROOT/scripts/build/build-host-package-binaries.sh" --development "$PLANK_WORK_ROOT/host-build"
     else
       # Add the sanitizer runtimes after sealing prepared media dependencies.
-      dnf install -y --setopt=install_weak_deps=False \
-        gcc-toolset-14-libasan-devel gcc-toolset-14-libubsan-devel
+      if [[ ${PLANK_LOCAL_CONTAINER:-} == linux-host ]]; then
+        rpm -q gcc-toolset-14-libasan-devel gcc-toolset-14-libubsan-devel
+      else
+        dnf install -y --setopt=install_weak_deps=False \
+          gcc-toolset-14-libasan-devel gcc-toolset-14-libubsan-devel
+      fi
       CC=/opt/rh/gcc-toolset-14/root/usr/bin/gcc CXX=/opt/rh/gcc-toolset-14/root/usr/bin/g++ PLANK_NATIVE10_SANITIZERS=1 \
         bash "$PLANK_SOURCE_ROOT/scripts/test/test-linux-native10.sh" "$PLANK_WORK_ROOT/native10-sanitizers"
       bash "$PLANK_SOURCE_ROOT/scripts/test/build-linux-native10-probes.sh" "$PLANK_ARTIFACT_ROOT/qualification/native10"
@@ -38,7 +42,10 @@ case $role in
   linux-client)
     # Application-only USB headers: install after sealing prepared media
     # dependencies so Tangent support does not invalidate the FFmpeg cache.
-    sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends libusb-1.0-0-dev
+    if [[ ${PLANK_LOCAL_CONTAINER:-} != linux-client ]]; then
+      sudo apt-get install -c scripts/ci/ubuntu-apt.conf -y --no-install-recommends libusb-1.0-0-dev
+    fi
+    pkg-config --exists libusb-1.0
     python3 "$PLANK_SOURCE_ROOT/tests/packaging/test-client-policy-upgrade.py"
     source "$PLANK_SOURCE_ROOT/scripts/package/client-package-identity.sh"
     plank_client_package_identity

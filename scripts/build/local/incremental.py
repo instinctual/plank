@@ -9,6 +9,8 @@ def eligible(role, changes):
     prefix = {'linux-client': 'apps/client/app/', 'linux-host': 'apps/host/linux/src/'}[role]
     for line in changes.splitlines():
         status, _, path = line.partition('\t')
+        if path in ('HANDOFF.md', 'AGENTS.md') or path.startswith(('docs/', 'tests/ci/')):
+            continue
         if status != 'M' or not path.startswith(prefix):
             return False
         if Path(path).suffix not in {'.c', '.cpp', '.h', '.hpp', '.cu', '.cuh', '.qml'}:

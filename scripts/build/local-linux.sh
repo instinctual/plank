@@ -30,6 +30,16 @@ case $(stat -f -c %T "$store") in xfs|ext2/ext3|btrfs) ;; *) echo 'Local build s
 }
 jobs=${PLANK_BUILD_JOBS:-8}
 [[ $jobs =~ ^[1-9][0-9]*$ ]] || exit 2
+if [[ $mode != prepare && $product == linux-* ]]; then
+  for direction in receive send; do
+    read -r key _ value < <(grep '^net.core.' "packaging/common/linux/10-plank-$direction-buffer.conf")
+    [[ $key =~ ^net\.core\.[rw]mem_max$ && $value =~ ^[0-9]+$ ]] || exit 1
+    if (( $(<"/proc/sys/${key//.//}") < value )); then
+      echo "Builder requires $key >= $value for transport qualification." >&2
+      exit 1
+    fi
+  done
+fi
 branch=$(git symbolic-ref --short HEAD)
 sha=$(git rev-parse HEAD)
 case $mode in
@@ -127,7 +137,7 @@ mirror="$store/source"
     index="$work/cache/edit-index"
     rm -f -- "$index"
     GIT_INDEX_FILE="$index" git -C "$source_dir" read-tree "$sha"
-    git diff --no-ext-diff --binary "$sha" | GIT_INDEX_FILE="$index" git -C "$source_dir" apply --cached --allow-empty
+    git diff --no-ext-diff --no-textconv --binary "$sha" | GIT_INDEX_FILE="$index" git -C "$source_dir" apply --cached --allow-empty
     tree=$(GIT_INDEX_FILE="$index" git -C "$source_dir" write-tree)
     if [[ $tree != $(git -C "$source_dir" rev-parse "$sha^{tree}") ]]; then
       sha=$(git -C "$source_dir" -c user.name=PLANK -c user.email=build@example.org commit-tree "$tree" -p "$sha" -m 'Local development snapshot')
