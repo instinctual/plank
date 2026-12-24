@@ -24,7 +24,8 @@ remote() { ssh -T -F "$config" -o BatchMode=yes -o ForwardAgent=no -o StrictHost
 guard=$(cat <<'GUARD'
 set -euo pipefail
 umask 077
-[[ $(uname -s) == Darwin && $(uname -m) == arm64 && $(id -u) != 0 &&
+uid=$(id -u)
+[[ $(uname -s) == Darwin && $(uname -m) == arm64 && $uid =~ ^[1-9][0-9]*$ &&
    -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} ]] || exit 2
 config="$HOME/.config/plank-builder/paths.env"
 [[ -O $config && -f $config && ! -L $config && $(stat -f %Lp "$config") == 600 ]] || exit 2

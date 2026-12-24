@@ -6,7 +6,9 @@ product=$1; rev=$2
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 && $rev =~ ^[0-9a-f]{40}$ ]] || exit 2
 [[ -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} && $EUID != 0 ]] || exit 2
 case $product in host|client|vision|relay|ipad|pilot) ;; *) exit 2 ;; esac
-source "$HOME/.config/plank-builder/paths.env"
+config="$HOME/.config/plank-builder/paths.env"
+[[ -O $config && -f $config && ! -L $config && $(stat -f %Lp "$config") == 600 ]] || exit 2
+source "$config"
 export PLANK_DEP_ROOT PLANK_CARGO_ROOT PLANK_RUSTUP_ROOT
 cd "$PLANK_CANONICAL_ROOT"
 git cat-file -e "$rev^{commit}"
