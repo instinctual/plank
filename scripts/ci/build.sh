@@ -3,7 +3,7 @@ set -euo pipefail
 role=${1:?product role required}
 development=${PLANK_CI_DEVELOPMENT:-false}
 if [[ -n ${PLANK_LOCAL_SIGNING:-} ]]; then
-  [[ $PLANK_LOCAL_SIGNING == 1 && -t 0 && $development == false && $role =~ ^macos-(host|client)$ &&
+  [[ $PLANK_LOCAL_SIGNING == 1 && ! -t 0 && $development == false && $role =~ ^macos-(host|client)$ &&
      -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} && -z ${SSH_CONNECTION:-} &&
      $(uname -s) == Darwin && $EUID != 0 && $(stat -f %u /dev/console) == "$EUID" ]] || exit 2
 fi
@@ -70,7 +70,9 @@ case $role in
     plank_load_macos_host_package_version "$PLANK_SOURCE_ROOT"
     # Isolated installer filesystem fixture only; never install the product or
     # start its services on a builder. This also checks administrator log access.
-    if [[ $development == false ]]; then
+    if [[ ${PLANK_LOCAL_SIGNING:-0} == 1 ]]; then
+      echo 'macos_root_filesystem_fixture=separate-unsigned-check'
+    elif [[ $development == false ]]; then
       sudo -n /bin/bash "$PLANK_SOURCE_ROOT/tests/packaging/macos-pkg-scripts.sh" --filesystem
     fi
     PLANK_MACOS_SENDER_TIMING=1 bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-transport.sh" "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/transport"

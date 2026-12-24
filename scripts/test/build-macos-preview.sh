@@ -71,10 +71,6 @@ if [[ ${4:-} = --synthetic-only ]]; then
         python3 tests/auth/macos-permission-admission.py --server "$server"
     }
     plank_parallel_tests "$preview_build/checks" display_lease display_retirement https_auth
-    if [[ ${PLANK_LOCAL_SIGNING:-0} == 1 ]]; then /usr/bin/sudo -v < /dev/tty > /dev/tty 2>&1; fi
-    sudo -n "$(command -v python3)" tests/auth/macos-https-handoff.py \
-        --server "$server" --config probes/macos/https-cert.cnf \
-        --uid "$(id -u)" --gid "$(id -g)"
     plank_macos_compile_objects "$preview_build/negative-control" "${synthetic[@]}" -- \
         tests/auth/macos-https-graceful-close.m
     replaced=0
@@ -86,8 +82,16 @@ if [[ ${4:-} = --synthetic-only ]]; then
     done
     [[ $replaced == 1 ]]
     link_synthetic preview-graceful-close
-    if [[ ${PLANK_LOCAL_SIGNING:-0} == 1 ]]; then /usr/bin/sudo -v < /dev/tty > /dev/tty 2>&1; fi
-    sudo -n "$(command -v python3)" tests/auth/macos-https-handoff.py \
+    # Keep both synthetic binaries and all unprivileged tests in the local
+    # package build. Only the full unsigned Host job exercises root transitions.
+    if [[ ${PLANK_LOCAL_SIGNING:-0} == 1 ]]; then
+        echo 'macos_cross_uid_fixtures=separate-unsigned-check'
+        exit 0
+    fi
+    sudo -n "$(command -v python3)" -I -B tests/auth/macos-https-handoff.py \
+        --server "$server" --config probes/macos/https-cert.cnf \
+        --uid "$(id -u)" --gid "$(id -g)"
+    sudo -n "$(command -v python3)" -I -B tests/auth/macos-https-handoff.py \
         --server "$preview_build/preview-graceful-close" --config probes/macos/https-cert.cnf \
         --uid "$(id -u)" --gid "$(id -g)" --expect-lingering-close
     exit 0

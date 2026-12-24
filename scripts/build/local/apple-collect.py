@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Wait for the console job and verify the complete result over pinned SSH."""
+"""Wait for a one-shot Mac signing job and verify all products before collection."""
 import hashlib
 import json
 from pathlib import Path
 import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -45,7 +44,8 @@ def validate(manifest, product, rev, branch, target, version):
             require(entry['platform'] == 'macos' and entry['architecture'] == 'arm64'
                     and entry['target_os'] == 'macos-' + target and entry['path'] == 'macos/' + name
                     and entry['validation']['package'] == 'passed', 'unverified installer or wrong target')
-        require(entry['source_commit'] == rev and 0 < entry['size'] <= 1024**3
+        require(entry['source_commit'] == rev and type(entry['size']) is int
+                and 0 < entry['size'] <= 1024**3 and isinstance(entry['sha256'], str)
                 and re.fullmatch('[0-9a-f]{64}', entry['sha256']), 'wrong source or invalid digest')
         files[name] = (role, entry['sha256'], entry['size'])
     return files
@@ -65,16 +65,24 @@ def main(product, rev, branch, target, run, guard, *ssh):
     diagnostic = product == 'fullscreen-probe'
     folder = f'diagnostics/{version}/macos' if diagnostic else f'{channel}/{version}'
 
+    def remote(action, stream=None):
+        command = guard + f'\ncd "$PLANK_DEP_ROOT/work/{run}"\n' + action
+        return subprocess.run([*ssh, '/bin/bash -c ' + shlex.quote(command)], check=True,
+                              timeout=300 if stream else 30, stderr=subprocess.DEVNULL,
+                              stdin=subprocess.DEVNULL, stdout=stream or subprocess.PIPE).stdout
+
     def fetch(path, stream=None):
         # Paths are computed from the original request, never from remote metadata.
-        command = guard + f'\ncd "$PLANK_DEP_ROOT/work/{run}"\ncat {shlex.quote(path)}'
-        return subprocess.run([*ssh, '/bin/bash -c ' + shlex.quote(command)], check=True,
-                              stdin=subprocess.DEVNULL, stdout=stream or subprocess.PIPE).stdout
+        return remote('cat ' + shlex.quote(path), stream)
 
     last = None
     deadline = time.monotonic() + 5400
     while time.monotonic() < deadline:
         state = fetch('state').decode().strip()
+        if state in ('passed', 'failed'):
+            # Remove only this ephemeral job. A retry may find it already gone.
+            remote(f'/bin/launchctl bootout "gui/$uid/la.instinctual.plank.{run}" 2>/dev/null || '
+                   f'! /bin/launchctl print "gui/$uid/la.instinctual.plank.{run}" >/dev/null 2>&1')
         require(state in ('waiting', 'preflight', 'host', 'client', 'fullscreen-probe', 'passed'),
                 'Mac signing failed. Inspect the private job logs on the Mac.')
         if state != last:
@@ -90,6 +98,15 @@ def main(product, rev, branch, target, run, guard, *ssh):
     files = validate(manifest, product, rev, branch, target, version)
     catalog = ROOT / 'artifacts/packages'
     catalog.mkdir(parents=True, exist_ok=True)
+    # Apple timestamps change on a fresh signature. Preserve earlier builds and
+    # collect comparisons under their own run ID, without relabelling bytes.
+    destination = catalog / folder
+    if not diagnostic:
+        destination /= 'macos'
+    if any((destination / name).exists() and hashlib.sha256((destination / name).read_bytes()).hexdigest() != digest
+           for name, (_, digest, _) in files.items()):
+        catalog = catalog / 'runs' / run
+        catalog.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=catalog) as temp:
         for name, (_, digest, size) in files.items():
             path = Path(temp) / name
@@ -102,12 +119,17 @@ def main(product, rev, branch, target, run, guard, *ssh):
             (Path(temp) / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
             (Path(temp) / 'SHA256SUMS').write_text(f'{digest}  {name}\n')
             (catalog / folder).parent.mkdir(parents=True, exist_ok=True)
-            shutil.copytree(temp, catalog / folder)
+            target_dir = catalog / folder
+            if target_dir.exists():
+                require(all((target_dir / p.name).read_bytes() == p.read_bytes() for p in Path(temp).iterdir()),
+                        'conflicting diagnostic')
+            else:
+                Path(temp).rename(target_dir)
             print(catalog / folder / name)
             return
         for name, (role, digest, _) in files.items():
             subprocess.run([sys.executable, ROOT / 'scripts/package/collect-package.py',
-                            '--source-root', ROOT, '--source-commit', rev, '--branch', branch,
+                            '--source-root', ROOT, '--source-commit', rev, '--branch', branch, '--output-root', catalog,
                             '--product', role, '--platform', 'macos', '--architecture', 'arm64',
                             '--target-os', 'macos-' + target, '--package', Path(temp) / name,
                             '--validation', 'passed', '--expected-sha256', digest], check=True)
@@ -117,5 +139,9 @@ def main(product, rev, branch, target, run, guard, *ssh):
 if __name__ == '__main__':
     try:
         main(*sys.argv[1:])
-    except (ValueError, KeyError, TimeoutError) as error:
+    except (subprocess.SubprocessError, OSError):
+        sys.exit('Could not collect signing job. Check the Mac and resume with --collect and the job ID.')
+    except (TypeError, KeyError):
+        sys.exit('Malformed Mac signing result.')
+    except (ValueError, TimeoutError) as error:
         sys.exit(str(error))

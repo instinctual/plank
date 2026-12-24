@@ -39,7 +39,7 @@ changes=$(git status --porcelain --ignore-submodules=none)
 if [[ -n $changes ]]; then echo 'Commit local changes before sending a build.' >&2; exit 2; fi
 rev=$(git rev-parse --verify HEAD)
 [[ $rev =~ ^[0-9a-f]{40}$ ]] || exit 2
-if [[ $mode != dev ]]; then
+if [[ $mode == --sign ]]; then
   branch=$(git symbolic-ref --quiet --short HEAD) || exit 2
   [[ $branch =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 2
   if [[ $branch == main ]]; then
@@ -49,7 +49,8 @@ if [[ $mode != dev ]]; then
 fi
 config="$HOME/.config/plank-builder/apple.ssh"
 [[ -f $config && -O $config ]] || { echo 'Configure the private Apple builder SSH alias first.' >&2; exit 2; }
-link=(ssh -T -F "$config" -o BatchMode=yes -o ForwardAgent=no -o StrictHostKeyChecking=yes plank1-apple)
+link=(ssh -T -F "$config" -o BatchMode=yes -o ForwardAgent=no -o StrictHostKeyChecking=yes
+      -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 plank1-apple)
 remote() { "${link[@]}" "$@"; }
 guard=$(cat <<'GUARD'
 set -euo pipefail
@@ -69,6 +70,8 @@ cd "$PLANK_CANONICAL_ROOT"
 GUARD
 )
 if [[ $mode == --collect ]]; then
+  read -r requested rev branch minimum < "artifacts/qualification/local-apple/$3.request"
+  [[ $requested == "$product" && $minimum == "$target" ]] || exit 2
   python3 scripts/build/local/apple-collect.py "$product" "$rev" "$branch" "$target" "$3" "$guard" "${link[@]}"
   return
 fi
@@ -79,7 +82,6 @@ PREFLIGHT
 [[ $base =~ ^[0-9a-f]{40}$ ]] || { echo 'Unexpected Mac checkout.' >&2; exit 1; }
 transfer=$(mktemp -d)
 trap 'rm -f "$transfer/source.bundle" "$transfer/worker"; rmdir "$transfer"' EXIT
-git show "$rev:scripts/build/local/apple-worker.sh" > "$transfer/worker"
 if [[ $rev != "$base" ]]; then
   git merge-base --is-ancestor "$base" "$rev"
   git bundle create "$transfer/source.bundle" HEAD "^$base"
@@ -105,22 +107,43 @@ RECEIVE
 $receiver' -- $rev $checksum" < "$transfer/source.bundle"
 fi
 if [[ $mode == dev ]]; then
+  git show "$rev:scripts/build/local/apple-worker.sh" > "$transfer/worker"
   remote "/bin/bash -s -- $product $rev" < "$transfer/worker"
 else
   run=$({ echo "$guard"; cat <<'SIGN'
 [[ $(stat -f %u /dev/console) == "$uid" ]]
 work="$PLANK_DEP_ROOT/work"
 [[ -O $work && -d $work && ! -L $work && $(stat -f %Lp "$work") == 700 ]]
+allow="$HOME/.config/plank-builder/allow-local-signing"
+[[ -f $allow && ! -L $allow && -O $allow && $(stat -f %Lp "$allow") == 600 &&
+   $(< "$allow") == enabled ]] || { echo 'Local signing is disabled.' >&2; exit 2; }
 job=$(mktemp -d "$work/sign.XXXXXXXX")
 echo waiting > "$job/state"
 git show "$2:scripts/build/local/apple-sign.sh" > "$job/worker.sh"
-printf '#!/bin/bash\ncd "$(dirname "$0")" || exit 1\nexec /usr/bin/env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" TERM="$TERM" TMPDIR="$TMPDIR" PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash worker.sh %s %s %s %s\n' "$@" > "$job/Sign.command"
-chmod 700 "$job/Sign.command"
-/usr/bin/open "$job/Sign.command"
+# The login keychain is available only in the build user's graphical session.
+# Bootstrap once, without installing anything in a launchd search directory.
+python3 - "$job" "$@" <<'PLIST'
+import os, plistlib, sys
+from pathlib import Path
+job = Path(sys.argv[1])
+environment = [key + '=' + os.environ[key] for key in ('HOME', 'USER', 'LOGNAME', 'TMPDIR')]
+with (job / 'job.plist').open('xb') as output:
+    plistlib.dump(dict(Label='la.instinctual.plank.' + job.name, RunAtLoad=True,
+                        WorkingDirectory=str(job), LimitLoadToSessionType='Aqua',
+                        ProgramArguments=['/usr/bin/env', '-i', *environment,
+                                          'PATH=/usr/bin:/bin:/usr/sbin:/sbin',
+                                          '/bin/bash', str(job / 'worker.sh'), *sys.argv[2:]],
+                        StandardInPath='/dev/null', StandardOutPath=str(job / 'job.log'),
+                        StandardErrorPath=str(job / 'job.log')), output)
+PLIST
+/bin/launchctl bootstrap "gui/$uid" "$job/job.plist"
 echo "${job##*/}"
 SIGN
   } | remote "/bin/bash -s -- $product $rev $branch $target")
-  echo "Confirm ${rev:0:10} on the Mac for $product ($branch). Job $run"
+  [[ $run =~ ^sign\.[A-Za-z0-9]{8}$ ]] || exit 1
+  mkdir -p artifacts/qualification/local-apple
+  (set -C; echo "$product $rev $branch $target" > "artifacts/qualification/local-apple/$run.request")
+  echo "Signing $product ($branch at $rev). Job $run"
   python3 scripts/build/local/apple-collect.py "$product" "$rev" "$branch" "$target" "$run" "$guard" "${link[@]}"
 fi
 }

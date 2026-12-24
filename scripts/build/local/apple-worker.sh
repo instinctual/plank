@@ -39,8 +39,9 @@ export GITHUB_STEP_SUMMARY="$PLANK_WORK_ROOT/summary.md"
 unset PLANK_MACOS_DISTRIBUTION PLANK_MACOS_SIGNING_IDENTITY PLANK_MACOS_INSTALLER_IDENTITY
 unset PLANK_MACOS_APP_PROVISION_PROFILE PLANK_NOTARY_PROFILE PLANK_QMAKE_COMPILER_CACHE
 unset PLANK_AVP_CONFIGURE_ONLY PLANK_NATIVE_LIBRARY_HIT PLANK_LOCAL_CONTAINER
-mkdir "$PLANK_WORK_ROOT/active" || { echo 'Another build owns this product.' >&2; exit 1; }
-trap 'rmdir "$PLANK_WORK_ROOT/active"' EXIT
+active="$PLANK_DEP_ROOT/work/$product.active"
+mkdir "$active" || { echo 'Another build owns this product.' >&2; exit 1; }
+trap 'rmdir "$active"' EXIT
 if [[ ! -e "$PLANK_SOURCE_ROOT" ]]; then
   git worktree add -q --detach "$PLANK_SOURCE_ROOT" "$rev"
 fi

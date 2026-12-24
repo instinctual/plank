@@ -1,8 +1,21 @@
 #!/bin/bash
-# One terminal authorization per exact desktop signing request. Never run via SSH.
+# One-shot signing job in the dedicated build user’s GUI domain. No sudo or UI.
 set -euo pipefail
 umask 077
-[[ $# == 4 && -t 0 && -t 1 && -z ${SSH_CONNECTION:-} && -z ${GITHUB_ACTIONS:-} &&
+job=$(pwd -P)
+[[ ${job##*/} =~ ^sign\.[A-Za-z0-9]{8}$ && -O $job && $(stat -f %Lp "$job") == 700 ]]
+mkdir "$job/started"
+state() {
+  printf '%s\n' "$1" > "$job/state.new"
+  mv "$job/state.new" "$job/state"
+}
+state preflight
+on_error() {
+  if [[ -n ${active:-} ]]; then rmdir "$active" || :; fi
+  state failed
+}
+trap on_error EXIT
+[[ $# == 4 && ! -t 0 && -z ${SSH_CONNECTION:-} && -z ${GITHUB_ACTIONS:-} &&
    -z ${RUNNER_ENVIRONMENT:-} && $EUID != 0 && $(uname -s) == Darwin &&
    $(uname -m) == arm64 && $(stat -f %u /dev/console) == "$EUID" ]] || exit 2
 product=$1 rev=$2 branch=$3 target=$4
@@ -13,7 +26,6 @@ case $product in
   both) products=(host client) ;;
   *) exit 2 ;;
 esac
-job=$(pwd -P)
 config="$HOME/.config/plank-builder"
 private() {
   [[ -O $1 && ! -L $1 && $(stat -f %Lp "$1") == "$2" ]]
@@ -21,31 +33,11 @@ private() {
 private "$config" 700
 private "$config/paths.env" 600
 source "$config/paths.env"
-[[ ${job##*/} =~ ^sign\.[A-Za-z0-9]{8}$ && ${job%/*} == "$PLANK_DEP_ROOT/work" ]]
-private "$job" 700
-mkdir "$job/started"
-state() {
-  printf '%s\n' "$1" > "$job/state.new"
-  mv "$job/state.new" "$job/state"
-  printf 'PLANK signing job %s — %s\n' "${job##*/}" "$1"
-}
-finish() {
-  local result=$?
-  if [[ $result != 0 ]]; then state failed; fi
-  if [[ ${used_sudo:-0} == 1 ]]; then /usr/bin/sudo -k; fi
-}
-trap finish EXIT
+[[ ${job%/*} == "$PLANK_DEP_ROOT/work" ]]
 cd "$PLANK_CANONICAL_ROOT"
 git show "$rev:scripts/build/local/apple-sign.sh" | cmp - "$job/worker.sh"
-echo "Sign and submit to Apple for notarization: $product ($branch, macOS $target)"
-echo "Source $rev"
-echo 'Only approve a reviewed commit. No installer will run.'
-if [[ $product == host || $product == both ]]; then
-  echo 'The Host uses sudo for isolated installer and cross-user tests.'
-fi
-read -r -p 'Enter the first ten characters of the approved commit, or Return to cancel: ' confirmation
-[[ $confirmation == "${rev:0:10}" ]] || exit 1
-state preflight
+private "$config/allow-local-signing" 600
+[[ $(< "$config/allow-local-signing") == enabled ]]
 private "$config/signing.env" 600
 source "$config/signing.env"
 export PLANK_BUILD_BRANCH=$branch PLANK_MACOS_HOST_MIN_OS=$target PLANK_MAC_CLIENT_MIN_MACOS=26.7
@@ -58,6 +50,7 @@ unset PLANK_MAC_CLIENT_BUILD PLANK_QMAKE_COMPILER_CACHE PYTHONOPTIMIZE
 [[ $PLANK_MACOS_TEAM_ID =~ ^[A-Z0-9]{10}$ ]]
 identities=$(security find-identity -v)
 for kind in Application Installer; do
+  if [[ $product == fullscreen-probe && $kind == Installer ]]; then continue; fi
   identity=$PLANK_MACOS_SIGNING_IDENTITY
   if [[ $kind == Installer ]]; then identity=$PLANK_MACOS_INSTALLER_IDENTITY; fi
   [[ $identity =~ ^[[:xdigit:]]{40}$ ]]
@@ -77,13 +70,12 @@ clean_source() {
 clean_source
 for role in "${products[@]}"; do
   state "$role"
+  # Serialize with the development worker. In particular, Host transport
+  # qualification uses two fixed loopback ports.
+  mkdir "$PLANK_DEP_ROOT/work/$role.active"
+  active="$PLANK_DEP_ROOT/work/$role.active"
   export PLANK_WORK_ROOT="$job/$role"
   mkdir "$PLANK_WORK_ROOT"
-  if [[ $role == host ]]; then
-    used_sudo=1
-    /usr/bin/sudo -v
-  fi
-  echo 'Approve any expected Keychain prompts here. Build logs stay on this Mac.'
   (umask 077; : > "$job/$role.log")
   if [[ $role == fullscreen-probe ]]; then
     for step in --build --package; do
@@ -94,8 +86,10 @@ for role in "${products[@]}"; do
     bash scripts/ci/build.sh "macos-$role" >>"$job/$role.log" 2>&1
   fi
   clean_source
-  if [[ $role == host ]]; then /usr/bin/sudo -k; used_sudo=0; fi
+  rmdir "$active"
+  unset active
 done
 cd "$PLANK_CANONICAL_ROOT"
 git worktree remove "$PLANK_SOURCE_ROOT"
+trap - EXIT
 state passed
