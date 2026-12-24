@@ -82,6 +82,8 @@ python3 "$source_root/scripts/test/check-macos-client-target.py" \
 codesign --force --options runtime --timestamp --sign "$PLANK_MACOS_SIGNING_IDENTITY" \
     --entitlements "$source_root/packaging/client/macos/entitlements.plist" "$app"
 codesign --verify --deep --strict "$app"
+codesign --verify --strict -R "=identifier \"la.instinctual.PLANK.Client\" and anchor apple generic and certificate leaf[subject.OU] = \"$PLANK_MACOS_TEAM_ID\" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists" "$app"
+codesign -d --verbose=4 "$app" 2>&1 | grep '^Timestamp='
 if ! app_version=$(QT_QPA_PLATFORM=offscreen "$app/Contents/MacOS/plank-client" --version); then
     echo 'Packaged Client failed offscreen launch; inspect ~/Library/Logs/PLANK/Client' >&2
     exit 1

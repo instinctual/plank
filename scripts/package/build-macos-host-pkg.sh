@@ -19,8 +19,8 @@ source "$source_root/scripts/package/package-version.sh"
 plank_load_macos_host_package_version "$source_root"
 export PLANK_MACOS_HOST_VERSION=$PLANK_PACKAGE_VERSION PLANK_MACOS_DISTRIBUTION=1
 identities=$(security find-identity -v)
-echo "$identities" | grep -F "$PLANK_MACOS_SIGNING_IDENTITY" | grep -F '"Developer ID Application:'
-echo "$identities" | grep -F "$PLANK_MACOS_INSTALLER_IDENTITY" | grep -F '"Developer ID Installer:'
+echo "$identities" | grep -F "$PLANK_MACOS_SIGNING_IDENTITY" | grep -F '"Developer ID Application:' >/dev/null
+echo "$identities" | grep -F "$PLANK_MACOS_INSTALLER_IDENTITY" | grep -F '"Developer ID Installer:' >/dev/null
 mkdir "$output"
 # Only public distribution staging lives here. Installed private state retains
 # its separate restrictive umask in pkg-common.sh.

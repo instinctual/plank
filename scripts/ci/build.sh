@@ -2,6 +2,11 @@
 set -euo pipefail
 role=${1:?product role required}
 development=${PLANK_CI_DEVELOPMENT:-false}
+if [[ -n ${PLANK_LOCAL_SIGNING:-} ]]; then
+  [[ $PLANK_LOCAL_SIGNING == 1 && -t 0 && $development == false && $role =~ ^macos-(host|client)$ &&
+     -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} && -z ${SSH_CONNECTION:-} &&
+     $(uname -s) == Darwin && $EUID != 0 && $(stat -f %u /dev/console) == "$EUID" ]] || exit 2
+fi
 case $development in
   true)
     bash "$PLANK_SOURCE_ROOT/scripts/ci/require-development.sh"
@@ -72,7 +77,7 @@ case $role in
     if [[ $development == true ]]; then
       PLANK_MACOS_HOST_VERSION="$PLANK_PACKAGE_VERSION" bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-host.sh" \
         --development "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/host-build" "$PLANK_WORK_ROOT/transport/release/libplank_transport.a"
-    elif [[ ${PLANK_CI_SIGNED:-false} = true ]]; then
+    elif [[ ${PLANK_LOCAL_SIGNING:-0} == 1 || ${PLANK_CI_SIGNED:-false} = true ]]; then
       bash "$PLANK_SOURCE_ROOT/scripts/package/build-macos-host-pkg.sh" "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/host-package" "$PLANK_WORK_ROOT/transport/release/libplank_transport.a"
     else
       (
@@ -88,7 +93,7 @@ case $role in
     export PLANK_MAC_CLIENT_DEPS="$PLANK_DEP_ROOT/macos-client" PLANK_QT_ROOT="$PLANK_DEP_ROOT/qt/6.10.2/macos"
     if [[ $development == true ]]; then
       bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-client.sh" --development "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/client-build"
-    elif [[ ${PLANK_CI_SIGNED:-false} = true ]]; then
+    elif [[ ${PLANK_LOCAL_SIGNING:-0} == 1 || ${PLANK_CI_SIGNED:-false} = true ]]; then
       bash "$PLANK_SOURCE_ROOT/scripts/package/build-macos-client-pkg.sh" "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/client-package"
     else
       bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-client.sh" "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/client-build"

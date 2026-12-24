@@ -6,21 +6,51 @@ umask 077
 # Parse the entire dispatch before opening a long-lived SSH connection.
 # Replacing this file during a build cannot change the remaining commands.
 dispatch() {
-usage() { echo 'Usage: scripts/build/local-apple.sh {host|client|vision|relay|ipad|pilot}'; }
+usage() {
+  echo 'Usage: scripts/build/local-apple.sh {host|client|vision|relay|ipad|pilot}'
+  echo '       scripts/build/local-apple.sh {host|client|both|fullscreen-probe} --sign [27.0]'
+  echo '       scripts/build/local-apple.sh {host|client|both|fullscreen-probe} --collect RUN [27.0]'
+}
+mode=${2:-dev}
+target=26.7
 case ${1:-} in
   --help|-h) usage; exit 0 ;;
-  host|client|vision|relay|ipad|pilot) product=$1 ;;
+  host|client|both|fullscreen-probe|vision|relay|ipad|pilot) product=$1 ;;
   *) usage >&2; exit 2 ;;
 esac
-[[ $# == 1 && -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} ]] || exit 2
+[[ -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} ]] || exit 2
+case $mode in
+  dev) [[ $# == 1 && $product != both && $product != fullscreen-probe ]] || exit 2 ;;
+  --sign|--collect)
+    [[ $product =~ ^(host|client|both|fullscreen-probe)$ ]] || exit 2
+    count=2
+    if [[ $mode == --collect ]]; then
+      [[ ${3:-} =~ ^sign\.[A-Za-z0-9]{8}$ ]] || exit 2
+      count=3
+    fi
+    if (( $# != count )); then
+      [[ $# == $((count + 1)) && $product == host && ${!#} == 27.0 ]] || exit 2
+      target=27.0
+    fi ;;
+  *) usage >&2; exit 2 ;;
+esac
 cd "$(dirname "$0")/../.."
 changes=$(git status --porcelain --ignore-submodules=none)
 if [[ -n $changes ]]; then echo 'Commit local changes before sending a build.' >&2; exit 2; fi
 rev=$(git rev-parse --verify HEAD)
 [[ $rev =~ ^[0-9a-f]{40}$ ]] || exit 2
+if [[ $mode != dev ]]; then
+  branch=$(git symbolic-ref --quiet --short HEAD) || exit 2
+  [[ $branch =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 2
+  if [[ $branch == main ]]; then
+    [[ $target == 26.7 && $(git ls-remote origin refs/heads/main | cut -f1) == "$rev" ]] || {
+      echo 'Release packages require the current pushed main and standard target.' >&2; exit 2; }
+  fi
+fi
 config="$HOME/.config/plank-builder/apple.ssh"
 [[ -f $config && -O $config ]] || { echo 'Configure the private Apple builder SSH alias first.' >&2; exit 2; }
-remote() { ssh -T -F "$config" -o BatchMode=yes -o ForwardAgent=no -o StrictHostKeyChecking=yes plank1-apple "$@"; }
+link=(ssh -T -F "$config" -o BatchMode=yes -o ForwardAgent=no -o StrictHostKeyChecking=yes plank1-apple)
+remote() { "${link[@]}" "$@"; }
 guard=$(cat <<'GUARD'
 set -euo pipefail
 umask 077
@@ -38,6 +68,10 @@ cd "$PLANK_CANONICAL_ROOT"
 [[ $(git rev-parse --show-toplevel) == "$PWD" ]] || exit 2
 GUARD
 )
+if [[ $mode == --collect ]]; then
+  python3 scripts/build/local/apple-collect.py "$product" "$rev" "$branch" "$target" "$3" "$guard" "${link[@]}"
+  return
+fi
 base=$({ echo "$guard"; cat <<'PREFLIGHT'
 if git cat-file -e "$1^{commit}" 2>/dev/null; then echo "$1"; else git rev-parse HEAD; fi
 PREFLIGHT
@@ -70,6 +104,24 @@ RECEIVE
   remote "/bin/bash -c '$guard
 $receiver' -- $rev $checksum" < "$transfer/source.bundle"
 fi
-remote "/bin/bash -s -- $product $rev" < "$transfer/worker"
+if [[ $mode == dev ]]; then
+  remote "/bin/bash -s -- $product $rev" < "$transfer/worker"
+else
+  run=$({ echo "$guard"; cat <<'SIGN'
+[[ $(stat -f %u /dev/console) == "$uid" ]]
+work="$PLANK_DEP_ROOT/work"
+[[ -O $work && -d $work && ! -L $work && $(stat -f %Lp "$work") == 700 ]]
+job=$(mktemp -d "$work/sign.XXXXXXXX")
+echo waiting > "$job/state"
+git show "$2:scripts/build/local/apple-sign.sh" > "$job/worker.sh"
+printf '#!/bin/bash\ncd "$(dirname "$0")" || exit 1\nexec /usr/bin/env -i HOME="$HOME" USER="$USER" LOGNAME="$USER" TERM="$TERM" TMPDIR="$TMPDIR" PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/bash worker.sh %s %s %s %s\n' "$@" > "$job/Sign.command"
+chmod 700 "$job/Sign.command"
+/usr/bin/open "$job/Sign.command"
+echo "${job##*/}"
+SIGN
+  } | remote "/bin/bash -s -- $product $rev $branch $target")
+  echo "Confirm ${rev:0:10} on the Mac for $product ($branch). Job $run"
+  python3 scripts/build/local/apple-collect.py "$product" "$rev" "$branch" "$target" "$run" "$guard" "${link[@]}"
+fi
 }
 dispatch "$@"; exit "$?"
