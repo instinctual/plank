@@ -181,10 +181,17 @@ rpm -qpl "$rpm_file" | rg -q \
 rpm -qpl "$rpm_file" | rg -q '/usr/libexec/plank/plank-display-prepare$'
 rpm -qpl "$rpm_file" | rg -q '/usr/lib/systemd/system/plank-host\.service$'
 rpm -qpl "$rpm_file" | rg -q '/usr/lib/systemd/system/plank-display-prepare\.service$'
-rpm -qpl "$rpm_file" | rg -q '/etc/plank/host\.conf$'
 rpm -qpl "$rpm_file" | rg -q '/etc/logrotate\.d/plank-host$'
-rpm -qp --qf '[%{FILENAMES} %{FILEMODES:perms} %{FILEUSERNAME} %{FILEGROUPNAME}\n]' \
-  "$rpm_file" | rg -Fxq '/var/log/plank drwx------ root root' || {
+file_metadata=$(rpm -qp --qf '[%{FILENAMES} %{FILEMODES:perms} %{FILEUSERNAME} %{FILEGROUPNAME} flags=%{FILEFLAGS:fflags}\n]' "$rpm_file")
+rg -Fxq '/etc/plank/host.conf -rw-r--r-- root root flags=cn' <<<"$file_metadata" || {
+  echo 'Host RPM must preserve administrator changes to /etc/plank/host.conf' >&2
+  exit 1
+}
+rg -Fxq '/usr/share/plank/host.conf.default -rw-r--r-- root root flags=' <<<"$file_metadata" || {
+  echo 'Host RPM must ship /usr/share/plank/host.conf.default as an ordinary root-owned file' >&2
+  exit 1
+}
+rg -Fxq '/var/log/plank drwx------ root root flags=' <<<"$file_metadata" || {
   echo "host RPM must own /var/log/plank as a root:root mode 0700 directory" >&2
   exit 1
 }
@@ -269,6 +276,15 @@ mkdir "$work_dir/final-payload"
   rpm2cpio "$rpm_file" | cpio -idm --quiet
 )
 python3 "$repo_dir/scripts/test/check-package-build-paths.py" "$work_dir/final-payload"
+active_config="$work_dir/final-payload/etc/plank/host.conf"
+factory_config="$work_dir/final-payload/usr/share/plank/host.conf.default"
+cmp "$repo_dir/packaging/host/linux/config/plank-host.conf" "$active_config"
+cmp "$active_config" "$factory_config"
+if [[ "$active_config" -ef "$factory_config" ]]; then
+  echo 'Editing the active configuration must not modify the factory template' >&2
+  exit 1
+fi
+echo "host_rpm_factory_config_gate=pass"
 capture_payload="$work_dir/final-payload/usr/lib64/plank/native10"
 test -s "$capture_payload/PlankCapture-1.0.typelib"
 test -s "$capture_payload/libplank-capture.so"

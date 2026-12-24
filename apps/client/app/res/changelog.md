@@ -1,3 +1,9 @@
+## 1.8.5 — Linux Host configuration
+
+### Host
+
+- The Rocky Linux Host installer includes a clean copy of the default settings at `/usr/share/plank/host.conf.default`. Upgrades preserve your customized `/etc/plank/host.conf`.
+
 ## 1.8.4 — Linux streaming
 
 ### Client

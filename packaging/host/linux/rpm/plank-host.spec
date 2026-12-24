@@ -40,6 +40,8 @@ tar -xzf %{SOURCE0}
 %install
 mkdir -p %{buildroot}
 cp -a payload/. %{buildroot}/
+# Keep a separate, ordinary RPM file for provisioning and manual resets.
+install -D -m 0644 "%{buildroot}/etc/plank/host.conf" "%{buildroot}/usr/share/plank/host.conf.default"
 
 %post
 /usr/libexec/plank/plank-host-certificate \
@@ -131,6 +133,9 @@ echo 'You must reboot this workstation to complete the PLANK Host installation.'
 /usr/libexec/plank/plank-native10-enable
 
 %changelog
+* Thu Dec 24 2026 PLANK Engineering <engineering@instinctual.la> - 1.8.5
+- Ship the factory Host settings separately from the administrator's active configuration.
+
 * Wed Dec 09 2026 PLANK Engineering <engineering@instinctual.la> - 1.6.7
 - Make the Tangent panel kernel driver optional for Host installations and upgrades.
 

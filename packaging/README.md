@@ -19,10 +19,27 @@ The RHEL/Rocky package is named `plank-host` and installs:
   `/usr/libexec/plank/plank-host-supervisor`, and
   `/usr/libexec/plank/plank-pam-broker` as private service
   implementations, plus assets under `/usr/share/plank/`;
-- system units, `/etc/pam.d/plank-host`, the single root-managed
-  `/etc/plank/host.conf`,
+- system units, `/etc/pam.d/plank-host`, the active `/etc/plank/host.conf`
+  and the factory template `/usr/share/plank/host.conf.default`,
   Wacom udev and module-load rules, and the firewalld service definition;
 - GPL/source-build metadata and all applicable third-party notices.
+
+Starting with 1.8.5, the RPM installs the same defaults at both paths on
+a fresh installation. Upgrades preserve local changes in `/etc/plank/host.conf`
+and refresh the factory template. The Host reads only the active file.
+When the same package is already installed, `dnf install` can do nothing.
+Use `dnf reinstall` with that RPM to restore a missing factory template.
+
+To intentionally reset all Host settings, run this after DNF succeeds
+and before applying site overrides. Keep the existing file until the
+template is available.
+
+```bash
+sudo install -o root -g root -m 0644 /usr/share/plank/host.conf.default /etc/plank/host.conf
+```
+
+The certificate, private key and workstation identity are separate files.
+Reboot the workstation after installation to apply the settings.
 
 Compile Sunshine with its asset path set to `/usr/share/plank`. The
 application media libraries are linked into the qualified binary; ordinary OS

@@ -190,9 +190,14 @@ supervisor retries the worker automatically. Verify that `/serverinfo` answers o
 configured port and lists the expected capture sources.
 
 The RPM marks `host.conf` as `%config(noreplace)`. An upgrade can leave a customized
-file active and place the packaged template in `host.conf.rpmnew`. When the active
-file was absent in an installed Rocky test, reinstalling the same RPM restored the
-full template. [Packaged Host configuration](../../../packaging/host/linux/config/plank-host.conf)
+file active and place the packaged template in `host.conf.rpmnew`. A leftover
+`.rpmnew` can be from an older package. From 1.8.5, use the
+[packaged factory copy](../../../packaging/README.md#host-rpm) at
+`/usr/share/plank/host.conf.default` when provisioning from scratch.
+Never delete the active file before invoking DNF. A same-version install
+can succeed without writing any files. Verify the finished RPM contains
+the [source template](../../../packaging/host/linux/config/plank-host.conf)
+at both paths and applies the configuration flags only to the active copy.
 
 ## Classify failures correctly
 

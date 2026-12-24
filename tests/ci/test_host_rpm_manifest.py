@@ -18,6 +18,7 @@ FILES = """/usr/lib/modules-load.d/plank.conf
 /usr/lib/systemd/system/plank-host.service
 /usr/lib/systemd/system/plank-display-prepare.service
 /etc/plank/host.conf
+/usr/share/plank/host.conf.default
 /etc/logrotate.d/plank-host
 /etc/pam.d/plank-host
 /usr/lib/udev/rules.d/70-plank-host-wacom.rules
@@ -25,12 +26,14 @@ FILES = """/usr/lib/modules-load.d/plank.conf
 /usr/share/plank/display/virtual-1.edid
 /usr/share/plank/display/virtual-2.edid
 """
-LOG_DIRECTORY = '/var/log/plank drwx------ root root'
+LOG_DIRECTORY = '/var/log/plank drwx------ root root flags='
+ACTIVE_CONFIG = '/etc/plank/host.conf -rw-r--r-- root root flags=cn'
+FACTORY_CONFIG = '/usr/share/plank/host.conf.default -rw-r--r-- root root flags='
 
 
 class HostRpmManifestTests(unittest.TestCase):
     def check_manifest(self, files=FILES, log_directory=LOG_DIRECTORY,
-                       requires='kmod', recommends=''):
+                       requires='kmod', recommends='', active=ACTIVE_CONFIG, factory=FACTORY_CONFIG):
         script = (ROOT / 'scripts/package/build-host-rpm.sh').read_text()
         gate = script[script.index('rpm -qpl "$rpm_file" >/dev/null'):
                       script.index('# RPM\'s normal debug stripping')]
@@ -44,7 +47,7 @@ rpm() {
   case "$1" in
     -qpl) printf '%s' "$TEST_RPM_FILES" ;;
     -qpR) printf '%s\\n' 'libX11.so.6()(64bit)' 'logrotate' ;;
-    -qp) if [[ $3 == *FILENAMES* ]]; then printf '%s\\n' "$TEST_RPM_LOG_DIRECTORY"; fi
+    -qp) if [[ $3 == *FILENAMES* ]]; then printf '%s\\n' "$TEST_RPM_FILE_METADATA"; fi
          if [[ $3 == *REQUIRENAME* ]]; then printf '%s\\n' "$TEST_REQUIRES"; fi
          if [[ $3 == *RECOMMENDNAME* ]]; then printf '%s\\n' "$TEST_RECOMMENDS"; fi ;;
     *) return 2 ;;
@@ -54,7 +57,7 @@ readelf() { printf '%s\\n' 'Shared library: libX11.so.6'; }
 '''
         return subprocess.run(['bash', '-c', setup + gate],
                               env={**os.environ, 'TEST_RPM_FILES': files,
-                                   'TEST_RPM_LOG_DIRECTORY': log_directory,
+                                   'TEST_RPM_FILE_METADATA': '\n'.join((log_directory, active, factory)),
                                    'TEST_REQUIRES': requires, 'TEST_RECOMMENDS': recommends},
                               text=True, capture_output=True)
 
@@ -80,7 +83,15 @@ readelf() { printf '%s\\n' 'Shared library: libX11.so.6'; }
     def test_private_log_directory_is_required(self):
         self.assertNotEqual(self.check_manifest(log_directory='').returncode, 0)
         self.assertNotEqual(self.check_manifest(
-            log_directory='/var/log/plank drwxr-xr-x root root').returncode, 0)
+            log_directory=LOG_DIRECTORY.replace('drwx------', 'drwxr-xr-x')).returncode, 0)
+
+    def test_only_active_configuration_is_preserved(self):
+        for active in ('', ACTIVE_CONFIG.removesuffix('n'), ACTIVE_CONFIG.removesuffix('cn')):
+            with self.subTest(active=active):
+                self.assertNotEqual(self.check_manifest(active=active).returncode, 0)
+        for factory in ('', FACTORY_CONFIG + 'cn', FACTORY_CONFIG.replace('-rw-r--r--', '-rw-rw-rw-')):
+            with self.subTest(factory=factory):
+                self.assertNotEqual(self.check_manifest(factory=factory).returncode, 0)
 
     def test_vendor_driver_is_never_installed_as_a_dependency(self):
         for dependencies in ({'requires': 'kmod-usbip'}, {'recommends': 'kmod-usbip'},
