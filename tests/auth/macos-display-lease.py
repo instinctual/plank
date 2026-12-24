@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import select
 import subprocess
 import tempfile
 import time
@@ -44,12 +45,12 @@ with tempfile.TemporaryDirectory(prefix='plank-display-lease-') as directory:
             result = subprocess.run([args.receiver, fingerprint, '--no-media'], input=json.dumps(stream).encode(),
                 capture_output=True, timeout=15)
             assert result.returncode == 0, 'synthetic receiver did not complete normal disconnect'
-            deadline = time.monotonic()+3
-            while True:
-                _, restored = fixture.authenticate(cert, port, 'synthetic', 'test')
-                if restored['capture']['width'] == 1920: break
-                assert time.monotonic() < deadline, 'normal disconnect did not release prepared display'
-                time.sleep(.05)
+            # The receiver exits before the Host finishes releasing its display.
+            # Wait for the first completed release before comparing snapshots.
+            assert select.select([server.stdout], [], [], 3)[0], 'normal disconnect did not release prepared display'
+            assert server.stdout.readline().strip() == 'macos_display_released'
+            _, restored = fixture.authenticate(cert, port, 'synthetic', 'test')
+            assert (restored['capture']['width'], restored['capture']['height']) == (1920, 1080)
             # Valid wire request, rejected by the synthetic display provider.
             status, _ = prepare(100,100)
             assert status == 503
