@@ -30,7 +30,7 @@ done
 export PLANK_WORK_ROOT="$PLANK_DEP_ROOT/work/local-$product"
 [[ -f $PLANK_WORK_ROOT/.plank-apple-work && ! -L $PLANK_WORK_ROOT/.plank-apple-work &&
    -O $PLANK_WORK_ROOT/.plank-apple-work ]]
-for item in summary.md checks host-build client-build client-config-tests transport relay native downloads; do
+for item in summary.md checks host-build client-build client-config-tests transport relay native downloads last-success; do
   [[ ! -L $PLANK_WORK_ROOT/$item ]] || exit 2
 done
 export PLANK_SOURCE_ROOT="$PLANK_WORK_ROOT/source"
@@ -63,9 +63,22 @@ case $product in
   host|client)
     export PLANK_LOCAL_APPLE=macos-$product
     bash scripts/ci/require-development.sh
-    # Cargo rechecks its inputs. Recreate application and test projects to
-    # avoid stale compiler flags, generated versions or a partial prior link.
+    # Only a successful dev build can seed another one. qmake regenerates the
+    # project recursively and Cargo rechecks the retained transport target.
+    reuse=false
+    stamp="$PLANK_WORK_ROOT/last-success"
+    if [[ $product == client ]]; then
+      export PLANK_MAC_CLIENT_DEPS="$PLANK_DEP_ROOT/macos-client" PLANK_QT_ROOT="$PLANK_DEP_ROOT/qt/6.10.2/macos"
+      fingerprint=$(python3 scripts/build/local/incremental.py --mac-client-fingerprint)
+      if [[ -f $PLANK_WORK_ROOT/client-build/Makefile ]] &&
+          python3 scripts/build/local/incremental.py macos-client "$stamp" "$fingerprint"; then
+        reuse=true
+        echo 'Incremental Mac Client development build'
+      fi
+      rm -f "$stamp"
+    fi
     for sub in host-build client-build client-config-tests checks; do
+      if [[ $sub == client-build && $reuse == true ]]; then continue; fi
       if [[ -e $PLANK_WORK_ROOT/$sub ]]; then
         [[ -d $PLANK_WORK_ROOT/$sub && ! -L $PLANK_WORK_ROOT/$sub ]]
         rm -rf -- "$PLANK_WORK_ROOT/$sub"
@@ -88,4 +101,7 @@ esac
 [[ $(git rev-parse HEAD) == "$rev" ]]
 changes=$(git status --porcelain)
 [[ -z $changes ]]
+if [[ $product == client ]]; then
+  printf '%s %s\n' "$rev" "$fingerprint" > "$stamp"
+fi
 echo "Verified $product at $rev in ${SECONDS}s (local development only)"

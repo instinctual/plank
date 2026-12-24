@@ -15,6 +15,12 @@ class LocalBuilderTests(unittest.TestCase):
     def test_fast_path_only_for_existing_sources_in_the_right_product(self):
         accepts = incremental['eligible']
         self.assertTrue(accepts('linux-client', 'M\tapps/client/app/gui/PcView.qml\n'))
+        self.assertTrue(accepts('macos-client', 'M\tapps/client/app/gui/PcView.qml\nM\tapps/client/app/metal.mm'))
+        self.assertFalse(accepts('linux-client', 'M\tapps/client/app/metal.mm'))
+        self.assertFalse(accepts('macos-client', 'A\tapps/client/app/metal.mm'))
+        self.assertFalse(accepts('macos-client', 'M\tapps/client/app/Info.plist'))
+        self.assertFalse(accepts('macos-client', 'M\tapps/client/app/qt.pri'))
+        self.assertFalse(accepts('macos-client', 'M\tpackaging/VERSION'))
         self.assertTrue(accepts('linux-host', 'M\tapps/host/linux/src/video.cpp\n'))
         self.assertTrue(accepts('linux-client', 'M\tHANDOFF.md\nA\tdocs/development/test.md'))
         self.assertFalse(accepts('linux-client', 'M\tapps/client/app/res/changelog.md'))
