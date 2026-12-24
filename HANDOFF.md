@@ -4,7 +4,7 @@ All products share **1.8.4** from [packaging/VERSION](packaging/VERSION).
 The [local Linux Builder](docs/development/build/local-linux.md) now builds
 the Host, Client and both Linux relays. [Migration results](#linux-builder-migration)
 cover trusted development and candidate builds. Public PRs stay hosted.
-The latest signed Mac Host and Client are [1.8.4 candidates](#local-apple-development-builder).
+See the [full 1.8.4 build](#full-package-check-on-december-24) for the latest installers.
 The desktop modernization series began on the 1.7.14 main baseline.
 The [1.8.2 release](#current-desktop-packages) is the published baseline.
 The playback measurements below were made with candidates.
@@ -16,6 +16,55 @@ the requested Host or Client PKG by default. Include both for a full set.
 Use [local signing](docs/development/build/local-apple.md#signed-mac-installers)
 on the trusted Apple builder. Desktop signing has left Actions. Keep the
 full unsigned CI checks and the separate `main`-only TestFlight workflows.
+
+## Full package check on December 24
+
+Nine outputs used the pushed main snapshot
+`7394a2e136d46b8a3481157097dc8c0e79211a68`. The Mac Host failed twice
+while comparing two topology snapshots during asynchronous display
+restoration. The test-only correction at
+`112b5ea78a14597061b50774d7c150ecf448adb6` waits for the existing
+release signal within three seconds, then verifies both dimensions
+and the full repeated authenticated snapshots. Controlled delayed
+disconnects reproduced the race and passed with the corrected check.
+The separate 60-second abandonment check still uses a fixed deadline.
+
+The Linux Builder and dedicated Mac ran desktop and Linux relay jobs.
+The [native workflow](https://github.com/instinctual/plank/actions/runs/51630543358)
+produced Vision, iPad and native Mac build 147.1. The
+[Setup workflow](https://github.com/instinctual/plank/actions/runs/51630550082)
+produced build 102.1. Both TestFlight steps were skipped. The desktop PKGs
+passed notarization, stapling and Gatekeeper. No release, production
+installation or hardware acceptance followed. Release qualification
+requires a Mac Host from corrected main and the matching privileged
+tests for that revision.
+
+Wall time was 38m 25s. Local jobs include transfer and tests. The
+hosted times exclude scheduling. Find the main packages under
+`artifacts/packages/releases/1.8.4/`, the Host candidate under
+`artifacts/packages/candidates/1.8.4-macos-display-lease-test/`, and
+the device archives, checksums and timing report under
+`artifacts/qualification/1.8.4/7394a2e13/`. The [external Git
+revisions](#shared-build-catalog) are unchanged.
+
+| Output | Seconds | SHA-256 |
+| --- | ---: | --- |
+| Mac Client PKG | 420.8 | `80324950c3c300d042ede33a63c7c22b02cc39c4e048108c58037e0c93b1911e` |
+| Mac Host candidate PKG | 328.5 | `986cefba572a237173d48ceb8ebb688a433f1d8459490052826bb940d9574955` |
+| Native Mac pilot ZIP | 369 | `164a5a18e4ba9a9cd01b2b9b8cc740c62df54d9a256b66547cfd704b881d44a7` |
+| Relay Setup archive | 144 | `869467239afcc288c205a4968180615652873c7ed9d395c4f5aa44c550ab7d39` |
+| Relay amd64 DEB | 242.4 | `c4b7448eeb7fb88ce3fcfe5930256c359611c7eb2a1a58d1afa472b4bedf1dc2` |
+| Relay arm64 DEB | 1135.1 | `70f8d36b367c4adb03d498f3553b41ab7e393cf19b5e84c81dfa54527b942c0c` |
+| Rocky 9 Host RPM | 321.2 | `ac4cd3e8f01b56544e0e42e7394ebe4779cf98a7149fdb90db53d7e3c3b3f9c6` |
+| Ubuntu Client DEB | 605.7 | `ac90ceeb6c3b4e46144fc2956c656c177f1bc0bb83eaf433f2c1c9204b867ed1` |
+| Vision archive | 252 | `95c5943ff72f7a959d19fb58cecb295a9ebddbbd983737084ba042af19f8f8fc` |
+| iPad pilot archive | 223 | `13bca076192b0f950cae80cbac2030260c50f9c4d5e635374b60f27b653abcda` |
+
+Compiler cache hits were 552/607 on Rocky and 333/429 on Ubuntu.
+All seven prepared Linux desktop dependency groups were reused, with
+zero compiler-cache read or write errors. Investigate the global Qt
+version define and the emulated ARM64 relay's repeated libsodium build.
+The local migration proposal remains a plan.
 
 ## Local Apple development builder
 
@@ -929,7 +978,7 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Last signed Mac desktop packages
 
-See the [latest local candidates](#local-apple-development-builder) and the
+See the [latest package check](#full-package-check-on-december-24) and the
 [published package catalog](#current-desktop-packages) for both installers.
 The older packages below remain available for comparison.
 
