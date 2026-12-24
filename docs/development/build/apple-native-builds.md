@@ -19,8 +19,9 @@ also supplies Relay Setup and the Linux packages. Rust uses the root
 toolchain and the transport's Cargo.lock.
 
 For local development on the dedicated Mac, use the
-[Apple development commands](local-apple.md). Signing and TestFlight
-delivery remain separate hosted operations.
+[Apple development commands](local-apple.md). Native TestFlight signing
+and delivery remain hosted. The [local desktop signing command](local-apple.md#signed-mac-installers)
+covers the Mac Host and Qt Client.
 
 To compile the current revision on the GitHub runners:
 

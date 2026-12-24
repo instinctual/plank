@@ -33,8 +33,8 @@
   records the candidate packaging concern and remaining qualification gates.
   [Local Linux builds](development/build/local-linux.md) covers development,
   candidates and package collection on the dedicated Builder.
-  [Apple development builds](development/build/local-apple.md) covers local
-  Mac and headset compilation from the Linux Builder.
+  [Local Apple builds](development/build/local-apple.md) covers Mac and
+  headset development, signed desktop installers and package collection.
   [GitHub-hosted builds](development/build/github-builds.md) covers CI scope,
   artifacts and signing boundaries.
   [Build time review](development/reviews/build-time-review.md) separates

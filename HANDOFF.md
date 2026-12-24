@@ -4,7 +4,7 @@ All products share **1.8.4** from [packaging/VERSION](packaging/VERSION).
 The [local Linux Builder](docs/development/build/local-linux.md) now builds
 the Host, Client and both Linux relays. [Migration results](#linux-builder-migration)
 cover trusted development and candidate builds. Public PRs stay hosted.
-The latest signed Mac Host candidate remains [1.8.3](#183-mac-host-sign-in).
+The latest signed Mac Host and Client are [1.8.4 candidates](#local-apple-development-builder).
 The desktop modernization series began on the 1.7.14 main baseline.
 The [1.8.2 release](#current-desktop-packages) is the published baseline.
 The playback measurements below were made with candidates.
@@ -13,18 +13,52 @@ Vision and Setup have separate TestFlight build numbers.
 
 For installable Mac desktop candidates, sign, notarize, staple and collect
 the requested Host or Client PKG by default. Include both for a full set.
-Use the [temporary signing procedure](docs/development/build/github-builds.md#signed-mac-candidates)
-for reviewed feature branches. Between builds `macos-signing` permits only
-`main`. The `vision-testflight` environment stays restricted to `main`.
+Use [local signing](docs/development/build/local-apple.md#signed-mac-installers)
+on the trusted Apple builder. Desktop signing has left Actions. Keep the
+full unsigned CI checks and the separate `main`-only TestFlight workflows.
 
 ## Local Apple development builder
 
-The [local Apple commands](docs/development/build/local-apple.md) support
-trusted, committed revisions. At `618477df8` the Mac Host, Qt desktop Client,
+On December 24 the dedicated Apple builder signed, notarized and stapled
+both **1.8.4-local-apple-builder** installers unattended. The signed source
+was `1347496f5709585139eda5b7b211bf42ff6117c1`. The [12 external Git
+revisions](#shared-build-catalog) are unchanged. Both arm64 PKGs target
+macOS 26.7 and newer. Apple accepted both and Gatekeeper approved them.
+The Linux Builder validated both packages and re-collected them by job ID
+without signing again. Find them under
+`artifacts/packages/candidates/1.8.4-local-apple-builder/macos/`.
+
+| Package | SHA-256 after stapling |
+| --- | --- |
+| Host | `44056ec8e43a088c72188377e17ef22d554b295764e45e0816d0cc2e72f0ad1c` |
+| Qt Client | `0138b7e7b61943247407fe93eb5f1c728d252402ebc6c5aa09af0d617ad044f8` |
+
+The [standalone fullscreen diagnostic](probes/macos/fullscreen-window.md)
+also passed unattended notarization and collection at
+`91d3e3342ddee70c03edc4aeb6e4c24b75781801`. Its DMG is separate from the
+installers under `artifacts/packages/diagnostics/1.8.4-local-apple-builder/macos/`
+with SHA-256 `1bf43ba990f0e996a7539aeb801fe8728b3840e151365029f3849c84591d306f`.
+
+The initial manual qualification at `fd2820a54` passed all three root-only
+fixtures. Root-owned test bytecode blocked cleanup of that trial. The
+unattended path uses no sudo. The full unsigned Host job runs the installer
+filesystem and both cross-user handoff tests. Require it on the same SHA
+and target before release. Rebuild release PKGs from pushed `main`. Both
+versions of macOS still need live acceptance. No release or TestFlight
+upload was requested for this builder change.
+
+For [development](docs/development/build/local-apple.md), use
+`scripts/build/local-apple.sh client` or the corresponding product.
+At `bfdb038e0`, a clean Client development build took 120 seconds and
+a one-file edit took 53 seconds including transfer. Both ran 14 Qt suites.
+The latter compiled one C++ file and reused all Rust crates. Use the
+separate `--sign` path when an installer is needed.
+
+At `618477df8` the Mac Host, Qt desktop Client,
 PLANK Vision, iPad pilot, native Mac pilot and AVP Relay Setup passed
 development builds on Apple Silicon with Xcode 27.3. Inspected Mach-O
 deployment targets were 26.7 for all three Mac apps, 26.0 for Vision and
-iPad, and 27.0 for Setup. The local worker uses the explicit `dev-local`
+iPad, and 27.0 for Setup. The development worker uses the explicit `dev-local`
 identity and never issues a package, invokes notarytool or sends a build
 to TestFlight. Keep signing credentials outside build checkouts.
 
@@ -40,7 +74,7 @@ No hardware or installed-session acceptance is implied.
 | Channel | Last verified state |
 | --- | --- |
 | Linux candidates | [1.8.4](#linux-builder-migration) · four packages verified locally December 23, live comparison pending |
-| Mac Host candidate | [1.8.3](#183-mac-host-sign-in) · physical-monitor login confirmed on 27.3 |
+| Mac desktop candidates | [1.8.4](#local-apple-development-builder) · both local PKGs verified, installed tests pending |
 | Published release | [1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2) · [six installers and three records verified](#current-desktop-packages) |
 | Desktop checks | [Ubuntu playback](#182-performance-statistics) · installed Mac playback pending |
 | Native clients | 1.8.2 unsigned checks passed · [live takeover checks pending](#native-session-takeover) |
@@ -66,7 +100,7 @@ to NFS. Rootless Podman uses local XFS for compilation, prepared dependencies,
 compiler caches and scratch checkouts. See the private path manifest for
 machine-specific locations. The 12 external revisions still match the
 [shared catalog](#shared-build-catalog). The six dependency proposals
-remain independent. Apple signing and delivery stay hosted.
+remain independent. TestFlight delivery stays hosted.
 
 On December 23 the local runner passed 222 CI tests and the layout check.
 The [development commands](docs/development/build/local-linux.md#edit-and-test)
@@ -819,7 +853,7 @@ for that group.
 
 [Development builds](docs/development/build/github-builds.md#fast-development-builds)
 run focused checks without installers. Use full Client jobs for the takeover
-suite. Only `main` is approved for Mac signing and TestFlight. Contributor
+suite. Use the dedicated builder for Mac signing and pushed `main` for TestFlight. Contributor
 signing branches and the PR comment build command are retired.
 
 - [FFmpeg #44](https://github.com/instinctual/plank/pull/44#issuecomment-7635771861)
@@ -868,7 +902,7 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions for 1.7.14 through 1.8.2, including nested dependencies</summary>
+<summary>External Git revisions for 1.7.14 through 1.8.4, including nested dependencies</summary>
 
 ```text
 546895a93a29062bb178367b46c7afb72da9881e  apps/host/linux/third-party/Simple-Web-Server
@@ -895,7 +929,8 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Last signed Mac desktop packages
 
-See the [current package catalog](#current-desktop-packages) for both installers.
+See the [latest local candidates](#local-apple-development-builder) and the
+[published package catalog](#current-desktop-packages) for both installers.
 The older packages below remain available for comparison.
 
 For the [PR #47](https://github.com/instinctual/plank/pull/47) playback comparison,
