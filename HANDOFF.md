@@ -1,7 +1,9 @@
 # PLANK handoff
 
-**1.8.4** is the [shared source version](packaging/VERSION).
+**1.8.5** is the [shared source version](packaging/VERSION).
 **[1.8.2](#current-desktop-packages)** is the latest published release.
+The [Rocky Host candidate](#185-rocky-host-factory-configuration) adds a
+factory configuration for provisioning.
 The [December 24 package check](#full-package-check-on-december-24) produced
 ten verified files from two revisions. Keep the original receipts intact.
 The corrected test changes no application code.
@@ -12,6 +14,28 @@ for trusted Apple development and signed desktop installers. Public PRs,
 the privileged Mac Host tests, native Apple archives and TestFlight still
 use [hosted workflows](docs/development/build/github-builds.md).
 See [next build system work](#next-build-system-work) for the proposed migration.
+
+## 1.8.5 Rocky Host factory configuration
+
+The [Host RPM](packaging/README.md#host-rpm) ships a separate, ordinary
+`/usr/share/plank/host.conf.default`. Only `/etc/plank/host.conf` is active.
+Restore defaults explicitly after a successful package transaction and
+before applying local overrides. Never delete the active file before DNF.
+
+The dedicated Linux Builder produced
+`artifacts/packages/candidates/1.8.5-host-config-defaults/linux/plank-host-1.8.5-0.host_config_defaults.1.el9.x86_64.rpm`
+from `bb5a9df59793e326e351d2a96318a719e6b96881` in 320 seconds with the
+same [12 external revisions](#shared-build-catalog). SHA-256
+`493ac5b6a2364c7d62cad3df87ecf7e4b39669bacd9d1d21c863fe7dc7dce432`.
+The package checks verified identical, independent files and the RPM flags.
+All three 900-frame transport tests passed with no unrecovered frames.
+
+In isolated DNF tests limited to configuration files, upgrading 1.8.4
+preserved a customized active file and supplied the factory template.
+Repeating `dnf install` left missing and edited files unchanged.
+`dnf reinstall` restored a missing or edited template and preserved
+customized active settings. These checks excluded service scripts and
+hardware. Installation on a workstation remains unverified.
 
 ## Full package check on December 24
 
@@ -149,7 +173,7 @@ No hardware or installed-session acceptance is implied.
 
 | Channel | Last verified state |
 | --- | --- |
-| Linux desktop | [1.8.4](#full-package-check-on-december-24) · Rocky Host RPM and Ubuntu Client DEB verified |
+| Linux desktop | [1.8.5 Host candidate](#185-rocky-host-factory-configuration) and [1.8.4 Ubuntu Client](#full-package-check-on-december-24) verified |
 | Mac desktop | [1.8.4](#full-package-check-on-december-24) · Client PKG and Host candidate notarized, installed tests pending |
 | Published release | [1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2) · [six installers and three records verified](#current-desktop-packages) |
 | Desktop checks | [Ubuntu playback](#182-performance-statistics) · installed Mac playback pending |
@@ -978,7 +1002,7 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions for 1.7.14 through 1.8.4, including nested dependencies</summary>
+<summary>External Git revisions for 1.7.14 through 1.8.5, including nested dependencies</summary>
 
 ```text
 546895a93a29062bb178367b46c7afb72da9881e  apps/host/linux/third-party/Simple-Web-Server
