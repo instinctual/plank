@@ -26,16 +26,34 @@ if git cat-file -e "$1^{commit}" 2>/dev/null; then echo "$1"; else git rev-parse
 PREFLIGHT
 )
 [[ $base =~ ^[0-9a-f]{40}$ ]] || { echo 'Unexpected Mac checkout.' >&2; exit 1; }
-checksum=none
+transfer=$(mktemp -d)
+trap 'rm -f "$transfer/source.bundle" "$transfer/worker"; rmdir "$transfer"' EXIT
+git show "$rev:scripts/build/local/apple-worker.sh" > "$transfer/worker"
 if [[ $rev != "$base" ]]; then
-  transfer=$(mktemp -d)
-  trap 'rm -f "$transfer/source.bundle"; rmdir "$transfer"' EXIT
-  # Require the remote base to be in this history. An unexpected checkout
-  # must never receive an automatic replacement or an unbounded history.
   git merge-base --is-ancestor "$base" "$rev"
   git bundle create "$transfer/source.bundle" HEAD "^$base"
+  [[ $(git bundle list-heads "$transfer/source.bundle" HEAD) == "$rev HEAD" ]] || exit 1
   checksum=$(sha256sum "$transfer/source.bundle" | cut -d' ' -f1)
   [[ $checksum =~ ^[0-9a-f]{64}$ ]] || exit 2
-  remote "/bin/bash -c 'set -euC; umask 077; source ~/.config/plank-builder/paths.env; cat > \"\$PLANK_DEP_ROOT/downloads/$checksum.bundle\"'" < "$transfer/source.bundle"
+  # Transfer to a fresh directory. Even an interrupted upload is isolated
+  # from another product starting from the same SHA.
+  receiver=$(cat <<'RECEIVE'
+set -euo pipefail
+umask 077
+source "$HOME/.config/plank-builder/paths.env"
+cd "$PLANK_CANONICAL_ROOT"
+stage=$(mktemp -d "$PLANK_DEP_ROOT/downloads/inbox.XXXXXXXX")
+cleanup() { rm -f "$stage/source.bundle"; rmdir "$stage"; }
+trap cleanup EXIT
+bundle=$stage/source.bundle
+cat >"$bundle"
+echo "$2  $bundle" | shasum -a 256 -c -
+git bundle verify "$bundle"
+[[ $(git bundle list-heads "$bundle" HEAD) == "$1 HEAD" ]]
+git fetch --no-write-fetch-head --no-tags --no-recurse-submodules "$bundle" HEAD
+git cat-file -e "$1^{commit}"
+RECEIVE
+  )
+  remote "/bin/bash -c '$receiver' -- $rev $checksum" < "$transfer/source.bundle"
 fi
-remote "/bin/bash -s -- $product $rev $checksum" < scripts/build/local/apple-worker.sh
+remote "/bin/bash -s -- $product $rev" < "$transfer/worker"

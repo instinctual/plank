@@ -2,40 +2,52 @@
 # Run only through the private builder dispatch. No package or delivery mode.
 set -euo pipefail
 umask 077
-product=$1; rev=$2; checksum=$3
+product=$1; rev=$2
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 && $rev =~ ^[0-9a-f]{40}$ ]] || exit 2
 [[ -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} && $EUID != 0 ]] || exit 2
 case $product in host|client|vision|relay|ipad|pilot) ;; *) exit 2 ;; esac
 source "$HOME/.config/plank-builder/paths.env"
 cd "$PLANK_CANONICAL_ROOT"
-if [[ $checksum != none ]]; then
-  [[ $checksum =~ ^[0-9a-f]{64}$ ]] || exit 2
-  bundle="$PLANK_DEP_ROOT/downloads/$checksum.bundle"
-  trap 'rm -f "$bundle"' EXIT
-  printf '%s  %s\n' "$checksum" "$bundle" | shasum -a 256 -c -
-  git bundle verify "$bundle"
-  git fetch --no-recurse-submodules --no-tags "$bundle" HEAD
-  [[ $(git rev-parse FETCH_HEAD) == "$rev" ]]
-  rm -f "$bundle"
-  trap - EXIT
-fi
 git cat-file -e "$rev^{commit}"
 export PLANK_BUILD_BRANCH=dev-local PLANK_CI_DEVELOPMENT=true PLANK_CI_SIGNED=false
+export CARGO_HOME="${PLANK_CARGO_ROOT:?}" RUSTUP_HOME="${PLANK_RUSTUP_ROOT:?}"
+export PATH="$CARGO_HOME/bin:$PATH" PLANK_BUILD_JOBS="${PLANK_BUILD_JOBS:-4}"
+unset PYTHONOPTIMIZE
+[[ $PLANK_DEP_ROOT == /* && $PLANK_DEP_ROOT != / && $PLANK_DEP_ROOT != "$PLANK_CANONICAL_ROOT" ]]
+for directory in "$PLANK_DEP_ROOT" "$PLANK_DEP_ROOT/work" "$PLANK_DEP_ROOT/work/local-$product"; do
+  if [[ ! -e $directory ]]; then
+    mkdir -m 700 "$directory"
+    if [[ $directory == "$PLANK_DEP_ROOT/work/local-$product" ]]; then
+      : > "$directory/.plank-apple-work"
+    fi
+  fi
+  [[ -d $directory && -O $directory && ! -L $directory && $(cd "$directory" && pwd -P) == "$directory" ]]
+  [[ $(stat -f %Lp "$directory") == 700 ]]
+done
 export PLANK_WORK_ROOT="$PLANK_DEP_ROOT/work/local-$product"
+[[ -f $PLANK_WORK_ROOT/.plank-apple-work && ! -L $PLANK_WORK_ROOT/.plank-apple-work &&
+   -O $PLANK_WORK_ROOT/.plank-apple-work ]]
+for item in summary.md checks host-build client-build client-config-tests transport relay native downloads; do
+  [[ ! -L $PLANK_WORK_ROOT/$item ]] || exit 2
+done
 export PLANK_SOURCE_ROOT="$PLANK_WORK_ROOT/source"
 export PLANK_ARTIFACT_ROOT="$PLANK_WORK_ROOT/checks"
 export GITHUB_STEP_SUMMARY="$PLANK_WORK_ROOT/summary.md"
 unset PLANK_MACOS_DISTRIBUTION PLANK_MACOS_SIGNING_IDENTITY PLANK_MACOS_INSTALLER_IDENTITY
 unset PLANK_MACOS_APP_PROVISION_PROFILE PLANK_NOTARY_PROFILE PLANK_QMAKE_COMPILER_CACHE
 unset PLANK_AVP_CONFIGURE_ONLY PLANK_NATIVE_LIBRARY_HIT PLANK_LOCAL_CONTAINER
-mkdir -p "$PLANK_WORK_ROOT"
 mkdir "$PLANK_WORK_ROOT/active" || { echo 'Another build owns this product.' >&2; exit 1; }
 trap 'rmdir "$PLANK_WORK_ROOT/active"' EXIT
 if [[ ! -e "$PLANK_SOURCE_ROOT" ]]; then
   git worktree add -q --detach "$PLANK_SOURCE_ROOT" "$rev"
 fi
+common=$(git rev-parse --path-format=absolute --git-common-dir)
+git worktree list --porcelain | grep -Fx "worktree $PLANK_SOURCE_ROOT" >/dev/null
+[[ -d $PLANK_SOURCE_ROOT && -O $PLANK_SOURCE_ROOT && ! -L $PLANK_SOURCE_ROOT ]]
 cd "$PLANK_SOURCE_ROOT"
-[[ -f .git && "$(git rev-parse --show-toplevel)" == "$PWD" ]]
+[[ -f .git && ! -L .git && "$(git rev-parse --show-toplevel)" == "$PWD" ]]
+[[ $(git rev-parse --path-format=absolute --git-common-dir) == "$common" ]]
+if git symbolic-ref -q HEAD >/dev/null; then echo 'Refusing to switch a local branch.' >&2; exit 1; fi
 changes=$(git status --porcelain)
 [[ -z $changes ]] || { echo 'Local build worktree is dirty.' >&2; exit 1; }
 git checkout -q --detach "$rev"
@@ -47,9 +59,9 @@ case $product in
   host|client)
     export PLANK_LOCAL_APPLE=macos-$product
     bash scripts/ci/require-development.sh
-    # The transport and qmake builds retain their own incremental outputs.
-    # Standalone test directories and the Host assembly must start empty.
-    for sub in host-build client-config-tests checks; do
+    # Cargo rechecks its inputs. Recreate application and test projects to
+    # avoid stale compiler flags, generated versions or a partial prior link.
+    for sub in host-build client-build client-config-tests checks; do
       if [[ -e $PLANK_WORK_ROOT/$sub ]]; then
         [[ -d $PLANK_WORK_ROOT/$sub && ! -L $PLANK_WORK_ROOT/$sub ]]
         rm -rf -- "$PLANK_WORK_ROOT/$sub"

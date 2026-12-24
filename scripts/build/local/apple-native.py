@@ -4,9 +4,9 @@ import argparse
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import sys
+import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 RECIPE = ROOT / 'apps/apple-client/scripts/apple-native'
@@ -18,41 +18,52 @@ def build(target):
 
     workspace = Path(os.environ['PLANK_WORK_ROOT'])
     work = workspace / 'native'
+    product = {'device': 'vision', 'ios-device': 'ipad', 'macos': 'pilot'}[target]
+    expected = Path(os.environ['PLANK_DEP_ROOT']) / 'work' / ('local-' + product)
     if (os.environ.get('GITHUB_ACTIONS') or os.environ.get('PLANK_BUILD_BRANCH') != 'dev-local'
-            or not workspace.is_absolute() or not workspace.name.startswith('local-')
-            or work.is_symlink()):
+            or not workspace.is_absolute() or workspace != expected or workspace.resolve() != workspace
+            or ROOT != workspace / 'source' or work.is_symlink()):
         raise RuntimeError('Run through the local Apple development worker')
-    previous = workspace / 'previous-native'
-    if previous.exists():
-        raise RuntimeError('An interrupted native build needs inspection')
     versions = toolchain(settings(), target)[-1]
     hit = False
-    if work.exists():
-        work.rename(previous)
-    args = ['--platform', target, '--work', work, '--cache', workspace / 'downloads',
+    args = ['--platform', target, '--cache', workspace / 'downloads',
             '--configuration', 'Release', '--jobs', os.environ['PLANK_BUILD_JOBS'],
             '--branch', 'dev-local', '--build-number', '1']
 
-    def stage(name):
+    def stage(name, folder=work):
         env = os.environ.copy()
         env.pop('PLANK_NATIVE_LIBRARY_HIT', None)
         if hit:
             env['PLANK_NATIVE_LIBRARY_HIT'] = 'true'
-        subprocess.run([sys.executable, RECIPE / 'build.py', name, *args], env=env, check=True)
+        subprocess.run([sys.executable, RECIPE / 'build.py', name, '--work', folder, *args], env=env, check=True)
 
-    stage('prepare')
-    stage('verify')
-    if previous.exists():
-        if (previous / 'cargo').is_dir():
-            (previous / 'cargo').rename(work / 'cargo')
-        receipt = previous / 'dependencies.json'
-        if receipt.is_file() and json.loads(receipt.read_text())['key'] == library_key(target, work, versions):
-            (previous / 'install').rename(work / 'install')
-            receipt.rename(work / 'dependencies.json')
-            hit = True  # The recipe verifies every restored file before using it.
-        shutil.rmtree(previous)
+    # Verify the downloaded sources before replacing the previous project.
+    # Only the listed Cargo download paths and verified libraries are reusable.
+    with tempfile.TemporaryDirectory(dir=workspace, prefix='staging-') as scratch:
+        fresh = Path(scratch) / 'native'
+        stage('prepare', fresh)
+        stage('verify', fresh)
+        if work.exists():
+            inputs = ['cargo/registry/cache', 'cargo/registry/index', 'cargo/registry/src',
+                      'cargo/git/db', 'cargo/git/checkouts']
+            receipt = work / 'dependencies.json'
+            if receipt.is_file() and json.loads(receipt.read_text())['key'] == library_key(target, work, versions):
+                inputs.extend(['install', 'dependencies.json'])
+                hit = True  # The recipe checks the entire restored inventory.
+            for name in inputs:
+                current = work / name
+                if current.exists():
+                    if current.resolve() != current:
+                        raise RuntimeError('Unexpected symlink in the native cache')
+                    (fresh / name).parent.mkdir(parents=True, exist_ok=True)
+                    current.rename(fresh / name)
+            work.rename(Path(scratch) / 'previous')
+        fresh.rename(work)
     stage('deps')
     stage('build' if target == 'macos' else 'archive')
+    if target == 'macos':
+        subprocess.run(['bash', ROOT / 'apps/apple-client/scripts/apple-native/test.sh',
+                        work / 'policy-tests'], check=True)
 
 
 if __name__ == '__main__':
