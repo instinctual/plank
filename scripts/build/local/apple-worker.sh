@@ -30,7 +30,7 @@ done
 export PLANK_WORK_ROOT="$PLANK_DEP_ROOT/work/local-$product"
 [[ -f $PLANK_WORK_ROOT/.plank-apple-work && ! -L $PLANK_WORK_ROOT/.plank-apple-work &&
    -O $PLANK_WORK_ROOT/.plank-apple-work ]]
-for item in summary.md checks host-build client-build client-config-tests transport relay native downloads last-success; do
+for item in summary.md checks host-build client-build client-config-tests transport relay native downloads; do
   [[ ! -L $PLANK_WORK_ROOT/$item ]] || exit 2
 done
 export PLANK_SOURCE_ROOT="$PLANK_WORK_ROOT/source"
@@ -54,6 +54,7 @@ cd "$PLANK_SOURCE_ROOT"
 if git symbolic-ref -q HEAD >/dev/null; then echo 'Refusing to switch a local branch.' >&2; exit 1; fi
 changes=$(git status --porcelain)
 [[ -z $changes ]] || { echo 'Local build worktree is dirty.' >&2; exit 1; }
+previous=$(git rev-parse --verify HEAD)
 git checkout -q --detach "$rev"
 [[ $(git rev-parse HEAD) == "$rev" ]]
 echo "Running $product development checks at $rev"
@@ -66,12 +67,13 @@ case $product in
     # Only a successful dev build can seed another one. qmake regenerates the
     # project recursively and Cargo rechecks the retained transport target.
     reuse=false
-    stamp="$PLANK_WORK_ROOT/last-success"
+    stamp="$PLANK_WORK_ROOT/client-build/last-success"
     if [[ $product == client ]]; then
       export PLANK_MAC_CLIENT_DEPS="$PLANK_DEP_ROOT/macos-client" PLANK_QT_ROOT="$PLANK_DEP_ROOT/qt/6.10.2/macos"
+      [[ ! -L $stamp ]] || exit 2
       fingerprint=$(python3 scripts/build/local/incremental.py --mac-client-fingerprint)
       if [[ -f $PLANK_WORK_ROOT/client-build/Makefile ]] &&
-          python3 scripts/build/local/incremental.py macos-client "$stamp" "$fingerprint"; then
+          python3 scripts/build/local/incremental.py macos-client "$stamp" "$fingerprint" "$previous"; then
         reuse=true
         echo 'Incremental Mac Client development build'
       fi

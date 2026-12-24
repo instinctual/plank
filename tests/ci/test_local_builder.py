@@ -41,6 +41,20 @@ class LocalBuilderTests(unittest.TestCase):
             stamp.write_text('not-a-commit A')
             self.assertFalse(reuse('linux-client', stamp, 'A'))
 
+    def test_mac_reuse_requires_the_previous_worktree_and_its_own_stamp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            reuse = incremental['reusable']
+            revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip()
+            stamp = Path(directory) / 'last-success'
+            stamp.write_text(revision + ' tools')
+            self.assertFalse(reuse('macos-client', stamp, 'tools'))
+            self.assertFalse(reuse('macos-client', stamp, 'tools', '0' * 40))
+            self.assertFalse(reuse('macos-client', stamp, 'other', revision))
+            self.assertTrue(reuse('macos-client', stamp, 'tools', revision))
+            link = stamp.with_name('other')
+            link.symlink_to(stamp)
+            self.assertFalse(reuse('macos-client', link, 'tools', revision))
+
     def test_collector_requires_the_selected_commit_and_package_directory(self):
         with tempfile.TemporaryDirectory() as d:
             import json

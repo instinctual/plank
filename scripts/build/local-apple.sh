@@ -149,8 +149,15 @@ SIGN
   echo "Signing $product ($branch at $rev). Job $run"
   # A dropped connection after launch must still be recoverable by ID.
   { echo "$guard"; cat <<'LAUNCH'
-[[ $(stat -f %u /dev/console) == "$uid" ]]
-/bin/launchctl bootstrap "gui/$uid" "$PLANK_DEP_ROOT/work/$1/job.plist"
+job="$PLANK_DEP_ROOT/work/$1"
+if [[ $(stat -f %u /dev/console) != "$uid" ]] ||
+    ! /bin/launchctl bootstrap "gui/$uid" "$job/job.plist"; then
+  if ! /bin/launchctl print "gui/$uid/la.instinctual.plank.$1" >/dev/null 2>&1 &&
+      [[ $(< "$job/state") == waiting && ! -e $job/started ]]; then
+    echo failed > "$job/state"
+  fi
+  exit 1
+fi
 LAUNCH
   } | remote "/bin/bash -s -- $run"
   python3 scripts/build/local/apple-collect.py "$product" "$rev" "$branch" "$target" "$run" "$guard" "${link[@]}"

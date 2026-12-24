@@ -21,11 +21,13 @@ def eligible(role, changes):
     return True
 
 
-def reusable(role, last, fingerprint):
-    if not last.is_file():
+def reusable(role, last, fingerprint, prior_checkout=None):
+    if last.is_symlink() or not last.is_file():
         return False
     revision, _, previous = last.read_text().strip().partition(' ')
     if previous != fingerprint or not re.fullmatch('[0-9a-f]{40}', revision):
+        return False
+    if role == 'macos-client' and revision != prior_checkout:
         return False
     result = subprocess.run(['git', 'diff', '--no-renames', '--name-status', revision, 'HEAD'],
                             stdout=subprocess.PIPE, text=True)
@@ -62,4 +64,4 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--mac-client-fingerprint']:
         print(mac_client_fingerprint())
         sys.exit(0)
-    sys.exit(0 if reusable(sys.argv[1], Path(sys.argv[2]), sys.argv[3]) else 1)
+    sys.exit(0 if reusable(sys.argv[1], Path(sys.argv[2]), *sys.argv[3:]) else 1)
