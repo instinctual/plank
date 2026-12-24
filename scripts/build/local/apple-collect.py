@@ -25,7 +25,8 @@ def validate(manifest, product, rev, branch, target, version):
     if diagnostic:
         entries = [manifest]
     else:
-        require(manifest['schema_version'] == 1 and manifest['branch'] == branch
+        require(type(manifest['schema_version']) is int and manifest['schema_version'] == 1
+                and manifest['branch'] == branch
                 and manifest['channel'] == ('releases' if branch == 'main' else 'candidates'),
                 'wrong catalog or branch')
         entries = manifest['packages']
@@ -55,6 +56,9 @@ def main(product, rev, branch, target, run, guard, *ssh):
     require(re.fullmatch(r'sign\.[A-Za-z0-9]{8}', run), 'invalid job ID')
     require(re.fullmatch('[a-z0-9][a-z0-9-]*', branch) and re.fullmatch('[0-9a-f]{40}', rev),
             'invalid branch or revision')
+    require(product in ('host', 'client', 'both', 'fullscreen-probe')
+            and (target == '26.7' or (target == '27.0' and product == 'host' and branch != 'main')),
+            'unsupported signing request')
     version = subprocess.check_output(['git', 'show', rev + ':packaging/VERSION'], text=True).strip()
     require(re.fullmatch(r'\d+\.\d+\.\d+', version), 'invalid package version')
     channel = 'releases' if branch == 'main' else 'candidates'
@@ -103,8 +107,14 @@ def main(product, rev, branch, target, run, guard, *ssh):
     destination = catalog / folder
     if not diagnostic:
         destination /= 'macos'
-    if any((destination / name).exists() and hashlib.sha256((destination / name).read_bytes()).hexdigest() != digest
-           for name, (_, digest, _) in files.items()):
+
+    def conflicts(name, digest):
+        if not (destination / name).exists():
+            return False
+        with (destination / name).open('rb') as stream:
+            return hashlib.file_digest(stream, 'sha256').hexdigest() != digest
+
+    if any(conflicts(name, digest) for name, (_, digest, _) in files.items()):
         catalog = catalog / 'runs' / run
         catalog.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=catalog) as temp:

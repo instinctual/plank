@@ -35,10 +35,12 @@ case $mode in
   *) usage >&2; exit 2 ;;
 esac
 cd "$(dirname "$0")/../.."
-changes=$(git status --porcelain --ignore-submodules=none)
-if [[ -n $changes ]]; then echo 'Commit local changes before sending a build.' >&2; exit 2; fi
-rev=$(git rev-parse --verify HEAD)
-[[ $rev =~ ^[0-9a-f]{40}$ ]] || exit 2
+if [[ $mode != --collect ]]; then
+  changes=$(git status --porcelain --ignore-submodules=none)
+  if [[ -n $changes ]]; then echo 'Commit local changes before sending a build.' >&2; exit 2; fi
+  rev=$(git rev-parse --verify HEAD)
+  [[ $rev =~ ^[0-9a-f]{40}$ ]] || exit 2
+fi
 if [[ $mode == --sign ]]; then
   branch=$(git symbolic-ref --quiet --short HEAD) || exit 2
   [[ $branch =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 2
@@ -123,10 +125,12 @@ git show "$2:scripts/build/local/apple-sign.sh" > "$job/worker.sh"
 # The login keychain is available only in the build user's graphical session.
 # Bootstrap once, without installing anything in a launchd search directory.
 python3 - "$job" "$@" <<'PLIST'
-import os, plistlib, sys
+import os, plistlib, pwd, subprocess, sys
 from pathlib import Path
 job = Path(sys.argv[1])
-environment = [key + '=' + os.environ[key] for key in ('HOME', 'USER', 'LOGNAME', 'TMPDIR')]
+user = pwd.getpwuid(os.getuid()).pw_name
+temp = subprocess.check_output(['/usr/bin/getconf', 'DARWIN_USER_TEMP_DIR'], text=True).strip()
+environment = [f'HOME={Path.home()}', f'USER={user}', f'LOGNAME={user}', f'TMPDIR={temp}']
 with (job / 'job.plist').open('xb') as output:
     plistlib.dump(dict(Label='la.instinctual.plank.' + job.name, RunAtLoad=True,
                         WorkingDirectory=str(job), LimitLoadToSessionType='Aqua',
@@ -136,7 +140,6 @@ with (job / 'job.plist').open('xb') as output:
                         StandardInPath='/dev/null', StandardOutPath=str(job / 'job.log'),
                         StandardErrorPath=str(job / 'job.log')), output)
 PLIST
-/bin/launchctl bootstrap "gui/$uid" "$job/job.plist"
 echo "${job##*/}"
 SIGN
   } | remote "/bin/bash -s -- $product $rev $branch $target")
@@ -144,6 +147,12 @@ SIGN
   mkdir -p artifacts/qualification/local-apple
   (set -C; echo "$product $rev $branch $target" > "artifacts/qualification/local-apple/$run.request")
   echo "Signing $product ($branch at $rev). Job $run"
+  # A dropped connection after launch must still be recoverable by ID.
+  { echo "$guard"; cat <<'LAUNCH'
+[[ $(stat -f %u /dev/console) == "$uid" ]]
+/bin/launchctl bootstrap "gui/$uid" "$PLANK_DEP_ROOT/work/$1/job.plist"
+LAUNCH
+  } | remote "/bin/bash -s -- $run"
   python3 scripts/build/local/apple-collect.py "$product" "$rev" "$branch" "$target" "$run" "$guard" "${link[@]}"
 fi
 }

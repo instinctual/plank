@@ -106,6 +106,8 @@ esac
 test -z "$(git -C "$PLANK_SOURCE_ROOT" status --porcelain)"
 if [[ $development == true ]]; then
   echo 'development_checks=pass installer=none full_qualification=not-performed'
+elif [[ ${PLANK_LOCAL_SIGNING:-0} == 1 ]]; then
+  echo 'local_package_gate=pass hardware_acceptance=not-performed'
 else
   echo 'hosted_build_gate=pass hardware_acceptance=not-performed'
 fi

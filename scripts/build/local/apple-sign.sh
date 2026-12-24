@@ -86,6 +86,15 @@ for role in "${products[@]}"; do
     bash scripts/ci/build.sh "macos-$role" >>"$job/$role.log" 2>&1
   fi
   clean_source
+  # Each product has already verified and copied its stapled file into
+  # packages/. Keep the receipt and logs, discard only this job's scratch.
+  case $role in
+    host) receipt=host-package/host-notary.json ;;
+    client) receipt=client-package/pkg-notary.json ;;
+    fullscreen-probe) receipt=probe/notary.json ;;
+  esac
+  /usr/bin/install -m 600 "$job/$role/$receipt" "$job/$role-notary.json"
+  rm -rf -- "$job/$role"
   rmdir "$active"
   unset active
 done
