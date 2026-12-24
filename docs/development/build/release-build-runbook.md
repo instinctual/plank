@@ -429,11 +429,13 @@ Monitor foreground builds by the original job or process ID.
 
 ## Client DEB — linux-client-builder only
 
-Use the GitHub-hosted `linux-client` job for the Ubuntu Client. If a build
-is still needed for the selected commit, run
-`bash scripts/ci/dispatch.sh linux-client` from its clean, pushed branch.
-The ordinary job runs component/sanitizer/compositor/launcher gates, compiles
-one complete Client, and packages that exact `plank-client` binary.
+Use the [Linux Builder](local-linux.md#installable-builds) for the Ubuntu
+Client. Run `scripts/build/local-linux.sh client candidate` on a clean
+feature branch or `scripts/build/local-linux.sh client release` on clean,
+pushed `main`. The runner checks components, sanitizers, compositor and
+launcher, then packages the exact tested `plank-client` binary.
+For an explicit hosted comparison or fallback, check existing runs for
+the pushed revision before using `bash scripts/ci/dispatch.sh linux-client`.
 No production package is installed on a builder; the upgrade fixture uses
 synthetic payloads in a disposable dpkg root. The finished-package identity
 gate rejects the retired separate Qt namespace. Existing ordinary Client
@@ -520,10 +522,10 @@ The parser handles interleaved lane flushes and rejects incomplete traces.
 Existing AVFrame presentation timestamps have millisecond precision, so render
 joins use that precision and flag duplicate receive timestamps as ambiguous.
 
-Canonical build machine: `linux-client-builder` (`192.0.2.42`). Its qualified
-toolchain is Qt 6.10.2 and the prepared private FFmpeg 9.0.3 work directory at
-`$PLANK_CLIENT_FFMPEG_WORK`. `client-test-machine` is the separate
-install/functional-test target; never compile a release candidate there.
+The `linux-client-builder` role uses Qt 6.10.2 and private FFmpeg 9.0.3.
+The Linux runner manages the prepared tree. The standalone maintenance
+commands below refer to it as `$PLANK_CLIENT_FFMPEG_WORK`.
+Reserve `client-test-machine` for installation and functional tests.
 The prepared FFmpeg source must contain the tracked identity-GBR hardware
 decode patch under
 `apps/client/app/deploy/linux/ffmpeg-patches/`; the Client package
@@ -792,6 +794,11 @@ decode/import and live playback acceptance; see
 `docs/architecture/vaapi-bt709-presentation.md`.
 
 ## Host RPM — linux-host-builder only
+
+Use `scripts/build/local-linux.sh host candidate` on a clean feature branch
+or `scripts/build/local-linux.sh host release` on clean, pushed `main`.
+The [Linux Builder](local-linux.md) runs the Rocky toolchain in a separate
+container from the Ubuntu Client.
 
 Host candidates require CUDA 13.2 Update 2 (NVCC 13.2.86), with the exact RPM
 component set in `scripts/build/host-cuda.sh`. Run its verifier before costly

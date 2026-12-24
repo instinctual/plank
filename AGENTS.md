@@ -166,8 +166,11 @@ uploads and rollback checkpoints out of this history. Run
 to include and verify the text file with the downloads. The desktop Client
 still uses `apps/client/app/res/changelog.md` for its offline version dialog.
 
-Use the [native build guide](docs/development/build/apple-native-builds.md)
-and GitHub-hosted runners. Vision delivery requires the headset archive and
+For trusted Apple iteration, use the [local development commands](docs/development/build/local-apple.md#development-builds).
+They use `dev-local` and do not produce distribution packages. For native
+package archives, the pilot ZIP and TestFlight, follow the
+[native build guide](docs/development/build/apple-native-builds.md) on
+GitHub-hosted runners. Vision delivery requires the headset archive and
 shared tests. Keep Mac and iPad pilot builds out of that dependency chain.
 Use `scope=vision` with `testflight=false` to exercise it without uploading.
 Automatic and standard native builds skip both simulators. Request
@@ -180,11 +183,22 @@ the requested headset apps (Vision, Relay Setup or both). Confirm the exact
 group, export scope and Apple review state separately. Report availability
 only after checking group membership and the corresponding testing state.
 Relay Setup has its own delivery workflow.
+Keep unsigned device archives, their matching debug symbols and provenance
+under `artifacts/qualification/`. Verify the source, build number, executable
+hash and bundle metadata before recording them. An archive does not prove
+TestFlight availability.
 Collect the native Mac pilot ZIP alongside the other packages with
 `scripts/package/collect-package.py` and product `native-macos`. Preserve
 its build number and distinguish it from the signed desktop Client PKG.
 
 ## Build, Test, and Development Commands
+
+Use the local builders for trusted iteration without waiting on GitHub
+Actions. GitHub hosts source, pull requests and published releases.
+The [local build plan](HANDOFF.md#next-build-system-work) describes future
+changes. Keep the existing hosted checks and delivery controls until their
+replacements pass equivalent validation. Never grant a signing account
+unattended root access to execute code from a checkout.
 
 Run `scripts/ci/block-external-plank-fetches.sh` only on disposable workers.
 It changes the current user's global Git URL rules.
@@ -213,8 +227,8 @@ Builder and hardware-test roles are deliberately separate:
 
 The Ubuntu Client uses the Qt session frontend and direct PipeWire playback
 under the ordinary `plank-client` identity. Build and test it with the dedicated
-Linux Builder. Use `scripts/build/local-linux.sh client candidate` for the component,
-sanitizer, compositor, launcher and package-upgrade gates and the resulting DEB.
+Linux Builder. The Client package build runs the component, sanitizer,
+compositor, launcher and package-upgrade checks before collecting the DEB.
 There is no separate Qt product or experimental configuration namespace.
 Preserve existing bookmarks, Host trust, administrator policy and log paths.
 The macOS desktop Client uses Qt with Metal presentation and native Core Audio
@@ -238,6 +252,9 @@ transport qualification section.
 Use the [dedicated Linux Builder](docs/development/build/local-linux.md) for
 trusted Linux Host, Ubuntu Client and both Linux relay builds. Use
 `scripts/build/local-linux.sh client dev` or `host dev` for fast edits.
+For packages use `scripts/build/local-linux.sh PRODUCT candidate` on a
+clean feature branch or `release` on clean, pushed `main`. Products are
+`host`, `client`, `relay-amd64` and `relay-arm64`.
 Keep compilation and caches local to that VM. Use the shared checkout for
 editing and collecting packages. Keep public PRs, unsigned Mac CI, native
 Apple delivery and manual Linux fallback runs on
@@ -273,6 +290,17 @@ local catalog. Push, pull request and development checks stay unsigned.
 Rebuild releases from the same pushed `main` commit. Native pilots and
 TestFlight follow their own delivery instructions.
 
+For a timed full build, record wall time, per-product durations, failed
+attempts, source commits, verified dependency reuse and compiler-cache
+hits and misses. Separate hosted queue time from execution. Keep raw logs
+private. Verify the catalog checksums and distinguish a mixed-revision
+test set from packages qualified together for release.
+
+In the Mac Host disconnect fixture, wait for the synthetic provider's
+`macos_display_released` event before comparing authenticated snapshots.
+Receiver exit alone does not establish display restoration. Keep the
+three-second bound, both restored dimensions and the repeated read check.
+
 Use Python 3.11 or newer for the repository CI tests, which use
 `hashlib.file_digest`. The native Apple build scripts require Python 3.12+.
 Run `python3 scripts/test/check-repository-layout.py` after documentation
@@ -287,7 +315,7 @@ Put verified builds, checksums and remaining tests in `HANDOFF.md`.
 - End-User NUCs are clean manual-install/test targets. Do not build there or
   remotely install packages unless the user explicitly authorizes it.
 
-The builder VMs are build-only appliances. Do not install an ordinary
+The Linux Builder and dedicated Mac are build-only appliances. Do not install an ordinary
 candidate RPM or DEB on its builder. Validate uninstalled package contents,
 dependency closure, version, hashes, private runtime paths, and
 service/autostart absence there. Install the exact transferred package on the
@@ -301,8 +329,10 @@ particular, Qt client validation over headless SSH must use
 `QT_QPA_PLATFORM=offscreen`; a display-plugin abort from an ad hoc invocation
 is not a compiler or packaging failure.
 
-Read `docs/development/build/builder-vm-bootstrap.md` before preparing or replacing either build
-machine. Builder paths come from its documented `PLANK_*` path contract and
+Read the [Linux bootstrap guide](docs/development/build/builder-vm-bootstrap.md)
+or the [Apple provisioning guide](docs/development/build/local-apple.md#provisioning-a-replacement-mac)
+before preparing or replacing the corresponding machine. Builder paths come
+from its documented `PLANK_*` path contract and
 must not be inferred from an old session or hardcoded for a new VM. Recreate
 the canonical Git clone, Rust/Cargo cache, Client FFmpeg, Host FFmpeg, Boost,
 local submodule sources, and qualification SDK input from pinned sources; do
@@ -328,14 +358,14 @@ Every product dependency patch is a required, reproducible build
 input. A dependency bootstrap must either apply each selected patch or prove
 that the exact patch is already applied; a source/patch mismatch must stop the
 build. The package preflight must independently verify the patched prepared
-source. Never rely on an old builder tree having been patched manually. On a prepared builder, use `scripts/build/init-product-submodules.sh` to seed the
-Linux Host’s external dependencies from canonical local copies. Transfer an
-unpublished PLANK revision as one SHA-256-verified Git bundle, fetching with
-`--recurse-submodules=no` before creating the worktree. Set `PLANK_BUILD_BRANCH` explicitly for every detached candidate
-worktree: use `main` for an unqualified release, otherwise use the lowercase
-kebab-case feature branch name. The effective version in package filenames and
-the visible application version must include that feature branch; detached
-builds must never guess or silently omit it. Do not use `pgrep -f` loops as completion watchers because they
+source. The Linux runner uses its local Git mirror and seeds the Host's
+external dependencies from pinned local copies. The Apple dispatcher sends
+missing commits in a SHA-256-verified Git bundle. Set `PLANK_BUILD_BRANCH`
+explicitly in detached package worktrees. Use `main` for a release or
+the lowercase kebab-case branch name for a candidate. Desktop candidates
+include the branch in the package identity and visible version. Relay DEBs
+keep numeric versions with the branch recorded in the catalog.
+Do not use `pgrep -f` loops as completion watchers because they
 can match themselves. Do not fall back to archive-based source snapshots.
 Retain exact root and recursive-submodule commit provenance in `HANDOFF.md`.
 

@@ -1,21 +1,17 @@
 # PLANK handoff
 
-All products share **1.8.4** from [packaging/VERSION](packaging/VERSION).
-The [local Linux Builder](docs/development/build/local-linux.md) now builds
-the Host, Client and both Linux relays. [Migration results](#linux-builder-migration)
-cover trusted development and candidate builds. Public PRs stay hosted.
-See the [full 1.8.4 build](#full-package-check-on-december-24) for the latest installers.
-The desktop modernization series began on the 1.7.14 main baseline.
-The [1.8.2 release](#current-desktop-packages) is the published baseline.
-The playback measurements below were made with candidates.
-The [relay changelog](apps/avp-relay/debian/changelog.in) takes its version from the same file.
-Vision and Setup have separate TestFlight build numbers.
+**1.8.4** is the [shared source version](packaging/VERSION).
+**[1.8.2](#current-desktop-packages)** is the latest published release.
+The [December 24 package check](#full-package-check-on-december-24) produced
+ten verified files from two revisions. Keep the original receipts intact.
+The corrected test changes no application code.
 
-For installable Mac desktop candidates, sign, notarize, staple and collect
-the requested Host or Client PKG by default. Include both for a full set.
-Use [local signing](docs/development/build/local-apple.md#signed-mac-installers)
-on the trusted Apple builder. Desktop signing has left Actions. Keep the
-full unsigned CI checks and the separate `main`-only TestFlight workflows.
+Use the [Linux Builder](docs/development/build/local-linux.md) for both
+Linux desktop products and both relay packages. Use the [dedicated Mac](docs/development/build/local-apple.md)
+for trusted Apple development and signed desktop installers. Public PRs,
+the privileged Mac Host tests, native Apple archives and TestFlight still
+use [hosted workflows](docs/development/build/github-builds.md).
+See [next build system work](#next-build-system-work) for the proposed migration.
 
 ## Full package check on December 24
 
@@ -25,9 +21,12 @@ while comparing two topology snapshots during asynchronous display
 restoration. The test-only correction at
 `112b5ea78a14597061b50774d7c150ecf448adb6` waits for the existing
 release signal within three seconds, then verifies both dimensions
-and the full repeated authenticated snapshots. Controlled delayed
-disconnects reproduced the race and passed with the corrected check.
-The separate 60-second abandonment check still uses a fixed deadline.
+and two matching authenticated snapshots. Both original attempts
+stopped before signing. The corrected test passed
+with normal and deliberately delayed disconnects. It retains the original
+authentication and replay assertions. The separate abandonment check passed
+normally but showed sensitivity to a delay applied to every restoration.
+Its 60.3-second sleep is unchanged.
 
 The Linux Builder and dedicated Mac ran desktop and Linux relay jobs.
 The [native workflow](https://github.com/instinctual/plank/actions/runs/51630543358)
@@ -35,12 +34,13 @@ produced Vision, iPad and native Mac build 147.1. The
 [Setup workflow](https://github.com/instinctual/plank/actions/runs/51630550082)
 produced build 102.1. Both TestFlight steps were skipped. The desktop PKGs
 passed notarization, stapling and Gatekeeper. No release, production
-installation or hardware acceptance followed. Release qualification
-requires a Mac Host from corrected main and the matching privileged
-tests for that revision.
+installation or hardware acceptance followed. Before publication, build a
+coordinated set from one pushed `main` revision, verify that revision's
+privileged Host checks and complete the outstanding hardware tests.
 
 Wall time was 38m 25s. Local jobs include transfer and tests. The
-hosted times exclude scheduling. Find the main packages under
+hosted times exclude scheduling. The table shows successful attempts.
+Find the staged main packages under
 `artifacts/packages/releases/1.8.4/`, the Host candidate under
 `artifacts/packages/candidates/1.8.4-macos-display-lease-test/`, and
 the device archives, checksums and timing report under
@@ -61,10 +61,37 @@ revisions](#shared-build-catalog) are unchanged.
 | iPad pilot archive | 223 | `13bca076192b0f950cae80cbac2030260c50f9c4d5e635374b60f27b653abcda` |
 
 Compiler cache hits were 552/607 on Rocky and 333/429 on Ubuntu.
-All seven prepared Linux desktop dependency groups were reused, with
-zero compiler-cache read or write errors. Investigate the global Qt
-version define and the emulated ARM64 relay's repeated libsodium build.
-The local migration proposal remains a plan.
+All seven prepared Linux desktop dependency groups were reused. Three
+Rocky C++ preprocessing errors coincided with optional Boost probes.
+There were no cache read errors, write errors or timeouts. All 15 hosted
+Apple dependency lookups hit. See `build-times.txt`, `timings.csv` and
+`package-checksums.txt` in the qualification directory for details.
+
+## Next build system work
+
+The goal is to run trusted builds, tests and delivery from local machines.
+Keep GitHub for source, PR review, isolated checks on outside submissions
+and release downloads. The following changes are planned. Keep each current
+hosted path until the local replacement passes equivalent checks.
+
+1. Reuse the native Apple recipes locally. Build fresh archives with the
+   reviewed commit, branch, reserved build number and matching symbols.
+   Compare bundle metadata and test results against the hosted baseline.
+2. Run the three privileged Host fixtures in a disposable, credential-free
+   macOS guest. Verify the installer filesystem checks, all cross-user
+   listener transitions and the negative control. Keep the native window
+   and Metal checks on the physical Mac.
+3. Isolate TestFlight delivery from development. Reserve build numbers per
+   app and reconcile interrupted uploads with Apple before retrying.
+   Rehearse without uploading, then verify an explicitly authorized internal
+   build of each headset app. Apple still handles processing and review.
+4. Measure the global Qt version define and generated resource timestamps.
+   The version label changed all 81 Client compile commands even though
+   only two files read it. Compare a native Debian ARM64 worker with
+   emulation. The ARM64 relay used 467 seconds to stage, build and check
+   libsodium and another 446 seconds after writing the DEB.
+
+The full proposal is in `local-build-plan.txt` alongside the timing report.
 
 ## Local Apple development builder
 
@@ -122,12 +149,12 @@ No hardware or installed-session acceptance is implied.
 
 | Channel | Last verified state |
 | --- | --- |
-| Linux candidates | [1.8.4](#linux-builder-migration) · four packages verified locally December 23, live comparison pending |
-| Mac desktop candidates | [1.8.4](#local-apple-development-builder) · both local PKGs verified, installed tests pending |
+| Linux desktop | [1.8.4](#full-package-check-on-december-24) · Rocky Host RPM and Ubuntu Client DEB verified |
+| Mac desktop | [1.8.4](#full-package-check-on-december-24) · Client PKG and Host candidate notarized, installed tests pending |
 | Published release | [1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2) · [six installers and three records verified](#current-desktop-packages) |
 | Desktop checks | [Ubuntu playback](#182-performance-statistics) · installed Mac playback pending |
-| Native clients | 1.8.2 unsigned checks passed · [live takeover checks pending](#native-session-takeover) |
-| Linux relay | [1.8.2 packages](#current-desktop-packages) · [1.7.13 installed](#live-usb-tests) |
+| Native Apple | [1.8.4 archives](#full-package-check-on-december-24) · Vision and pilots 147.1, Setup 102.1, no TestFlight upload |
+| Linux relay | [1.8.4 packages](#full-package-check-on-december-24) · both architectures passed container lifecycle tests, [1.7.13 last installed](#live-usb-tests) |
 | Internal TestFlight | [Vision 1.7.14 (139.1)](#internal-testflight-1714) · [Relay Setup 1.7.10 (89.1)](#internal-testflight-1710) |
 | External TestFlight | [1.7.5](#external-testflight-175) · last verified December 13, no new external submission |
 | Local development | Relay Dev 1.7.13 (26) and Vision Dev 1.7.14 (24) |

@@ -1,13 +1,19 @@
 # AVP relay handoff
 
-## Main builds 1.7.14
+## 1.8.4 build verification
 
-The [main package catalog](../../HANDOFF.md#current-desktop-packages)
-records the two Linux relay packages. The installed test relay remains on
-1.7.13. The [Setup 97.1 checks](https://github.com/instinctual/plank/actions/runs/49238613673)
-were unsigned. Only [Vision 139.1](../../HANDOFF.md#internal-testflight-1714) went
-to the internal group. The latest internal Relay Setup is still 1.7.10 (89.1).
-Use Relay Dev 1.7.13 (26) to exercise live USB previews.
+The [December 24 record](../../HANDOFF.md#full-package-check-on-december-24)
+lists the checksums and elapsed times for both Linux packages and the
+[Setup 102.1 archive](https://github.com/instinctual/plank/actions/runs/51630550082).
+The Ubuntu AMD64 and Debian ARM64 packages each passed 101 libsodium tests,
+35 management tests, 27 drawing tests and the container install, upgrade
+and removal checks. The ARM64 build used emulation. Hardware testing remains
+separate.
+
+Vision 147.1 and Setup 102.1 were unsigned archive checks. The last verified
+internal builds remain [Vision 139.1](../../HANDOFF.md#internal-testflight-1714)
+and [Setup 89.1](../../HANDOFF.md#internal-testflight-1710). The last installed
+Linux relay was 1.7.13. Use Relay Dev 1.7.13 (26) for the live preview checks.
 
 ## Live device previews in 1.7.13
 

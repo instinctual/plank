@@ -12,9 +12,9 @@ an Apple Vision Pro.
 [Build from source](docs/development/build/from-source.md) ·
 [Contribute](CONTRIBUTING.md)
 
-The guides describe the current code on `main`. For the features and
-installation steps in a published version, see its
-[release notes](https://github.com/instinctual/plank/releases/latest).
+For everyday use, start with the [latest published release](https://github.com/instinctual/plank/releases/latest).
+Its notes list the installers and upgrade steps for that version. The guides
+on `main` may describe changes still in testing.
 
 ## What you can do
 
@@ -49,8 +49,9 @@ by default.
 1. [Download the Host and Client](https://github.com/instinctual/plank/releases)
    from the same release. Check the release notes for any upgrade instructions.
 2. Install each package on its computer.
-   - **Mac** — The Host requires FileVault to be off. Open the `.pkg` and
-     follow the [permission prompts](docs/user/permissions.md).
+   - **Mac** — Choose the signed, notarized `plank-host` or `plank-client`
+     `.pkg`. The Host requires FileVault to be off. Follow the
+     [permission prompts](docs/user/permissions.md).
    - **Linux** — Use the commands below. Reboot the Rocky workstation after
      installing or upgrading the Host.
 3. Open PLANK Client, click **+**, enter the workstation’s address, and
@@ -60,6 +61,11 @@ by default.
 During a session, pause the pointer at the top center of the window to reveal
 the toolbar. You can adjust video quality or switch between fullscreen and
 windowed mode.
+
+If your Mac Host has a monitor, its administrator can enable
+[display mirroring](docs/user/macos-configuration.md). Mirroring is off by
+default. When enabled, anyone looking at that monitor can see your session.
+PLANK restores the previous layout when the session ends.
 
 <details>
 <summary>Linux installation commands</summary>
@@ -110,9 +116,13 @@ sessions if you add it later.
 
 [PLANK Vision](apps/apple-client/visionos-native/) connects to Linux and Mac
 Hosts. Open different workstations in separate windows, or show two Linux
-displays side by side in one window. The optional [PLANK AVP Relay](apps/avp-relay/)
-connects a Wacom tablet, USB keyboard and USB mouse to the selected desktop.
-Vision and Relay Setup are in testing through TestFlight.
+displays side by side in one window.
+
+The optional [PLANK AVP Relay](apps/avp-relay/) connects a Wacom tablet,
+USB keyboard or USB mouse to your session. Install the
+[Linux relay package](apps/avp-relay/docs/complete-relay-installation.md)
+on the relay hardware. Invited testers install Vision and Relay Setup
+on the headset through TestFlight.
 
 The [native Mac and iPad pilots](apps/apple-client/) share code with Vision.
 For everyday Mac desktop use, install the **PLANK Client** PKG.

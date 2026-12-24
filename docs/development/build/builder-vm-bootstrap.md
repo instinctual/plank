@@ -7,14 +7,15 @@ the editable source and finished catalog. The local clone, work directories
 and caches remain on local storage. The role-specific sections below describe
 the underlying tools and the standalone builder layout.
 
-This document reconstructs the qualified PLANK build inputs on clean builder
-VMs. It complements `release-build-runbook.md`: this document prepares a
-canonical builder once; the release runbook creates a clean worktree for every
-candidate.
+Use this guide to reconstruct the Linux toolchains. The
+[release runbook](release-build-runbook.md) covers clean package builds.
+See [Apple provisioning](local-apple.md#provisioning-a-replacement-mac)
+for the dedicated Mac.
 
 Do not copy an old build directory, dependency tree, Cargo cache, or source
 working tree to a replacement VM. Recreate each from its pinned source and
-verify it. `linux-host-builder` and `linux-client-builder` are the canonical package builders.
+verify it. `linux-host-builder` and `linux-client-builder` name the two
+desktop build roles on the same VM.
 `hardware-test-host` and `client-test-machine` are hardware-test/install targets and
 must not be used as fallback package builders.
 
@@ -22,7 +23,7 @@ must not be used as fallback package builders.
 
 - Host builder: `linux-host-builder`, Rocky Linux 9.7, x86-64, GCC Toolset 14, CUDA 13.2 Update 2,
   RPM tooling, and local build storage. It is build-only and has no GPU.
-- Client builder: `linux-client-builder` (`192.0.2.42`), Ubuntu Desktop 26.04,
+- Client builder: `linux-client-builder`, Ubuntu 26.04,
   x86-64, Qt 6.10.2, PipeWire development files, and the
   Intel/Wayland client stack. It is build-only; its virtual display and Dummy
   Output are not product qualification devices.
@@ -49,9 +50,11 @@ bash "$PLANK_CANONICAL_ROOT/scripts/build/bind-prepared-host-ffmpeg.sh" \
 bash "$PLANK_CANONICAL_ROOT/scripts/build/verify-host-dependency-patches.sh" "$PLANK_HOST_FFMPEG_BUILD"
 ```
 
-Paths are machine configuration, not repository constants. Both current
-builders use the following local-storage contract in
-`~/.config/plank-builder/paths.env`:
+For the containerized Builder, set `PLANK_LOCAL_ROOT` in
+`~/.config/plank-builder/paths.env` as described in
+[local provisioning](local-linux.md#provisioning-and-isolation).
+The runner supplies the product paths inside each container. The example
+below applies to standalone maintenance of a single toolchain.
 
 ```bash
 export PLANK_CANONICAL_ROOT=~/dev/plank
@@ -71,10 +74,9 @@ export PLANK_HOST_FFMPEG_ROOT="$PLANK_CANONICAL_ROOT/apps/host/linux/cmake-build
 export PLANK_HOST_BOOST_ROOT="$PLANK_DEP_ROOT/boost-1.92.0"
 ```
 
-Do not redefine `HOME`, `CODEX_HOME`, or another system variable to represent
-a build path. Record final values and filesystem types in `HANDOFF.md`. The
-canonical clone and all build/work directories must use local storage; NFS is
-not a build filesystem.
+Keep `HOME` and `CODEX_HOME` independent of build paths. Record machine
+paths in the private builder notes. Keep the mirror, work directories and
+caches on local storage. NFS can hold the editable checkout and package catalog.
 
 ## Clock synchronization
 

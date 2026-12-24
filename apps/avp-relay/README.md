@@ -87,7 +87,8 @@ use separate app identities.
 | Authenticated raw tablet input and reconnects | [Drawing service](drawing/) |
 | Headset app | [Setup](setup/), [RelaySetupKit](apple/RelaySetupKit/) |
 | Enrollment and transport | [Shared code](shared/), [protocol fixtures](tests/fixtures/plank-drawing-handoff-v1/) |
-| Builds | [Linux packages](https://github.com/instinctual/plank/actions/workflows/avp-relay.yml), [Apple builds and TestFlight](../../docs/development/build/apple-native-builds.md) |
+| Linux builds | [Local packages](../../docs/development/build/local-linux.md#installable-builds), [hosted checks](https://github.com/instinctual/plank/actions/workflows/avp-relay.yml) |
+| Headset builds | [Local development](../../docs/development/build/local-apple.md#development-builds), [archives and TestFlight](../../docs/development/build/apple-native-builds.md) |
 
 Use this PLANK checkout for the clients, Setup and both Linux services.
 The [package script](scripts/build-relay-deb.sh) uses the shared
