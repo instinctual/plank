@@ -4,6 +4,28 @@ Newest releases first. Dates use Pacific time.
 The original standalone AVP Relay releases are listed at the end.
 
 
+PLANK 1.8.5     December 24, 2026
+
+  Client
+    Fixed a crash that could occur on macOS when a failed connection
+    closed the session window while keyboard focus was changing.
+
+    The Ubuntu Client requests a larger UDP send buffer to handle bursts
+    of outgoing traffic.
+
+  Host
+    With a monitor attached, the Mac Host shows the main login screen
+    and aligns mouse and pen input with the picture. Headless Macs keep
+    using the PLANK virtual display for sign-in.
+
+    The Rocky Linux Host requests a larger UDP send buffer for high
+    bitrate video and logs how much space Linux grants.
+
+    The Rocky Linux RPM includes a clean copy of the default settings at
+    /usr/share/plank/host.conf.default. Upgrades preserve custom settings
+    in /etc/plank/host.conf.
+
+
 PLANK 1.8.2     December 14, 2026
 
   Before upgrading
