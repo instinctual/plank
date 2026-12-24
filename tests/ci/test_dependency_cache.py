@@ -36,7 +36,7 @@ class DependencyCacheTests(unittest.TestCase):
 
     def test_workflow_has_exact_restore_and_trusted_save_for_every_product(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
-        for job in ('linux-host', 'linux-client', 'macos', 'macos-signed'):
+        for job in ('linux-host', 'linux-client', 'macos'):
             block = re.split(r'\n  [a-z][a-z-]+:\n', workflow.split(f'  {job}:\n')[1])[0]
             self.assertEqual(block.count('uses: ./.github/actions/dependency-cache'), 2)
             self.assertEqual(block.count('operation: restore'), 1)
@@ -50,17 +50,8 @@ class DependencyCacheTests(unittest.TestCase):
             self.assertNotIn('failure()', saves)
             self.assertLess(block.index('Restore and verify dependencies'), block.index('bash scripts/ci/bootstrap.sh'))
             self.assertLess(block.index('bash scripts/ci/bootstrap.sh'), block.index('Save dependencies'))
-            if job == 'macos-signed':
-                self.assertIn("inputs.product != 'macos-fullscreen-probe'", restores)
-                self.assertIn("inputs.product != 'macos-fullscreen-probe'", saves)
-                self.assertLess(block.index('Save dependencies'), block.index('Build, sign, notarize and verify'))
-                self.assertLess(block.index('Build, sign, notarize and verify'), block.index('Remove temporary signing material'))
-                before_signing = block.split('- name: Build, sign, notarize and verify')[0]
-                self.assertNotIn('secrets.', before_signing)
-                self.assertIn('if: always()', block.split('- name: Remove temporary signing material')[1])
-            else:
-                self.assertIn("github.event_name != 'pull_request'", saves)
-                self.assertLess(block.index('Save dependencies'), block.index('bash scripts/ci/build.sh'))
+            self.assertIn("github.event_name != 'pull_request'", saves)
+            self.assertLess(block.index('Save dependencies'), block.index('bash scripts/ci/build.sh'))
 
     def test_composite_uses_independent_exact_keys_and_skips_existing_entries(self):
         action = (ROOT / '.github/actions/dependency-cache/action.yml').read_text()

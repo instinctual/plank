@@ -33,16 +33,11 @@ class FullscreenProbeTests(unittest.TestCase):
         for forbidden in ('bootstrap-macos-client-deps', 'sudo ', 'launchctl ', 'submodule update'):
             self.assertNotIn(forbidden, source)
 
-    def test_probe_dispatch_is_explicit_signed_only(self):
-        source = (ROOT/'scripts/ci/dispatch.sh').read_text()
-        self.assertIn('[[ $product != macos-fullscreen-probe || $signed == true ]]', source)
-        workflow = (ROOT/'.github/workflows/build.yml').read_text()
-        ordinary = workflow.split('  macos:\n')[1].split('  macos-signed:\n')[0]
-        self.assertNotIn('macos-fullscreen-probe', ordinary)
-        signed = workflow.split('  macos-signed:\n')[1]
-        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.signed", signed)
-        self.assertIn("inputs.product == 'macos-fullscreen-probe'", signed)
-        self.assertIn('environment: macos-signing', signed)
+    def test_probe_is_excluded_from_hosted_builds(self):
+        for path in ('scripts/ci/dispatch.sh', '.github/workflows/build.yml'):
+            source = (ROOT / path).read_text()
+            self.assertNotIn('macos-fullscreen-probe', source)
+            self.assertNotIn('fullscreen-window.m', source)
 
 
 if __name__ == '__main__':

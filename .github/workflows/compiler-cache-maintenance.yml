@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 5
     concurrency: plank-compiler-maintenance
     # GitHub requires Actions write for cache deletion. Keep this grant out
-    # of the builds, pull requests, signing jobs and all contributor branches.
+    # of builds, pull requests, TestFlight jobs and all contributor branches.
     permissions:
       actions: write
       contents: read

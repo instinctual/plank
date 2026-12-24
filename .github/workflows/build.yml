@@ -10,7 +10,7 @@ on:
         description: Product to rebuild (affected products on push/PR)
         type: choice
         default: all
-        options: [all, linux-host, linux-native10-tests, linux-client, client-ui-preview, linux-client-vaapi-probe, macos-host, macos-client, macos-client-videotoolbox-probe, macos-fullscreen-probe, dependency-tests]
+        options: [all, linux-host, linux-native10-tests, linux-client, client-ui-preview, linux-client-vaapi-probe, macos-host, macos-client, macos-client-videotoolbox-probe, dependency-tests]
       dependency_scope:
         description: Dependency tests to run (product=dependency-tests only)
         type: choice
@@ -19,10 +19,6 @@ on:
       source_sha:
         description: Expected commit (optional in UI; required by the dispatch helper)
         type: string
-      signed:
-        description: Request protected macOS signing (allowed branches only)
-        type: boolean
-        default: false
       macos_host_min_os:
         description: Host runtime floor (27.0 is a macos-host candidate comparison only)
         type: choice
@@ -440,7 +436,7 @@ jobs:
           retention-days: 7
 
   macos:
-    if: ${{ !inputs.signed && ((!inputs.product && needs.policy.outputs.macos != '[]') || inputs.product == 'all' || inputs.product == 'macos-host' || inputs.product == 'macos-client') }}
+    if: ${{ (!inputs.product && needs.policy.outputs.macos != '[]') || inputs.product == 'all' || inputs.product == 'macos-host' || inputs.product == 'macos-client' }}
     needs: policy
     concurrency:
       group: desktop-macos-${{ matrix.product }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'auto' }}
@@ -523,59 +519,3 @@ jobs:
       - name: Report disk usage
         if: always()
         run: df -h
-
-  macos-signed:
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.signed && (inputs.product == 'macos-host' || inputs.product == 'macos-client' || inputs.product == 'macos-fullscreen-probe') }}
-    needs: policy
-    environment: macos-signing
-    runs-on: xcode-27
-    timeout-minutes: 120
-    env:
-      PLANK_CI_PRODUCT: ${{ inputs.product }}
-      PLANK_BUILD_JOBS: '3'
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Validate target and clean source
-        run: |
-          case "$PLANK_CI_PRODUCT" in macos-host|macos-client|macos-fullscreen-probe) ;; *) exit 2;; esac
-          test "$(uname -m)" = arm64
-          test "$(sw_vers -productVersion | cut -d . -f 1)" -ge 27
-          test "$(xcrun --sdk macosx --show-sdk-version | cut -d . -f 1)" -ge 27
-          python3 scripts/ci/context.py
-      - name: Restore and verify dependencies
-        if: ${{ inputs.product != 'macos-fullscreen-probe' && !inputs.clean_bootstrap }}
-        uses: ./.github/actions/dependency-cache
-        with:
-          operation: restore
-          product: ${{ inputs.product }}
-      - name: Bootstrap dependencies without signing credentials
-        if: ${{ inputs.product != 'macos-fullscreen-probe' }}
-        run: bash scripts/ci/bootstrap.sh "$PLANK_CI_PRODUCT"
-      - name: Save dependencies
-        if: ${{ inputs.product != 'macos-fullscreen-probe' && !inputs.clean_bootstrap }}
-        uses: ./.github/actions/dependency-cache
-        with:
-          operation: save
-          product: ${{ inputs.product }}
-      - name: Build, sign, notarize and verify
-        env:
-          PLANK_DEVELOPER_ID_APPLICATION_P12: ${{ secrets.PLANK_DEVELOPER_ID_APPLICATION_P12 }}
-          PLANK_DEVELOPER_ID_INSTALLER_P12: ${{ secrets.PLANK_DEVELOPER_ID_INSTALLER_P12 }}
-          PLANK_DEVELOPER_ID_APPLICATION_PASSWORD: ${{ secrets.PLANK_DEVELOPER_ID_APPLICATION_PASSWORD }}
-          PLANK_DEVELOPER_ID_INSTALLER_PASSWORD: ${{ secrets.PLANK_DEVELOPER_ID_INSTALLER_PASSWORD }}
-          PLANK_APPLE_ID: ${{ secrets.PLANK_APPLE_ID }}
-          PLANK_APPLE_APP_PASSWORD: ${{ secrets.PLANK_APPLE_APP_PASSWORD }}
-          PLANK_MACOS_HOST_PROVISION_PROFILE: ${{ secrets.PLANK_MACOS_HOST_PROVISION_PROFILE }}
-          PLANK_MACOS_TEAM_ID: ${{ vars.PLANK_MACOS_TEAM_ID }}
-        run: python3 scripts/ci/sign-macos.py
-      - name: Remove temporary signing material
-        if: always()
-        run: python3 scripts/ci/sign-macos.py --cleanup
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: signed-${{ inputs.product }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ env.PLANK_ARTIFACT_ROOT }}/
-          if-no-files-found: error
-          retention-days: 7

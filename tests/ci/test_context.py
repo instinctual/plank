@@ -66,9 +66,9 @@ class ContextTests(unittest.TestCase):
             self.assertNotIn('dependabot/**', pr)
         self.assertNotIn('dependabot/**', (ROOT / '.github/workflows/private-information.yml').read_text())
 
-    def test_signed_macs_never_reuse_unsigned_compiler_objects(self):
-        automatic, signed = (ROOT / '.github/workflows/build.yml').read_text().split('\n  macos-signed:\n')
-        unsigned = automatic.split('\n  macos:\n')[1]
+    def test_unsigned_mac_jobs_verify_compiler_outputs_and_limit_cache_writes(self):
+        workflow = (ROOT / '.github/workflows/build.yml').read_text()
+        unsigned = workflow.split('\n  macos:\n')[1]
         self.assertIn('macos-object-cache.sh verify', unsigned)
         self.assertEqual(unsigned.count('path: ${{ steps.mac-compiler.outputs.path }}'), 2)
         save = unsigned.split('Save verified unsigned Mac compiler outputs')[1].split('\n      - ')[0]
@@ -78,8 +78,6 @@ class ContextTests(unittest.TestCase):
         self.assertIn("steps.mac-report.outputs.fully-reused != 'true'", save)
         self.assertIn('--zero-stats', (ROOT / 'scripts/ci/macos-object-cache.sh').read_text())
         self.assertNotIn('always()', save)
-        self.assertNotIn('macos-object-cache', signed)
-        self.assertNotIn('steps.mac-compiler', signed)
 
     def test_main_stays_unqualified(self):
         self.assertEqual(context.branch_name('main'), 'main')
@@ -131,9 +129,11 @@ class ContextTests(unittest.TestCase):
                                               stdout=subprocess.PIPE, stderr=subprocess.PIPE).returncode, 0)
 
     def test_untrusted_workflow_has_no_signing_or_write_authority(self):
-        workflow = (ROOT / '.github/workflows/build.yml').read_text().split('  macos-signed:\n')[0]
-        for forbidden in ['pull_request_target', 'secrets.', 'contents: write', 'self-hosted']:
-            self.assertNotIn(forbidden, workflow)
+        workflow = (ROOT / '.github/workflows/build.yml').read_text()
+        forbidden = ('pull_request_target', 'secrets.', 'secrets: inherit',
+                     'environment:', 'contents: write', 'self-hosted')
+        for token in forbidden:
+            self.assertNotIn(token, workflow)
         self.assertIn('contents: read', workflow)
         actions = re.findall(r'uses: ([^\s]+)', workflow)
         self.assertTrue(actions)
@@ -141,8 +141,8 @@ class ContextTests(unittest.TestCase):
             if action == './.github/workflows/dependency-qualification.yml':
                 # Same-commit reusable workflow; no signing or write authority.
                 nested_workflow = (ROOT / action).read_text()
-                for forbidden in ['pull_request_target', 'secrets.', 'contents: write', 'self-hosted']:
-                    self.assertNotIn(forbidden, nested_workflow)
+                for token in forbidden:
+                    self.assertNotIn(token, nested_workflow)
                 self.assertIn('contents: read', nested_workflow)
                 for nested in re.findall(r'uses: ([^\s]+)', nested_workflow):
                     self.assertRegex(nested, r'@([0-9a-f]{40})$')
@@ -160,41 +160,16 @@ class ContextTests(unittest.TestCase):
             self.assertRegex(action, r'@([0-9a-f]{40})$')
         self.assertEqual(workflow.count('actions/checkout@'), workflow.count('persist-credentials: false'))
 
-    def test_signing_requires_explicit_dispatch_and_protected_environment(self):
-        caller = (ROOT / '.github/workflows/build.yml').read_text().split('  macos-signed:\n')[1]
-        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.signed", caller)
-        self.assertIn('needs: policy', caller)
-        workflow = caller
-        self.assertFalse((ROOT / '.github/workflows/sign-macos.yml').exists())
-        self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
-        self.assertIn('environment: macos-signing', workflow)
-        self.assertIn('runs-on: xcode-27', workflow)
-        for forbidden in ('pull_request_target', 'secrets: inherit', 'contents: write', 'self-hosted'):
-            self.assertNotIn(forbidden, workflow)
-        before, signing = workflow.split('      - name: Build, sign, notarize and verify\n')
-        self.assertNotIn('secrets.', before)
-        secret_step, after = signing.split('      - name: Remove temporary signing material\n')
-        self.assertEqual(secret_step.count('secrets.'), 7)
-        self.assertNotIn('secrets.', after)
-        self.assertIn('if: always()', after)
-        self.assertIn('path: ${{ env.PLANK_ARTIFACT_ROOT }}/', after)
-        self.assertNotIn('RUNNER_TEMP', after)
-
-    def test_host_floor_input_is_available_before_either_mac_build(self):
+    def test_host_floor_input_precedes_mac_dependency_restore(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
         self.assertIn("options: ['26.7', '27.0']", workflow)
         self.assertIn("REQUESTED_PRODUCT: ${{ inputs.product || 'all' }}", workflow)
         self.assertIn("REQUESTED_MACOS_HOST_MIN_OS: ${{ inputs.macos_host_min_os || '26.7' }}", workflow)
-        for job in ('macos', 'macos-signed'):
-            body = workflow.split('  ' + job + ':\n', 1)[1].split('\n  macos-signed:', 1)[0]
-            self.assertLess(body.index('python3 scripts/ci/context.py'),
-                            body.index('Restore and verify dependencies'))
-        # Manual comparison builds, including each OS floor, have their own
-        # run IDs. Signing has no auto-cancel group.
-        unsigned, signing = workflow.split('  macos-signed:\n')
-        self.assertIn("github.event_name == 'workflow_dispatch' && github.run_id",
-                      unsigned.split('  macos:\n')[1])
-        self.assertNotIn('cancel-in-progress:', signing)
+        body = workflow.split('  macos:\n', 1)[1]
+        self.assertLess(body.index('python3 scripts/ci/context.py'),
+                        body.index('Restore and verify dependencies'))
+        # Manual comparison builds for each OS floor have independent run IDs.
+        self.assertIn("github.event_name == 'workflow_dispatch' && github.run_id", body)
 
     def test_all_root_workflows_use_current_node_actions(self):
         for path in (ROOT / '.github/workflows').glob('*.yml'):

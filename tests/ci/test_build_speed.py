@@ -80,7 +80,6 @@ cat "${PLANK_MACOS_OBJECTS[@]}"
             self.assertGreaterEqual(len(steps), 2)
             for step in steps:
                 self.assertIn("needs.policy.outputs.development == 'false'", step)
-        self.assertNotIn('PLANK_CI_DEVELOPMENT', workflow.split('\n  macos-signed:\n')[1])
         for path in (ROOT / 'scripts/package').glob('*.sh'):
             self.assertNotIn('--development', path.read_text(), path)
 
@@ -92,7 +91,8 @@ cat "${PLANK_MACOS_OBJECTS[@]}"
         self.assertEqual(self.shell(script, **env).returncode, 0)
         for key, value in (('GITHUB_EVENT_NAME', 'pull_request'), ('GITHUB_REF_TYPE', 'tag'),
                            ('PLANK_BUILD_BRANCH', 'main'), ('GITHUB_ACTIONS', 'false'),
-                           ('PLANK_CI_SIGNED', 'true'), ('PLANK_CI_DEVELOPMENT', 'false')):
+                           ('PLANK_CI_SIGNED', 'true'), ('PLANK_LOCAL_SIGNING', '1'),
+                           ('PLANK_CI_DEVELOPMENT', 'false')):
             self.assertNotEqual(self.shell(script, **dict(env, **{key: value})).returncode, 0)
         for product in ('host-package-binaries', 'client-package-binaries', 'macos-host', 'macos-client'):
             script = f'bash "$ROOT/scripts/build/build-{product}.sh" --development'

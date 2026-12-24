@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Reduced test coverage is only available to explicitly selected, unsigned development builds. Packaging never passes --development.
 set -euo pipefail
+[[ -z ${PLANK_LOCAL_SIGNING:-} ]] || exit 2
 if [[ -n ${PLANK_LOCAL_APPLE:-} ]]; then
   [[ $(uname -s) == Darwin && $(uname -m) == arm64 &&
      -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} && -z ${PLANK_LOCAL_CONTAINER:-} &&

@@ -106,7 +106,6 @@ SHARED_INPUTS = {
     'packaging/common/linux/10-plank-send-buffer.conf': LINUX_PRODUCTS,
     'scripts/ci/install-linux-deps.sh': LINUX_PRODUCTS,
     'scripts/ci/compiler-cache.py': LINUX_PRODUCTS,
-    'scripts/ci/sign-macos.py': MAC_PRODUCTS,
     'scripts/ci/macos-object-cache.sh': MAC_PRODUCTS,
     'apps/host/macos/session/host-configuration.h': MAC_PRODUCTS,
     'apps/host/macos/session/host-configuration.m': MAC_PRODUCTS,
@@ -213,15 +212,12 @@ def select(event, event_name, head):
 
 def validate_dispatch(inputs):
     product = inputs.get('product', 'all')
-    signed = inputs.get('signed') in (True, 'true')
-    if signed and product not in (*MAC_PRODUCTS, 'macos-fullscreen-probe'):
-        raise ValueError('Select one Mac product for signing')
-    if not signed and product == 'macos-fullscreen-probe':
-        raise ValueError('The fullscreen probe requires signing')
+    if 'signed' in inputs or product == 'macos-fullscreen-probe':
+        raise ValueError('Mac signing and the fullscreen probe run only on the local Apple builder')
     if inputs.get('macos_host_min_os') == '27.0' and product != 'macos-host':
         raise ValueError('The 27.0 comparison is for macos-host only')
     if inputs.get('development') in (True, 'true') and (
-            product not in PRODUCTS or signed or inputs.get('clean_bootstrap') in (True, 'true')
+            product not in PRODUCTS or inputs.get('clean_bootstrap') in (True, 'true')
             or inputs.get('macos_host_min_os', '26.7') != '26.7'):
         raise ValueError('Development checks require one unsigned desktop product and standard build settings')
 

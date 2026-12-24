@@ -75,14 +75,18 @@ class AffectedProducts(unittest.TestCase):
                 event['repository']['default_branch'] = 'absent'
                 self.assertEqual(module.select(event, 'push', 'HEAD'), list(module.PRODUCTS))
 
-    def test_signing_inputs(self):
-        for product in ('macos-host', 'macos-client', 'macos-fullscreen-probe'):
-            module.validate_dispatch({'product': product, 'signed': 'true'})
-        for values in ({'product': 'all', 'signed': 'true'}, {'product': 'linux-host', 'signed': True},
-                       {'product': 'macos-fullscreen-probe', 'signed': 'false'},
+    def test_dispatch_rejects_legacy_signing_inputs_and_the_local_only_probe(self):
+        for product in ('all', *module.PRODUCTS, 'macos-client-videotoolbox-probe'):
+            module.validate_dispatch({'product': product})
+            for flag in (True, 'true', False, 'false'):
+                with self.subTest(product=product, flag=flag), self.assertRaises(ValueError):
+                    module.validate_dispatch({'product': product, 'signed': flag})
+        for values in ({'product': 'macos-fullscreen-probe'},
+                       {'product': 'macos-fullscreen-probe', 'signed': 'true'},
                        {'product': 'macos-client', 'macos_host_min_os': '27.0'}):
             with self.assertRaises(ValueError):
                 module.validate_dispatch(values)
+        module.validate_dispatch({'product': 'macos-host', 'macos_host_min_os': '27.0'})
 
     def test_documentation_only_skips_packages(self):
         self.assertEqual(module.affected(['HANDOFF.md', 'docs/development/plans/example.plan',

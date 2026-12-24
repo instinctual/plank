@@ -69,12 +69,12 @@ class HostTargetTests(unittest.TestCase):
                     self.assertFalse(env_file.exists())
                     self.assertFalse((base / 'plank-ci').exists())
 
-    def dispatch(self, arguments, branch='test-host', remote=SHA, dirty=''):
+    def dispatch(self, arguments, branch='test-host', remote=SHA, dirty='', status=0):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
             executable(base / 'git', '''#!/bin/bash
 case "$1" in
-  status) printf '%s' "$TEST_DIRTY" ;;
+  status) printf '%s' "$TEST_DIRTY"; exit "$TEST_STATUS" ;;
   symbolic-ref) printf '%s\\n' "$TEST_BRANCH" ;;
   rev-parse) printf '%s\\n' "$TEST_SHA" ;;
   ls-remote) printf '%s\\trefs/heads/%s\\n' "$TEST_REMOTE" "$TEST_BRANCH" ;;
@@ -88,7 +88,7 @@ Path(os.environ['TEST_ARGS']).write_text(json.dumps(sys.argv[1:]))
 ''')
             args = base / 'args.json'
             env = dict(os.environ, PATH=str(base) + os.pathsep + os.environ['PATH'],
-                       TEST_DIRTY=dirty, TEST_BRANCH=branch, TEST_SHA=SHA,
+                       TEST_DIRTY=dirty, TEST_STATUS=str(status), TEST_BRANCH=branch, TEST_SHA=SHA,
                        TEST_REMOTE=remote, TEST_ARGS=str(args))
             result = subprocess.run(['bash', str(ROOT / 'scripts/ci/dispatch.sh'), *arguments],
                                     env=env, capture_output=True, text=True)
@@ -99,85 +99,93 @@ Path(os.environ['TEST_ARGS']).write_text(json.dumps(sys.argv[1:]))
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('product=all', args)
         self.assertIn('macos_host_min_os=26.7', args)
-        for signed in ('false', 'true'):
-            result, args = self.dispatch(['macos-host', signed], branch='main')
+        for target in ('26.7', '27.0'):
+            for options in (['--macos-host-min-os=' + target, '--clean-bootstrap'],
+                            ['--clean-bootstrap', '--macos-host-min-os=' + target]):
+                result, args = self.dispatch(['macos-host', *options])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for field in ('macos_host_min_os=' + target, 'clean_bootstrap=true', 'source_sha=' + SHA):
+                    self.assertIn(field, args)
+        for product in ('all', 'linux-host', 'linux-client', 'macos-host', 'macos-client',
+                        'macos-client-videotoolbox-probe', 'linux-native10-tests',
+                        'client-ui-preview', 'dependency-tests'):
+            result, args = self.dispatch([product], branch='main')
             self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('product=' + product, args)
             self.assertIn('macos_host_min_os=26.7', args)
-            for target in ('26.7', '27.0'):
-                for options in (['--macos-host-min-os=' + target, '--clean-bootstrap'],
-                                ['--clean-bootstrap', '--macos-host-min-os=' + target]):
-                    result, args = self.dispatch(['macos-host', signed, *options])
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    for field in ('macos_host_min_os=' + target, 'clean_bootstrap=true',
-                                  'source_sha=' + SHA, 'signed=' + signed):
-                        self.assertIn(field, args)
-        for product in ('all', 'linux-host', 'linux-client', 'macos-client'):
-            result, args = self.dispatch([product, 'false'], branch='main')
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertIn('macos_host_min_os=26.7', args)
+            self.assertFalse(any(field.startswith('signed=') for field in args))
+        result, args = self.dispatch(['macos-client', '--development'])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('development=true', args)
+        cache = 'plank-linux-client-ffmpeg-v3-' + 'a' * 64
+        result, args = self.dispatch(['linux-client-vaapi-probe', '--diagnostic-ffmpeg-cache=' + cache])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('diagnostic_ffmpeg_cache=' + cache, args)
+
+    def test_old_signing_requests_are_rejected_before_checking_the_remote(self):
+        for product in ('macos-host', 'macos-client', 'macos-fullscreen-probe'):
+            for flag in ('true', 'false', '--sign'):
+                with self.subTest(product=product, flag=flag):
+                    result, args = self.dispatch([product, flag], status=97)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertIsNone(args)
 
     def test_invalid_or_unpushed_dispatch_never_calls_github(self):
-        for arguments in (['macos-client', 'true', '--macos-host-min-os=27.0'],
-                          ['all', 'false', '--macos-host-min-os=27.0'],
-                          ['macos-host', 'true', '--macos-host-min-os=26.6'],
-                          ['macos-host', 'true', '--macos-host-min-os=26.7', '--macos-host-min-os=27.0'],
-                          ['macos-host', 'true', '--clean-bootstrap', '--clean-bootstrap']):
+        for arguments in (['macos-fullscreen-probe'], ['linux-client-vaapi-probe'],
+                          ['macos-client', '--macos-host-min-os=27.0'],
+                          ['all', '--macos-host-min-os=27.0'],
+                          ['macos-host', '--macos-host-min-os=26.6'],
+                          ['macos-host', '--macos-host-min-os=26.7', '--macos-host-min-os=27.0'],
+                          ['macos-host', '--development', '--macos-host-min-os=27.0'],
+                          ['macos-host', '--clean-bootstrap', '--clean-bootstrap']):
             result, args = self.dispatch(arguments)
             self.assertNotEqual(result.returncode, 0)
             self.assertIsNone(args)
-        for overrides in ({'branch': 'main'}, {'remote': 'b' * 40}, {'dirty': ' M example'}):
-            result, args = self.dispatch(['macos-host', 'true', '--macos-host-min-os=27.0'], **overrides)
+        for overrides in ({'branch': 'main'}, {'remote': 'b' * 40}, {'dirty': ' M example'}, {'status': 97}):
+            result, args = self.dispatch(['macos-host', '--macos-host-min-os=27.0'], **overrides)
             self.assertNotEqual(result.returncode, 0)
             self.assertIsNone(args)
 
-    def test_build_routes_same_target_to_transport_and_signed_or_unsigned_assembly(self):
+    def test_unsigned_host_and_package_setup_use_the_same_target_and_version(self):
         for target in ('27.0', '26.7'):
-            for signed in ('false', 'true'):
-                with self.subTest(target=target, signed=signed), tempfile.TemporaryDirectory() as directory:
-                    base = Path(directory)
-                    source = base / 'source'
-                    record = base / 'calls'
-                    executable(source / 'tests/network/test_datagram_sender.py', 'pass\n')
-                    executable(source / 'scripts/package/package-version.sh',
-                               (ROOT / 'scripts/package/package-version.sh').read_text())
-                    (source / 'packaging').mkdir()
-                    (source / 'packaging/VERSION').write_text('1.2.02\n')
-                    package_source = (ROOT / 'scripts/package/build-macos-host-pkg.sh').read_text()
-                    # Execute the production package-version setup only. All
-                    # signing, compilation and package operations stay stubbed.
-                    version_setup = package_source.split(
-                        'source "$source_root/scripts/package/package-version.sh"', 1)[1].split(
-                        'identities=$(security', 1)[0]
-                    for script, label in [('scripts/build/build-macos-transport.sh', 'transport'),
-                                          ('scripts/build/build-macos-host.sh', 'assembly'),
-                                          ('scripts/package/build-macos-host-pkg.sh', 'package')]:
-                        setup = ''
-                        if label == 'package':
-                            setup = ('set -eu\nsource_root=$1\n'
-                                     'source "$source_root/scripts/package/package-version.sh"' + version_setup)
-                        if label == 'transport':
-                            record_command = 'printf "transport:%s\\n" "$PLANK_MACOS_HOST_MIN_OS"'
-                        else:
-                            record_command = ('printf "%s:%s:%s\\n" ' + label +
-                                              ' "$PLANK_MACOS_HOST_MIN_OS" "$PLANK_MACOS_HOST_VERSION"')
-                        executable(source / script, setup + record_command + ' >> "$TEST_RECORD"\n')
-                    # Isolated stubs: no sudo, package scripts, compiler or Git state changes.
-                    for command in ('sudo', 'git'):
-                        executable(base / 'bin' / command, '#!/bin/bash\nexit 0\n')
-                    env = dict(os.environ, PLANK_SOURCE_ROOT=str(source),
-                               PLANK_WORK_ROOT=str(base / 'work'), PLANK_CARGO_ROOT=str(base / 'cargo'),
-                               PLANK_RUSTUP_ROOT=str(base / 'rustup'), PLANK_CI_SIGNED=signed,
-                               PLANK_BUILD_BRANCH='test-host',
-                               PLANK_MACOS_HOST_MIN_OS=target, TEST_RECORD=str(record),
-                               PATH=str(base / 'bin') + os.pathsep + os.environ['PATH'])
-                    result = subprocess.run(['bash', str(ROOT / 'scripts/ci/build.sh'), 'macos-host'],
-                                            env=env, capture_output=True, text=True)
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    version = '1.2.02-test-host' + ('-macos27.0' if target == '27.0' else '')
-                    self.assertEqual(record.read_text().splitlines(),
-                                     ['transport:' + target,
-                                      ('package:' if signed == 'true' else 'assembly:') + target +
-                                      ':' + version])
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as directory:
+                base = Path(directory)
+                source = base / 'source'
+                record = base / 'calls'
+                executable(source / 'tests/network/test_datagram_sender.py', 'pass\n')
+                executable(source / 'scripts/package/package-version.sh',
+                           (ROOT / 'scripts/package/package-version.sh').read_text())
+                (source / 'packaging').mkdir()
+                (source / 'packaging/VERSION').write_text('1.2.02\n')
+                executable(source / 'scripts/build/build-macos-transport.sh',
+                           'echo "transport:$PLANK_MACOS_HOST_MIN_OS" >> "$TEST_RECORD"\n')
+                executable(source / 'scripts/build/build-macos-host.sh',
+                           'echo "assembly:$PLANK_MACOS_HOST_MIN_OS:$PLANK_MACOS_HOST_VERSION" >> "$TEST_RECORD"\n')
+                # The hosted job must exercise the isolated installer fixture and never build a PKG.
+                executable(base / 'bin/git', '#!/bin/bash\nexit 0\n')
+                executable(base / 'bin/sudo', '#!/bin/bash\n'
+                           '[[ $* == "-n /bin/bash $PLANK_SOURCE_ROOT/tests/packaging/macos-pkg-scripts.sh --filesystem" ]]'
+                           ' || exit 1\necho filesystem >> "$TEST_RECORD"\n')
+                env = dict(PLANK_SOURCE_ROOT=str(source), PLANK_WORK_ROOT=str(base / 'work'),
+                           PLANK_CARGO_ROOT=str(base / 'cargo'), PLANK_RUSTUP_ROOT=str(base / 'rustup'),
+                           PLANK_BUILD_BRANCH='test-host', PLANK_MACOS_HOST_MIN_OS=target,
+                           TEST_RECORD=str(record), PATH=str(base / 'bin') + os.pathsep + os.environ['PATH'])
+                result = subprocess.run(['bash', str(ROOT / 'scripts/ci/build.sh'), 'macos-host'],
+                                        env=dict(env, GITHUB_ACTIONS='true', RUNNER_ENVIRONMENT='github-hosted'),
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                version = '1.2.02-test-host' + ('-macos27.0' if target == '27.0' else '')
+                self.assertEqual(record.read_text().splitlines(),
+                                 ['filesystem', 'transport:' + target, 'assembly:' + target + ':' + version])
+
+                # Exercise just the local PKG's version setup, with no credentials or signing commands.
+                package = (ROOT / 'scripts/package/build-macos-host-pkg.sh').read_text()
+                start = package.index('source "$source_root/scripts/package/package-version.sh"')
+                end = package.index('\n', package.index('export PLANK_MACOS_HOST_VERSION=', start))
+                script = ('source_root=$PLANK_SOURCE_ROOT\n' + package[start:end] +
+                          '\necho "$PLANK_MACOS_HOST_MIN_OS:$PLANK_MACOS_HOST_VERSION"')
+                self.assertEqual(subprocess.check_output(['bash', '-euc', script], env=env, text=True).strip(),
+                                 target + ':' + version)
 
 
 if __name__ == '__main__':
