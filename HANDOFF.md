@@ -1,12 +1,11 @@
 # PLANK handoff
 
-**1.8.5** is the [shared source version](packaging/VERSION).
-**[1.8.2](#current-desktop-packages)** is the latest published release.
-The [Rocky Host candidate](#185-rocky-host-factory-configuration) adds a
-factory configuration for provisioning.
-The [December 24 package check](#full-package-check-on-december-24) produced
-ten verified files from two revisions. Keep the original receipts intact.
-The corrected test changes no application code.
+**[PLANK 1.8.5](https://github.com/instinctual/plank/releases/tag/v1.8.5)**
+is the latest published release and [shared source version](packaging/VERSION).
+All six installers use the same tagged source. See the
+[release checks and download hashes](#current-desktop-packages) and the
+[remaining hardware tests](#hardware-checks-still-open). The Rocky RPM
+now supplies a [factory configuration](#185-rocky-host-factory-configuration).
 
 Use the [Linux Builder](docs/development/build/local-linux.md) for both
 Linux desktop products and both relay packages. Use the [dedicated Mac](docs/development/build/local-apple.md)
@@ -30,12 +29,13 @@ same [12 external revisions](#shared-build-catalog). SHA-256
 The package checks verified identical, independent files and the RPM flags.
 All three 900-frame transport tests passed with no unrecovered frames.
 
-In isolated DNF tests limited to configuration files, upgrading 1.8.4
-preserved a customized active file and supplied the factory template.
+Isolated DNF upgrades to the release RPM from 1.8.2, 1.8.4 and the
+1.8.5 candidate preserved custom settings and supplied the factory file.
 Repeating `dnf install` left missing and edited files unchanged.
 `dnf reinstall` restored a missing or edited template and preserved
-customized active settings. These checks excluded service scripts and
-hardware. Installation on a workstation remains unverified.
+customized active settings. An upgrade or reinstall also restored a
+missing active file. These tests covered the configuration files only.
+Package scripts, services and workstation installation remain unverified.
 
 ## Full package check on December 24
 
@@ -58,9 +58,8 @@ produced Vision, iPad and native Mac build 147.1. The
 [Setup workflow](https://github.com/instinctual/plank/actions/runs/51630550082)
 produced build 102.1. Both TestFlight steps were skipped. The desktop PKGs
 passed notarization, stapling and Gatekeeper. No release, production
-installation or hardware acceptance followed. Before publication, build a
-coordinated set from one pushed `main` revision, verify that revision's
-privileged Host checks and complete the outstanding hardware tests.
+installation or hardware acceptance followed for 1.8.4. The coordinated
+[1.8.5 release](#current-desktop-packages) supersedes the mixed set.
 
 Wall time was 38m 25s. Local jobs include transfer and tests. The
 hosted times exclude scheduling. The table shows successful attempts.
@@ -173,18 +172,18 @@ No hardware or installed-session acceptance is implied.
 
 | Channel | Last verified state |
 | --- | --- |
-| Linux desktop | [1.8.5 Host candidate](#185-rocky-host-factory-configuration) and [1.8.4 Ubuntu Client](#full-package-check-on-december-24) verified |
-| Mac desktop | [1.8.4](#full-package-check-on-december-24) · Client PKG and Host candidate notarized, installed tests pending |
-| Published release | [1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2) · [six installers and three records verified](#current-desktop-packages) |
-| Desktop checks | [Ubuntu playback](#182-performance-statistics) · installed Mac playback pending |
-| Native Apple | [1.8.4 archives](#full-package-check-on-december-24) · Vision and pilots 147.1, Setup 102.1, no TestFlight upload |
-| Linux relay | [1.8.4 packages](#full-package-check-on-december-24) · both architectures passed container lifecycle tests, [1.7.13 last installed](#live-usb-tests) |
+| Linux desktop | [1.8.5](#current-desktop-packages) · Rocky RPM and Ubuntu DEB verified, hardware checks pending |
+| Mac desktop | [1.8.5](#current-desktop-packages) · both PKGs signed, notarized, stapled and verified, installed tests pending |
+| Published release | [1.8.5](https://github.com/instinctual/plank/releases/tag/v1.8.5) · [six installers and three records verified](#current-desktop-packages) |
+| Desktop checks | [Ubuntu playback on 1.8.2](#182-performance-statistics) · 1.8.5 playback pending |
+| Native Apple | [1.8.5 archives](#current-desktop-packages) · Vision and pilots 148.1, Setup 103.1, no TestFlight upload |
+| Linux relay | [1.8.5 packages](#current-desktop-packages) · both architectures passed container lifecycle tests, [1.7.13 last installed](#live-usb-tests) |
 | Internal TestFlight | [Vision 1.7.14 (139.1)](#internal-testflight-1714) · [Relay Setup 1.7.10 (89.1)](#internal-testflight-1710) |
 | External TestFlight | [1.7.5](#external-testflight-175) · last verified December 13, no new external submission |
 | Local development | Relay Dev 1.7.13 (26) and Vision Dev 1.7.14 (24) |
 
 The [plain-text history](CHANGELOG.txt) is now a separate release download.
-It includes all 20 PLANK tags, the first internal release and the three
+It includes the PLANK release tags, the first internal release and the three
 standalone relay releases. The records for
 [1.0.121](https://github.com/instinctual/plank/blob/424204b40/HANDOFF.md)
 and [1.5.10](https://github.com/instinctual/plank/blob/feaebce5c/HANDOFF.md)
@@ -783,68 +782,89 @@ paired tablet relay still connects with the Setup app closed.
 
 ### Current desktop packages
 
-[PLANK 1.8.2](https://github.com/instinctual/plank/releases/tag/v1.8.2) was published on December 14, 2026.
-The annotated tag `v1.8.2` and all six installers use
-[`36d49071c26ec72b4f2ecd24b347605fb08506eb`](https://github.com/instinctual/plank/commit/36d49071c26ec72b4f2ecd24b347605fb08506eb)
-on `main`. GitHub Actions used fresh checkouts with the 12 external
-revisions in the [shared catalog](#shared-build-catalog). No local source
-bundle was used. The [release notes](docs/releases/1.8.2.md) include the
-bookmark change and Rocky kernel guidance.
+[PLANK 1.8.5](https://github.com/instinctual/plank/releases/tag/v1.8.5) was published on December 24, 2026.
+The annotated tag `v1.8.5` and all six installers use
+[`cd6c19bbcf527ee267b7405e8db529e95e929bcc`](https://github.com/instinctual/plank/commit/cd6c19bbcf527ee267b7405e8db529e95e929bcc)
+on `main` and the [12 external revisions](#shared-build-catalog).
+The [release notes](docs/releases/1.8.5.md) cover Mac sign-in, Client
+window teardown, Linux UDP buffers and Rocky Host provisioning.
 
-- [Client checks](https://github.com/instinctual/plank/actions/runs/49397214821)
-  passed for Ubuntu 26.04 and macOS. Ubuntu exercised the Qt session,
-  compositor, sanitizer and package upgrades. Both use Qt 6.10.2.
-- [Rocky Host](https://github.com/instinctual/plank/actions/runs/49397274294)
-  passed the transport, NVENC, Native10 and package checks on Rocky 9.7
-  with GCC 14.2.1. The RPM has no USB/IP driver dependency.
-- [Mac Host](https://github.com/instinctual/plank/actions/runs/49397268130)
-  and [Mac Client](https://github.com/instinctual/plank/actions/runs/49397261333)
-  passed signing, notarization, stapling, Gatekeeper and cleanup.
-  Both target macOS 26.7+ on Apple Silicon with SDK 27.0.
-- [Linux AVP relay](https://github.com/instinctual/plank/actions/runs/49397279531)
-  passed clean installation, upgrade and removal on Ubuntu 26.04 AMD64
-  with GCC 15.2.0 and Debian 13 ARM64 with GCC 14.2.0.
-- [Policy](https://github.com/instinctual/plank/actions/runs/49397214821),
-  [clipboard](https://github.com/instinctual/plank/actions/runs/49397214820)
-  and [privacy checks](https://github.com/instinctual/plank/actions/runs/49397214875)
-  passed. [Installed hardware checks](#hardware-checks-still-open) remain open.
+- Rocky 9.7 (GCC 14.2.1) passed the NVENC, Native10 and RPM checks in
+  319 seconds. All three 900-frame, 150 Mbps loss tests reported
+  zero proxy socket drops and zero unrecovered frames. See the
+  [isolated configuration tests](#185-rocky-host-factory-configuration).
+- Ubuntu 26.04 (GCC 15.2.0, Qt 6.10.2) passed the Client tests and package
+  gates in 630 seconds. The DEB includes the expected send and receive
+  policies, private FFmpeg 9.0.3 and no user service or autostart.
+  The compiler caches reported 552 hits and 55 misses on Rocky, 333 hits
+  and 96 misses on Ubuntu, and three nonfatal Rocky compiler cache errors.
+  Neither cache reported read or write errors or timeouts.
+- The two relay DEBs passed package, installation, upgrade and removal
+  checks on Ubuntu 26.04 AMD64 (GCC 15.2.0, 241 seconds) and emulated
+  Debian 13 ARM64 (GCC 14.2.0, 1225 seconds). No physical relay
+  was updated.
+- Both Mac PKGs target Apple Silicon on macOS 26.7+ and used Xcode and
+  SDK 27.3. The Mac verified this source bundle before building from
+  clean worktrees. SHA-256 `2fcd0e3b0bf2025f21fcbf73759c2dc94b31c16a16c993a919ed0e4af1e454fb`.
+  The first job completed Host verification, then the Client timed out
+  entering fullscreen (391 seconds total). The same fixture failed again
+  while the desktop was locked. It passed unchanged after unlock on the
+  headless builder.
+  The verified Host was collected separately from the original job.
+  The clean Client retry took 421 seconds. Both PKGs passed signature,
+  notarization, stapling and Gatekeeper checks. See the
+  [headless build procedure](docs/development/build/local-apple.md#signed-mac-installers).
+- The [unsigned Mac checks](https://github.com/instinctual/plank/actions/runs/51657032430)
+  passed at the same revision, including fullscreen, display restoration,
+  88 installer checks, three cross-user HTTPS handoffs and the negative
+  control. [Linux and Mac transport](https://github.com/instinctual/plank/actions/runs/51657119894),
+  [clipboard](https://github.com/instinctual/plank/actions/runs/51657032499)
+  and [privacy](https://github.com/instinctual/plank/actions/runs/51657032451)
+  passed. The hosted Mac transport job covers functionality. The separate
+  Mac timing run remains pending. The verified `sender-timing` executable
+  and manifest are under `cd6c19bbc/transport/` in the qualification directory.
 
-The draft and published downloads matched the expected SHA-256 values.
-The plain-text download matched the tagged file byte for byte.
-The [GitHub-signed record](https://github.com/instinctual/plank/commit/e11924772e595f0a1eb222ec44680f434324a6ba)
-matches [SHA256SUMS](docs/releases/1.8.2.sha256). The Linux installers have
-no embedded package-manager signatures.
+The operator approved publication with [hardware checks](#hardware-checks-still-open)
+and extended playback pending. The local catalog is
+`artifacts/packages/releases/1.8.5/`. In `artifacts/qualification/1.8.5/`,
+`cd6c19bbc/` holds the qualification records and `publication/` holds
+the public manifest, notes, checksums and download proofs. The Linux
+packages have no embedded package-manager signatures.
+
+The draft and published downloads matched all nine expected files.
+The changelog matched the tagged source byte for byte. The
+[GitHub-signed record](https://github.com/instinctual/plank/commit/3915e678710081ff1390119975601265763e60da)
+matches [SHA256SUMS](docs/releases/1.8.5.sha256).
 
 | Public download | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `CHANGELOG.txt` | 11,226 | `60885bc5a664bf58eeabe5177355ea65344685f889a6ccc3e453d3ac7b01c1b0` |
-| `SHA256SUMS` | 739 | `c41545a7820a7ab3a0aa03705701ccb5e6b44638bb9350fc1938a74b36e11275` |
-| `manifest.json` | 8,359 | `89fe3b96b5c23b41f89311e03a6b1e114cd00c1031bfef7c22eb5cfd0061dcfc` |
-| `plank-avp-relay_1.8.2_amd64.deb` | 607,032 | `e283b0d9651d48beb22cfac26a8feaeac68ab2c8847dfea57aff1746c6ca7e82` |
-| `plank-avp-relay_1.8.2_arm64.deb` | 524,936 | `135e0994c6ef55deced678b00314a2bceb311f7b8865f7024664ea79a2cb5908` |
-| `plank-client_1.8.2_amd64.deb` | 15,065,896 | `86a17aeef31e2273c6cbe1b4fc789199f5bd0377ffe41bb5fb5eb52516044445` |
-| `plank-client_1.8.2_arm64.pkg` | 71,082,914 | `77bd217e32ae3fe207215ebae456b9200a5080a079b2028d76fb65d93bb14307` |
-| `plank-host-1.8.2-1.el9.x86_64.rpm` | 5,478,662 | `326f26496e282ff522363eae46edd12cd5421002684cc870a4f34de5eeab4afc` |
-| `plank-host_1.8.2_arm64.pkg` | 6,653,517 | `31e72548f7543816dd388b0d9384cefb2243f2f5ff1d01ad02f6d634133c63dc` |
+| `CHANGELOG.txt` | 12,006 | `418a4854f8fac15af255e6dc6bfaaf05a438b1bd032cc859cbc0e62a1c951390` |
+| `SHA256SUMS` | 739 | `3700eeadfcf3247e222b73b1a479e5627f43c1f89e2cae63dbea1295eeb18d8e` |
+| `manifest.json` | 8,359 | `b6b33b6098013b485a13528e1631a98a9a991b37bbaed037fa93ced1ba5489f8` |
+| `plank-avp-relay_1.8.5_amd64.deb` | 607,028 | `5cde7855ea38018ad6a8e77ed2d6d8496a2f3fc4befcf84c3e4269fa62bdeaa2` |
+| `plank-avp-relay_1.8.5_arm64.deb` | 524,440 | `b22c1b2ccaf393337793ad8674f47dda33a06b8a060d971f58f28de871dd6f57` |
+| `plank-client_1.8.5_amd64.deb` | 14,427,284 | `2aa42515f1fa07ad6ae240f67c0945968d4463baa77fb45b024087e0d872b372` |
+| `plank-client_1.8.5_arm64.pkg` | 71,170,896 | `c9ba7b14fe2350f80368f028724a0dad41e1fcd6aef563a3dc4b828ed5b078c4` |
+| `plank-host-1.8.5-1.el9.x86_64.rpm` | 5,483,577 | `67ed121369a9cc1a120d042f260c2c7c0c8c431ed1c6f8728b278f6ec2e70cb0` |
+| `plank-host_1.8.5_arm64.pkg` | 6,658,806 | `bb6a9f5cb7e5951fd4c9e7350c370f31ecd3c4e2244e7ced137356961917e393` |
 
-The local catalog is `artifacts/packages/releases/1.8.2/`.
-The evidence is in `artifacts/qualification/1.8.2/`, including the
-release manifest and download checks under `publication/`. Run
-`sha256sum -c SHA256SUMS` in each version directory. The local package
-manifest also includes the unsigned native Mac pilot.
-
-[Native 143.1](https://github.com/instinctual/plank/actions/runs/49393851263) and
-[Relay Setup 101.1](https://github.com/instinctual/plank/actions/runs/49393851129)
-passed at `c36c9d84c629ee9fd556d303c3dafe89a8d0afdf`. Only the changelogs and release notes changed
-after this merge. The unsigned builds covered Vision, iPad, the Mac pilot
-and the Setup device, simulator and Mac preview. Native used Xcode 27.1,
-Rust 1.99.1, SDK 27.0 for Vision and Mac, and 27.1 for iPad.
-`macos/plank-native-macos-1.8.2-main-143.1-unsigned.zip` (8,145,397 bytes,
-SHA-256 `045bdd5137a1a7793341eb739419b9e53395697917ff67157c72f0ef689d8576`) stays in the local catalog.
+[Native Apple](https://github.com/instinctual/plank/actions/runs/51657032395)
+and [Relay Setup](https://github.com/instinctual/plank/actions/runs/51657032378)
+passed at the same source. The native build used Xcode 27.1, Rust 1.99.1,
+SDK 27.0 for Vision, Relay Setup and Mac, and SDK 27.1 for iPad. Archive hashes,
+bundle metadata, executable hashes and matching device debug symbols were
+verified. The native Mac pilot is in the local catalog only.
 TestFlight is unchanged.
 
-See the [1.7.14 build record](https://github.com/instinctual/plank/blob/36d49071c26ec72b4f2ecd24b347605fb08506eb/HANDOFF.md#current-desktop-packages)
-for the previous main installers and their checksums.
+| Unsigned output | Build | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| Vision | 148.1 | 12,500,752 | `70d54e4450a5a5cef4fa63e1652ab48642e517b69cf1cee5ff887d4808adbb69` |
+| iPad pilot | 148.1 | 9,091,322 | `8e9a9036ef2e5ff2d1e2cfd3898b85d61bfe7fd8f86e4d9c9af095ee8d34231f` |
+| Native Mac pilot ZIP | 148.1 | 8,145,754 | `e82e1a97033b2c8e5b5249f02fd91118ec00674b22f78a5117d903109c4d2bc1` |
+| Relay Setup | 103.1 | 9,551,382 | `63bcbda0d74da193ba55f4b34ec282ecebe728c0dfb90346b59fea3bda36638d` |
+
+See the [1.8.2 record](https://github.com/instinctual/plank/blob/cd6c19bbcf527ee267b7405e8db529e95e929bcc/HANDOFF.md#current-desktop-packages)
+for earlier installers and checksums.
 
 ### Internal TestFlight 1.7.9
 
@@ -1029,8 +1049,9 @@ shared macOS configuration parser select both Mac desktop products.
 
 ## Last signed Mac desktop packages
 
-See the [latest package check](#full-package-check-on-december-24) and the
-[published package catalog](#current-desktop-packages) for both installers.
+See the [published package catalog](#current-desktop-packages) for both
+1.8.5 installers and the [1.8.4 build timings](#full-package-check-on-december-24)
+for the previous comparison.
 The older packages below remain available for comparison.
 
 For the [PR #47](https://github.com/instinctual/plank/pull/47) playback comparison,
@@ -1071,6 +1092,13 @@ The Host includes PR #39 and the bounded display-restoration correction. The pri
 transport measurements remain in the [archived checkpoint](https://github.com/instinctual/plank/blob/925a514b673a5d862d9184ded21c2f12773374a4/HANDOFF.md).
 
 ## Hardware checks still open
+
+- Run the [three 150 Mbps matrices](docs/development/build/release-build-runbook.md#native-transport-lifecycle-qualification)
+  on the authorized development Mac using the verified 1.8.5 executable
+  and the checked-in script. Keep the timing thresholds unchanged.
+- On the release RPM and Ubuntu DEB, verify real sign-in, HEVC 10-bit
+  playback, input, recovery under loss and extended playback. Confirm that
+  an upgrade keeps the active settings and refreshes the factory template.
 
 - Check hardware decode and color on all three native Apple devices with
   both Host platforms. Compare automatic MTU on direct and tunnel routes.

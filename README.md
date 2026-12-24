@@ -62,10 +62,13 @@ During a session, pause the pointer at the top center of the window to reveal
 the toolbar. You can adjust video quality or switch between fullscreen and
 windowed mode.
 
-If your Mac Host has a monitor, its administrator can enable
-[display mirroring](docs/user/macos-configuration.md). Mirroring is off by
-default. When enabled, anyone looking at that monitor can see your session.
-PLANK restores the previous layout when the session ends.
+On a Mac Host with a monitor, PLANK shows the main display during sign-in.
+After sign-in, the physical monitor and your remote desktop can show
+different windows. An administrator can enable
+[display mirroring](docs/user/macos-configuration.md) to show the same
+desktop on both. Anyone looking at the monitor can then see your session.
+Mirroring is off by default. PLANK restores the previous layout when the
+session ends.
 
 <details>
 <summary>Linux installation commands</summary>
@@ -81,6 +84,11 @@ first. Those versions require the panel driver even if you don’t use a panel.
 ```bash
 sudo dnf --exclude='kernel*' install ./plank-host-VERSION-RELEASE.el9.x86_64.rpm
 ```
+
+Upgrading the Rocky Host keeps your settings in `/etc/plank/host.conf`.
+Leave that file in place. Starting with 1.8.5, the installer also supplies
+a [clean copy of the defaults](packaging/README.md#host-rpm) at
+`/usr/share/plank/host.conf.default`.
 
 **Ubuntu Client**
 

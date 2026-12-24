@@ -59,6 +59,20 @@ The job uses a fresh Git worktree and private Keychain. It requires no
 Terminal, SSH agent forwarding or administrator rights. The Client test
 briefly shows a color ramp in a real Metal window.
 
+A headless builder can run the Client checks with an active display and
+an unlocked graphical session. During the fullscreen check, leave Screen
+Sharing connected if disconnecting it locks the desktop. Having a console
+owner alone does not establish that the desktop is unlocked.
+
+If `MacQtWindowTest::nativeWindowResizeHideAndShutdown` times out during
+fullscreen entry, check the screen lock and display before retrying.
+The test waits up to 15 seconds for AppKit to confirm entry, the window to
+have fullscreen style and the Qt scene and window sizes to match. Once
+the desktop is available, retry the Client with
+`scripts/build/local-apple.sh client --sign` from the same clean revision.
+Keep the original failure log. The offscreen platform cannot exercise
+this transition.
+
 The dedicated Mac is a trusted signing endpoint. Anyone who controls the
 builder account, its SSH key or the source it runs can affect signing.
 Keep unreviewed code and all public pull requests on
