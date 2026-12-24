@@ -1,7 +1,8 @@
 # Local Linux builds
 
 Run these commands from the trusted PLANK checkout on the dedicated x86-64
-Builder as its ordinary owner. Apple builds still use the
+Builder as its ordinary owner. Use the [Apple development commands](local-apple.md) to build on the
+dedicated Mac. Signed Mac installers and TestFlight remain on the
 [hosted workflows](github-builds.md). Never use the internal Builder to
 check out or run unreviewed pull requests.
 

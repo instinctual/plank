@@ -18,6 +18,10 @@ pins Opus. The [libsodium pin](../../../apps/avp-relay/shared/archives/libsodium
 also supplies Relay Setup and the Linux packages. Rust uses the root
 toolchain and the transport's Cargo.lock.
 
+For local development on the dedicated Mac, use the
+[Apple development commands](local-apple.md). Signing and TestFlight
+delivery remain separate hosted operations.
+
 To compile the current revision on the GitHub runners:
 
 ```bash

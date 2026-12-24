@@ -17,6 +17,24 @@ Use the [temporary signing procedure](docs/development/build/github-builds.md#si
 for reviewed feature branches. Between builds `macos-signing` permits only
 `main`. The `vision-testflight` environment stays restricted to `main`.
 
+## Local Apple development builder
+
+The [local Apple commands](docs/development/build/local-apple.md) support
+trusted, committed revisions. At `618477df8` the Mac Host, Qt desktop Client,
+PLANK Vision, iPad pilot, native Mac pilot and AVP Relay Setup passed
+development builds on Apple Silicon with Xcode 27.3. Inspected Mach-O
+deployment targets were 26.7 for all three Mac apps, 26.0 for Vision and
+iPad, and 27.0 for Setup. The local worker uses the explicit `dev-local`
+identity and never issues a package, invokes notarytool or sends a build
+to TestFlight. Keep signing credentials outside build checkouts.
+
+The initial clean bootstrap at `6def5d08e` also passed desktop transport,
+the complete uninstalled Qt Client checks, the native Apple shared suite,
+native bridge video loopback and Vision, iPad and Setup archive verification.
+SDK and tool versions are recorded in the private builder manifest. The
+privileged Host installer and cross-user handoff tests remain hosted.
+No hardware or installed-session acceptance is implied.
+
 ## Build status and next work
 
 | Channel | Last verified state |
@@ -48,7 +66,7 @@ to NFS. Rootless Podman uses local XFS for compilation, prepared dependencies,
 compiler caches and scratch checkouts. See the private path manifest for
 machine-specific locations. The 12 external revisions still match the
 [shared catalog](#shared-build-catalog). The six dependency proposals
-remain independent. Apple builds, signing and delivery are unchanged.
+remain independent. Apple signing and delivery stay hosted.
 
 On December 23 the local runner passed 222 CI tests and the layout check.
 The [development commands](docs/development/build/local-linux.md#edit-and-test)
