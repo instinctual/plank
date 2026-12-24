@@ -7,6 +7,7 @@ product=$1; rev=$2
 [[ -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} && $EUID != 0 ]] || exit 2
 case $product in host|client|vision|relay|ipad|pilot) ;; *) exit 2 ;; esac
 source "$HOME/.config/plank-builder/paths.env"
+export PLANK_DEP_ROOT PLANK_CARGO_ROOT PLANK_RUSTUP_ROOT
 cd "$PLANK_CANONICAL_ROOT"
 git cat-file -e "$rev^{commit}"
 export PLANK_BUILD_BRANCH=dev-local PLANK_CI_DEVELOPMENT=true PLANK_CI_SIGNED=false

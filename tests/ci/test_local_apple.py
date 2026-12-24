@@ -63,6 +63,12 @@ else
   exec bash -c "$command"
 fi''')
         self.tool('shasum', 'exec sha256sum -c -')
+        self.tool('uname', 'if [[ $1 == -s ]]; then echo Darwin; else echo arm64; fi')
+        self.tool('id', 'echo 502')
+        self.tool('stat', 'exec /usr/bin/stat -c %a "$3"')
+        for path in (self.stage, self.stage.parent):
+            path.chmod(0o700)
+        (self.config / 'paths.env').chmod(0o600)
         self.git('init', '-q')
         self.git('config', 'user.name', 'Test')
         self.git('config', 'user.email', 'test@example.org')
@@ -75,6 +81,7 @@ fi''')
         self.git('add', '.')
         self.git('commit', '-qm', 'Seed')
         self.git('clone', '-q', '--no-local', '.', str(self.remote))
+        self.remote.chmod(0o700)
         (self.source / 'input').write_text('new commit')
         self.git('add', 'input')
         self.git('commit', '-qm', 'Build')
@@ -110,3 +117,70 @@ fi''')
         self.assertEqual(result.returncode, 2)
         self.assertIn('Commit local changes', result.stderr)
         self.assertEqual(list(self.stage.iterdir()), [])
+
+    def test_remote_rejected_before_transfer_on_wrong_platform_or_shared_directory(self):
+        self.stage.chmod(0o755)
+        self.assertNotEqual(self.run_job().returncode, 0)
+        self.stage.chmod(0o700)
+        self.tool('uname', 'echo Linux')
+        self.assertNotEqual(self.run_job().returncode, 0)
+        self.assertEqual(list(self.stage.iterdir()), [])
+        self.assertNotEqual(self.git('-C', str(self.remote), 'rev-parse', 'HEAD').strip(), self.revision)
+
+
+class NativeCacheTests(unittest.TestCase):
+    def test_verified_hit_changed_key_and_interrupted_prepare(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        import importlib.util
+        import json
+        import sys
+        import tempfile
+
+        spec = importlib.util.spec_from_file_location('local_native', ROOT / 'scripts/build/local/apple-native.py')
+        worker = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(worker)
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp).resolve()
+            home = base / 'work/local-vision'
+            home.mkdir(parents=True)
+            worker.ROOT = home / 'source'
+            key = 'first'
+            fail = False
+            cache = []
+            recipe = SimpleNamespace(settings=lambda: {}, toolchain=lambda *_: ({},),
+                                     library_key=lambda *_: key)
+
+            def run(command, env, check):
+                stage = command[2]
+                target = command[command.index('--work') + 1]
+                if stage == 'prepare':
+                    target.mkdir()
+                if stage == 'verify' and fail:
+                    raise RuntimeError('rejected archive')
+                if stage == 'deps':
+                    hit = env.get('PLANK_NATIVE_LIBRARY_HIT') == 'true'
+                    cache.append(hit)
+                    self.assertEqual((target / 'install').is_dir(), hit)
+                    self.assertFalse((target / 'cargo/credentials.toml').exists())
+                    (target / 'install').mkdir(exist_ok=True)
+                    (target / 'dependencies.json').write_text(json.dumps({'key': key}))
+                    (target / 'cargo').mkdir(exist_ok=True)
+                    (target / 'cargo/credentials.toml').touch()
+
+            env = dict(PLANK_WORK_ROOT=str(home), PLANK_BUILD_BRANCH='dev-local',
+                       PLANK_DEP_ROOT=str(base), PLANK_BUILD_JOBS='3')
+            with (patch.dict(os.environ, env, clear=True), patch.dict(sys.modules, {'build': recipe}),
+                    patch.object(worker.subprocess, 'run', run), patch.object(sys, 'path', list(sys.path))):
+                with self.assertRaises(RuntimeError):
+                    worker.build('ios-device')
+                worker.build('device')
+                fail = True
+                with self.assertRaisesRegex(RuntimeError, 'rejected archive'):
+                    worker.build('device')
+                fail = False
+                worker.build('device')
+                key = 'second'
+                worker.build('device')
+            self.assertEqual(cache, [False, True, False])
+            self.assertEqual(list(home.glob('staging-*')), [])
