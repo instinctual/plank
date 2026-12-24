@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 # Reduced test coverage is only available to explicitly selected, unsigned development builds. Packaging never passes --development.
 set -euo pipefail
+if [[ -n ${PLANK_LOCAL_APPLE:-} ]]; then
+  [[ $(uname -s) == Darwin && $(uname -m) == arm64 &&
+     -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} && -z ${PLANK_LOCAL_CONTAINER:-} &&
+     ${PLANK_LOCAL_APPLE} =~ ^macos-(client|host)$ && ${PLANK_CI_DEVELOPMENT:-} == true &&
+     ${PLANK_BUILD_BRANCH:-} == dev-local && ${PLANK_CI_SIGNED:-} == false &&
+     ${PLANK_MACOS_HOST_MIN_OS:-26.7} == 26.7 && ${PLANK_MAC_CLIENT_MIN_MACOS:-26.7} == 26.7 &&
+     -z ${PLANK_MACOS_SIGNING_IDENTITY:-} && -z ${PLANK_MACOS_INSTALLER_IDENTITY:-} &&
+     -z ${PLANK_MACOS_DISTRIBUTION:-} && -z ${PLANK_NOTARY_PROFILE:-} ]] || exit 2
+  exit 0
+fi
 if [[ -n ${PLANK_LOCAL_CONTAINER:-} ]]; then
   [[ -f /run/.containerenv && -z ${GITHUB_ACTIONS:-} &&
      ${PLANK_LOCAL_CONTAINER} =~ ^linux-(client|host)$ && ${PLANK_CI_DEVELOPMENT:-} == true &&
