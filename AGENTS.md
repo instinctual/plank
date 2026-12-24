@@ -196,13 +196,16 @@ before treating the shared package as accepted; use the validation ownership
 above. No broader older-OS support is implied. Reference Macs are read-only
 unless the operator explicitly reassigns one for development. Use only the
 currently authorized test Mac; private notes hold the current assignment and
-session-preservation constraints. Build probes on hosted SDK27 workers and run
-them on that Mac only within the operator's authorization.
+session-preservation constraints. Build unsigned probes on hosted SDK27 workers.
+Use the dedicated Apple builder for the signed fullscreen diagnostic. Run
+probes on the test Mac only within the operator's authorization.
 Beta results require revalidation against the final
 OS release. This work does not change the supported Linux release gates below.
 
-Use the hosted `macos-client` job for desktop Mac builds. Use the authorized
-development Mac for installed checks and specifically approved experiments.
+Keep the hosted `macos-client` job for unsigned desktop Client checks.
+Use the [dedicated Apple builder](docs/development/build/local-apple.md)
+for trusted development builds and signed desktop packages. Reserve the
+authorized development Mac for installed checks and approved experiments.
 See the [Mac Client runbook](docs/development/build/macos-client-build-runbook.md).
 Do not compile Linux packages on the Mac or restore inherited prebuilts.
 
@@ -228,15 +231,18 @@ Mac transport performance qualification runs on the authorized development Mac,
 using the exact GitHub-built test executable with the Host's shipping features.
 The operator moved the unchanged 150 Mbps/three-matrix timing gate there after
 hosted workers failed it with both the accepted baseline and candidate. Keep
-functional/package checks on GitHub and all loss/latency thresholds unchanged;
-see the release runbook's native transport qualification section.
+hosted functional checks and all loss/latency thresholds unchanged. Run the
+full package checks on the signing Mac. See the release runbook's native
+transport qualification section.
 
 Use the [dedicated Linux Builder](docs/development/build/local-linux.md) for
 trusted Linux Host, Ubuntu Client and both Linux relay builds. Use
 `scripts/build/local-linux.sh client dev` or `host dev` for fast edits.
 Keep compilation and caches local to that VM. Use the shared checkout for
-editing and collecting packages. Keep public PRs, Apple builds and manual
-fallback runs on [GitHub-hosted workers](docs/development/build/github-builds.md). The Rocky Linux 9.7 container builds the Host RPM. Ubuntu 26.04
+editing and collecting packages. Keep public PRs, unsigned Mac CI, native
+Apple delivery and manual Linux fallback runs on
+[GitHub-hosted workers](docs/development/build/github-builds.md).
+The Rocky Linux 9.7 container builds the Host RPM. Ubuntu 26.04
 builds the Client DEB with Qt 6.10.2 and the pinned private FFmpeg 9.0.3 tree.
 Apple Silicon runners use macOS 27 and SDK 27 or newer. Public pull requests
 must not receive signing or deployment credentials or run on internal machines.
@@ -249,15 +255,22 @@ not authorize deployment, GitHub publication or TestFlight delivery.
 
 For every requested macOS desktop Host or Client candidate, deliver a
 signed, notarized and stapled PKG by default. Include both Mac products in
-a full candidate set. The operator has authorized the
-[temporary signing procedure](docs/development/build/github-builds.md#signed-mac-candidates)
-for reviewed PLANK candidate branches. Use it without another approval
-prompt. Allow only the exact branch in `macos-signing`, dispatch each
-requested product at the verified pushed SHA, remove the temporary rule
-on job admission or any earlier failure, and verify the original rules.
-Verify and collect each installer in the local candidate catalog.
-Ordinary push, pull request and development checks remain unsigned.
-Build release installers separately from `main`. Native pilots and
+a full candidate set. Follow [Signed Mac installers](docs/development/build/local-apple.md#signed-mac-installers)
+from a clean, trusted checkout of the reviewed commit. Use
+`scripts/build/local-apple.sh both --sign` for the pair. Once the owner
+opts in, the restricted SSH key can request unattended signing through
+a one-shot launchd job in the logged-in Mac build user's graphical session.
+Keep signing identities and credentials in the private Keychain and the
+owner's configuration outside Git. Local signing must run without sudo,
+per-build approval or password prompts.
+
+Before releasing a Mac Host, verify that the full unsigned hosted Host
+job passed at the exact source SHA and deployment target. It must cover
+the privileged installer filesystem fixture, cross-user HTTPS handoff and
+its negative control. All other build, test and package checks remain
+mandatory on the dedicated Mac. Verify and collect each installer in the
+local catalog. Push, pull request and development checks stay unsigned.
+Rebuild releases from the same pushed `main` commit. Native pilots and
 TestFlight follow their own delivery instructions.
 
 Use Python 3.11 or newer for the repository CI tests, which use

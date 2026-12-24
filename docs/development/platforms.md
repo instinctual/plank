@@ -13,7 +13,10 @@ packages, delivery status and open hardware checks.
 | Ubuntu Client | Ubuntu 26.04, x86-64, Wayland | DEB | [Qt Client](../../apps/client/) |
 | Mac Client | Apple Silicon, macOS 26.7 or later | Signed PKG | [Qt Client](../../apps/client/) |
 
-Use [GitHub-hosted builds](build/github-builds.md) for desktop packages.
+Use the [Linux Builder](build/local-linux.md) for Linux packages and the
+[dedicated Mac](build/local-apple.md#signed-mac-installers) for desktop PKGs.
+[GitHub-hosted builds](build/github-builds.md) cover public pull requests
+and unsigned Mac checks.
 Apple Silicon builds use SDK 27 or newer. For each Mac product, test the same
 signed installer on macOS 26.7 and 27. Chris owns the 26.7 session checks.
 Repeat beta OS checks on the final OS. See the [Mac Client runbook](build/macos-client-build-runbook.md)

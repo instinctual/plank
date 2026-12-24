@@ -15,8 +15,8 @@ their own Client and compiled configuration to its consumers.
 Each automatic product can supersede a previous build of that same product
 on that ref. Documentation and policy-only pushes leave pending builds
 running. Each manual dispatch is independent. Use `product=all` for all four
-products with unsigned Mac builds. For installable Mac candidates, follow
-[Signed Mac candidates](#signed-mac-candidates) for each requested product.
+products with unsigned Mac builds. For a desktop PKG, follow
+[Signed Mac installers](local-apple.md#signed-mac-installers) on the dedicated Mac.
 
 When a small edit takes longer than expected, check the policy log's comparison
 range and product selection first. The job summary lists verified dependency
@@ -41,10 +41,10 @@ For a single product on an existing feature branch, push the commit and run
 one of these commands from a clean checkout.
 
 ```bash
-bash scripts/ci/dispatch.sh linux-client false --development
-bash scripts/ci/dispatch.sh linux-host false --development
-bash scripts/ci/dispatch.sh macos-client false --development
-bash scripts/ci/dispatch.sh macos-host false --development
+bash scripts/ci/dispatch.sh linux-client --development
+bash scripts/ci/dispatch.sh linux-host --development
+bash scripts/ci/dispatch.sh macos-client --development
+bash scripts/ci/dispatch.sh macos-host --development
 ```
 
 The same option appears in **Hosted builds → Run workflow**. Choose one
@@ -63,8 +63,9 @@ save no cache snapshots and publish no installers. The job summary identifies
 the reduced scope. Performance, fault injection, sanitizer, compositor and
 packaging coverage varies by product. Require the full workflow before
 distribution. The development option is unavailable on main, release branches,
-tags, pull requests, clean bootstraps, signed jobs and the Mac 27.0 comparison.
-The separate native Apple and relay workflows are unchanged.
+tags, pull requests, clean bootstraps and the Mac 27.0 comparison.
+Development builds cannot sign packages. The separate native Apple and relay
+workflows are unchanged.
 
 When reviewing an Actions dependency update, update the exact reviewed hashes
 in `tests/ci/test_context.py` and `tests/ci/test_dependency_cache.py` alongside
@@ -87,8 +88,9 @@ pinned dependencies, then invokes the normal build/package scripts. Existing
 patch, payload, version and clean-source gates remain mandatory.
 
 The Apple Silicon Host and Client share a 26.7 deployment minimum. The Mac
-Client dependency receipts include that target. Hosted SDK 27 builds verify
-the package, and installed 26.7 and 27 sessions qualify the product.
+Client dependency receipts include that target. Keep the hosted SDK 27
+compile and regression checks. Verify signed packages on the dedicated
+Mac, then qualify each installer in sessions on 26.7 and 27.
 
 The policy job keeps full Git history for change detection and checks the
 repository layout, documentation links and literal build script references
@@ -152,7 +154,7 @@ gh workflow run build.yml --ref "$(git branch --show-current)" \
 ## Fast Native10 iteration and Linux Host compiler reuse
 
 For a capture-buffer experiment, dispatch the committed source with
-`bash scripts/ci/dispatch.sh linux-native10-tests false`. It uses the qualified
+`bash scripts/ci/dispatch.sh linux-native10-tests`. It uses the qualified
 Rocky/GCC toolchain, initializes only the necessary Host/header sources, runs
 normal/sanitized production-code fixtures and checks package-version freshness.
 Its artifact contains small GPU probes, source commits and checksums. It does
@@ -200,7 +202,7 @@ part of scratch cleanup.
 
 ## Ubuntu Qt Client qualification
 
-For a visual review of the session controls, run `bash scripts/ci/dispatch.sh client-ui-preview false`.
+For a visual review of the session controls, run `bash scripts/ci/dispatch.sh client-ui-preview`.
 The Ubuntu runner renders the production Qt scene using sample telemetry and the session test fixture.
 Its `client-ui-preview-<run>-<attempt>` artifact contains full-window images, actual-size toolbar
 crops for each dock, Video Details, and both sizes of Performance statistics. Installer builds and
@@ -223,7 +225,7 @@ test waits for rendered icons when entering and leaving fullscreen. A change
 in window size alone cannot confirm that Qt has drawn the new icons.
 
 Qt is the ordinary Ubuntu Client from 1.2.00. The `linux-client` job runs on
-push/PR and through `bash scripts/ci/dispatch.sh linux-client false` from a
+push/PR and through `bash scripts/ci/dispatch.sh linux-client` from a
 clean, pushed main or feature branch. It uses the verified Client dependency
 caches/bootstrap, then runs package-upgrade fixtures, normal/sanitized component
 tests and a private headless GNOME compositor at 100% and forced 125% scale.
@@ -255,112 +257,24 @@ on the hosted builder; package-upgrade fixtures use disposable synthetic roots.
 
 ## Signed Mac candidates
 
-An installable macOS desktop candidate includes a signed, notarized and
-stapled PKG for each requested product. A full candidate set includes both
-the Host and Client. Use the protected GitHub-hosted workflow before merging
-the candidate. Routine push, pull request and development checks stay unsigned.
+The desktop workflow has no signing job or signing credentials. Keep public
+pull requests and unsigned Mac regression checks on GitHub. For an installable
+candidate, use the [dedicated Apple builder](local-apple.md#signed-mac-installers)
+from a trusted checkout of the reviewed branch. A full set includes the
+Host and Qt Client from the same revision. Rebuild release installers from
+pushed `main`.
 
-1. From a clean checkout, confirm the exact local and remote branch SHA,
-   check existing runs and review the source, dependencies and workflow.
-   Use only a trusted, reviewed branch in this repository. Keep the branch
-   at that revision while dispatching. Never grant access to a fork, PR
-   ref, tag or wildcard.
-2. From the maintainer's workstation, record the existing deployment branch
-   rules for `macos-signing`. The standing rule permits `main`. Temporarily
-   add the exact candidate branch and retain the new rule ID for cleanup.
-   Keep environment administration outside Actions and leave
-   `vision-testflight` unchanged.
-3. Run `bash scripts/ci/dispatch.sh macos-client true` for the desktop Client
-   or `bash scripts/ci/dispatch.sh macos-host true` for the Host. For both,
-   dispatch each once at the same SHA. Confirm the workflow run IDs, branch
-   and source SHA. Keep the checkout and branch unchanged until admission.
-4. As soon as each requested `macos-signed` job has started on a runner,
-   remove the rule created for this batch. Use exit and interruption cleanup
-   so a failed dispatch, cancellation or timeout also removes that rule.
-   Verify the original rules are intact and the temporary rule is gone.
-   If access cannot be restored, report the exact branch and rule immediately.
-5. Check the signing job, notarization result, stapled ticket, Gatekeeper
-   assessment and signing cleanup. Download each signed artifact. Match the
-   package manifest, source SHA, branch, version, target OS and SHA-256,
-   then [collect the package](release-build-runbook.md#package-catalog-and-source-layout)
-   under `artifacts/packages/candidates/<version>-<branch>/macos/`. Verify
-   `SHA256SUMS` and record the run, checksum and remaining hardware tests in
-   `HANDOFF.md`.
+Before releasing the Host, verify a successful full unsigned
+[`macos-host` run](#macos-267-host-build) on the same commit and deployment
+target as the PKG. Only the hosted job runs the privileged installer
+filesystem fixture, cross-user HTTPS handoff and its negative control.
+The dedicated Mac runs every other package check without sudo. A development run
+cannot satisfy this requirement. Keep the run ID with the package evidence.
 
-For release packages, build again from `main`. Installation, publication
-and TestFlight delivery require separate requests.
-
-## macOS distribution credentials
-
-Ordinary CI intentionally has no Apple credentials. Its unsigned results are
-not end-user installers. Signed, notarized PKG publication requires a
-separate branch-restricted release environment with Developer ID
-Application and Installer certificates/private keys and notarization authority.
-Do not copy a developer's entire keychain or reuse personal GitHub credentials.
-Do not weaken existing signing/notarization gates to make an unsigned CI job
-produce a release. Credential provisioning and release automation are a
-separate gate.
-
-Maintainers dispatch `build.yml` with `signed=true` once per Mac product.
-The protected `macos-signing` environment permits `main` between candidate
-builds. [Candidate signing](#signed-mac-candidates) uses a temporary
-exact-branch rule. Public pushes and pull requests run unsigned checks.
-
-Environment secrets (never repository files):
-
-- `PLANK_DEVELOPER_ID_APPLICATION_P12`, `PLANK_DEVELOPER_ID_INSTALLER_P12`:
-  base64-encoded encrypted exports including the matching private keys.
-- `PLANK_DEVELOPER_ID_APPLICATION_PASSWORD`,
-  `PLANK_DEVELOPER_ID_INSTALLER_PASSWORD`: the respective export passwords.
-- `PLANK_MACOS_HOST_PROVISION_PROFILE`: base64 Developer ID provisioning profile
-  for `la.instinctual.PLANK.Host`, authorizing system-extension installation and
-  the selected application signing identity. Required only for signed Host
-  builds; the earlier camera probe profile cannot be reused.
-- `PLANK_APPLE_ID`, `PLANK_APPLE_APP_PASSWORD`: notarization account and its
-  Apple app-specific password, not its ordinary login password.
-
-Set environment variable `PLANK_MACOS_TEAM_ID` to the Developer Team ID.
-Certificate type, private-key presence and team are validated on the runner.
-Keep Developer ID distinct from Apple Development and Mac App Store identities.
-
-For the Host camera, an Account Holder or Admin must enable **System Extension**
-on the explicit App ID `la.instinctual.PLANK.Host` in Apple Developer's
-Certificates, Identifiers & Profiles. Create a **Developer ID** provisioning
-profile for that App ID using the existing Developer ID Application certificate
-used by the signing job. Download the profile outside the checkout and provide
-its base64 contents through `PLANK_MACOS_HOST_PROVISION_PROFILE` in the protected
-environment. The package gate verifies the exact app/team, signing certificate,
-expiration and `com.apple.developer.system-extension.install = true` before
-embedding the profile. The probe's App ID/profile does not authorize the Host.
-See [Apple's capability setup](https://developer.apple.com/help/account/identifiers/enable-app-capabilities/).
-The build uses a Team-ID-prefixed macOS app group, which does not need separate
-portal registration; its entitlement is added to the signed Host and extension.
-See [Apple's app-group formats](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.application-groups).
-
-This provisioning step does not replace notarization credentials or the Mac's
-extension activation approval. The installed Host exposes explicit camera
-enable/disable actions; signing a package does not activate the extension.
-
-After a clean committed/pushed source is qualified, request signing with
-`bash scripts/ci/dispatch.sh macos-host true` (or `macos-client true`). The job
-starts without a separate approval prompt on an allowed branch. Only its
-signing step receives secrets. Separate credential-free steps bootstrap and
-save verified dependencies first. The signing helper checks secret presence and
-removes secrets from child environments, then imports into a temporary 0700 runner
-directory/keychain with narrowly allowed Apple signing tools, and stores
-notarization credentials in that keychain. It restores the prior search list
-and deletes temporary material on completion/failure; an always-run cleanup step
-also handles interruption. Only the gated package catalog is uploaded, never
-signing scratch, keys or keychains. Artifacts expire in seven days; this does
-not publish a release or install on any machine.
-
-This isolated-runner automation uses GitHub's per-step secret environment and
-Apple CLI password arguments during import/profile setup. They are not echoed;
-tool output/exception arguments are suppressed at that boundary. They may be
-visible to another process under the same runner account, which is why this is
-restricted to disposable GitHub-hosted machines running approved source, never
-an operator's Mac, shared runner or public PR. Local interactive keychain rules
-remain unchanged. See [GitHub's signing guidance](https://docs.github.com/en/actions/how-tos/deploy/deploy-to-third-party-platforms/sign-xcode-applications).
+The [fullscreen diagnostic](../../../probes/macos/fullscreen-window.md#build-the-signed-diagnostic)
+uses the dedicated Mac too. Keep [native Apple delivery](apple-native-builds.md#testflight)
+on its separate protected workflow. A desktop package request does not
+authorize installation, publication or TestFlight delivery.
 
 ### Proposed main protection — not enabled
 
@@ -381,13 +295,15 @@ applicable PRs. Account for documentation-only changes, path filters and
 Do not require all four package rebuilds for an unrelated documentation change.
 Choose exact check identities and validate the resulting merge workflow first.
 
-Protecting main also covers changes to the release workflows. Keep the
-exact-branch restrictions on the signing environment and review the source
-before dispatch.
+Protecting main also covers changes to the release workflows. Keep
+TestFlight restricted to `main` and review the source before dispatch.
 See [GitHub's rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets)
 and [PR-only bypass settings](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/creating-rulesets-for-a-repository).
 
 ## Initial qualification
+
+These runs document the former GitHub signing workflow. See
+[Signed Mac installers](local-apple.md#signed-mac-installers) for current builds.
 
 The protected direct Host job passed signing, notarization, stapling, final
 package permission checks and temporary-keychain cleanup in
@@ -395,16 +311,16 @@ package permission checks and temporary-keychain cleanup in
 at source `ca36e48123d58cc84104f6fab5df59c35d14f05e`. This is not live
 installation/recovery acceptance or qualification of the signed Client job.
 The initial reusable-workflow version received empty secret values despite
-environment metadata being present; the direct environment-protected job is
-the qualified path. Do not restore that indirection or broaden secret access.
+environment metadata being present. The direct environment-protected job
+was the path that passed.
 
 All four 1.0.105 release packages were subsequently rebuilt from mainline
 `78e068edf9240de44e2aea5949dd94df713468b0` on hosted runners. The signed Client
 job passed in [run 35018367944](https://github.com/instinctual/plank/actions/runs/35018367944),
 including package launch/version, dependency closure, signing, notarization,
 stapling, Gatekeeper and temporary-keychain cleanup. Both Mac release jobs
-started without reviewer approval under the branch-restricted policy. This
-qualifies the hosted packaging path, not live hardware behavior.
+started without reviewer approval under the branch-restricted policy.
+Those checks covered packaging only. Live hardware tests remained separate.
 
 Clean bootstrap runs qualify the public-clone path and expose missing
 prerequisites. Do not silently
@@ -413,10 +329,10 @@ standard runner is insufficient; record the resource limitation first.
 
 ### Exact-input dependency caches
 
-All four products support dependency caching (including unsigned and signed
-Mac jobs). The workflow uses independent exact keys, receipts, restore and save
-operations for each dependency group. A Cargo lockfile change must not rebuild
-FFmpeg or Boost, and a Mac FFmpeg patch must not redownload Qt.
+All four hosted products support dependency caching. Each dependency
+group has its own exact keys, receipts, restore and save operations.
+A Cargo lockfile change must not rebuild FFmpeg or Boost, and a Mac
+FFmpeg patch must not redownload Qt.
 
 | Product | Independent cache groups |
 | --- | --- |
@@ -541,8 +457,8 @@ Each group collects the exit status and log of every child. One failed
 child fails the group.
 
 An unsigned Mac job that restored a snapshot and recorded zero compiler
-misses after the probe skips the duplicate upload. Signed package jobs
-and clean bootstraps skip this object store. Use
+misses after the probe skips the duplicate upload. Clean bootstraps and
+local signing builds skip this object store. Use
 `Report Mac compiler reuse` in the job summary to inspect actual hits.
 
 ### Compiler snapshot retention
@@ -606,18 +522,15 @@ build trees for PLANK, packages, Cargo objects, signing material and credentials
 Public pull requests may read
 dependency caches but cannot save them through this workflow. Trusted jobs save
 immediately after successful dependency bootstrap and independent cache sealing,
-before application compilation, tests or packaging. A later product/test/notary
+before application compilation, tests or packaging. A later product or test
 failure must not discard already verified dependencies. A failed bootstrap or
-failed dependency verification still prevents saving; this is not an always-run
-failure cache. Signed jobs bootstrap and save before injecting signing secrets
-or creating a keychain, then retain their always-run signing cleanup. The signing
-helper does not repeat product bootstrap. Cold-bootstrap bypass applies to every
-product. The standalone fullscreen probe has no dependency cache.
+failed dependency verification still prevents saving. Cold-bootstrap bypass
+applies to every hosted product.
 
 To prove a fresh bootstrap, dispatch with `clean_bootstrap=true`, or use:
 
 ```bash
-bash scripts/ci/dispatch.sh macos-client false --clean-bootstrap
+bash scripts/ci/dispatch.sh macos-client --clean-bootstrap
 ```
 
 This bypasses both cache restore and save. Omitting the option enables caching;
@@ -642,38 +555,31 @@ Use `bash scripts/ci/dispatch.sh linux-host` (or another product) after pushing.
 It requires a clean, fully pushed branch and passes its exact expected SHA.
 The policy job rejects a stale dispatch revision before costly bootstrap.
 
-Before dispatching, inspect existing runs for that exact source SHA. If its
-automatic push already started or successfully completed an applicable Linux
-product job, use that job's verified package instead of starting a duplicate.
-Record the workflow/job and original manifest as usual. A prior revision's
-package or a skipped product is not a substitute. Signed Mac installers still
-require their separate explicit signing dispatches. The 1.4.15 release used
-one automatic push for both Linux packages and one signed dispatch per Mac
-product, with every applicable test and package gate retained.
+Before dispatching, inspect existing runs for that exact source SHA.
+If an applicable product job is running, wait for it. Reuse a successful
+result for that SHA and record the job and any original package manifest.
+A prior revision or a skipped product cannot qualify the build. Historically,
+release 1.4.15 used one automatic push for both Linux packages and one
+hosted signing dispatch per Mac product.
 
 ### macOS 26.7 Host build
 
 The standard Host package now targets **26.7** and runs on 26.7 and newer.
 Normal push/PR builds, mainline dispatch and signed Host packaging all use this
-minimum. The runner stays Apple Silicon macOS27/SDK27, so the same binary and
-component tests continue to exercise macOS27. Keep newer APIs behind runtime
-availability checks. The Client shares the production minimum of 26.7.
-Chris (cnoellert) owns 26.7 installed qualification; validate the identical
-signed package on both 26.7 and 27 before recording shared-package acceptance.
+minimum. Keep the Apple Silicon macOS 27 / SDK 27 regression checks and
+guard newer APIs with runtime availability checks. The Client shares the
+production minimum of 26.7. Chris owns 26.7 installed qualification.
+Validate the identical signed package on both 26.7 and 27 before recording
+shared-package acceptance.
 
-From a clean, pushed main checkout, use the ordinary signed Host dispatch:
-
-```sh
-bash scripts/ci/dispatch.sh macos-host true
-```
-
-`--macos-host-min-os=26.7` remains an explicit equivalent. For a regression
-comparison only, a reviewed candidate branch may request
-`--macos-host-min-os=27.0`. That alternative is rejected for main, tags,
-other products and ordinary push/PR runs; it does not create a second release
-package. Both targets still require SDK27. Workflow concurrency separates the
-targets through independent manual runs. Unsigned compiler snapshots are
-specific to the deployment floor. Signing always builds fresh objects.
+For the full unsigned Host checks on a clean, pushed revision, run
+`bash scripts/ci/dispatch.sh macos-host`. The explicit
+`--macos-host-min-os=26.7` option selects the same minimum. A manual
+`macos-host` dispatch on a reviewed candidate branch may specify
+`--macos-host-min-os=27.0` for a regression comparison. Main, tags, other
+products and ordinary push or PR runs cannot request this comparison.
+Both targets require SDK 27 or newer. Each manual run is independent.
+Unsigned compiler snapshots are specific to the deployment floor.
 
 Mainline retains the ordinary filename, such as `plank-host_1.2.05_arm64.pkg`,
 with `target_os=macos-26.7` in the manifest. Standard candidates include the
@@ -683,21 +589,14 @@ packages keep their exact names, bytes and original metadata. The collector
 rejects conflicting bytes or provenance, including changing an existing
 package's claimed OS floor. Never retarget or relabel signed installers.
 
-The dispatch helper checks the exact pushed source commit. Follow
-[Signed Mac candidates](#signed-mac-candidates) for an installable Host
-candidate. Public push and PR jobs receive no signing credentials.
+Use [Signed Mac installers](local-apple.md#signed-mac-installers) for a
+fresh package build. The optional `scripts/build/local-apple.sh host --sign 27.0`
+comparison is limited to a Host candidate. Verify the exact source and
+checksum in the catalog. The [Host plan](../plans/macos26-host-backport.md)
+tracks installed 26.7 and 27 checks separately from package validation.
 
-Download with the normal runbook, verify the original checksum and source
-manifest, and collect the installer without changing its identity. Passing
-component, signing, notarization and package gates is not installed session
-acceptance. See the [Host plan](../plans/macos26-host-backport.md) for remaining
-26.7/27 validation and the distinction from the earlier baseline candidate.
+### Common hosted failures
 
-Diagnostic-only `macos-fullscreen-probe` additionally requires `signed=true`.
-It builds the standalone AppKit probe, not either product, and uses the same
-protected environment/cleanup. It skips product dependency bootstrap entirely
-and uploads a separate `diagnostics/` catalog with source/hash evidence. See
-`probes/macos/fullscreen-window.md`; no ordinary push/PR signs this diagnostic.
 Always compare a run's `headSha` with the intended commit: an immediate dispatch
 after pushing can otherwise select the prior revision during ref propagation.
 

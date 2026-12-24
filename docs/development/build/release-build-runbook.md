@@ -1,34 +1,34 @@
 # PLANK Release Build Runbook
 
 Use the [dedicated Linux Builder](local-linux.md) for the Linux Host, Ubuntu
-Client and Linux relay packages. Use [GitHub-hosted builds](github-builds.md)
-for macOS and the native Apple products. The separate Linux VM commands
-below document the underlying role-specific toolchains for maintenance.
+Client and Linux relay packages. Use the
+[dedicated Apple builder](local-apple.md#signed-mac-installers) for signed
+desktop Host and Client PKGs. Keep public pull requests, unsigned Mac
+checks and native Apple delivery on [GitHub-hosted workers](github-builds.md).
+The Linux VM commands below document each toolchain for maintenance.
 The local runner provides these paths inside its disposable containers.
 Use Python 3.11+ for the CI suite and Python 3.12+ for native Apple tooling.
 
 A push changing `packaging/VERSION` selects the affected Apple builds.
-Run the Linux package commands explicitly on the Builder. Public pull
-requests and manual comparison builds still use isolated hosted workers.
-Check the workflow source SHA before starting another job for the same product.
-The automatic Mac jobs run unsigned checks. For candidate installers,
-follow [Signed Mac candidates](github-builds.md#signed-mac-candidates)
-on the reviewed feature branch. Include the desktop Host and Client PKGs
-in a full candidate set. For release installers, dispatch both signed PKGs
-from the same pushed `main` commit. [Native delivery](apple-native-builds.md#testflight)
-and a GitHub release each require a separate request.
-Hosted jobs reuse exact-input dependencies. Linux and unsigned desktop Mac
-builds also use separately validated compiler-output caches. Never reuse build trees, packages or signing
-state. Use the dispatch helper's `--clean-bootstrap` third argument to bypass
-all cache restore and save when qualifying a fresh bootstrap.
-Those workflows establish the same OS, dependency, clean-source and package
-contracts through `scripts/ci/`; they do not deploy or replace hardware gates.
+Run the Linux package commands explicitly on the Builder. Check existing
+Actions runs for the exact source SHA before requesting another hosted job.
+For a full Mac candidate set run `scripts/build/local-apple.sh both --sign`
+on the clean, reviewed feature branch. For a release, build both installers
+again from the same pushed `main` commit. Follow the
+[local signing steps](#local-mac-signing) for verification and collection.
+Installation, [native delivery](apple-native-builds.md#testflight) and
+GitHub publication each require a separate request.
 
 [Development checks](github-builds.md#fast-development-builds) on Apple `dev-`
 branch pushes and explicit `--development` dispatches compile the product
-without producing an installer. For a candidate, use a normal dispatch
-without that flag. Confirm the full checks and package manifest for the
-requested commit. Signed jobs always follow the full path.
+without producing an installer. Signing requires a full build. Confirm the
+full regression results and package manifest for the requested commit.
+Keep installed hardware checks separate.
+
+Hosted jobs reuse exact-input dependencies and separately validated
+compiler-output caches. Never reuse build trees, packages or signing state.
+Pass `--clean-bootstrap` after the product in `scripts/ci/dispatch.sh` to
+skip both cache restore and save for a fresh hosted bootstrap.
 
 A full application rebuild still permits reuse of verified, exact-input
 dependencies. Reserve `--clean-bootstrap` for an explicit dependency-bootstrap
@@ -39,11 +39,11 @@ prepared libraries and Qt. The other three products also retain the pinned
 Rust toolchain and downloaded Cargo inputs; macOS Host uses native Apple media
 frameworks, so has no separate FFmpeg/Qt dependency build to cache. The two Linux
 products may reuse compiler results, but tests, linking and packaging always
-run afresh. Signed Mac jobs compile their application and transport objects fresh. See
+run afresh. Signed Mac builds compile fresh application and transport objects. See
 `github-builds.md` for cache boundaries and cold/warm qualification status.
 
 For Native10 optimization experiments, first dispatch
-`bash scripts/ci/dispatch.sh linux-native10-tests false`. This small Rocky job
+`bash scripts/ci/dispatch.sh linux-native10-tests`. This small Rocky job
 runs normal/sanitized production-header and version-policy fixtures and exports
 hardware probes without preparing full Host dependencies or making an RPM.
 Use `linux-host` when the change is ready for complete candidate qualification.
@@ -431,7 +431,7 @@ Monitor foreground builds by the original job or process ID.
 
 Use the GitHub-hosted `linux-client` job for the Ubuntu Client. If a build
 is still needed for the selected commit, run
-`bash scripts/ci/dispatch.sh linux-client false` from its clean, pushed branch.
+`bash scripts/ci/dispatch.sh linux-client` from its clean, pushed branch.
 The ordinary job runs component/sanitizer/compositor/launcher gates, compiles
 one complete Client, and packages that exact `plank-client` binary.
 No production package is installed on a builder; the upgrade fixture uses
@@ -1400,17 +1400,38 @@ offline; both Client build gates exercise its modal, keyboard and scrolling UI.
 
 ### Local Mac signing
 
-For macOS PKG signing, keep the authenticated interactive SSH session open
-from `security unlock-keychain` through `build-macos-host-pkg.sh`; enter the
-keychain password only at its hidden prompt. On the dedicated Mac, unlocking
-in a short-lived SSH session and signing in another produced
-`errSecInternalComponent`, while signing within the still-open unlocked
-session succeeded. This is a signing-session failure, not a compiler failure.
-Do not change the signing identity, key access policy, TCC grants, or global
-keychain timeout to work around it. Preserve the failed output separately and
-use the canonical package script with a new output directory.
+Follow [Signed Mac installers](local-apple.md#signed-mac-installers).
+Use only a trusted checkout of a reviewed commit. After the owner opts in,
+the dispatcher uses a restricted SSH key to start a one-shot launchd job
+in the logged-in Mac build user's graphical session. The job signs and
+notarizes without prompts, sudo or a permanent service. Keep identities
+and configuration outside Git. Never pass passwords or private keys in
+arguments, environment variables, transfers or logs.
 
-Record exact root and recursive-submodule commits, bundle hashes, worktree and
-artifact paths, package size and SHA-256, toolchain versions, and every passed
-or failed gate in `HANDOFF.md`. Push dependency repositories before parent
-gitlinks and create release tags only after the final package gates pass.
+Before releasing a Host PKG, record the successful
+[full unsigned hosted Host run](github-builds.md#macos-267-host-build)
+for the exact source SHA and deployment target. Verify the isolated
+installer filesystem fixture, cross-user HTTPS handoff and its negative
+control. These three privileged tests run on the hosted worker. All other
+Host build and package checks, including the unprivileged installer
+fixtures, must pass locally.
+
+A previous build returned `errSecInternalComponent` when signing in a
+different session from the Keychain unlock. If this happens, check the
+build user's graphical session and private configuration before retrying
+in a new output directory. Keep the failed diagnostics private. Do not
+change the certificate, key access policy, TCC grants or global Keychain
+timeout to work around it.
+
+Require signature verification, accepted notarization, a validated stapled
+ticket and Gatekeeper approval. Match each PKG to its source commit, branch,
+version, architecture, minimum OS, size and final SHA-256. Verify
+`SHA256SUMS` in the [versioned catalog](#package-catalog-and-source-layout).
+For each standard desktop product, qualify the identical signed package on
+26.7 and 27 before reporting installed acceptance.
+
+Record exact root and recursive-submodule commits, bundle hashes, relative
+artifact paths, package size and SHA-256, toolchain versions and every passed
+or failed gate in `HANDOFF.md`. Keep machine-specific paths in private
+notes. Push dependency repositories before parent gitlinks and create release
+tags only after the final package gates pass.

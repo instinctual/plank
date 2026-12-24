@@ -14,11 +14,11 @@ an arm64 slice that can load on 26.7. The build runs Mach-O checks on the Mac.
 Qualify the same signed installer in live sessions on macOS 26.7 and 27.
 See the [Qt session plan](../plans/macos-qt-session.plan).
 
-For installable desktop candidates follow
-[Signed Mac candidates](github-builds.md#signed-mac-candidates).
-Use the [GitHub builds](github-builds.md) dependency cache unless a clean
-bootstrap was requested. The local recipe below requires separate authorization
-for a self-managed builder.
+Use the [dedicated Apple builder](local-apple.md#signed-mac-installers) for
+installable desktop candidates. Keep [unsigned checks](github-builds.md)
+on GitHub. The build inputs below describe the underlying recipe for a
+separately authorized setup. Use the dedicated builder's private path
+manifest for production builds.
 
 Install Xcode/SDK27 and accept its license before bootstrap. Required tools are
 Apple clang/make/git, Python3 with `venv`/pip, curl, tar, patch and CMake. The
@@ -28,9 +28,9 @@ The Host runbook covers the shared Rust bootstrap. Signing certificates are
 not needed for these dependency/application compilation steps; see
 [building a fork](from-source.md) for the separate distribution requirements.
 
-The dedicated Mac retains its canonical clone under `~/dev/plank` and private
-inputs under `~/Library/Caches/plank-build`. Export these machine-specific
-values explicitly; never infer a path from an old candidate directory:
+For a separate development checkout, set the following paths explicitly.
+Adapt these examples to that checkout. Never infer paths from an old
+candidate directory.
 
 ```bash
 export PLANK_CANONICAL_ROOT="$HOME/dev/plank"
@@ -82,9 +82,8 @@ Qt session presentation requires no private Qt API. See
 [the Qt session plan](../plans/macos-qt-session.plan) for its installed acceptance
 gates and remaining parity work.
 
-The current packaging path is qualified; each new candidate still requires its
-affected live acceptance gates. Do not use the old upstream setup-deps/prebuilts
-workflow.
+Each new candidate still requires its affected live acceptance gates.
+Do not use the old upstream setup-deps/prebuilts workflow.
 
 ## Build and package
 
@@ -95,43 +94,35 @@ bash "$PLANK_SOURCE_ROOT/scripts/build/build-macos-client.sh" \
   "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/client-build"
 ```
 
-For repeated local Wacom tests, `stage-macos-client-dev.sh` can use a stable
-code-signing identity from the local keychain. Set
-`PLANK_MACOS_DEV_SIGNING_IDENTITY` to its 40-character SHA-1 identifier before
+For separately authorized Wacom tests on the test Mac,
+`stage-macos-client-dev.sh` can use a stable development identity from the
+local keychain. Keep distribution credentials off that path. Set
+`PLANK_MACOS_DEV_SIGNING_IDENTITY` to the development identity's SHA-1 before
 staging. The default remains ad hoc signing. Every changed ad hoc build has a
 new `cdhash` requirement, so macOS may reject its prior Input Monitoring grant;
 the operator must approve any new grant through System Settings. A signed
 development app remains unnotarized and is not a distributable release. Do not
 put signing-key passwords in scripts or environment variables.
 
-For a self-contained signed PKG, in the signing SSH session:
+For a signed desktop Client run `scripts/build/local-apple.sh client --sign`
+from a trusted checkout of the reviewed commit. A one-shot launchd job
+runs unattended in the logged-in Mac build user's graphical session.
+It uses a fresh build directory, the private Developer ID identities
+and the Keychain notarization profile. No sudo or password is required.
+The installer must pass signature verification, notarization, stapling
+and Gatekeeper. Verify the source manifest and SHA-256 when collecting
+that exact PKG. The Client ships directly as a PKG.
 
-```bash
-export PLANK_MACOS_SIGNING_IDENTITY=DEVELOPER_ID_APPLICATION_SHA1
-export PLANK_MACOS_INSTALLER_IDENTITY=DEVELOPER_ID_INSTALLER_SHA1
-export PLANK_NOTARY_PROFILE=plank-notary
-bash "$PLANK_SOURCE_ROOT/scripts/package/build-macos-client-pkg.sh" \
-  "$PLANK_SOURCE_ROOT" "$PLANK_WORK_ROOT/client-package"
-```
-
-Output must be a new directory. An optional absolute `PLANK_MAC_CLIENT_BUILD`
-may point to a retained build; qmake/make still run, and staging/closure/signing
-are fresh. Unlock the signing keychain interactively in that SSH session, not
-by putting a password in arguments, environment, scripts or notes. Preserve
-the session through signing. The PKG must pass signature verification,
-notarization, stapling and Gatekeeper; collect that exact file in the artifact
-catalog and compare SHA256 on both ends. No DMG wrapper or second notarization
-pass is generated.
 No installer service/autostart is created. The installed uninstall script can
 remove the app and receipt while retaining settings; see the documented purge
 option for explicit configuration removal. The PKG creates root-owned
 `/etc/plank/client.conf` if absent and adds missing connectivity keys/comments
 without replacing existing values. It ships the latest reference template in
 app Resources. Host installation/permissions are separate and unchanged. See
-[macOS configuration](../../user/macos-configuration.md). Before packaging, run
-`scripts/test/build-macos-configuration.sh SOURCE NEW_OUTPUT`; this compiles and
-tests the actual configuration installer against temporary fixtures, not the
-installed machine. Signing CI already provisions both Developer ID identities.
+[macOS configuration](../../user/macos-configuration.md). Before packaging,
+the full build runs `scripts/test/build-macos-configuration.sh SOURCE NEW_OUTPUT`
+to exercise the actual configuration installer against temporary fixtures.
+The build does not install the Client.
 
 The build runs the shared Qt control/input fixtures, production Metal rendering
 with constructed CVPixelBuffer and software planes, and native Cocoa window
@@ -246,7 +237,7 @@ and macOS 27 as described in the Qt session plan.
   fail after network access is authorized.
 
 For a hardware check against the cached Client FFmpeg, dispatch
-`bash scripts/ci/dispatch.sh macos-client-videotoolbox-probe false` after the
+`bash scripts/ci/dispatch.sh macos-client-videotoolbox-probe` after the
 branch's Mac Client has prepared its dependencies. Extract the probe artifact
 on the authorized Apple Silicon test Mac, verify `SHA256SUMS`, and run
 `DYLD_LIBRARY_PATH="$PWD" ./plank-vt-decode hardware /absolute/path/to/fixture.hevc`.

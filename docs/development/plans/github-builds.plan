@@ -1,14 +1,14 @@
 # GitHub-hosted builds
 
-Status: all four clean hosted builds and both signed/notarized Mac packaging
-paths are qualified. Release 1.0.105 was rebuilt on hosted runners at one exact
-mainline commit and published. See HANDOFF.md for run IDs and provenance.
-Dependency caching remains optional, unimplemented future work; existing local
-builders have not been retired and hardware acceptance remains separate.
+This historical plan records the hosted build rollout for release 1.0.105.
+See [hosted checks](../build/github-builds.md) for current CI and
+[signed Mac installers](../build/local-apple.md#signed-mac-installers)
+for the dedicated Mac workflow.
 
-Signing policy: explicit dispatch on allowed branches, without a separate
-reviewer approval, as requested by the operator. Environment secret isolation,
-branch restrictions, disposable keychains and cleanup remain required.
+All four clean hosted builds and both signed Mac packages passed at one
+mainline commit for 1.0.105. At that time, authorized branches used a
+protected signing job with isolated secrets and disposable keychains.
+Hardware acceptance remained separate.
 
 ## Scope
 

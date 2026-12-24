@@ -1,4 +1,6 @@
-# Apple development builds
+# Local Apple builds
+
+## Development builds
 
 From a clean, trusted PLANK checkout on the Linux Builder, commit the edit
 locally and choose one product. No push or GitHub job is needed.
@@ -24,12 +26,79 @@ sends missing commits as a SHA-256-verified Git bundle. Each product runs
 from a clean detached worktree under `$PLANK_DEP_ROOT/work/local-<product>`
 on the Mac. The worker reports the source commit and elapsed time. Products
 have separate locks. After an interrupted build, confirm its processes have
-stopped before removing the product's empty `active` directory.
+stopped before removing the product's empty `$PLANK_DEP_ROOT/work/<product>.active` directory.
 
-The Apple development environment is for reviewed source only. Never use
-this command for an untrusted PR. Continue using [hosted builds](github-builds.md)
-for public CI and signed Mac candidates, and the
-[native Apple workflow](apple-native-builds.md) for TestFlight.
+An edit to an existing Client source file can reuse the previous successful
+development project's C++ objects and Cargo target. The dispatcher checks
+the tools, installed libraries, build flags and source changes, reruns
+recursive qmake and runs the development tests. A failed build, dependency
+or project change, or an added or removed source triggers a clean rebuild.
+The development project is never used for a signed installer.
+
+## Signed Mac installers
+
+Use a clean, reviewed checkout. Run one command from the Linux Builder.
+
+```bash
+scripts/build/local-apple.sh host --sign
+scripts/build/local-apple.sh client --sign
+scripts/build/local-apple.sh both --sign
+```
+
+Use the first two commands for a single installer. The last builds the
+Host and Qt Client together. Both support macOS 26.7 and newer. For an
+explicit Host comparison on a feature branch, append `27.0` to the Host
+command. The standalone `fullscreen-probe --sign` diagnostic targets 27.0
+and goes under `diagnostics/`, separate from desktop packages.
+
+Feature branches use a lowercase hyphenated name and produce qualified
+candidate versions. Release packages require the current pushed `main`.
+The dispatcher records the revision, product, branch and deployment target
+before starting a one-shot job in the Mac build user's graphical session.
+The job uses a fresh Git worktree and private Keychain. It requires no
+Terminal, SSH agent forwarding or administrator rights. The Client test
+briefly shows a color ramp in a real Metal window.
+
+The dedicated Mac is a trusted signing endpoint. Anyone who controls the
+builder account, its SSH key or the source it runs can affect signing.
+Keep unreviewed code and all public pull requests on
+[hosted workers](github-builds.md). A local opt-in prevents accidental
+dispatch. The SSH account itself must already be trusted.
+
+Only accepted, stapled and Gatekeeper-approved installers enter the Mac
+catalog. The Linux Builder checks the complete result against the request,
+including product, source commit, target, architecture, version, file size
+and SHA-256 after stapling. Find the verified installers in
+`artifacts/packages/candidates/<version>-<branch>/macos/` or
+`artifacts/packages/releases/<version>/macos/`. A comparison build with
+different bytes goes under `artifacts/packages/runs/<job>/`. Verify
+`sha256sum -c SHA256SUMS` from the corresponding version directory.
+
+For Host releases, record the matching full unsigned hosted Host check
+for the [three privileged fixtures](release-build-runbook.md#local-mac-signing).
+All other Host package checks run locally. Package validation covers
+uninstalled files. Keep installed acceptance on both supported macOS
+versions, publication and [TestFlight](apple-native-builds.md) separate.
+
+### Resume a transfer
+
+Use the job ID printed when dispatching. Supply the original product and
+any explicit comparison target. The saved request under
+`artifacts/qualification/local-apple/` identifies the original commit,
+even if the checkout has moved. This command never submits a new build.
+
+```bash
+scripts/build/local-apple.sh both --collect "$job"
+```
+
+The collector stops waiting after 90 minutes. Check the Mac's private
+`$PLANK_DEP_ROOT/work/<job>/state`, product logs and Apple submission
+status before retrying. Keep these files on the Mac. If a worker has
+stalled, use `launchctl print "gui/$(id -u)/la.instinctual.plank.$job"`
+on the Mac to confirm the job. For a confirmed stuck job, use
+`launchctl bootout` with that exact service label. Check for surviving
+processes before clearing a lock. Never unlock the login Keychain over SSH
+or pass passwords through a build command.
 
 ## Provisioning a replacement Mac
 
@@ -69,6 +138,32 @@ export PATH="$PLANK_DEP_ROOT/tools/python/bin:$CARGO_HOME/bin:/usr/bin:/bin:/usr
    pinned inputs when recipes or tools change.
 5. Run each product once. Preserve the separate per-target download and
    dependency caches. Native builds verify the SDK, recipes and installed
-   files before reusing libraries. Full Host installer and cross-user
-   handoff tests remain on protected workers. Do not add unattended sudo
-   to the development account.
+   files before reusing libraries. Keep administrator rights out of the
+   automated build path.
+
+## Enable desktop signing once
+
+In the dedicated build user's login Keychain, install the Developer ID
+Application and Installer identities with their private keys. Provision
+the [Host camera profile](macos-build-runbook.md) for the same Application
+certificate. Use `xcrun notarytool store-credentials` interactively and
+verify the saved profile from the Mac login session. Keep the private
+configuration folder at mode 0700 and its files at 0600.
+
+Create `~/.config/plank-builder/signing.env` outside Git. Export only
+the following references there.
+
+- `PLANK_MACOS_SIGNING_IDENTITY` and `PLANK_MACOS_INSTALLER_IDENTITY`
+  hold the two certificate SHA-1 identifiers.
+- `PLANK_MACOS_TEAM_ID` identifies the issuing team.
+- `PLANK_MACOS_APP_PROVISION_PROFILE` is the absolute path to the
+  Host Developer ID profile.
+- `PLANK_NOTARY_PROFILE` is the saved profile name. `PLANK_NOTARY_KEYCHAIN`
+  points to its Keychain file.
+
+After verifying tool access in the build user's login session, opt in by
+creating `~/.config/plank-builder/allow-local-signing` containing the word
+`enabled` at mode 0600. Removing that file disables new signing requests.
+The Mac must have the build user logged in with the required Keychain
+accessible. If access changes, correct it on the Mac. Do not store a login
+password, change the global Keychain timeout or grant broad tool access.

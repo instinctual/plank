@@ -14,7 +14,7 @@ relabel existing candidate packages or publish a release.
 
 ## Two explicit paths
 
-`bash scripts/ci/dispatch.sh linux-native10-tests false` compiles the actual
+`bash scripts/ci/dispatch.sh linux-native10-tests` compiles the actual
 Native10 headers and hardware-only probes on a disposable Rocky 9.7 worker.
 Only GCC 14, sanitizer libraries, XCB declarations and the exact pinned CUDA
 declaration headers are needed. The job does not prepare FFmpeg, Boost, Rust,
@@ -23,7 +23,7 @@ real Host version-policy fixture, then exports probes with exact source/hash
 provenance. GPU probes still run only on authorized hardware; compilation is
 not hardware or installed-session acceptance.
 
-`bash scripts/ci/dispatch.sh linux-host false` remains the full candidate path.
+`bash scripts/ci/dispatch.sh linux-host` runs the full hosted checks.
 It performs the complete integration, input, audio, transport and RPM checks.
 None of those checks is skipped or weakened by a successful component run.
 For an explicitly component-only experiment, a `[skip ci]` commit can suppress

@@ -81,10 +81,12 @@ reboot is part of the backport.
 
 ## Unified package build and validation
 
-Use the ordinary mainline Host dispatch:
+For a mainline Host installer, follow the
+[signed Mac installer procedure](../build/local-apple.md#signed-mac-installers)
+from the clean, pushed `main` revision.
 
 ```sh
-bash scripts/ci/dispatch.sh macos-host true
+scripts/build/local-apple.sh host --sign
 ```
 
 The default 26.7 floor reaches the fresh Rust transport, Host, all component
@@ -93,10 +95,11 @@ Every arm64 Mach-O and bundle must require no newer runtime; the independent
 finished-package checks remain mandatory. SDK27 and the macOS27 hosted runner
 remain unchanged. Mainline uses the normal unsuffixed package version.
 
-For a focused regression comparison, a candidate branch may explicitly select
-`--macos-host-min-os=27.0`. Only that comparison retains a `-macos27.0` version suffix
-and original manifest; only the 26.7 package is the standard release product.
-The Client 15.0 target and Linux build/qualification contracts are unchanged.
+For a focused regression comparison on a reviewed candidate branch, use
+`scripts/build/local-apple.sh host --sign 27.0`. The unsigned hosted equivalent
+is `bash scripts/ci/dispatch.sh macos-host --macos-host-min-os=27.0`.
+Only the Host comparison gets the `-macos27.0` suffix. Both desktop products
+ship with a 26.7 minimum. Linux build and qualification rules are unchanged.
 
 The context/dispatch fixtures cover mainline/default selection, explicit
 comparison restrictions, exact pushed source, malformed values and propagation

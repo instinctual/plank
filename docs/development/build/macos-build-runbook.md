@@ -1,11 +1,14 @@
 # macOS development build notes
 
-Status: packaged macOS Host; installed qualification remains version-specific.
-For installable Host candidates follow [Signed Mac candidates](github-builds.md#signed-mac-candidates).
-The local sequences below apply only when use of the dedicated development Mac
-is authorized. Linux builder roles are unchanged.
-Hosted builds require Apple Silicon, macOS 27, SDK27 and deployment target26.7.
-Probe signing/installation remains documented in `probes/macos/README.md`.
+For a signed desktop Host use the
+[dedicated Apple builder](local-apple.md#signed-mac-installers).
+Keep [unsigned regression checks](github-builds.md#macos-267-host-build)
+on GitHub. Both paths require Apple Silicon, macOS 27 and SDK 27 or newer.
+Installed qualification remains specific to each package. The live tests
+and probes below require separate authorization on a test Mac.
+Only the standalone development probes use the historical test account
+procedures below. Keep the distribution Keychain out of these tests.
+See [Mac probes](../../../probes/macos/README.md).
 
 The standard Host package supports macOS26.7 and newer, with
 `PLANK_MACOS_HOST_MIN_OS=26.7` selected by default.
@@ -19,18 +22,28 @@ that selected target. A 27.0 candidate comparison remains available; see the
 uncompleted installed-session gates. Do not reuse a transport built for 27.0
 in a 26.7 package or retarget a previously signed package.
 
-Before updating Mac sources, inspect the canonical clone's `origin`: the
-dedicated builder was seeded from a retained bootstrap Git bundle, not a live
-GitHub remote. `fetch origin` in that clone does not retrieve newly published
-commits. Transfer and SHA-256-verify a current Git bundle, fetch its explicit
-ref with `--recurse-submodules=no`, then create the clean detached worktree at
-the verified commit. Do not infer that a successful fetch means main is current.
+The builder's canonical clone may still point at its bootstrap Git bundle.
+Use the local Apple dispatcher to transfer missing commits and verify the
+bundle SHA-256. A successful `git fetch origin` alone does not prove the
+requested commit is present.
 
 ## Click-through installer
 
-Use `scripts/package/build-macos-host-pkg.sh CLEAN_SOURCE NEW_OUTPUT TRANSPORT_ARCHIVE`
-through the GitHub-hosted signed build workflow. Read
-`docs/development/plans/macos-installer.plan` for uncompleted live gates.
+From a trusted checkout of the reviewed commit, run
+`scripts/build/local-apple.sh host --sign`. A one-shot launchd job runs
+unattended in the logged-in build user's graphical session. The builder
+uses a clean detached checkout and runs all unprivileged tests and
+package checks without sudo. The package script
+`scripts/package/build-macos-host-pkg.sh` requires the transport archive
+from that build.
+
+Before release, verify that the [full unsigned hosted Host job](github-builds.md#macos-267-host-build)
+passed on the same commit and deployment target. This covers the privileged
+installer filesystem fixture, cross-user HTTPS handoff and its negative
+control. The dedicated Mac still runs the unprivileged installer script
+tests and all other Host checks. See the
+[installer plan](../plans/macos-installer.plan) for remaining live gates.
+
 The destination Mac needs neither Python nor developer tools. The package owns
 the app payload at `/Applications/PLANK Host.app` and three system launchd
 entries. Bash pre/post-install scripts create administrator configuration,
@@ -58,26 +71,31 @@ development installer consistent. Package tests check the association against
 the app Info.plist; no certificate rename, TCC reset or global BTM reset is
 needed. Verify the displayed grouping after an actual package upgrade.
 
-Export `PLANK_BUILD_BRANCH`, `PLANK_MACOS_SIGNING_IDENTITY` (Developer ID
-Application SHA-1), `PLANK_MACOS_INSTALLER_IDENTITY` (Developer ID Installer
-SHA-1), `PLANK_MACOS_TEAM_ID`, and `PLANK_NOTARY_PROFILE` (Keychain profile name).
-For local interactive signing, never supply a password in a command argument,
-environment or repository file. Protected disposable GitHub signing uses the
-narrow per-step secret/Apple-tool boundary documented in `github-builds.md`;
-do not run that helper on an operator's Mac or shared runner.
-The Mac App Store installer certificate is not the Developer ID Installer.
-Use `notarytool store-credentials` interactively once; it requires an Apple
-app-specific password generated through the Apple Account website, not the
-ordinary Apple Account login password. Its purpose is builder authentication
-to notarization, not end-user authentication or App Store publication.
+Use the private Mac Keychain for the Developer ID Application and Developer ID
+Installer identities and the notarization profile. Keep credentials out of
+arguments, environment variables, logs, the checkout and GitHub Actions.
+Never use an Apple Development or Mac App Store certificate for distribution.
+The owner configures the private notarization profile once during setup.
+An unattended build must never prompt for passwords or key access.
 
-Keep keychain unlock, signing and notarization in the same SSH TTY session.
-The PKG runner calls the full Host build with `PLANK_MACOS_DISTRIBUTION=1`:
-Developer ID, hardened runtime and secure timestamp, without Python development
-scripts in the application. The shared lifecycle functions and uninstall entry
-point are assembled into `Contents/Resources/uninstall.sh` before application
-signing, so the script is covered by the app resource seal. Test the shell hooks;
-build, sign, notarize, staple and assess the single receipt-backed Host package.
+The Host camera needs a Developer ID provisioning profile for
+`la.instinctual.PLANK.Host`. An Account Holder or Admin must
+[enable System Extension](https://developer.apple.com/help/account/identifiers/enable-app-capabilities/)
+for that explicit App ID. Create the profile with the same Developer ID
+Application certificate used for signing and keep the input file outside
+the checkout. The package build checks the app, team, certificate, expiry
+and `com.apple.developer.system-extension.install = true` before embedding
+it. A probe profile cannot authorize the Host. The signed Host and extension
+share a [Team-ID-prefixed app group](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.application-groups).
+Camera activation still requires approval on the installed Mac.
+
+The PKG runner calls the full Host build with `PLANK_MACOS_DISTRIBUTION=1`.
+The build uses Developer ID, hardened runtime and a secure timestamp.
+It excludes Python development scripts from the application. The build
+combines the shared lifecycle functions and uninstall entry point in
+`Contents/Resources/uninstall.sh` before signing, so the resource seal
+covers the script. Require the shell hook tests, signing, notarization,
+stapling and Gatekeeper assessment for the single receipt-backed package.
 Do not generate a separate uninstall PKG. `macos_pkg_gate=pass` does not prove install,
 permission continuity, reboot or streaming acceptance. No `installer -pkg`
 invocation is part of the build. Do not publish a rejected/pending artifact.
@@ -151,13 +169,14 @@ Omitting `-target /` returns failure even when the package is valid.
 ## Native Host executable and application
 
 The non-posting pen construction fixture needs a WindowServer connection.
-If the SSH build account differs from `/dev/console`'s owner,
-`CGEventSourceCreate` may return NULL (`pen failure line28: source`), including
-for an unchanged previously passing binary. Authenticate `sudo -v` in the build
-TTY before starting; the runner uses `sudo -n launchctl asuser CONSOLE_UID`
-only for this fixture. Compilation and signing remain unprivileged. It posts
-no input and changes no TCC settings or services. Do not skip the test, change
-the console login, or rebuild dependencies to work around the session boundary.
+Local signing runs in the build user's active graphical session.
+If the build account differs from the owner of `/dev/console`,
+`CGEventSourceCreate` can return NULL (`pen failure line28: source`)
+even with a previously passing binary.
+The hosted runner can use `launchctl asuser` for this isolated test.
+It posts no input and changes no TCC settings or services. Do not skip the
+test, change the console login or rebuild dependencies to work around a
+session mismatch.
 
 ### Opt-in capture frame timing
 
@@ -292,12 +311,12 @@ on the dedicated Mac. Set `PLANK_MACOS_HOST_VERSION` explicitly, for example
 `1.0.64-macos-hevc444`. Use the base packaging version on main and append the
 actual feature branch otherwise; do not keep the historical `macos-host`
 qualifier on unrelated branches or main. Both build and development install
-accept that shared semantic-version/branch shape. The full native Host links with SDK/target 27 and
-warnings-as-errors; no probe main or synthetic verifier is linked. The default
-uninstalled executable is ad-hoc signed for assembly checks. Supplying the
-existing `PLANK_MACOS_SIGNING_IDENTITY` also builds Apple-signed `PLANK Host.app`
-with its own `la.instinctual.PLANK.Host` identity. Unlock the signing keychain
-in the same SSH TTY. No Rust rebuild, Linux package or persistent service install.
+accept that shared semantic-version/branch shape. The native Host uses SDK 27
+or newer, the shared 26.7 deployment target and warnings as errors. It links
+neither a probe main nor a synthetic verifier. An ad hoc signature suffices
+for uninstalled assembly checks. For a distributable `PLANK Host.app` with
+the `la.instinctual.PLANK.Host` identity, use the
+[full signing procedure](local-apple.md#signed-mac-installers).
 
 The signed Host bundle uses `branding/assets/plank-logo.png`, the same approved
 artwork as the Client. `scripts/package/macos-app-icon.m` creates a transparent,

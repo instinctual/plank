@@ -32,16 +32,18 @@ Quit with Command-Q or **Quit**. The process owns only its own windows; quitting
 removes them. Delete the app/DMG to remove the probe; logs can be deleted
 separately. Do not change PLANK Host or Client for this test.
 
-## Hosted build
+## Build the signed diagnostic
 
-From clean/pushed `macos-fullscreen` source:
+From a clean, reviewed checkout, use the
+[dedicated Mac](../../docs/development/build/local-apple.md#signed-mac-installers).
 
 ```bash
-bash scripts/ci/dispatch.sh macos-fullscreen-probe true
+scripts/build/local-apple.sh fullscreen-probe --sign
 ```
 
-This uses the existing protected disposable-runner signing flow. It compiles
-only this AppKit file with SDK27, signs/notarizes/staples the DMG, and uploads
-`diagnostics/<version>-<branch>/macos/` with source provenance and checksum.
-No Qt, SDL, FFmpeg, Rust or product submodules are needed. Public push/PR jobs
-do not build or sign this probe. GUI behavior still needs a real notched Mac.
+The job runs unattended in the Mac build user's graphical session. It
+compiles only this AppKit source with SDK 27 or newer, signs the app and
+DMG, then requires notarization, stapling and Gatekeeper assessment.
+Verify the DMG against its source manifest and SHA-256. Keep it separate
+from the Host and Client installer catalog. Public CI does not build or
+sign this probe. GUI behavior still needs a real notched Mac.

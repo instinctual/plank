@@ -38,7 +38,8 @@ protocol from the same PLANK revision. Their [manifest](../../apps/apple-client/
 pins Opus and the platform targets. They decode video with VideoToolbox.
 The [native build workflow](build/apple-native-builds.md) covers those inputs.
 Original release and contributor commits remain available in the archived Client repo.
-The macOS signing and internal TestFlight environments both use `main`.
+[Mac release installers](build/local-apple.md#signed-mac-installers) use the
+pushed `main` commit on the dedicated Mac. TestFlight stays on hosted `main`.
 Three imported commit messages use public examples in place of deployment details.
 The linked original commits identify the source even where those message edits
 or Linux-only history filtering produced different Git hashes.
