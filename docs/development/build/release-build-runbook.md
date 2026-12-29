@@ -11,6 +11,41 @@ pull requests without building unless a build is requested. Keep all
 outside code off internal builders. Use isolated hosted workers for any
 requested external checks.
 
+## Builder and test responsibilities
+
+Before provisioning, follow the [Linux bootstrap](builder-vm-bootstrap.md)
+or [Mac setup](local-apple.md#provisioning-a-replacement-mac) guide.
+Use the builder's current `PLANK_*` manifest. Recreate tools and dependency
+trees from pinned inputs on a replacement builder. Resolve prerequisites
+on the builder. A standalone probe cannot substitute for a packaged Client.
+
+Use clean Git checkouts for packages. Reserve generated project reuse for
+local development. Apply every [required patch](dependency-patch-inventory.md)
+or prove it is already applied. Fail on mismatch and independently verify
+the prepared sources during package preflight. For detached worktrees set
+`PLANK_BUILD_BRANCH` explicitly. Desktop candidates display the branch.
+Relay DEBs retain numeric versions and record the branch in the catalog.
+
+Check package contents, dependencies, versions, hashes and runtime paths
+before transfer. Check that Clients ship no service or autostart entry.
+On authorized hardware, match the installed version and binary hash to
+the package before functional testing. Use the hardware test Host for
+NVIDIA, display and input checks, the Development NUC for Client sessions
+and the assigned development Mac for Mac sessions. Build unsigned Mac
+probes on hosted SDK 27 workers and the signed fullscreen diagnostic on
+the dedicated Apple builder. Run probes only within the operator's approval.
+
+For timed builds record total and per-product durations, failed attempts,
+commit IDs, dependency reuse and compiler cache hits and misses. Separate
+hosted queue time from execution. Identify mixed-revision results. Watch
+the actual job or process ID. A `pgrep -f` loop can match itself. Keep raw
+logs private.
+
+On the Linux Client builder, remove obsolete transfer bundles and loose
+diagnostics only after collecting the accepted candidate and pushing all
+commits. Retain managed development trees, toolchains, the canonical clone
+and verified caches.
+
 ## Local checks
 
 Start from a clean, reviewed checkout on the Linux Builder. Choose a mode
@@ -922,6 +957,7 @@ systemd 252 opens `StandardOutput=append:` before creating managed directories.
 The Host RPM must install and own `/var/log/plank` as `root:root` mode `0700`;
 `host_rpm_log_directory_gate=pass` verifies the finished RPM metadata. Do not
 rely on an existing test machine's log directory to qualify a fresh install.
+When changing this path, test installation with the directory initially absent.
 An `ExecStartPre=mkdir` in the same unit cannot repair this ordering, because
 its standard output is set up first too.
 
@@ -1324,6 +1360,8 @@ On hardware-test-host, run the two excluded tests from the exact same candidate 
 )
 ```
 
+### Linux Host hardware qualification
+
 The Host-only worker initializes the external dependencies used to build the RPM.
 Run its focused binary tests there. Run mixed-tree and hardware tests on `hardware-test-host` from a complete,
 clean checkout at the exact root commit used by `linux-host-builder`.
@@ -1350,6 +1388,11 @@ ctest --test-dir "$qualification_build" --output-on-failure
     ./scripts/test/run-host-qualification.sh "$qualification_report"
 )
 ```
+
+The report covers NvFBC X11-to-CUDA capture without Xorg changes, KMS
+inventory and a real 2160p60 HEVC Rext 10-bit 4:4:4 NVENC encode. Label
+NvFBC `8-bit-source/up-converted`. Qualify native 10-bit capture separately.
+Record any unavailable checks.
 
 The qualification probes require the retained NVIDIA Capture SDK 9 header at
 that exact path. Do not point them at
@@ -1502,6 +1545,12 @@ installer filesystem fixture, cross-user HTTPS handoff and its negative
 control. These three privileged tests run on the hosted worker. All other
 Host build and package checks, including the unprivileged installer
 fixtures, must pass locally.
+
+In the [Mac disconnect fixture](../../../tests/auth/macos-display-lease.py),
+the receiver can exit before display restoration finishes. Wait up to three
+seconds for the provider's `macos_display_released` event before comparing
+authenticated snapshots. Check both restored dimensions and retain the
+repeated read.
 
 A previous build returned `errSecInternalComponent` when signing in a
 different session from the Keychain unlock. If this happens, check the
