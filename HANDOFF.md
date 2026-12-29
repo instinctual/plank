@@ -35,13 +35,38 @@ comment about a single reply.
 ### Candidate catalog
 
 Both build modes use `artifacts/packages/candidates/<version>-<branch>/`.
-Check `validation.level` for each installer in `manifest.json`. The four
-earlier quick DEBs now use this layout. The catalog retains all seven
-original candidate payloads with verified SHA-256 and source revisions.
-The 1.9.1 Ubuntu Client is `quick` and the Mac Client is `full`.
+Check `validation.level` for each installer in `manifest.json`. The 1.9.2
+Ubuntu Client is `quick` and the Mac Client is `full`.
 See the [quick build procedure](docs/development/build/release-build-runbook.md#quick-ubuntu-test-candidate).
 
 ### Connectivity candidates, December 28
+
+Both 1.9.2 desktop Clients use Qt 6.10.2 and commit
+`7580accbd56df355beab09dec70e715d8fdd60dc` on `desktop-ins-ui`. The 12 external
+revisions match the [shared catalog](#shared-build-catalog). Verified the
+package manifests, check levels and SHA-256 digests.
+
+- Ubuntu 26.04 quick DEB, 178 seconds, 14,447,796 bytes.
+  `artifacts/packages/candidates/1.9.2-desktop-ins-ui/linux/plank-client_1.9.2-desktop-ins-ui_amd64.deb`
+  SHA-256 `a39b66118c7208aa894be957be412d7d0b6eac582655ae01e3ecf6b5c96c929a`.
+- macOS 26.7+ arm64 PKG, 416 seconds, 71,191,767 bytes.
+  `artifacts/packages/candidates/1.9.2-desktop-ins-ui/macos/plank-client_1.9.2-desktop-ins-ui_arm64.pkg`
+  SHA-256 `5a464dd4d0628994bb1f0fd5e7897161e7f17a324b4cfff976b30dac73152c55`.
+
+Both platforms passed 64 connectivity tests. An isolated test of the
+unpacked Ubuntu Clients gave four of five targets a working path. Version
+1.9.1 reported success and 1.9.2 reported partial coverage. The Qt launcher
+fixture showed 4/5, identified the missed reply and returned to OK on
+recovery. The Internet indicator remained independent. Ubuntu recorded
+258 compiler cache hits, 20 misses and zero errors. The Mac build used
+Xcode 27.3 and SDK 27.3. After the local watcher exited with 143, the
+same Mac job completed through `--collect` without a rebuild. Signing,
+notarization, stapling and Gatekeeper passed. Full Ubuntu verification and
+installed sessions on Ubuntu and macOS 26.7 and 27 remain open. No rollout
+or release.
+
+<details>
+<summary>Earlier 1.9.1 connectivity candidates</summary>
 
 Built both Qt 6.10.2 desktop Clients locally from
 `5509533403fa6a67bee80d459f358f23e9272d2d` on `desktop-ins-ui`. The 12 external revisions
@@ -67,6 +92,8 @@ The quick DEB is for testing only. Extended session, sanitizer and scaling
 checks still require the full Ubuntu build. Verify installed sessions,
 including macOS 26.7 and 27, before release. No deployment or release was
 performed.
+
+</details>
 
 ## 1.9.0 desktop Client interface
 
@@ -345,8 +372,8 @@ See the [desktop connectivity candidates](#192-desktop-connectivity-indicators) 
 
 | Channel | Last verified state |
 | --- | --- |
-| Linux desktop | [1.9.1 Client candidate](#connectivity-candidates-december-28) · [1.8.5 Host](#current-desktop-packages), installed tests pending |
-| Mac desktop | [1.9.1 Client candidate](#connectivity-candidates-december-28) · [1.8.5 Host](#current-desktop-packages), signed and notarized, installed tests pending |
+| Linux desktop | [1.9.2 quick Client candidate](#connectivity-candidates-december-28) · [1.8.5 Host](#current-desktop-packages), installed tests pending |
+| Mac desktop | [1.9.2 Client candidate](#connectivity-candidates-december-28) · [1.8.5 Host](#current-desktop-packages), signed and notarized, installed tests pending |
 | Published release | [1.8.5](https://github.com/instinctual/plank/releases/tag/v1.8.5) · [six installers and three records verified](#current-desktop-packages) |
 | Desktop checks | [Ubuntu playback on 1.8.2](#182-performance-statistics) · 1.8.5 playback pending |
 | Native Apple | [1.8.5 archives](#current-desktop-packages) · Vision and pilots 148.1, Setup 103.1, no TestFlight upload |
