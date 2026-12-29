@@ -1,5 +1,6 @@
 #include "systemproperties.h"
 #include "bookmarkdisplaypreview.h"
+#include "clientidentity.h"
 #include "utils.h"
 #include "clientdisplays.h"
 
@@ -10,10 +11,6 @@
 #include <QSysInfo>
 #include <QThread>
 
-#ifndef PLANK_VERSION_STR
-#define PLANK_VERSION_STR "development"
-#endif
-
 #ifdef Q_OS_WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <Windows.h>
@@ -21,7 +18,7 @@
 
 SystemProperties::SystemProperties()
 {
-    plankVersionString = QString::fromLatin1(PLANK_VERSION_STR);
+    plankVersionString = QString::fromLatin1(PlankClientIdentity::version);
     hasDesktopEnvironment = WMUtils::isRunningDesktopEnvironment();
     isRunningWayland = WMUtils::isRunningWayland();
     isRunningXWayland = isRunningWayland && QGuiApplication::platformName() == "xcb";

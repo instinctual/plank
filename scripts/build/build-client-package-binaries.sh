@@ -44,6 +44,7 @@ pkg-config --exists egl libva libdrm libusb-1.0 || {
   exit 1
 }
 python3 "$repo_dir/scripts/test/check-client-no-sdl.py" "$source_dir"
+python3 "$source_dir/tests/clientversion/test_clientversion.py"
 echo "client_egl_build_input_gate=pass"
 
 identity_gbr_patch="$source_dir/app/deploy/linux/ffmpeg-patches/0001-hevc-enable-hwaccel-for-identity-gbr.patch"
@@ -1649,7 +1650,7 @@ fi
 mkdir -p "$build_dir"
 (
   cd "$build_dir"
-  qmake6 "$source_dir" CONFIG+=release CONFIG+=plank-transport "${frame_flow_qmake[@]}" \
+  qmake6 -r "$source_dir" CONFIG+=release CONFIG+=plank-transport "${frame_flow_qmake[@]}" \
     "PLANK_TRANSPORT_DIR=${plank_transport_dir}" \
     "PLANK_VERSION=${package_version}" \
     "QMAKE_CFLAGS+=$PLANK_C_FILE_FLAGS" \
@@ -1663,7 +1664,12 @@ client_binary="${build_dir}/app/${client_package}"
   exit 1
 }
 if [[ $development == true ]]; then
-  QT_QPA_PLATFORM=offscreen timeout 20 "$client_binary" --version
+  version_output=$(QT_QPA_PLATFORM=offscreen timeout 20 "$client_binary" --version)
+  printf '%s\n' "$version_output"
+  [[ $version_output == "$client_app_name $package_version" ]] || {
+    echo "Client development binary reports the wrong version" >&2
+    exit 1
+  }
   plank_client_require_session_runtime "$source_dir" --binary "$client_binary"
   exit 0
 fi

@@ -154,6 +154,12 @@ private slots:
         QCOMPARE(choice->property("currentText").toString(), QStringLiteral("Borderless"));
     }
 
+    void standaloneBuildShowsDevelopmentVersion()
+    {
+        SystemProperties properties;
+        QCOMPARE(properties.property("plankVersionString").toString(), QStringLiteral("development"));
+    }
+
     void decoderQualificationIsDeferred()
     {
         SystemProperties properties;

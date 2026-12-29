@@ -2,6 +2,7 @@
 
 // Frontend selection must not change bookmarks, trust, policy or log identity.
 namespace PlankClientIdentity {
+extern const char version[];
 inline constexpr char applicationName[] = "PLANK";
 inline constexpr char displayName[] = "PLANK Client";
 inline constexpr char desktopId[] = "la.instinctual.Plank.Client";

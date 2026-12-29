@@ -1,3 +1,9 @@
+## 1.8.6 — Desktop Client builds
+
+### Client
+
+- Ubuntu and Mac builds now check that the displayed version matches the package. Small version changes require less recompilation.
+
 ## 1.8.5 — Linux Host configuration
 
 ### Host

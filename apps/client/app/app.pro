@@ -314,8 +314,4 @@ macx {
     QMAKE_BUNDLE_DATA += APP_BUNDLE_RESOURCES
 }
 
-isEmpty(PLANK_VERSION) {
-    PLANK_VERSION = development
-}
-VERSION = "$$section(PLANK_VERSION, -, 0, 0)"
-DEFINES += PLANK_VERSION_STR=\\\"$$PLANK_VERSION\\\"
+include(clientversion.pri)

@@ -34,6 +34,7 @@ version=$PLANK_PACKAGE_VERSION
 client="$source_root/apps/client"
 python3 "$source_root/scripts/test/check-client-no-sdl.py" "$client"
 test "$(qmake -query QT_VERSION)" = 6.10.2
+python3 "$client/tests/clientversion/test_clientversion.py"
 # Unsigned CI only. Keep Qt's linker, SDK and deployment flags unchanged.
 plank_client_qmake() {
     if [[ -n ${PLANK_QMAKE_COMPILER_CACHE:-} ]]; then

@@ -346,7 +346,7 @@ int main(int argc, char *argv[])
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
 #endif
     // Set the app version for the QCommandLineParser's showVersion() command
-    QCoreApplication::setApplicationVersion(PLANK_VERSION_STR);
+    QCoreApplication::setApplicationVersion(PlankClientIdentity::version);
 
     // Set these here to allow us to use the default QSettings constructor and
     // establish the PLANK settings/cache namespace before paths are
