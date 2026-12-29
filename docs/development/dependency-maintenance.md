@@ -105,7 +105,7 @@ requires a qualified driver at version 610 or newer and a matching Host API targ
 
 ## Build inputs and manual review
 
-Review the owning files and upstream advisories weekly and before a release.
+When requesting a dependency review, include the owning files and upstream advisories.
 The table also covers inputs outside the automated inventory, such as OS
 libraries, firmware and vendored headers. Change the owning source and all
 corresponding checks and cache inputs together.

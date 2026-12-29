@@ -1,18 +1,91 @@
 # PLANK handoff
 
 **[PLANK 1.8.5](https://github.com/instinctual/plank/releases/tag/v1.8.5)**
-is the latest published release and [shared source version](packaging/VERSION).
+is the latest published release. The [shared development version](packaging/VERSION) is **1.8.6**.
 All six installers use the same tagged source. See the
 [release checks and download hashes](#current-desktop-packages) and the
 [remaining hardware tests](#hardware-checks-still-open). The Rocky RPM
 now supplies a [factory configuration](#185-rocky-host-factory-configuration).
 
-Use the [Linux Builder](docs/development/build/local-linux.md) for both
-Linux desktop products and both relay packages. Use the [dedicated Mac](docs/development/build/local-apple.md)
-for trusted Apple development and signed desktop installers. Public PRs,
-the privileged Mac Host tests, native Apple archives and TestFlight still
-use [hosted workflows](docs/development/build/github-builds.md).
-See [next build system work](#next-build-system-work) for the proposed migration.
+Start [local checks](docs/development/build/release-build-runbook.md#local-checks)
+on demand. Trusted builds use the [Linux Builder](docs/development/build/local-linux.md)
+and [dedicated Mac](docs/development/build/local-apple.md). GitHub hosts the
+source, PRs and downloads. Review outside contributions before deciding
+whether to request a [manual hosted check](docs/development/build/github-builds.md).
+Keep outside code away from the internal builders. No push, PR, timer or
+scheduled workflow starts a build or dependency scan.
+
+## 1.8.6 on-demand builds
+
+Use `python3 scripts/build/local-checks.py plan` to preview affected jobs,
+`policy` for source and privacy checks, `changed` for the selected builds
+and `full` for the full local suite. The
+[dependency report](docs/development/dependency-maintenance.md) is a separate,
+explicit request. GitHub security alerts remain enabled. Automated security
+PRs and the old weekly version schedule are off. The first scan of the
+new inventory compared 58 release pins and made 152 advisory queries.
+It listed 36 potential updates and 18 advisory IDs across five dependencies
+without lookup errors. Review the affected versions and local patches
+before drawing conclusions. No pins changed.
+
+### December 28 verification
+
+These are measurements from separate development snapshots. No release,
+workstation installation or TestFlight submission was made. The
+[12 external revisions](#shared-build-catalog) are unchanged.
+
+- The desktop Clients compile the version in a separate object. The new
+  qmake fixture checks the reported label and the unchanged compiler inputs.
+  On the Mac, Make 3.81 failed the original subsecond test. The fixture
+  now separates label changes by a clock tick on that platform.
+- Three Ubuntu quick candidates took 332, 281 and **153 seconds**. The
+  last run overlapped independent bookmark, media and compilation tests.
+  The full Ubuntu verification took 599 seconds at
+  `c1bc2e825974cc15d438184bbfae2be5e52099fc`.
+  Both warm quick runs reused the same verified Rust, Cargo and FFmpeg
+  inputs and had 265 compiler hits, 13 misses and zero errors. The full
+  verification had 410 hits and 28 misses. Quick builds retain the ordinary
+  package identity. Use them for testing only. Run the full candidate or
+  release path before distribution.
+- At `db9dbc0cb1f9c562ffa7b042b664a4d21ee4acde` the on-demand
+  policy command passed the privacy and layout checks plus 264 CI,
+  19 package collection and 21 privacy tests. The local Qt development
+  builds took 119 seconds on Ubuntu and 124 seconds on macOS. Repeating
+  the unchanged Ubuntu build took 2 seconds. These runs made no installer.
+- The separate Linux clipboard tests passed five negative controls.
+  The transport suite covered the local UDP grants, both telemetry
+  variants, eight Telegraf records, C ABI and three 150 Mbps matrices.
+  All 2,700 frames recovered through 5% controlled loss. Worst phase p95
+  was 19.715 ms. Vulkan passed 53 checks and its negative control.
+- Unsigned Mac Host checks passed in 256 seconds at
+  `30239474bdcdfac154c4e65e355de1acb4a7405c`.
+  The Mac Client and native verification runs used
+  `c13fbd1f281be7941897f75aeb141a31d891fd80`. The desktop Client
+  took 180 seconds. Vision, iPad, the Mac pilot and Setup took 173, 199,
+  146 and 132 seconds respectively. The Mac used Xcode 27.3, SDK 27.3
+  and desktop deployment target 26.7. The Linux desktop used Ubuntu 26.04
+  with Qt 6.10.2 and GCC 15.2.0.
+- The native inspection run used
+  `87d5182fc581ee218b912649b9186f97925aa607`. Fetching its unsigned
+  pilot ZIP again from another checkout reproduced the original bytes
+  and provenance. The 1.1 qualification number has no TestFlight meaning.
+
+Find Ubuntu measurements under `artifacts/packages/runs/quick-*/candidates/`,
+the numbered pilot under `artifacts/packages/candidates/1.8.6-native-archive-check/`
+and the four unsigned verification results under
+`artifacts/qualification/local-apple/verify-*/`. The shortened commit names in
+the table identify the measurements above.
+
+| Output | Bytes | SHA-256 |
+| --- | ---: | --- |
+| Ubuntu 7b74b0ddb | 14,429,380 | `a73ef6e4aef48e2be24fab838d29d7c04fe241beb58ad24100f3efdade6ea64c` |
+| Ubuntu c1bc2e825 | 14,427,852 | `dba4096a34e87acb783c17a83f7205efe1e93c137068b9ac86851c7366d76964` |
+| Ubuntu 405fb482d | 14,426,868 | `fe6f136a2247655a7eb31a3fdc436f9c77783f87b8eb6663d1bdf74870cc16d9` |
+| Numbered pilot ZIP | 8,148,113 | `345378faaeea60f09682ca31488ca90a97277cd5ed2a8b267007cfba3001b8c3` |
+| iPad | 9,100,390 | `acfbcea531ab1e55826855623389ae472990c6c58071b82ebba32ffbfed14b8b` |
+| Native Mac pilot | 8,148,111 | `587562e570c1d4513838850ee943860aa45fd0d7ceda22d6892758e014c42c41` |
+| Relay Setup | 9,559,206 | `6ab8f9ec7a0bfc4663de3cbc49b8266a0f0353cb4b1c12f679037fb7f7374de7` |
+| Vision | 12,517,788 | `c98c959e991b9478ddd9fbf0e66d8f119d1a1d95ac6e4b5bde27de98ab83318b` |
 
 ## 1.8.5 Rocky Host factory configuration
 
@@ -92,29 +165,20 @@ Apple dependency lookups hit. See `build-times.txt`, `timings.csv` and
 
 ## Next build system work
 
-The goal is to run trusted builds, tests and delivery from local machines.
-Keep GitHub for source, PR review, isolated checks on outside submissions
-and release downloads. The following changes are planned. Keep each current
-hosted path until the local replacement passes equivalent checks.
+The following paths still require explicit manual dispatch. Retain them
+until the replacement has passed equivalent checks.
 
-1. Reuse the native Apple recipes locally. Build fresh archives with the
-   reviewed commit, branch, reserved build number and matching symbols.
-   Compare bundle metadata and test results against the hosted baseline.
-2. Run the three privileged Host fixtures in a disposable, credential-free
-   macOS guest. Verify the installer filesystem checks, all cross-user
-   listener transitions and the negative control. Keep the native window
-   and Metal checks on the physical Mac.
-3. Isolate TestFlight delivery from development. Reserve build numbers per
-   app and reconcile interrupted uploads with Apple before retrying.
-   Rehearse without uploading, then verify an explicitly authorized internal
-   build of each headset app. Apple still handles processing and review.
-4. Measure the global Qt version define and generated resource timestamps.
-   The version label changed all 81 Client compile commands even though
-   only two files read it. Compare a native Debian ARM64 worker with
-   emulation. The ARM64 relay used 467 seconds to stage, build and check
-   libsodium and another 446 seconds after writing the DEB.
-
-The full proposal is in `local-build-plan.txt` alongside the timing report.
+1. Run the three privileged Mac Host fixtures in a disposable macOS guest.
+   Keep signing isolated and never grant the build account unattended root
+   permission. Until then, record the full unsigned hosted Host run at the
+   release SHA. Keep Mac transport timing qualification on the authorized
+   development Mac with the exact hosted test binary.
+2. For TestFlight, keep the protected hosted jobs. A local replacement
+   needs a separate authorized delivery identity, durable per-app build
+   numbers, interrupted-upload reconciliation and an approved verification
+   with Apple. Local inspection archives cannot be promoted into submissions.
+3. Compare native Debian ARM64 relay builds against emulation if hardware
+   becomes available. Review dependency findings only on operator request.
 
 ## Local Apple development builder
 
@@ -169,6 +233,8 @@ privileged Host installer and cross-user handoff tests remain hosted.
 No hardware or installed-session acceptance is implied.
 
 ## Build status and next work
+
+See the [1.8.6 development checks](#186-on-demand-builds) for the latest local results.
 
 | Channel | Last verified state |
 | --- | --- |
@@ -1022,7 +1088,7 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions for 1.7.14 through 1.8.5, including nested dependencies</summary>
+<summary>External Git revisions for 1.7.14 through 1.8.6, including nested dependencies</summary>
 
 ```text
 546895a93a29062bb178367b46c7afb72da9881e  apps/host/linux/third-party/Simple-Web-Server
