@@ -1,29 +1,58 @@
 # PLANK Release Build Runbook
 
-Use the [dedicated Linux Builder](local-linux.md) for the Linux Host, Ubuntu
-Client and Linux relay packages. Use the
-[dedicated Apple builder](local-apple.md#signed-mac-installers) for signed
-desktop Host and Client PKGs. Keep public pull requests, unsigned Mac
-checks and native Apple delivery on [GitHub-hosted workers](github-builds.md).
-The Linux VM commands below document each toolchain for maintenance.
-The local runner provides these paths inside its disposable containers.
-Use Python 3.11+ for the CI suite and Python 3.12+ for native Apple tooling.
+Run trusted builds on the [Linux Builder](local-linux.md) and the
+[dedicated Mac](local-apple.md). Use Python 3.11+ for repository checks and
+Python 3.12+ for native Apple tooling. The Linux toolchain details below
+describe the environments inside the Builder's disposable containers.
 
-A push changing `packaging/VERSION` selects the affected Apple builds.
-Run the Linux package commands explicitly on the Builder. Check existing
-Actions runs for the exact source SHA before requesting another hosted job.
-For a full Mac candidate set run `scripts/build/local-apple.sh both --sign`
-on the clean, reviewed feature branch. For a release, build both installers
-again from the same pushed `main` commit. Follow the
-[local signing steps](#local-mac-signing) for verification and collection.
-Installation, [native delivery](apple-native-builds.md#testflight) and
-GitHub publication each require a separate request.
+[GitHub-hosted jobs](github-builds.md) require manual dispatch. A push,
+pull request or `packaging/VERSION` edit starts no build. Review external
+pull requests without building unless a build is requested. Keep all
+outside code off internal builders. Use isolated hosted workers for any
+requested external checks.
 
-[Development checks](github-builds.md#fast-development-builds) on Apple `dev-`
-branch pushes and explicit `--development` dispatches compile the product
-without producing an installer. Signing requires a full build. Confirm the
-full regression results and package manifest for the requested commit.
-Keep installed hardware checks separate.
+## Local checks
+
+Start from a clean, reviewed checkout on the Linux Builder. Choose a mode
+according to the evidence needed.
+
+| Command | Scope |
+| --- | --- |
+| `python3 scripts/build/local-checks.py plan` | Show the revision range and selected checks without running them. |
+| `python3 scripts/build/local-checks.py policy` | Check privacy, repository layout, CI tests and package collection. |
+| `python3 scripts/build/local-checks.py changed` | Run policy followed by affected development builds, relay verification and standalone checks as selected. |
+| `python3 scripts/build/local-checks.py full` | Run policy and the full local Linux and unsigned Apple verification suites. |
+
+The default comparison uses the merge base with local `main` or the previous
+commit when `main` is absent or already at HEAD. Pass `--base REVISION` to
+check a different range. The two builders can run concurrently. Each runs
+one product at a time. Keep other workloads off the machine during timing
+qualification. For in-progress edits use the product's development command.
+Run [dependency monitoring](../dependency-maintenance.md) separately.
+
+Linux `verify` builds and checks packages in scratch space. It leaves the
+distribution catalog unchanged. For full unsigned desktop checks run
+`scripts/build/local-apple.sh host --verify` or
+`scripts/build/local-apple.sh client --verify`. Use the
+[native Apple commands](apple-native-builds.md#ordinary-builds) for the
+device archives and native Mac pilot. These checks leave signing, uploads,
+publication and installation to separate authorized steps.
+
+## Preparing installers
+
+Use the normal candidate commands on a clean, reviewed feature branch.
+For both desktop Mac installers run `scripts/build/local-apple.sh both --sign`.
+Build releases afresh from the same pushed `main` commit on both builders.
+Confirm the full regression results and package manifests for that commit.
+Follow the [signing procedure](#local-mac-signing), including the three
+privileged Mac Host checks on the exact release SHA and deployment target.
+Keep installed hardware acceptance separate. Installation,
+[TestFlight delivery](apple-native-builds.md#testflight) and GitHub publication
+each require a separate request.
+
+Before requesting a hosted fallback or release check, look for an applicable
+successful run on the exact source SHA. [Focused hosted checks](github-builds.md#fast-development-builds)
+require explicit `--development` dispatch and produce no installer.
 
 Hosted jobs reuse exact-input dependencies and separately validated
 compiler-output caches. Never reuse build trees, packages or signing state.
@@ -46,7 +75,7 @@ For Native10 optimization experiments, first dispatch
 `bash scripts/ci/dispatch.sh linux-native10-tests`. This small Rocky job
 runs normal/sanitized production-header and version-policy fixtures and exports
 hardware probes without preparing full Host dependencies or making an RPM.
-Use `linux-host` when the change is ready for complete candidate qualification.
+Run `scripts/build/local-linux.sh host candidate` for complete candidate qualification.
 The component job does not replace full package, transport or installed-session gates.
 
 Dependency fingerprints use the actual recipes, patches, source content and
@@ -242,7 +271,7 @@ QML error can leave an empty page, hide Add and break Back while the application
 continues discovery and reports its outer window ready. In particular,
 `QQmlComponent: Component is not ready`, `QML StackView: initialItem/pop:` and
 `Property value set multiple times` are failures, not harmless UI warnings.
-The hosted full-launcher gate must require both outer-window readiness and
+The full-launcher gate must require both outer-window readiness and
 `PLANK bookmark page ready`, and reject these errors before packaging. Preserve
 existing settings when diagnosing this symptom; an empty UI does not establish
 that saved bookmarks were deleted.
@@ -284,9 +313,15 @@ RPM binaries are still built with BUILD_TESTS=OFF.
 
 ## Native transport lifecycle qualification
 
-After transport changes, check both default and diagnostic features before
-dispatching packages. Video FEC is source-first on every platform, with no
-selection flag or alternate sender. A default build alone does not compile
+After transport changes run `bash scripts/build/local/extra-linux.sh transport`
+on the Linux Builder. This checks the packaged UDP requests, locked vendor
+sources, telemetry, Telegraf parsing, FFI, stalls and all three loss matrices.
+For the separate clipboard and Vulkan regressions use the same command with
+`clipboard` or `vulkan` in place of `transport`.
+
+Check both default and diagnostic features before building packages.
+Video FEC is source-first on every platform, with no selection flag or
+alternate sender. A default build alone does not compile
 feature-only diagnostic fields. With the pinned dependencies prepared, run:
 
 ```bash
@@ -342,7 +377,9 @@ source/repair equivalence, reliable recovery and C ABI checks with
 `run-plank-transport-native-loopback.sh --functional-only`. The Linux builder
 continues to run the full suite, including performance.
 
-The credential-free `dependency-tests / transport-macos` job exports
+Manually dispatch the [hosted transport workflow](github-builds.md#standalone-qualification)
+at the same pushed commit to obtain the Mac executable. The credential-free
+`dependency-tests / transport-macos` job exports
 `macos-transport-qualification-<run-id>`. Verify its source commit, Kymux tree,
 SHA-256 and `sender-timing` feature selection against the Mac Host candidate.
 Copy only that prebuilt test executable, `probes/macos/loopback-cert.cnf` and
@@ -447,6 +484,35 @@ gate rejects the retired separate Qt namespace. Existing ordinary Client
 settings, trust and policy are retained. Do not copy the experimental profile
 over them; quit/remove the old `plank-client-qt` test package separately.
 
+### Quick Ubuntu test candidate
+
+Run this on a clean, committed lowercase feature branch to get an installable test build.
+
+```bash
+scripts/build/local-linux.sh client candidate --quick
+```
+
+This option is local to the Ubuntu Client. It excludes `main`, `release`,
+`release-*`, `dev-local` and `local-verification`. It builds the full application
+with the normal source, binary, runtime and DEB checks. It also runs
+package-upgrade fixtures, Wacom tests with sanitizers, an offscreen
+headless-bookmark check and the real Wayland launcher and shutdown checks.
+It defers the extended Qt session component, sanitizer, scaling, multi-screen
+and additional offscreen layout suites.
+
+Find the DEB under
+`artifacts/packages/runs/quick-<source-prefix>-<digest-prefix>/candidates/<version>-<branch>/linux/`.
+The prefixes are the first 12 source SHA characters and the first 16 DEB
+SHA-256 characters. Keep `QUICK-CANDIDATE.txt`, the manifest and checksums together.
+The normal candidate catalog remains unchanged. Use
+`scripts/build/local-linux.sh client verify` to run the full checks in
+scratch space or omit `--quick` to build a fully checked candidate.
+A release requires a fresh `scripts/build/local-linux.sh client release`
+build from pushed `main` and the applicable hardware acceptance. Never
+promote or relabel a quick DEB.
+
+### Full Ubuntu checks and diagnostics
+
 Ordinary hosted builds reuse exact prepared dependencies and a separate bounded
 sccache store for C/C++/Rust results. They still configure clean build trees,
 run every qualification gate, link and package afresh. The compiler-cache report
@@ -473,10 +539,10 @@ complete descriptor inventory, pen evdev readiness, I/O loss and reconnects.
 These tests do not prove that Flame retains its tablet registration after an
 actual USB rebind; that remains a separate hardware acceptance step.
 
-The Ubuntu Client uses direct PipeWire playback. Its hosted job installs
-PipeWire/WirePlumber for a private null-sink test daemon, not on the retained VM
-or any user's desktop. It runs PCM/clock/drift tests and real stream lifecycle
-tests normally and under sanitizers. The Ubuntu build must contain
+The Ubuntu Client uses direct PipeWire playback. Full verification runs
+PipeWire and WirePlumber against a private null sink in the disposable
+test environment. It checks PCM, clock drift and stream lifecycle both
+normally and under sanitizers. The Ubuntu build must contain
 `app/release/pipewire.o`, not
 `app/release/sdlaud.o`. No SDL library may appear in the executable's dependency
 closure. Neither
@@ -566,7 +632,7 @@ CARGO_TARGET_DIR="$cargo_preflight" \
 ```
 
 Ubuntu session playback is direct PipeWire, not SDL's audio renderer or a
-PulseAudio compatibility path. The hosted `linux-client` job exercises the
+PulseAudio compatibility path. Full Ubuntu verification exercises the
 real PipeWire renderer against an isolated null sink, along with clock/drift
 and sanitizer fixtures. Live validation must still use the actual output
 device, audible playback and an extended A/V synchronization soak.
@@ -1420,7 +1486,9 @@ notarizes without prompts, sudo or a permanent service. Keep identities
 and configuration outside Git. Never pass passwords or private keys in
 arguments, environment variables, transfers or logs.
 
-Before releasing a Host PKG, record the successful
+Before releasing a Host PKG, run `bash scripts/ci/dispatch.sh macos-host`
+from the clean, pushed release revision if no matching result exists.
+Record the successful
 [full unsigned hosted Host run](github-builds.md#macos-267-host-build)
 for the exact source SHA and deployment target. Verify the isolated
 installer filesystem fixture, cross-user HTTPS handoff and its negative

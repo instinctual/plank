@@ -1,9 +1,15 @@
 # macOS development build notes
 
-For a signed desktop Host use the
-[dedicated Apple builder](local-apple.md#signed-mac-installers).
-Keep [unsigned regression checks](github-builds.md#macos-267-host-build)
-on GitHub. Both paths require Apple Silicon, macOS 27 and SDK 27 or newer.
+For trusted Host work, start from the clean, reviewed commit on the Linux
+Builder and use the [dedicated Apple builder](local-apple.md). Run
+`scripts/build/local-apple.sh host` for development or
+`scripts/build/local-apple.sh host --verify` for a fresh unsigned build and
+the full unprivileged suite. The three privileged tests run separately
+on a [manually dispatched hosted worker](github-builds.md#macos-267-host-build).
+Pushes and pull requests start no jobs. Never run outside code on an
+internal builder. Both Mac build paths require Apple Silicon, macOS 27 and
+SDK 27 or newer.
+
 Installed qualification remains specific to each package. The live tests
 and probes below require separate authorization on a test Mac.
 Only the standalone development probes use the historical test account
@@ -37,11 +43,13 @@ package checks without sudo. The package script
 `scripts/package/build-macos-host-pkg.sh` requires the transport archive
 from that build.
 
-Before release, verify that the [full unsigned hosted Host job](github-builds.md#macos-267-host-build)
-passed on the same commit and deployment target. This covers the privileged
-installer filesystem fixture, cross-user HTTPS handoff and its negative
-control. The dedicated Mac still runs the unprivileged installer script
-tests and all other Host checks. See the
+Before release, check for a successful
+[full unsigned hosted Host job](github-builds.md#macos-267-host-build)
+on the exact PKG source SHA and deployment target. If needed, run
+`bash scripts/ci/dispatch.sh macos-host` from that clean, pushed revision.
+Record the run ID and verify the privileged installer filesystem fixture,
+cross-user HTTPS handoff and its negative control. The dedicated Mac
+still runs the unprivileged installer script tests and all other Host checks. See the
 [installer plan](../plans/macos-installer.plan) for remaining live gates.
 
 The destination Mac needs neither Python nor developer tools. The package owns
@@ -556,7 +564,8 @@ remain unchanged. The shared runner checks byte-identical source/repair packets,
 multi-block/sub-block padding, loss/reordering, and preparation timing, followed
 by real encrypted loopback/recovery tests. The strict three controlled-loss
 performance matrices run on the authorized development Mac using the exact
-hosted test executable and shipping features; follow the release runbook.
+hosted test executable and shipping features. Follow the
+[manual dispatch and qualification steps](release-build-runbook.md#native-transport-lifecycle-qualification).
 Hosted workers failed this new timing test with the accepted baseline too.
 The preparation timing is CPU-only, and neither test replaces installed session
 acceptance. This refactor retains the current RaptorQ 2/native wire generation;

@@ -1,44 +1,44 @@
 # GitHub-hosted builds
 
-`Hosted builds` compiles the four desktop products from clean Git worktrees.
-Linux packages run here on pull requests and manual dispatch. Ordinary Linux
-builds use the [dedicated Builder](local-linux.md). Pushes still select the
-affected Apple products and run repository checks. Dependabot changes
-run through pull requests, avoiding a second product build on the bot branch.
-Privacy checks still cover pushes. For new branches the selector looks for a
-merge base with the remote default branch. Renames count as removal and
-addition. Shared protocol, version, unknown inputs and missing history
-select all four products. The [selector](../../../scripts/ci/affected-products.py)
-maps shared Client controls to both desktop Clients, platform backends to
-their own Client and compiled configuration to its consumers.
+Start GitHub Actions workflows **by manual dispatch only**. Pushes and
+pull requests trigger no jobs, even when the shared version changes.
+There are no scheduled Actions runs. Review external pull requests on
+GitHub. Build them only on request, using isolated GitHub-hosted workers
+without signing or deployment credentials. Never run outside code on an
+internal builder. Keep desktop actions pinned to reviewed commit IDs
+with read-only access to repository contents.
 
-Each automatic product can supersede a previous build of that same product
-on that ref. Documentation and policy-only pushes leave pending builds
-running. Each manual dispatch is independent. Use `product=all` for all four
-products with unsigned Mac builds. For a desktop PKG, follow
-[Signed Mac installers](local-apple.md#signed-mac-installers) on the dedicated Mac.
+Use the [Linux Builder](local-linux.md) and [dedicated Mac](local-apple.md)
+for trusted work. From a clean, reviewed commit, preview the local checks
+with `python3 scripts/build/local-checks.py plan`. The
+[local check modes](release-build-runbook.md#local-checks) cover repository
+policy, changed products and the full on-demand suite. The
+[dependency monitor](../dependency-maintenance.md) runs separately.
 
-When a small edit takes longer than expected, check the policy log's comparison
-range and product selection first. The job summary lists verified dependency
-restores and time spent in bootstrap and qualification. The Ubuntu summary
-also breaks out Qt tests, compilation and launcher checks. Job start times
-show delays waiting for an available runner. Use the
-[December timing baseline](../reviews/build-time-review.md) for comparison.
+Use **Hosted builds → Run workflow** for a requested comparison, fallback
+or a required hosted check. Select one product or `all` for the four
+desktop products. Each desktop dispatch is independent. The Mac jobs are
+unsigned. Use the [local signing procedure](local-apple.md#signed-mac-installers)
+for desktop PKGs. Before releasing a Mac Host, record a passing
+[full hosted Host check](#macos-267-host-build) for the exact source SHA
+and deployment target. Authorized TestFlight uploads use separate
+[protected manual workflows](apple-native-builds.md#testflight).
 
-No self-hosted machine,
-deployment credential, private repository or signing secret is available to
-these jobs. Actions are pinned to commit IDs and receive read-only permissions.
+The desktop job summaries report verified dependency restores, bootstrap
+time and qualification time. The Ubuntu summary also breaks out Qt tests,
+compilation and launcher checks. Compare queue time separately using the
+[December timing baseline](../reviews/build-time-review.md).
 
 ### Fast development builds
 
-For repeated edits, use a scratch branch named `dev-<topic>`, such as
-`dev-toolbar`. Pushing to that branch compiles affected Mac products
-and runs focused checks. Use the dedicated Builder for Linux edits. Open a pull request or dispatch a normal build on
-the same commit for full validation. Ordinary branches keep their usual
-builds.
+For trusted desktop edits, use `scripts/build/local-linux.sh client dev`
+or `scripts/build/local-apple.sh client`. Substitute `host` for Host work.
+For a local Ubuntu test installer, see the
+[quick candidate procedure](release-build-runbook.md#quick-ubuntu-test-candidate).
+A `dev-` branch name has no effect on GitHub.
 
-For a single product on an existing feature branch, push the commit and run
-one of these commands from a clean checkout.
+For a hosted development comparison, push the feature branch and run
+the command for one product from that clean checkout.
 
 ```bash
 bash scripts/ci/dispatch.sh linux-client --development
@@ -47,9 +47,8 @@ bash scripts/ci/dispatch.sh macos-client --development
 bash scripts/ci/dispatch.sh macos-host --development
 ```
 
-The same option appears in **Hosted builds → Run workflow**. Choose one
-desktop product and enable **development**. An ordinary manual dispatch
-defaults to full qualification even on a `dev-` branch.
+For a focused hosted build choose one desktop product and enable
+**development**. Leaving that option off requests the full product checks.
 
 | Product | Examples of checks in a development build |
 | --- | --- |
@@ -61,17 +60,15 @@ defaults to full qualification even on a `dev-` branch.
 Development builds restore verified dependencies and compiler objects. They
 save no cache snapshots and publish no installers. The job summary identifies
 the reduced scope. Performance, fault injection, sanitizer, compositor and
-packaging coverage varies by product. Require the full workflow before
-distribution. The development option is unavailable on main, release branches,
-tags, pull requests, clean bootstraps and the Mac 27.0 comparison.
-Development builds cannot sign packages. The separate native Apple and relay
-workflows are unchanged.
+packaging coverage varies by product. Complete the applicable full checks
+before distribution. Hosted development mode excludes main, release
+branches, tags, clean bootstraps and the Mac 27.0 comparison.
 
 When reviewing an Actions dependency update, update the exact reviewed hashes
 in `tests/ci/test_context.py` and `tests/ci/test_dependency_cache.py` alongside
 the workflow pins and version comments. Verify upstream runtime/input changes
-and run all four platform jobs. Do not remove pin assertions or weaken
-credential/cache restrictions just to accept a Dependabot update.
+and verify all four desktop products. Do not remove pin assertions or weaken
+credential or cache restrictions to accept a version update.
 
 | Product | Environment | Result |
 | --- | --- | --- |
@@ -92,17 +89,18 @@ Client dependency receipts include that target. Keep the hosted SDK 27
 compile and regression checks. Verify signed packages on the dedicated
 Mac, then qualify each installer in sessions on 26.7 and 27.
 
-The policy job keeps full Git history for change detection and checks the
-repository layout, documentation links and literal build script references
-without initializing submodules. The privacy workflow also keeps full
-history. Documentation-only changes skip the separate X11 clipboard job.
+The hosted policy job checks the requested revision and build settings,
+repository layout, documentation links, CI tests and package collection.
+The separate **Private information checks** workflow accepts an optional
+ancestor `base_sha` and otherwise scans full history. Dispatch **Clipboard
+regressions** separately for an isolated hosted X11 comparison.
 
 Product jobs check out the selected revision at depth one. Before restoring
 libraries, Rocky fetches FFmpeg, NV codec headers, Simple-Web-Server,
 lizardbyte-common and the Host's GoogleTest pin. Clean bootstraps use the
-same five sources. Vulkan pin or test changes select the dedicated Vulkan
-job, which fetches the headers, loader and GoogleTest. GoogleTest changes
-select both Rocky and Vulkan. The desktop Clients need no submodules. A full
+same five sources. For a hosted Vulkan comparison, dispatch
+`product=dependency-tests` and `dependency_scope=vulkan`. This job fetches
+the headers, loader and GoogleTest. The desktop Clients need no submodules. A full
 recursive checkout is still required to verify every upstream pin.
 
 Linux package artifacts expire after seven days and do not publish releases.
@@ -120,8 +118,20 @@ quality on hardware.
 
 Feature builds retain their branch-qualified visible and package versions.
 These jobs do not install products or perform live display, audio, input,
-network-loss or hardware-decoder qualification. Existing hardware gates and
-local builders remain available until hosted builds are qualified.
+network-loss or hardware-decoder qualification. Keep the corresponding
+installed hardware gates.
+
+## Standalone qualification
+
+For trusted Linux qualification, run the [standalone checks](local-linux.md)
+on the Builder. Each command uses a fresh local snapshot, the prepared
+product image and an isolated test container.
+
+```bash
+bash scripts/build/local/extra-linux.sh clipboard
+bash scripts/build/local/extra-linux.sh transport
+bash scripts/build/local/extra-linux.sh vulkan
+```
 
 The Hosted builds workflow accepts `product=dependency-tests` with
 `dependency_scope=all`, `transport` or `vulkan`. Select `transport` for isolated
@@ -138,12 +148,13 @@ loopback-test executable and a source/hash manifest, even if a later test fails.
 That diagnostic artifact is not an installable product. It permits comparison
 on an authorized development Mac without compiling there or restarting its Host.
 It uses the Mac Host's `sender-timing` shipping feature selection. The operator
-assigned the strict Mac performance gate to that hardware: both accepted main
-and the candidate intermittently failed the hosted timing test. Hosted Mac
-checks remain mandatory for correctness/lifecycle, while Linux also retains its
-hosted performance matrices. Do not report package creation as Mac performance
-acceptance; retain the exact exported executable's three-run hardware result.
-Dispatch through `build.yml` to bind qualification to an explicit source commit:
+assigned the strict Mac performance gate to that hardware after both the
+accepted baseline and candidate intermittently failed on hosted workers.
+Keep the [three-run hardware result](release-build-runbook.md#native-transport-lifecycle-qualification)
+separate from package creation. Linux runs its performance matrices on the
+Builder and on requested hosted comparisons. For the exact Mac test executable
+and its correctness checks, dispatch the transport job from a clean, pushed
+revision.
 
 ```bash
 gh workflow run build.yml --ref "$(git branch --show-current)" \
@@ -159,8 +170,8 @@ Rocky/GCC toolchain, initializes only the necessary Host/header sources, runs
 normal/sanitized production-code fixtures and checks package-version freshness.
 Its artifact contains small GPU probes, source commits and checksums. It does
 not build FFmpeg, Boost, Rust or an RPM and never runs a GPU test on the hosted
-worker. Run the exact probe on authorized hardware, then dispatch the full
-`linux-host` job when an installable candidate is needed.
+worker. Run the exact probe on authorized hardware, then use
+`scripts/build/local-linux.sh host candidate` for the installable candidate.
 
 The full Host job uses a separate compiler-output cache for C/C++, NVCC and
 eligible Rust compilations. Checksum-pinned sccache 0.19.0 lives only in job
@@ -169,10 +180,9 @@ architecture set. Per-object compiler/source/header/flag keys validate reuse;
 clean source/build directories, final linking and all tests still run. Runtime
 version metadata affects only the two source files that consume it.
 
-The Host cache is bounded at 2 GiB. Only successful trusted jobs save snapshots;
-PRs can read their permitted branch/default-branch cache scope but cannot publish
-a trusted snapshot. No build tree, installed payload or signing material is
-cached. `--clean-bootstrap` disables compiler and dependency reuse.
+The Host cache is bounded at 2 GiB. Only successful trusted jobs save
+snapshots. The cache excludes build trees, installed payloads and signing
+material. `--clean-bootstrap` disables compiler and dependency reuse.
 
 The fast job passed in 50 seconds on its worker (13 seconds of component work),
 with probe binaries identical to the hardware-tested pair. Host source checkout
@@ -224,9 +234,8 @@ fixtures. Instrumented tests still run independently. The Wayland toolbar
 test waits for rendered icons when entering and leaving fullscreen. A change
 in window size alone cannot confirm that Qt has drawn the new icons.
 
-Qt is the ordinary Ubuntu Client from 1.2.00. The `linux-client` job runs on
-push/PR and through `bash scripts/ci/dispatch.sh linux-client` from a
-clean, pushed main or feature branch. It uses the verified Client dependency
+For a full hosted comparison run `bash scripts/ci/dispatch.sh linux-client`
+from a clean, pushed main or feature branch. The job uses the verified Client
 caches/bootstrap, then runs package-upgrade fixtures, normal/sanitized component
 tests and a private headless GNOME compositor at 100% and forced 125% scale.
 It also checks selected-output retention on two differently sized virtual
@@ -257,8 +266,9 @@ on the hosted builder; package-upgrade fixtures use disposable synthetic roots.
 
 ## Signed Mac candidates
 
-The desktop workflow has no signing job or signing credentials. Keep public
-pull requests and unsigned Mac regression checks on GitHub. For an installable
+The desktop workflow has no signing job or signing credentials. Run
+trusted unsigned verification locally with `scripts/build/local-apple.sh host --verify`
+or `scripts/build/local-apple.sh client --verify`. For an installable
 candidate, use the [dedicated Apple builder](local-apple.md#signed-mac-installers)
 from a trusted checkout of the reviewed branch. A full set includes the
 Host and Qt Client from the same revision. Rebuild release installers from
@@ -266,7 +276,8 @@ pushed `main`.
 
 Before releasing the Host, verify a successful full unsigned
 [`macos-host` run](#macos-267-host-build) on the same commit and deployment
-target as the PKG. Only the hosted job runs the privileged installer
+target as the PKG. Dispatch it manually if a matching result is missing.
+Only the hosted job runs the privileged installer
 filesystem fixture, cross-user HTTPS handoff and its negative control.
 The dedicated Mac runs every other package check without sudo. A development run
 cannot satisfy this requirement. Keep the run ID with the package evidence.
@@ -289,11 +300,10 @@ authorization, not a description of enforced settings.
 - Retain a narrowly scoped administrator bypass through PRs for exceptional
   recovery, with a visible record.
 
-Before enabling required checks, ensure they always report a result for their
-applicable PRs. Account for documentation-only changes, path filters and
-`[skip ci]`; a required skipped workflow can otherwise block merging indefinitely.
-Do not require all four package rebuilds for an unrelated documentation change.
-Choose exact check identities and validate the resulting merge workflow first.
+Manual workflows do not report a status for each pull request. Before
+requiring a check, verify how it would report a result for every applicable
+revision, including documentation-only changes. Validate the resulting
+merge workflow before enabling any rule.
 
 Protecting main also covers changes to the release workflows. Keep
 TestFlight restricted to `main` and review the source before dispatch.
@@ -413,15 +423,17 @@ are compiler results, not reused build trees, complete executables or installers
 Cargo's cc-rs also recognizes that wrapper, so `HOST_CC`/`HOST_CXX` name the
 real `/usr/bin/` compilers rather than wrapping the PATH wrappers a second time.
 A small hosted compile check validates both invocation forms before the suite.
-Every run creates clean sources/build directories, runs the existing tests,
-links and packages the selected version, and verifies the finished DEB.
+Every full run creates fresh source and build directories, runs the tests,
+links the selected version and verifies the finished DEB. Both Qt Clients
+generate `clientversion.cpp` in the build directory. A changed package
+label affects only that object's contents. Repeating the same label
+preserves its timestamp and leaves other compile commands unchanged.
 
 Only the bounded job-local `compiler-cache` directory is archived. The wrapper,
 server socket, reports, Cargo configuration/credentials and signing material are
 not included. Caches restore within GitHub's existing branch/default-branch
-boundaries; public pull requests cannot save them. Save occurs only after a
-successful build and tests. Linux jobs skip the snapshot upload when they
-restored the same revision. Compiler snapshots can use a toolchain prefix
+boundaries. Save occurs only after a successful full build and tests.
+Linux jobs skip the snapshot upload after restoring the same revision. Compiler snapshots can use a toolchain prefix
 because sccache checks each compiler, source, header and flag. Prepared
 dependency caches still require an exact receipt and source/patch verification.
 
@@ -465,8 +477,9 @@ local signing builds skip this object store. Use
 
 Run `python3 scripts/maintenance/prune-compiler-caches.py` for a read-only
 inventory. The [maintenance workflow](../../../.github/workflows/compiler-cache-maintenance.yml)
-runs every six hours on upstream `main`. Only this job has Actions write
-permission for cache deletion. Manual runs default to a dry run.
+requires manual dispatch on upstream `main`. It defaults to a dry run.
+Review the inventory before explicitly setting `apply=true` to delete
+superseded snapshots. Only this job has Actions write permission for deletion.
 
 For each product, toolchain and cache version it keeps two recent snapshots
 on main and one on each active feature branch. The final snapshot on a
@@ -519,9 +532,7 @@ or change dependency pins to work around a normal scope miss.
 
 PLANK builds and links in a fresh directory. The dependency caches exclude
 build trees for PLANK, packages, Cargo objects, signing material and credentials.
-Public pull requests may read
-dependency caches but cannot save them through this workflow. Trusted jobs save
-immediately after successful dependency bootstrap and independent cache sealing,
+Trusted full jobs save verified dependencies after bootstrap and sealing,
 before application compilation, tests or packaging. A later product or test
 failure must not discard already verified dependencies. A failed bootstrap or
 failed dependency verification still prevents saving. Cold-bootstrap bypass
@@ -547,9 +558,8 @@ as equivalent workloads: the second job additionally signed and notarized.
 
 Manual dispatch accepts `product=all`, `linux-host`, `linux-client`,
 `macos-host` or `macos-client`.
-A selected-product run has an independent
-concurrency group, so retrying it does not cancel other platforms. Inspect the
-failed job's first error, not the final nonzero-exit summary.
+A desktop retry leaves other platforms running. Inspect the first error
+in the failed job before deciding which check to repeat.
 
 Use `bash scripts/ci/dispatch.sh linux-host` (or another product) after pushing.
 It requires a clean, fully pushed branch and passes its exact expected SHA.
@@ -558,14 +568,12 @@ The policy job rejects a stale dispatch revision before costly bootstrap.
 Before dispatching, inspect existing runs for that exact source SHA.
 If an applicable product job is running, wait for it. Reuse a successful
 result for that SHA and record the job and any original package manifest.
-A prior revision or a skipped product cannot qualify the build. Historically,
-release 1.4.15 used one automatic push for both Linux packages and one
-hosted signing dispatch per Mac product.
+A prior revision or a skipped product cannot qualify the build.
 
 ### macOS 26.7 Host build
 
 The standard Host package now targets **26.7** and runs on 26.7 and newer.
-Normal push/PR builds, mainline dispatch and signed Host packaging all use this
+Local verification, mainline dispatch and signed Host packaging all use this
 minimum. Keep the Apple Silicon macOS 27 / SDK 27 regression checks and
 guard newer APIs with runtime availability checks. The Client shares the
 production minimum of 26.7. Chris owns 26.7 installed qualification.
@@ -577,7 +585,7 @@ For the full unsigned Host checks on a clean, pushed revision, run
 `--macos-host-min-os=26.7` option selects the same minimum. A manual
 `macos-host` dispatch on a reviewed candidate branch may specify
 `--macos-host-min-os=27.0` for a regression comparison. Main, tags, other
-products and ordinary push or PR runs cannot request this comparison.
+products and development dispatches cannot request this comparison.
 Both targets require SDK 27 or newer. Each manual run is independent.
 Unsigned compiler snapshots are specific to the deployment floor.
 

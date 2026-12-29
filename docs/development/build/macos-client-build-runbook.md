@@ -14,11 +14,19 @@ an arm64 slice that can load on 26.7. The build runs Mach-O checks on the Mac.
 Qualify the same signed installer in live sessions on macOS 26.7 and 27.
 See the [Qt session plan](../plans/macos-qt-session.plan).
 
-Use the [dedicated Apple builder](local-apple.md#signed-mac-installers) for
-installable desktop candidates. Keep [unsigned checks](github-builds.md)
-on GitHub. The build inputs below describe the underlying recipe for a
-separately authorized setup. Use the dedicated builder's private path
-manifest for production builds.
+Use the [dedicated Apple builder](local-apple.md) from a clean, reviewed
+checkout on the Linux Builder. Run `scripts/build/local-apple.sh client`
+for trusted edits and `scripts/build/local-apple.sh client --verify` for a
+fresh unsigned build with the full Client checks. Use
+[local signing](local-apple.md#signed-mac-installers) for installable PKGs.
+The native Mac pilot has its [own archive procedure](apple-native-builds.md#ordinary-builds).
+
+For a requested [hosted comparison](github-builds.md), manually dispatch
+`bash scripts/ci/dispatch.sh macos-client` from the clean, pushed revision.
+Pushes and pull requests start no builds. Keep outside code off internal
+builders. Use the dedicated builder's private path manifest for production
+builds. The inputs below describe the underlying recipe for a separately
+authorized setup.
 
 Install Xcode/SDK27 and accept its license before bootstrap. Required tools are
 Apple clang/make/git, Python3 with `venv`/pip, curl, tar, patch and CMake. The
@@ -199,7 +207,7 @@ and macOS 27 as described in the Qt session plan.
 - Qt6.10.2/SDK27 Clang21 `__yield` declaration: the Mac arm64 build includes
   `arm_acle.h` explicitly. Standalone Qt test projects must receive the same
   `QMAKE_CXXFLAGS+=-include arm_acle.h` input; they do not inherit app.pro's
-  flags. The hosted outputtopology gate covers this. Do not change Linux flags.
+  flags. The full `outputtopology` gate covers this. Do not change Linux flags.
 - macdeployqt includes unrelated server-database plugins referencing
   `/opt/homebrew` or `/usr/local`: package only SQLite in the SQL plugin
   directory. Every retained Mach-O still passes the external dependency gate.
@@ -238,8 +246,8 @@ and macOS 27 as described in the Qt session plan.
 
 For a hardware check against the cached Client FFmpeg, dispatch
 `bash scripts/ci/dispatch.sh macos-client-videotoolbox-probe` after the
-branch's Mac Client has prepared its dependencies. Extract the probe artifact
-on the authorized Apple Silicon test Mac, verify `SHA256SUMS`, and run
+branch's hosted Mac Client job has prepared its dependencies. Extract the
+probe artifact on the authorized Apple Silicon test Mac, verify `SHA256SUMS`, and run
 `DYLD_LIBRARY_PATH="$PWD" ./plank-vt-decode hardware /absolute/path/to/fixture.hevc`.
 The command prints the decoded format, depth, chroma, range and Core Video
 surface type. The probe uses the existing media cache without rebuilding Qt or

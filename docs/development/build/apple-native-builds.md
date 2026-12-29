@@ -18,18 +18,13 @@ pins Opus. The [libsodium pin](../../../apps/avp-relay/shared/archives/libsodium
 also supplies Relay Setup and the Linux packages. Rust uses the root
 toolchain and the transport's Cargo.lock.
 
-For local development on the dedicated Mac, use the
-[Apple development commands](local-apple.md). Native TestFlight signing
-and delivery remain hosted. The [local desktop signing command](local-apple.md#signed-mac-installers)
+Use the [dedicated Apple builder](local-apple.md) for trusted native
+development, unsigned verification and inspection archives. GitHub runs
+only on manual dispatch. Review external pull requests on GitHub without
+building unless a build is requested. Never run outside code on internal
+builders. Keep [TestFlight signing and uploads](#testflight) on the
+protected hosted workflows. The [desktop signing command](local-apple.md#signed-mac-installers)
 covers the Mac Host and Qt Client.
-
-To compile the current revision on the GitHub runners:
-
-```bash
-git switch main
-git pull --ff-only
-gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f testflight=false
-```
 
 ## Video requirements
 
@@ -49,15 +44,60 @@ The shipping Qt desktop Clients have a separate media build.
 
 ## Ordinary builds
 
-A push compares its changes with the last successful native build on the same
-branch that is an ancestor of the commit. A pull request compares against
-its base. This keeps untested changes from a cancelled run in scope. If the
-comparison is unavailable, all three clients build.
+Run the relevant commands from a clean, reviewed PLANK commit on the
+Linux Builder. It sends the source to the dedicated Mac. Omit `--verify`
+for faster development builds. Verify all three native clients for shared
+changes.
 
-Vision source or test changes alone select the device and shared checks.
-iPad-only changes build the tablet and run shared and iPad checks. Native
-Mac-only changes select the pilot with its tests. Shared edits select all
-three clients. Neither simulator runs automatically.
+```bash
+scripts/build/local-apple.sh vision --verify
+scripts/build/local-apple.sh ipad --verify
+scripts/build/local-apple.sh pilot --verify
+scripts/build/local-apple.sh relay --verify
+```
+
+These commands use the `local-verification` identity. Vision and iPad
+include the shared tests and transport round trip. The native Mac pilot
+runs its own component checks. Here `relay` selects Relay Setup, including
+its Mac harness, simulator build and device archive. Each run checks the
+transferred archive and `provenance.json` against the request and retains
+the result under `artifacts/qualification/local-apple/verify-<product>.<id>/`.
+No TestFlight submission or package publication occurs.
+
+### Numbered archives for inspection
+
+Use `--archive N.N` with an explicit Apple build number on a lowercase,
+hyphenated feature branch or the current pushed `main`. For example, this command builds
+a Vision archive with build number `101.1`. Substitute `ipad`, `pilot` or
+`relay` for the other products.
+
+```bash
+scripts/build/local-apple.sh vision --archive 101.1
+```
+
+Keep the same checkout, branch and number if the transfer is interrupted.
+Run `scripts/build/local-apple.sh vision --fetch-archive 101.1` to collect
+the existing result. If the branch has advanced, append the original
+full source commit and branch name after the build number. This reads a
+retained result and performs the original provenance checks again.
+The worker refuses to replace a retained archive.
+Look under
+`artifacts/qualification/local-apple/<commit>/<branch>-<number>/<product>/`
+for the verified archive and its receipt. Verify the source, version,
+build number, bundle identity and hashes. Device archives include matching
+debug symbols. The numbered native Mac pilot ZIP also enters the
+`native-macos` package catalog. It remains separate from the signed Qt
+desktop Client PKG. Local numbers identify inspection builds only. They
+do not reserve a build with Apple.
+
+### Manual hosted comparisons
+
+For a requested hosted comparison, supply the exact pushed revision.
+For example, run the standard checks from a clean, current `main` checkout.
+
+```bash
+gh workflow run apple-native.yml --ref main -f source_sha="$(git rev-parse HEAD)" -f scope=standard -f testflight=false
+```
 
 Use `scope` on a manual unsigned run to select checks. Each app job verifies its
 own dependencies and bundle, records provenance and uploads seven-day artifacts.
@@ -80,9 +120,11 @@ targets require 26.0 or newer. All builds use SDK 27 or newer. A simulator
 job compiles the app without launching it. Use a headset to validate
 streaming, audio, color, pointer behavior and Wacom input.
 
-Changes confined to the TestFlight verifier, signing action or its policy tests
-run the hosted policy suite. Each manual delivery still builds and verifies the
-selected app at the exact requested commit before signing.
+For verifier or signing policy changes, run
+`python3 scripts/build/local-checks.py policy` on trusted commits. A manual
+delivery rebuilds and verifies the selected app at the requested commit
+before signing. For a hosted Setup rehearsal, dispatch `avp-relay-setup.yml`
+with the same `source_sha` and `testflight=false`, omitting `scope`.
 
 The device jobs compile directly into an unsigned Xcode archive. The shared
 [archive helper](../../../scripts/build/apple_archive.py) verifies the binary
@@ -107,7 +149,7 @@ tests, including shortcut ownership. Socket fixtures use loopback and
 injected approval stores. The tests use simulated input and UIKit events.
 Each check must pass without retries.
 
-CI caches verified source archives, the pinned Rust toolchain and locked Cargo
+The hosted jobs cache verified source archives, the pinned Rust toolchain and locked Cargo
 downloads. Unsigned checks also reuse installed Opus and libsodium
 dependencies by exact platform, deployment target, SDK, toolchain, recipe,
 manifest and prefix. Packaging-only edits leave the library key unchanged.
@@ -183,10 +225,15 @@ Choose the physical headset and the **PlankVision** or **PlankAVPRelay**
 scheme in Xcode. Run both once, then rebuild just the edited app unless
 the shared contract changes. In Vision Dev, use **Settings → Tablet Relay →
 Open PLANK AVP Relay** to check the link. Keep development provisioning and device
-identifiers outside Git. Candidate and TestFlight builds still start from
-clean checkouts on the hosted runners.
+identifiers outside Git. Use clean checkouts for local inspection archives
+and the separate hosted TestFlight builds.
 
 ## TestFlight
+
+Upload only with explicit authorization for the named app. Use a manual
+dispatch at the exact pushed `main` SHA. Choose the corresponding command
+below, or both only when both deliveries were requested. These workflows
+build fresh archives and never submit a locally collected archive.
 
 Selecting `testflight=true` always selects the Vision delivery checks in the
 native Client workflow. Two jobs run in parallel. One produces the real
@@ -213,9 +260,9 @@ gh workflow run avp-relay-setup.yml --ref main -f source_sha="$(git rev-parse HE
 ```
 
 All PLANK apps and installers use [packaging/VERSION](../../../packaging/VERSION).
-Change that file once for a new release. It selects all product workflows.
-A Vision-only source change selects the native Apple workflow.
-CI checks the built apps against the shared version before delivery. The
+Change that file once for a new release. The local checks select all
+products for a shared version change. GitHub still requires manual dispatch.
+Each job checks its app against the shared version before delivery. The
 Linux relay builder renders its [Debian changelog](../../../apps/avp-relay/debian/changelog.in)
 in the source snapshot and checks the finished package against the same version.
 

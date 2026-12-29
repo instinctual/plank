@@ -167,13 +167,13 @@ to include and verify the text file with the downloads. The desktop Client
 still uses `apps/client/app/res/changelog.md` for its offline version dialog.
 
 For trusted Apple iteration, use the [local development commands](docs/development/build/local-apple.md#development-builds).
-They use `dev-local` and do not produce distribution packages. For native
-package archives, the pilot ZIP and TestFlight, follow the
-[native build guide](docs/development/build/apple-native-builds.md) on
-GitHub-hosted runners. Vision delivery requires the headset archive and
+They use `dev-local` and do not produce distribution packages. Run local
+unsigned checks with `--verify` or retain a numbered inspection archive
+with `--archive`. See the [native build guide](docs/development/build/apple-native-builds.md).
+Use the protected manual GitHub workflow for authorized TestFlight delivery. Vision delivery requires the headset archive and
 shared tests. Keep Mac and iPad pilot builds out of that dependency chain.
 Use `scope=vision` with `testflight=false` to exercise it without uploading.
-Automatic and standard native builds skip both simulators. Request
+Standard native Client builds skip both simulators. Request
 `scope=simulator` for Vision alone or `scope=full` for both simulators
 alongside the device builds. Verify headset behavior on the device.
 
@@ -195,9 +195,11 @@ its build number and distinguish it from the signed desktop Client PKG.
 
 Use the local builders for trusted iteration without waiting on GitHub
 Actions. GitHub hosts source, pull requests and published releases.
-The [local build plan](HANDOFF.md#next-build-system-work) describes future
-changes. Keep the existing hosted checks and delivery controls until their
-replacements pass equivalent validation. Never grant a signing account
+Start checks manually. Do not install timers or schedule builds or dependency
+scans. Run `python3 scripts/maintenance/check-dependencies.py` only on
+operator request. Review external PRs first and only run isolated hosted
+checks when requested. Keep manual hosted release checks and delivery
+controls until their replacements pass equivalent validation. Never grant a signing account
 unattended root access to execute code from a checkout.
 
 Run `scripts/ci/block-external-plank-fetches.sh` only on disposable workers.
@@ -256,19 +258,22 @@ For packages use `scripts/build/local-linux.sh PRODUCT candidate` on a
 clean feature branch or `release` on clean, pushed `main`. Products are
 `host`, `client`, `relay-amd64` and `relay-arm64`.
 Keep compilation and caches local to that VM. Use the shared checkout for
-editing and collecting packages. Keep public PRs, unsigned Mac CI, native
-Apple delivery and manual Linux fallback runs on
+editing and collecting packages. Use `client candidate --quick` only for
+a local Ubuntu testing package. Preserve its separate run receipt and
+run full checks before distribution. Keep requested external PR checks,
+privileged Mac Host tests, Apple delivery and fallback runs on
 [GitHub-hosted workers](docs/development/build/github-builds.md).
 The Rocky Linux 9.7 container builds the Host RPM. Ubuntu 26.04
 builds the Client DEB with Qt 6.10.2 and the pinned private FFmpeg 9.0.3 tree.
 Apple Silicon runners use macOS 27 and SDK 27 or newer. Public pull requests
 must not receive signing or deployment credentials or run on internal machines.
 
-Check the Actions runs for the pushed commit before dispatching more builds.
-A `dev-*` push can run focused Apple checks. A regular push that changes
-`packaging/VERSION` selects the Apple products. Run the required Linux
-package commands on the dedicated Builder separately. A build request alone does
-not authorize deployment, GitHub publication or TestFlight delivery.
+Pushes, PRs and version edits do not start GitHub jobs. For a clean
+reviewed commit use `python3 scripts/build/local-checks.py plan` and
+choose `policy`, `changed` or `full` as needed. See the
+[local checks](docs/development/build/release-build-runbook.md#local-checks).
+Check existing runs before a manual hosted dispatch. A build request alone
+does not authorize deployment, GitHub publication or TestFlight delivery.
 
 For every requested macOS desktop Host or Client candidate, deliver a
 signed, notarized and stapled PKG by default. Include both Mac products in
@@ -286,7 +291,7 @@ job passed at the exact source SHA and deployment target. It must cover
 the privileged installer filesystem fixture, cross-user HTTPS handoff and
 its negative control. All other build, test and package checks remain
 mandatory on the dedicated Mac. Verify and collect each installer in the
-local catalog. Push, pull request and development checks stay unsigned.
+local catalog. Pull request and development checks stay unsigned.
 Rebuild releases from the same pushed `main` commit. Native pilots and
 TestFlight follow their own delivery instructions.
 

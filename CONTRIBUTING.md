@@ -1,5 +1,9 @@
 # Contributing to PLANK
 
+Pull requests start with a review. Opening or updating a PR does not run
+GitHub Actions. Include the tests you ran and their results. A maintainer
+can request isolated build checks for the reviewed changes.
+
 Start with [AGENTS.md](AGENTS.md), the [platform matrix](docs/development/platforms.md)
 and the [build runbooks](docs/development/build/). Current work and outstanding
 validation are recorded in [HANDOFF.md](HANDOFF.md).

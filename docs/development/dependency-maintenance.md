@@ -1,10 +1,9 @@
 # Dependency maintenance
 
 Run the [local dependency monitor](../../scripts/maintenance/check-dependencies.py)
-daily for advisory triage and review the available versions weekly and before
-a release. The [scheduled checks](build/local-linux.md#scheduled-checks) run the
-same scan. Use Python 3.11 or newer and Git in a clean, trusted checkout of the
-revision under review. Run the scan separately from incremental builds.
+only on operator request, with Python 3.11 or newer and Git in a trusted checkout.
+The monitor has no timer. Builds and tests do not launch a live scan.
+GitHub security alerts remain enabled. Automatic security-fix PRs are off.
 The monitor reports to stdout only. It never resolves a workspace, runs
 upstream code, edits pins, opens PRs or installs packages. PLANK has no
 Dependabot version schedule.

@@ -4,8 +4,9 @@ Run these commands from the trusted PLANK checkout on the dedicated x86-64
 Builder as its ordinary owner. Use the dedicated Mac for
 [Apple development builds](local-apple.md) and
 [signed Mac installers](local-apple.md#signed-mac-installers).
-Keep [TestFlight](apple-native-builds.md#testflight) and public pull requests
-on hosted workers. Never run unreviewed pull requests on internal builders.
+Review external PRs on GitHub first. If requested, test outside code on
+isolated GitHub-hosted workers. Keep [TestFlight](apple-native-builds.md#testflight)
+behind its protected manual workflow.
 
 ## Edit and test
 
@@ -26,6 +27,31 @@ the selected CMake targets. A build script, dependency, project file,
 version change or missing success record forces fresh development checks.
 This mode never produces an installer.
 
+## Local checks on request
+
+Use a clean commit for comparisons. Choose `plan` to see the affected products
+or `changed` to check them. The [local check modes](release-build-runbook.md#local-checks)
+include an explicit `full` run. The only automatic local hooks are the opt-in
+commit privacy checks. This setup installs no timers or background services.
+
+```bash
+python3 scripts/build/local-checks.py plan
+python3 scripts/build/local-checks.py changed
+python3 scripts/build/local-checks.py policy --base REVISION
+python3 scripts/build/local-checks.py full
+```
+
+For a single extended suite, run
+`bash scripts/build/local/extra-linux.sh clipboard`, `transport` or `vulkan`.
+The suites use disposable rootless containers and the prepared desktop images.
+The transport suite has its own compiler and download caches. For a single
+full package check in scratch space, use `scripts/build/local-linux.sh client verify`
+or substitute another Linux product. Only the normal candidate and release
+commands collect installers in the distribution catalog.
+
+Run the [dependency monitor](../dependency-maintenance.md) separately, only
+when requested. No GitHub job starts when an edit is committed or pushed.
+
 ## Installable builds
 
 Commit the intended changes on a lowercase feature branch, then run the
@@ -38,6 +64,15 @@ scripts/build/local-linux.sh client candidate
 scripts/build/local-linux.sh relay-amd64 candidate
 scripts/build/local-linux.sh relay-arm64 candidate
 ```
+
+For a testing-only Ubuntu DEB use `scripts/build/local-linux.sh client candidate --quick`
+on a committed feature branch. It runs the real binary and package checks,
+package upgrades, the Wacom sanitizer, and offscreen and Wayland launcher
+checks. The longer session, scaling and instrumented component suites still
+run for ordinary candidates, verification and releases. The quick DEB has
+the normal Client identity and can replace the installed Client. Find it
+under `artifacts/packages/runs/quick-<commit>-<digest>/candidates/` with a
+`QUICK-CANDIDATE.txt` record at the run root. Never promote this output.
 
 For a coordinated release, use the exact clean, pushed main revision and
 replace `candidate` with `release`. These commands do not publish,
@@ -92,8 +127,5 @@ A failed build leaves its per-product log for diagnosis.
 
 ## Hosted fallback
 
-Public pull requests continue to run on GitHub-hosted workers. Manual
-dispatches remain available for cross-checking the Linux toolchains and
-for the focused qualification jobs. Pushes keep privacy and policy checks,
-plus the affected Apple products. Ordinary Linux package builds start on
-the Builder through the commands above.
+Use [manual dispatch](github-builds.md) for an explicit comparison or a
+reviewed external change. Pushes and PRs do not trigger builds.

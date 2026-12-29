@@ -79,17 +79,19 @@ excerpts. Hooks fail closed if required tools fail. Fix the content instead of
 bypassing the check. Commit messages are checked separately before Git saves the
 commit. A local hook can still be bypassed; it is not an access-control boundary.
 
-## CI and repository scope
+## Local and hosted checks
 
-The `Private information checks` workflow checks new commits, including their
-messages and changes that introduce a value and remove it again before the final
-tree. A newly pushed branch is checked from its beginning. It has read-only
-repository permission, does not use a privileged PR trigger, and does not upload
-scanner reports or source. The scanner download is checksum-pinned.
+Run `python3 scripts/build/local-checks.py policy --base REVISION` on a clean
+reviewed commit before sharing changes. This scans new commits and their
+messages, including content added and removed between revisions. Use the
+local commit hooks for protection before the commit is written.
 
-Configure this check as required in branch protection when preparing the public
-repository. Adding the workflow alone does not configure server-side branch
-protection. Scanner/policy/workflow changes need security-conscious review.
+The optional `Private information checks` workflow runs only on manual
+dispatch. Its optional base must be a full ancestor commit. Missing,
+invalid or stale bases trigger a full reachable-history scan. The workflow
+uses read-only access and a checksum-pinned scanner. It does not upload
+scanner reports or source. A manual job cannot serve as an automatic PR
+gate. Review scanner and workflow changes before running them.
 
 The checks cover both desktop products, both Hosts and their imported histories.
 External Git submodules have independent object databases. Their upstream

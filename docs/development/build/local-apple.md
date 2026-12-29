@@ -35,6 +35,18 @@ recursive qmake and runs the development tests. A failed build, dependency
 or project change, or an added or removed source triggers a clean rebuild.
 The development project is never used for a signed installer.
 
+## Local verification
+
+For unsigned desktop checks run `scripts/build/local-apple.sh client --verify`
+or `scripts/build/local-apple.sh host --verify` from a clean, reviewed commit.
+These checks run in a separate output directory. The three privileged Host
+fixtures still require the manual hosted run for a release. The Mac Client
+fullscreen test needs an unlocked graphical session.
+
+Use the [native build guide](apple-native-builds.md#ordinary-builds) for
+unsigned Vision, iPad, native Mac and Relay Setup verification and numbered
+archives. The verification and archive commands cannot submit to TestFlight.
+
 ## Signed Mac installers
 
 Use a clean, reviewed checkout. Run one command from the Linux Builder.

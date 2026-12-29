@@ -32,15 +32,15 @@
   [macOS 26.7 Host PR review](development/reviews/macos26-host-pr32-review.md)
   records the candidate packaging concern and remaining qualification gates.
   [Local Linux builds](development/build/local-linux.md) covers development,
-  candidates and package collection on the dedicated Builder.
+  on-demand checks, candidates and package collection on the dedicated Builder.
   [Local Apple builds](development/build/local-apple.md) covers Mac and
   headset development, signed desktop installers and package collection.
-  [GitHub-hosted builds](development/build/github-builds.md) covers CI scope,
+  [GitHub-hosted builds](development/build/github-builds.md) covers manual dispatch,
   artifacts and signing boundaries.
   [Build time review](development/reviews/build-time-review.md) separates
   runner waits, dependency preparation, compilation and session tests.
-  [Dependency maintenance](development/dependency-maintenance.md) covers update
-  automation, script-pinned inputs and upgrade qualification.
+  [Dependency maintenance](development/dependency-maintenance.md) covers manual
+  scans, script-pinned inputs and upgrade qualification.
   The original [Ubuntu Qt session experiment](development/plans/ubuntu-qt-session.plan)
   documents the early prototype. Qt is now standard on both desktop platforms.
   [Qt playback timing](development/investigations/qt-presentation-timing.md)
