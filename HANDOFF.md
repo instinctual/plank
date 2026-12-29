@@ -26,6 +26,33 @@ dialog reports each DNS and ping result separately, retaining names across
 rounds without saving their resolved addresses. Only the visible launcher
 runs checks. Status never gates a login or changes bookmark availability.
 
+### Connectivity candidates, December 28
+
+Built both Qt 6.10.2 desktop Clients locally from
+`5509533403fa6a67bee80d459f358f23e9272d2d` on `desktop-ins-ui`. The 12 external revisions
+match the [shared catalog](#shared-build-catalog). The package manifests,
+versions and SHA-256 checks passed.
+
+- Ubuntu 26.04 quick DEB, 219 seconds, 14,442,044 bytes.
+  `artifacts/packages/runs/quick-5509533403fa-9e62c5e679790e0c/candidates/1.9.1-desktop-ins-ui/linux/plank-client_1.9.1-desktop-ins-ui_amd64.deb`
+  SHA-256 `9e62c5e679790e0ce713c0b5b868008608c9c7faab7b2c48f5816b3a333f347f`.
+- macOS 26.7+ arm64 PKG, 410 seconds, 71,191,767 bytes.
+  `artifacts/packages/candidates/1.9.1-desktop-ins-ui/macos/plank-client_1.9.1-desktop-ins-ui_arm64.pkg`
+  SHA-256 `711da72f5e38cfecdcf256f0033d3562f2a256d8c4364d1459561d27a95f5860`.
+
+Both platforms passed the 51 connectivity tests. They cover DNS changes,
+timeouts, cancellation, the two independent dialogs, compact layout, and
+hidden-window behavior. Ubuntu reused Rust, Cargo and FFmpeg with 228 cache
+hits, 50 misses and zero cache errors. An isolated run of the unpacked
+Client checked the configured targets and opened and closed the live
+dialog. The Mac build used Xcode 27.3 and SDK 27.3. Native configuration
+tests passed, along with signing, notarization, stapling and Gatekeeper.
+
+The quick DEB is for testing only. Extended session, sanitizer and scaling
+checks still require the full Ubuntu build. Verify installed sessions,
+including macOS 26.7 and 27, before release. No deployment or release was
+performed.
+
 ## 1.9.0 desktop Client interface
 
 The Ubuntu and macOS desktop Clients share the INS UI Workspace palette,
@@ -298,13 +325,13 @@ No hardware or installed-session acceptance is implied.
 
 ## Build status and next work
 
-See the [1.9.0 desktop candidates](#190-desktop-client-interface) and the
+See the [1.9.1 connectivity candidates](#191-desktop-connectivity-indicators) and the
 [1.8.6 build system checks](#186-on-demand-builds) for local results.
 
 | Channel | Last verified state |
 | --- | --- |
-| Linux desktop | [1.9.0 Client candidate](#desktop-candidate-checks-december-28) · [1.8.5 Host](#current-desktop-packages), installed tests pending |
-| Mac desktop | [1.9.0 Client candidate](#desktop-candidate-checks-december-28) · [1.8.5 Host](#current-desktop-packages), signed and notarized, installed tests pending |
+| Linux desktop | [1.9.1 Client candidate](#connectivity-candidates-december-28) · [1.8.5 Host](#current-desktop-packages), installed tests pending |
+| Mac desktop | [1.9.1 Client candidate](#connectivity-candidates-december-28) · [1.8.5 Host](#current-desktop-packages), signed and notarized, installed tests pending |
 | Published release | [1.8.5](https://github.com/instinctual/plank/releases/tag/v1.8.5) · [six installers and three records verified](#current-desktop-packages) |
 | Desktop checks | [Ubuntu playback on 1.8.2](#182-performance-statistics) · 1.8.5 playback pending |
 | Native Apple | [1.8.5 archives](#current-desktop-packages) · Vision and pilots 148.1, Setup 103.1, no TestFlight upload |
