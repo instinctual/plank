@@ -1562,43 +1562,6 @@ echo "client_authenticated_desktop_stage_test=pass"
 python3 "$repo_dir/tests/packaging/test-client-reconnect-status.py" "$source_dir"
 echo "client_no_video_reconnect_status_gate=pass"
 
-bookmark_test_build="$build_dir/tests/bookmark"
-mkdir "$bookmark_test_build"
-bookmark_suites=(launchersizing bookmarks planknetwork outputtopology hostchoices changelog authenticationtakeover
-                 hosttruststore hosttlsguard internetconnectivity plankpresentation macdisplayretry)
-if [[ $development == true ]]; then
-  bookmark_suites=(launchersizing bookmarks outputtopology hosttlsguard plankpresentation)
-fi
-for bookmark_test in "${bookmark_suites[@]}"; do
-  mkdir "$bookmark_test_build/$bookmark_test"
-  qmake6 "$source_dir/tests/$bookmark_test/$bookmark_test.pro" \
-    -o "$bookmark_test_build/$bookmark_test/Makefile"
-  make -C "$bookmark_test_build/$bookmark_test" -j"$(nproc)"
-  PLANK_REPO_ROOT="$repo_dir" PLANK_CLIENT_SOURCE="$source_dir" \
-    PLANK_CONNECTIVITY_CAPTURE_DIR="${PLANK_ARTIFACT_ROOT:-$build_dir}/qualification/connectivity" \
-    QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-    "$bookmark_test_build/$bookmark_test/$bookmark_test"
-done
-if [[ $development == false ]]; then
-  mkdir "$bookmark_test_build/persistence"
-  qmake6 "$repo_dir/tests/protocol/macos-client-discovery.pro" \
-    "PLANK_CLIENT_SOURCE=$source_dir" \
-    -o "$bookmark_test_build/persistence/Makefile"
-  make -C "$bookmark_test_build/persistence" -j"$(nproc)"
-  "$bookmark_test_build/persistence/macos-client-discovery" \
-    "$repo_dir/tests/protocol/macos-server-information.xml"
-  mkdir "$bookmark_test_build/tls-launch"
-  qmake6 "$repo_dir/tests/protocol/macos-client-launch.pro" \
-    "PLANK_CLIENT_SOURCE=$source_dir" \
-    -o "$bookmark_test_build/tls-launch/Makefile"
-  make -C "$bookmark_test_build/tls-launch" -j"$(nproc)"
-  python3 "$repo_dir/tests/auth/macos-client-launch.py" \
-    --client "$bookmark_test_build/tls-launch/macos-client-launch" \
-    --topology "$repo_dir/tests/protocol/macos-output-topology-v13.json" \
-    --certificate-config "$repo_dir/probes/macos/https-cert.cnf"
-  echo "client_host_aware_bookmark_test=pass"
-fi
-
 export PKG_CONFIG_PATH="${ffmpeg_prefix}/lib/pkgconfig"
 export LD_LIBRARY_PATH="${ffmpeg_prefix}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
 [[ $(pkg-config --modversion libavcodec) == 63.* ]] || {
@@ -1606,7 +1569,50 @@ export LD_LIBRARY_PATH="${ffmpeg_prefix}/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PAT
   exit 1
 }
 
-if [[ $development == false ]]; then
+# The three tasks have separate output directories. Only a local quick
+# candidate overlaps them. Ordinary installers keep the original ordering.
+client_binary="${build_dir}/app/${client_package}"
+jobs=$(nproc)
+bookmark_checks() {
+  bookmark_test_build="$build_dir/tests/bookmark"
+  mkdir "$bookmark_test_build"
+  bookmark_suites=(launchersizing bookmarks planknetwork outputtopology hostchoices changelog authenticationtakeover
+                   hosttruststore hosttlsguard internetconnectivity plankpresentation macdisplayretry)
+  if [[ $development == true ]]; then
+    bookmark_suites=(launchersizing bookmarks outputtopology hosttlsguard plankpresentation)
+  fi
+  for bookmark_test in "${bookmark_suites[@]}"; do
+    mkdir "$bookmark_test_build/$bookmark_test"
+    qmake6 "$source_dir/tests/$bookmark_test/$bookmark_test.pro" \
+      -o "$bookmark_test_build/$bookmark_test/Makefile"
+    make -C "$bookmark_test_build/$bookmark_test" -j"$jobs"
+    PLANK_REPO_ROOT="$repo_dir" PLANK_CLIENT_SOURCE="$source_dir" \
+      PLANK_CONNECTIVITY_CAPTURE_DIR="${PLANK_ARTIFACT_ROOT:-$build_dir}/qualification/connectivity" \
+      QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+      "$bookmark_test_build/$bookmark_test/$bookmark_test"
+  done
+  if [[ $development == false ]]; then
+    mkdir "$bookmark_test_build/persistence"
+    qmake6 "$repo_dir/tests/protocol/macos-client-discovery.pro" \
+      "PLANK_CLIENT_SOURCE=$source_dir" \
+      -o "$bookmark_test_build/persistence/Makefile"
+    make -C "$bookmark_test_build/persistence" -j"$jobs"
+    "$bookmark_test_build/persistence/macos-client-discovery" \
+      "$repo_dir/tests/protocol/macos-server-information.xml"
+    mkdir "$bookmark_test_build/tls-launch"
+    qmake6 "$repo_dir/tests/protocol/macos-client-launch.pro" \
+      "PLANK_CLIENT_SOURCE=$source_dir" \
+      -o "$bookmark_test_build/tls-launch/Makefile"
+    make -C "$bookmark_test_build/tls-launch" -j"$jobs"
+    python3 "$repo_dir/tests/auth/macos-client-launch.py" \
+      --client "$bookmark_test_build/tls-launch/macos-client-launch" \
+      --topology "$repo_dir/tests/protocol/macos-output-topology-v13.json" \
+      --certificate-config "$repo_dir/probes/macos/https-cert.cnf"
+    echo "client_host_aware_bookmark_test=pass"
+  fi
+}
+
+media_checks() {
   echo "client_render_shutdown_gate=pass"
 
   mkdir -p "$build_dir/tests"
@@ -1645,24 +1651,51 @@ if [[ $development == false ]]; then
     "$build_dir/tests/native-camera"
   bash "$repo_dir/scripts/test/test-client-camera-session.sh" "$repo_dir" "$source_dir" \
     "$build_dir/tests/camera-session"
-fi
-
-mkdir -p "$build_dir"
-(
-  cd "$build_dir"
-  qmake6 -r "$source_dir" CONFIG+=release CONFIG+=plank-transport "${frame_flow_qmake[@]}" \
-    "PLANK_TRANSPORT_DIR=${plank_transport_dir}" \
-    "PLANK_VERSION=${package_version}" \
-    "QMAKE_CFLAGS+=$PLANK_C_FILE_FLAGS" \
-    "QMAKE_CXXFLAGS+=$PLANK_C_FILE_FLAGS"
-  make -j"$(nproc)"
-)
-
-client_binary="${build_dir}/app/${client_package}"
-[[ -x ${client_binary} ]] || {
-  echo "PLANK client package binary was not produced" >&2
-  exit 1
 }
+
+compile_client() {
+  mkdir -p "$build_dir"
+  (
+    cd "$build_dir"
+    qmake6 -r "$source_dir" CONFIG+=release CONFIG+=plank-transport "${frame_flow_qmake[@]}" \
+      "PLANK_TRANSPORT_DIR=${plank_transport_dir}" \
+      "PLANK_VERSION=${package_version}" \
+      "QMAKE_CFLAGS+=$PLANK_C_FILE_FLAGS" \
+      "QMAKE_CXXFLAGS+=$PLANK_C_FILE_FLAGS"
+    make -j"$jobs"
+  )
+
+  [[ -x ${client_binary} ]] || {
+    echo "PLANK client package binary was not produced" >&2
+    exit 1
+  }
+}
+
+build_and_check_media() {
+  compile_client
+  bash "$repo_dir/scripts/test/test-client-streaming-core.sh" "$repo_dir" "$source_dir" \
+    "$build_dir/streaming-core/libstreaming-core.a" "$build_dir/tests/streaming-core"
+  bash "$repo_dir/scripts/test/test-linux-wacom.sh" "$source_dir" "$build_dir/tests/wacom-recovery" \
+      2>&1 | tee "$build_dir/tests/wacom.log"
+  bash "$repo_dir/scripts/test/test-audio-timestamps.sh" "$source_dir" \
+    "$build_dir/tests/audio-timestamps" "$build_dir/streaming-core/libstreaming-core.a"
+}
+
+if [[ ${PLANK_LOCAL_QUICK_CLIENT:-0} == 1 && $development == false &&
+      ${PLANK_LOCAL_CONTAINER:-} == linux-client && ${PLANK_LOCAL_MODE:-} == candidate ]]; then
+  source "$repo_dir/scripts/test/parallel-tests.sh"
+  jobs=$((jobs / 2 + 1))
+  export CARGO_BUILD_JOBS="$jobs"
+  plank_parallel_tests "$build_dir/tests/quick-jobs" bookmark_checks media_checks build_and_check_media
+else
+  bookmark_checks
+  if [[ $development == false ]]; then
+    media_checks
+    build_and_check_media
+  else
+    compile_client
+  fi
+fi
 if [[ $development == true ]]; then
   version_output=$(QT_QPA_PLATFORM=offscreen timeout 20 "$client_binary" --version)
   printf '%s\n' "$version_output"
@@ -1673,12 +1706,6 @@ if [[ $development == true ]]; then
   plank_client_require_session_runtime "$source_dir" --binary "$client_binary"
   exit 0
 fi
-bash "$repo_dir/scripts/test/test-client-streaming-core.sh" "$repo_dir" "$source_dir" \
-  "$build_dir/streaming-core/libstreaming-core.a" "$build_dir/tests/streaming-core"
-bash "$repo_dir/scripts/test/test-linux-wacom.sh" "$source_dir" "$build_dir/tests/wacom-recovery" \
-    2>&1 | tee "$build_dir/tests/wacom.log"
-bash "$repo_dir/scripts/test/test-audio-timestamps.sh" "$source_dir" \
-  "$build_dir/tests/audio-timestamps" "$build_dir/streaming-core/libstreaming-core.a"
 # Require the actual Qt surface validator, EGL importer and shared packed
 # identity/BT.709 blitter, not messages from the retired SDL renderer. Their
 # format, range and shader behavior is exercised by the Qt component gates.
