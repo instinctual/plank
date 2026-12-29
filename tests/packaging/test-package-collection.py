@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Repository-only artifact tests; dummy payloads never claim package validation."""
+"""Exercise package catalog metadata with dummy payloads in temporary repositories."""
+import hashlib
 import importlib.util
 import json
 import os
@@ -72,13 +73,19 @@ class CollectionTests(unittest.TestCase):
             with self.subTest(product=product), self.assertRaisesRegex(ValueError, 'filename disagrees'):
                 MODULE.collect(args)
 
-    def arguments(self, branch='main', content=b'fixture'):
+    def arguments(self, branch='main', content=b'fixture', *, platform='macos',
+                  validation='not-recorded', validation_level=None):
         suffix = '' if branch == 'main' else '-' + branch
-        package = self.root / ('plank-client_1.2.3' + suffix + '_arm64.pkg')
+        architecture, target, extension = {
+            'macos': ('arm64', 'macos-27', 'pkg'),
+            'linux': ('amd64', 'ubuntu-26.04', 'deb'),
+        }[platform]
+        package = self.root / f'plank-client_1.2.3{suffix}_{architecture}.{extension}'
         package.write_bytes(content)
         return SimpleNamespace(source_root=self.root, source_commit='HEAD', package=package,
-            product='client', platform='macos', architecture='arm64', target_os='macos-27',
-            branch=branch, validation='not-recorded', expected_sha256=None, output_root=None, move=False)
+            product='client', platform=platform, architecture=architecture, target_os=target,
+            branch=branch, validation=validation, validation_level=validation_level,
+            expected_sha256=None, output_root=None, move=False)
 
     def host_version(self, branch, target=None):
         env = dict(os.environ, PLANK_BUILD_BRANCH=branch)
@@ -145,13 +152,24 @@ class CollectionTests(unittest.TestCase):
 
     def test_host_candidate_conflicts_preserve_both_catalog_entries(self):
         arguments = [self.host_arguments(target) for target in ('26.7', '27.0')]
+        self.assert_conflicts_preserve_catalog(arguments)
+
+    def assert_conflicts_preserve_catalog(self, arguments, relabels=()):
         for args in arguments:
             MODULE.collect(args)
         catalog = self.root / 'artifacts/packages'
         def snapshot():
             return {p.relative_to(catalog): p.read_bytes() for p in catalog.rglob('*') if p.is_file()}
         before = snapshot()
+        for args, level in relabels:
+            other = SimpleNamespace(**{**vars(args), 'validation_level': level,
+                                       'expected_sha256': MODULE.digest(args.package)})
+            with self.assertRaisesRegex(ValueError, 'conflicting artifact/provenance'):
+                MODULE.collect(other)
+            self.assertEqual(snapshot(), before)
         for args in arguments:
+            MODULE.collect(args)
+            self.assertEqual(snapshot(), before)
             original = args.package.read_bytes()
             args.package.write_bytes(b'changed payload')
             with self.assertRaisesRegex(ValueError, 'conflicting artifact/provenance'):
@@ -250,7 +268,7 @@ class CollectionTests(unittest.TestCase):
         MODULE.collect(args)
         directory = self.root / 'artifacts/packages/releases/1.2.3'
         record = json.loads((directory / 'manifest.json').read_text())['packages'][0]
-        self.assertEqual(record['validation']['functional'], 'not-recorded')
+        self.assertEqual(record['validation'], {'package': 'not-recorded', 'functional': 'not-recorded'})
         self.assertEqual(record['sha256'], MODULE.digest(args.package))
         self.assertIn('macos/' + args.package.name, (directory / 'SHA256SUMS').read_text())
         MODULE.collect(args)  # Identical re-collection is safe.
@@ -276,16 +294,115 @@ class CollectionTests(unittest.TestCase):
             MODULE.collect(args)
 
     def test_ubuntu_client_uses_normal_product(self):
-        args = self.arguments()
-        args.package = args.package.rename(args.package.with_name('plank-client_1.2.3_amd64.deb'))
-        args.platform = 'linux'
-        args.architecture = 'amd64'
-        args.target_os = 'ubuntu-26.04'
+        args = self.arguments(platform='linux', validation='passed')
         MODULE.collect(args)
-        self.assertTrue((self.root / 'artifacts/packages/releases/1.2.3/linux' / args.package.name).is_file())
+        directory = self.root / 'artifacts/packages/releases/1.2.3'
+        self.assertTrue((directory / 'linux' / args.package.name).is_file())
+        record = json.loads((directory / 'manifest.json').read_text())['packages'][0]
+        self.assertEqual(record['validation'], {'package': 'passed', 'functional': 'not-recorded'})
         args.product = 'client-qt'
         with self.assertRaisesRegex(ValueError, 'product'):
             MODULE.collect(args)
+
+    def test_quick_ubuntu_and_full_mac_share_one_candidate_in_either_order(self):
+        linux = self.arguments('feature-one', b'Ubuntu', platform='linux',
+                               validation='passed', validation_level='quick')
+        mac = self.arguments('feature-one', b'Mac', validation='passed', validation_level='full')
+        commit = MODULE.git(self.root, 'rev-parse', 'HEAD')
+        for order in ((linux, mac), (mac, linux)):
+            with self.subTest(first=order[0].platform):
+                catalog = self.root / ('catalog-' + order[0].platform)
+                directory = catalog / 'candidates/1.2.3-feature-one'
+                for args in order:
+                    command = ['python3', str(ROOT / 'scripts/package/collect-package.py'),
+                               '--source-root', str(self.root), '--package', str(args.package),
+                               '--product', 'client', '--platform', args.platform,
+                               '--architecture', args.architecture, '--target-os', args.target_os,
+                               '--branch', args.branch, '--output-root', str(catalog),
+                               '--validation', 'passed', '--validation-level', args.validation_level]
+                    destination = subprocess.check_output(command, text=True).strip()
+                    self.assertEqual(Path(destination), directory / args.platform / args.package.name)
+                self.assertFalse((catalog / 'runs').exists())
+                manifest = json.loads((directory / 'manifest.json').read_text())
+                self.assertEqual(len(manifest['packages']), 2)
+                sums = []
+                for args, record in zip((linux, mac), manifest['packages']):
+                    relative = args.platform + '/' + args.package.name
+                    checksum = hashlib.sha256(args.package.read_bytes()).hexdigest()
+                    self.assertEqual(record['path'], relative)
+                    self.assertEqual(record['source_commit'], commit)
+                    self.assertEqual(record['sha256'], checksum)
+                    self.assertEqual(record['validation'], {'package': 'passed', 'functional': 'not-recorded',
+                                                            'level': args.validation_level})
+                    self.assertEqual((directory / relative).read_bytes(), args.package.read_bytes())
+                    self.assertEqual((directory / (relative + '.sha256')).read_text(),
+                                     checksum + '  ' + args.package.name + '\n')
+                    sums.append(checksum + '  ' + relative + '\n')
+                self.assertEqual((directory / 'SHA256SUMS').read_text(), ''.join(sums))
+                receipt = directory / 'linux/QUICK-CANDIDATE.txt'
+                self.assertEqual(list(catalog.rglob(receipt.name)), [receipt])
+                notice = receipt.read_text()
+                for value in (linux.package.name, commit, MODULE.digest(linux.package), 'distribution'):
+                    self.assertIn(value, notice)
+
+    def test_client_recollection_preserves_validation_and_provenance(self):
+        quick = self.arguments('feature-one', platform='linux', validation='passed', validation_level='quick')
+        full = self.arguments('feature-two', platform='linux', validation='passed', validation_level='full')
+        mac = self.arguments('feature-one', validation='passed', validation_level='full')
+        self.assert_conflicts_preserve_catalog((quick, full, mac), ((quick, 'full'), (full, 'quick')))
+        full_dir = self.root / 'artifacts/packages/candidates/1.2.3-feature-two/linux'
+        self.assertFalse((full_dir / 'QUICK-CANDIDATE.txt').exists())
+
+    def test_legacy_candidate_requires_verified_transfer_to_add_level(self):
+        args = self.arguments('feature-one', validation='passed', validation_level='full')
+        MODULE.collect(args)
+        path = self.root / 'artifacts/packages/candidates/1.2.3-feature-one/manifest.json'
+        expected = path.read_bytes()
+        legacy = json.loads(expected)
+        del legacy['packages'][0]['validation']['level']
+        path.write_text(json.dumps(legacy))
+        with self.assertRaisesRegex(ValueError, 'conflicting artifact/provenance'):
+            MODULE.collect(args)
+        self.assertEqual(json.loads(path.read_text()), legacy)
+        args.expected_sha256 = MODULE.digest(args.package)
+        MODULE.collect(args)
+        self.assertEqual(path.read_bytes(), expected)
+
+    def test_checksum_alone_cannot_upgrade_unverified_candidate(self):
+        args = self.arguments('feature-one', platform='linux')
+        MODULE.collect(args)
+        directory = self.root / 'artifacts/packages/candidates/1.2.3-feature-one'
+        original = (directory / 'manifest.json').read_bytes()
+        args.expected_sha256 = MODULE.digest(args.package)
+        args.validation, args.validation_level = 'passed', 'quick'
+        with self.assertRaisesRegex(ValueError, 'conflicting artifact/provenance'):
+            MODULE.collect(args)
+        self.assertEqual((directory / 'manifest.json').read_bytes(), original)
+        self.assertFalse((directory / 'linux/QUICK-CANDIDATE.txt').exists())
+
+    def test_quick_requires_ubuntu_client_feature_candidate(self):
+        for branch in ('main', 'release', 'release-1-2', 'dev-local', 'local-verification'):
+            args = self.arguments(branch, platform='linux', validation='passed', validation_level='quick')
+            with self.subTest(branch=branch), self.assertRaisesRegex(ValueError, 'quick'):
+                MODULE.collect(args)
+        args = self.arguments('feature-one', platform='linux', validation='passed', validation_level='quick')
+        rpm = self.root / 'plank-client-1.2.3-0.feature_one.1.el9.amd64.rpm'
+        rpm.write_bytes(b'fixture')
+        linked = self.root / 'linked.deb'
+        linked.symlink_to(rpm.name)
+        for field, value in (('product', 'host'), ('platform', 'macos'), ('architecture', 'arm64'),
+                             ('target_os', 'debian-13'), ('package', rpm), ('package', linked)):
+            with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, 'quick'):
+                MODULE.collect(SimpleNamespace(**{**vars(args), field: value}))
+        self.assertFalse((self.root / 'artifacts').exists())
+
+    def test_validated_candidates_require_an_explicit_level_and_passed_checks(self):
+        for validation, level in (('passed', None), ('passed', 'partial'),
+                                  ('not-recorded', 'quick'), ('not-recorded', 'full')):
+            args = self.arguments('feature-one', platform='linux', validation=validation, validation_level=level)
+            with self.subTest(validation=validation, level=level), self.assertRaisesRegex(ValueError, 'validation level'):
+                MODULE.collect(args)
+        self.assertFalse((self.root / 'artifacts').exists())
 
     def test_wrong_branch_filename(self):
         args = self.arguments()

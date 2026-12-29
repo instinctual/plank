@@ -108,6 +108,12 @@ echo fixture > "$PLANK_UI_REPORT/$file"
         self.assertNotIn('build-client-package-binaries.sh', package)
         self.assertIn('client-build/app/$client_package', package)
         self.assertIn('scripts/package/build-client-deb.sh', package)
+        self.assertIn('export PLANK_PACKAGE_VALIDATION_LEVEL=full',
+                      (ROOT / 'scripts/ci/build.sh').read_text())
+        self.assertLess(package.index('scripts/ci/test-qt-session.sh'),
+                        package.index('PLANK_PACKAGE_VALIDATION_LEVEL=quick'))
+        self.assertLess(package.index('PLANK_PACKAGE_VALIDATION_LEVEL=quick'),
+                        package.index('scripts/package/build-client-deb.sh'))
 
     def test_keeps_qualification_and_runtime_gates(self):
         script = (ROOT / 'scripts/ci/test-qt-session.sh').read_text()

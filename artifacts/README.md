@@ -38,6 +38,13 @@ has a neighboring `.sha256` sidecar. Run `sha256sum -c SHA256SUMS` from the
 version directory (on macOS, `shasum -a 256 -c SHA256SUMS`). Filenames retain
 product/version/architecture and the feature branch when applicable.
 
+Quick and full candidates share this layout. Read `validation.level` on
+each package in `manifest.json`. A `quick` Ubuntu DEB is for testing and
+has a `linux/QUICK-CANDIDATE.txt` receipt. A `full` build passed the normal
+package suite for that product. A standalone packager can report
+`package-only`. An older entry without a level has no recorded check scope.
+Installed testing is tracked separately in `validation.functional`.
+
 Standard macOS Host candidates omit the minimum OS from the visible app version,
 filename and catalog version: `plank-host_1.3.02-host-cleanup_arm64.pkg`.
 The app/installer metadata and manifest `target_os=macos-26.7` still record the

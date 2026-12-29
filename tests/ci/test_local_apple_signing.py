@@ -123,7 +123,8 @@ class AppleSigningTests(unittest.TestCase):
                    dict(packages=[host]), dict(packages=[host, host]), dict(packages=[host, client, client])]
         for change in (dict(source_commit='0' * 40), dict(size=True), dict(size=2**30 + 1),
                        dict(sha256='z' * 64), dict(path='../other.pkg'), dict(target_os='macos-27.0'),
-                       dict(architecture='amd64'), dict(validation={'package': 'not-recorded'})):
+                       dict(architecture='amd64'), dict(validation={'package': 'not-recorded'}),
+                       dict(validation={'package': 'passed', 'level': 'quick'})):
             invalid.append(dict(packages=[host, {**client, **change}]))
         for change in invalid:
             with self.subTest(change=change), self.assertRaises(ValueError):
@@ -151,6 +152,7 @@ class AppleSigningTests(unittest.TestCase):
         saved = json.loads((self.catalog / folder / 'manifest.json').read_text())
         self.assertEqual({p['product']: p['source_commit'] for p in saved['packages']},
                          {'host': self.rev, 'client': self.rev})
+        self.assertTrue(all(p['validation']['level'] == 'full' for p in saved['packages']))
         self.assertEqual((self.catalog / folder / client).read_bytes(), b'client')
         self.assertFalse((self.catalog / 'runs').exists())
 

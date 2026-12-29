@@ -259,8 +259,10 @@ clean feature branch or `release` on clean, pushed `main`. Products are
 `host`, `client`, `relay-amd64` and `relay-arm64`.
 Keep compilation and caches local to that VM. Use the shared checkout for
 editing and collecting packages. Use `client candidate --quick` only for
-a local Ubuntu testing package. Preserve its separate run receipt and
-run full checks before distribution. Keep requested external PR checks,
+a local Ubuntu testing package. Collect it in the normal version and branch
+folder alongside the full candidates. Preserve each package’s
+`validation.level` and the quick DEB’s adjacent receipt. Run full checks
+before distribution. Keep requested external PR checks,
 privileged Mac Host tests, Apple delivery and fallback runs on
 [GitHub-hosted workers](docs/development/build/github-builds.md).
 The Rocky Linux 9.7 container builds the Host RPM. Ubuntu 26.04

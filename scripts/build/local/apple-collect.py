@@ -44,7 +44,8 @@ def validate(manifest, product, rev, branch, target, version):
             entry = matches[0]
             require(entry['platform'] == 'macos' and entry['architecture'] == 'arm64'
                     and entry['target_os'] == 'macos-' + target and entry['path'] == 'macos/' + name
-                    and entry['validation']['package'] == 'passed', 'unverified installer or wrong target')
+                    and entry['validation']['package'] == 'passed'
+                    and entry['validation'].get('level', 'full') == 'full', 'unverified installer or wrong target')
         require(entry['source_commit'] == rev and type(entry['size']) is int
                 and 0 < entry['size'] <= 1024**3 and isinstance(entry['sha256'], str)
                 and re.fullmatch('[0-9a-f]{64}', entry['sha256']), 'wrong source or invalid digest')
@@ -142,7 +143,8 @@ def main(product, rev, branch, target, run, guard, *ssh):
                             '--source-root', ROOT, '--source-commit', rev, '--branch', branch, '--output-root', catalog,
                             '--product', role, '--platform', 'macos', '--architecture', 'arm64',
                             '--target-os', 'macos-' + target, '--package', Path(temp) / name,
-                            '--validation', 'passed', '--expected-sha256', digest], check=True)
+                            '--validation', 'passed', '--validation-level', 'full',
+                            '--expected-sha256', digest], check=True)
             print(f'{digest}  {name}')
 
 

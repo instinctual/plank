@@ -70,9 +70,15 @@ on a committed feature branch. It runs the real binary and package checks,
 package upgrades, the Wacom sanitizer, and offscreen and Wayland launcher
 checks. The longer session, scaling and instrumented component suites still
 run for ordinary candidates, verification and releases. The quick DEB has
-the normal Client identity and can replace the installed Client. Find it
-under `artifacts/packages/runs/quick-<commit>-<digest>/candidates/` with a
-`QUICK-CANDIDATE.txt` record at the run root. Never promote this output.
+the normal Client identity and can replace the installed Client.
+
+Both modes put the DEB in
+`artifacts/packages/candidates/<version>-<branch>/linux/`.
+In that version's `manifest.json`, each installer has its own
+`validation.level` of `quick` or `full`. The quick DEB also has a
+`QUICK-CANDIDATE.txt` receipt next to it. Keep it for testing only.
+To run full checks on the same source without replacing the DEB, use
+`scripts/build/local-linux.sh client verify` on that commit.
 
 For a coordinated release, use the exact clean, pushed main revision and
 replace `candidate` with `release`. These commands do not publish,

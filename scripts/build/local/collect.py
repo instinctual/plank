@@ -17,28 +17,23 @@ def collect(work, root, branch, sha, quick='0'):
     package = (manifest.parent / record['path']).resolve(strict=True)
     if package.parent != manifest.parent / 'linux':
         raise ValueError('Unexpected catalog location')
-    destination = []
-    if quick == '1':
-        if record['product'] != 'client' or branch == 'main' or data['channel'] != 'candidates':
-            raise ValueError('Quick checks require a Linux Client feature candidate')
-        if not re.fullmatch('[0-9a-f]{40}', sha) or not re.fullmatch('[0-9a-f]{64}', record['sha256']):
-            raise ValueError('Invalid candidate identity')
-        output = root / 'artifacts/packages/runs' / f"quick-{sha[:12]}-{record['sha256'][:16]}"
-        destination = ['--output-root', str(output)]
-    elif quick != '0':
+    if quick not in ('0', '1'):
         raise ValueError('Invalid validation mode')
-    subprocess.run([sys.executable, str(root / 'scripts/package/collect-package.py'), *destination,
+    if not re.fullmatch('[0-9a-f]{40}', sha) or not re.fullmatch('[0-9a-f]{64}', record['sha256']):
+        raise ValueError('Invalid package identity')
+    level = 'quick' if quick == '1' else 'full'
+    channel = 'releases' if branch == 'main' else 'candidates'
+    expected_level = level if channel == 'candidates' else None
+    if (data['channel'] != channel or manifest.parent.parent.name != channel or
+            record['validation'].get('level') != expected_level or
+            (quick == '1' and channel != 'candidates')):
+        raise ValueError('Package validation does not match this build')
+    subprocess.run([sys.executable, str(root / 'scripts/package/collect-package.py'),
                     '--source-root', str(root), '--source-commit', sha, '--branch', branch,
                     '--product', record['product'], '--platform', 'linux',
                     '--target-os', record['target_os'], '--architecture', record['architecture'],
                     '--package', str(package), '--expected-sha256', record['sha256'],
-                    '--validation', 'passed'], check=True)
-    if destination:
-        (output / 'QUICK-CANDIDATE.txt').write_text(
-            'Local Ubuntu Client test candidate only.\n'
-            'Extended component, sanitizer and scaling checks still required.\n'
-            'Build a fresh, fully verified package for distribution.\n'
-            f"Source {sha}\nSHA-256 {record['sha256']}\n")
+                    '--validation', 'passed', '--validation-level', level], check=True)
 
 
 if __name__ == '__main__':

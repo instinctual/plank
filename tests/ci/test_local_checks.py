@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import runpy
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -95,24 +96,51 @@ class LocalChecks(unittest.TestCase):
             self.assertEqual(subprocess.run(['bash', '-c', cmd], cwd=ROOT, env=env,
                                             capture_output=True).returncode, 2)
 
-    def test_quick_collection_has_its_own_revision_and_digest(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp)
-            folder = base / 'packages/candidates/1.0-demo'
-            (folder / 'linux').mkdir(parents=True)
-            (folder / 'linux/test.deb').write_bytes(b'fixture')
-            record = dict(source_commit='1'*40, sha256='2'*64, product='client', platform='linux',
-                          path='linux/test.deb', validation={'package':'passed'},
-                          architecture='amd64', target_os='ubuntu-26.04')
-            def invoke(args, **kwargs):
-                output = Path(args[args.index('--output-root')+1])
-                output.mkdir(parents=True)
-            with patch.object(subprocess,'run', side_effect=invoke):
-                for digest in ('2','3'):
-                    record['sha256'] = digest * 64
-                    (folder / 'manifest.json').write_text(json.dumps(dict(
-                        branch='demo',channel='candidates',packages=[record])))
-                    collect(base, base, 'demo', '1'*40, '1')
-            receipts = list((base/'artifacts/packages/runs').glob('quick-*/QUICK-CANDIDATE.txt'))
-            self.assertEqual(len(receipts), 2)
-            self.assertTrue(all('Full' in p.read_text() or 'fully verified' in p.read_text() for p in receipts))
+    def test_local_ubuntu_collection_preserves_validation_level(self):
+        # Exercise the actual package script and the host-side transfer together.
+        for mode, level in (('1', 'quick'), ('0', 'full'), (None, 'package-only')):
+            with self.subTest(level=level), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                work = root / 'work'
+                work.mkdir()
+                (root/'packaging').mkdir()
+                (root/'packaging/VERSION').write_text('1.2.3\n')
+                scripts = root/'scripts/package'
+                scripts.mkdir(parents=True)
+                shutil.copy(ROOT/'scripts/package/collect-package.py', scripts)
+                subprocess.run(['git', 'init', '-qb', 'demo'], cwd=root, check=True)
+                subprocess.run(['git', 'add', 'packaging/VERSION'], cwd=root, check=True)
+                subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=test@example.org',
+                                'commit', '-qm', 'test fixture'], cwd=root, check=True)
+                sha = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, text=True).strip()
+                package = root/'plank-client_1.2.3-demo_amd64.deb'
+                package.write_bytes(b'test package')
+                env = dict(PATH=os.environ['PATH'], PLANK_ARTIFACT_ROOT=str(work/'packages'))
+                if mode is not None:
+                    env['PLANK_PACKAGE_VALIDATION_LEVEL'] = level
+                subprocess.run(['bash', '-euc',
+                                'source "$1"; plank_load_package_version "$2"; '
+                                'plank_collect_package "$2" client linux amd64 ubuntu-26.04 "$3"',
+                                'fixture', ROOT/'scripts/package/package-version.sh', root, package],
+                               env=env, check=True)
+                catalog = root/'artifacts/packages'
+                folder = catalog/'candidates/1.2.3-demo'
+                staged = work/'packages/candidates/1.2.3-demo/manifest.json'
+                entry, = json.loads(staged.read_text())['packages']
+                self.assertEqual(entry['validation']['level'], level)
+                # A mismatch cannot turn a quick package into a full one, or vice versa.
+                for requested in ('0', '1'):
+                    if requested != mode:
+                        with self.assertRaisesRegex(ValueError, 'validation'):
+                            collect(work, root, 'demo', sha, requested)
+                self.assertFalse(catalog.exists())
+                if mode is None:
+                    continue
+                collect(work, root, 'demo', sha, mode)
+                record, = json.loads((folder/'manifest.json').read_text())['packages']
+                self.assertEqual(record['validation'], dict(package='passed', level=level,
+                                                             functional='not-recorded'))
+                self.assertEqual((folder/'linux'/package.name).read_bytes(), package.read_bytes())
+                self.assertEqual((folder/'linux/QUICK-CANDIDATE.txt').exists(), mode == '1')
+                self.assertEqual((folder/'manifest.json').read_bytes(), staged.read_bytes())
+                self.assertFalse((catalog/'runs').exists())

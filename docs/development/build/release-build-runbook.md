@@ -140,8 +140,10 @@ and checksums. Keep this catalog outside disposable candidate worktrees.
 
 When bringing a package back from another builder, run the collector locally
 with the exact source commit, branch, product, OS, architecture, target OS and
-the builder's independently recorded SHA-256 (`--expected-sha256`). Never
-relabel a feature package after merging. See `artifacts/README.md`.
+the builder's independently recorded SHA-256 (`--expected-sha256`). For a
+checked candidate, pass `--validation passed` and copy `--validation-level`
+from that installer’s record. Preserve the original check scope during
+transfer. Never relabel a feature package after merging. See `artifacts/README.md`.
 
 Root CMake only builds qualification tools/tests. To validate repository
 structure and package collection without Linux hardware dependencies, use
@@ -500,13 +502,16 @@ headless-bookmark check and the real Wayland launcher and shutdown checks.
 It defers the extended Qt session component, sanitizer, scaling, multi-screen
 and additional offscreen layout suites.
 
-Find the DEB under
-`artifacts/packages/runs/quick-<source-prefix>-<digest-prefix>/candidates/<version>-<branch>/linux/`.
-The prefixes are the first 12 source SHA characters and the first 16 DEB
-SHA-256 characters. Keep `QUICK-CANDIDATE.txt`, the manifest and checksums together.
-The normal candidate catalog remains unchanged. Use
-`scripts/build/local-linux.sh client verify` to run the full checks in
-scratch space or omit `--quick` to build a fully checked candidate.
+Find quick and full Ubuntu installers in
+`artifacts/packages/candidates/<version>-<branch>/linux/`. The per-package
+`validation.level` in the version’s `manifest.json` distinguishes `quick`
+from `full`. A quick DEB has a `QUICK-CANDIDATE.txt` receipt beside it.
+The Mac installer in `macos/` has its own validation record.
+
+Use `scripts/build/local-linux.sh client verify` on the original commit for
+full checks in scratch space. This leaves the quick DEB and its validation
+unchanged. The collector rejects different bytes, provenance or check
+levels at an occupied filename. Use a new version for a different installer.
 A release requires a fresh `scripts/build/local-linux.sh client release`
 build from pushed `main` and the applicable hardware acceptance. Never
 promote or relabel a quick DEB.
@@ -740,6 +745,8 @@ test -z "$(git -C "$root_worktree" status --porcelain)"
   "$client_artifacts" "$client_worktree"
 ```
 
+Direct packaging alone records `validation.level` as `package-only` on a
+candidate. Use the local builder command for quick or full validation.
 Use a new, nonexistent build directory for each candidate. Reuse the prepared
 FFmpeg work directory. Do not build on the End-User NUC, and do not remotely
 install its DEB without explicit user authorization.

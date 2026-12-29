@@ -31,7 +31,8 @@ def collect(request, source, output):
                             '--source-root', ROOT, '--source-commit', request.commit, '--branch', request.branch,
                             '--product', 'native-macos', '--platform', 'macos', '--architecture', 'arm64',
                             '--target-os', 'macos-26.7', '--package', staged / request.filename,
-                            '--validation', 'passed', '--expected-sha256', receipt['artifact_sha256']], check=True)
+                            '--validation', 'passed', '--validation-level', 'full',
+                            '--expected-sha256', receipt['artifact_sha256']], check=True)
         staged.rename(destination)
     print(f"{receipt['artifact_sha256']}  {destination / request.filename}")
 

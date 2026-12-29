@@ -26,7 +26,8 @@ case $1 in
     package=(apps/avp-relay/artifacts/deb/"$(<packaging/VERSION)"/"$ID-$VERSION_ID"/"$arch"/plank-avp-relay_*.deb)
     python3 scripts/package/collect-package.py --source-root "$PWD" --product avp-relay \
       --platform linux --architecture "$arch" --target-os "$ID-$VERSION_ID" \
-      --branch "$PLANK_BUILD_BRANCH" --package "${package[0]}" --validation passed --output-root /plank/packages
+      --branch "$PLANK_BUILD_BRANCH" --package "${package[0]}" --validation passed --validation-level full \
+      --output-root /plank/packages
     ;;
   *) exit 2 ;;
 esac

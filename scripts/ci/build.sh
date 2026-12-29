@@ -30,6 +30,8 @@ esac
 export CARGO_HOME="$PLANK_CARGO_ROOT" RUSTUP_HOME="$PLANK_RUSTUP_ROOT"
 export PATH="$CARGO_HOME/bin:$PATH"
 export CARGO_NET_OFFLINE=true
+# Standalone packagers cannot attest to the suites run by this driver.
+export PLANK_PACKAGE_VALIDATION_LEVEL=full
 python3 "$PLANK_SOURCE_ROOT/tests/network/test_datagram_sender.py"
 case $role in
   linux-host)
@@ -72,6 +74,9 @@ case $role in
     else
       # Qualify and build the exact ordinary Client once, then package that binary.
       bash "$PLANK_SOURCE_ROOT/scripts/ci/test-qt-session.sh"
+      if [[ ${PLANK_LOCAL_QUICK_CLIENT:-0} == 1 ]]; then
+        PLANK_PACKAGE_VALIDATION_LEVEL=quick
+      fi
       bash "$PLANK_SOURCE_ROOT/scripts/package/build-client-deb.sh" \
         "$PLANK_WORK_ROOT/client-build/app/$client_package" "$PLANK_DEP_ROOT/client-ffmpeg" \
         "$PLANK_WORK_ROOT/client-package" "$PLANK_SOURCE_ROOT/apps/client"

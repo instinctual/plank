@@ -26,6 +26,15 @@ dialog reports each DNS and ping result separately, retaining names across
 rounds without saving their resolved addresses. Only the visible launcher
 runs checks. Status never gates a login or changes bookmark availability.
 
+### Candidate catalog
+
+Both build modes use `artifacts/packages/candidates/<version>-<branch>/`.
+Check `validation.level` for each installer in `manifest.json`. The four
+earlier quick DEBs now use this layout. The catalog retains all seven
+original candidate payloads with verified SHA-256 and source revisions.
+The 1.9.1 Ubuntu Client is `quick` and the Mac Client is `full`.
+See the [quick build procedure](docs/development/build/release-build-runbook.md#quick-ubuntu-test-candidate).
+
 ### Connectivity candidates, December 28
 
 Built both Qt 6.10.2 desktop Clients locally from
@@ -34,7 +43,7 @@ match the [shared catalog](#shared-build-catalog). The package manifests,
 versions and SHA-256 checks passed.
 
 - Ubuntu 26.04 quick DEB, 219 seconds, 14,442,044 bytes.
-  `artifacts/packages/runs/quick-5509533403fa-9e62c5e679790e0c/candidates/1.9.1-desktop-ins-ui/linux/plank-client_1.9.1-desktop-ins-ui_amd64.deb`
+  `artifacts/packages/candidates/1.9.1-desktop-ins-ui/linux/plank-client_1.9.1-desktop-ins-ui_amd64.deb`
   SHA-256 `9e62c5e679790e0ce713c0b5b868008608c9c7faab7b2c48f5816b3a333f347f`.
 - macOS 26.7+ arm64 PKG, 410 seconds, 71,191,767 bytes.
   `artifacts/packages/candidates/1.9.1-desktop-ins-ui/macos/plank-client_1.9.1-desktop-ins-ui_arm64.pkg`
@@ -161,7 +170,7 @@ workstation installation or TestFlight submission was made. The
   pilot ZIP again from another checkout reproduced the original bytes
   and provenance. The 1.1 qualification number has no TestFlight meaning.
 
-Find Ubuntu measurements under `artifacts/packages/runs/quick-*/candidates/`,
+Find the three Ubuntu test packages under `artifacts/packages/candidates/1.8.6-*/linux/`,
 the numbered pilot under `artifacts/packages/candidates/1.8.6-native-archive-check/`
 and the four unsigned verification results under
 `artifacts/qualification/local-apple/verify-*/`. The shortened commit names in

@@ -13,6 +13,7 @@ import tempfile
 
 
 PRODUCTS = ('host', 'client', 'avp-relay', 'native-macos')
+VALIDATION_LEVELS = ('quick', 'full', 'package-only')
 
 
 def git(root, *args):
@@ -49,6 +50,24 @@ def collect(args):
         raise ValueError('source commit does not have a valid package version')
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*', args.branch):
         raise ValueError('invalid branch qualifier')
+    source = args.package.resolve(strict=True)
+    if not source.is_file():
+        raise ValueError('package must be a regular file')
+    extension = source.suffix
+    channel = 'releases' if args.branch == 'main' else 'candidates'
+    if args.validation_level is not None and args.validation_level not in VALIDATION_LEVELS:
+        raise ValueError('invalid validation level')
+    if args.validation_level == 'quick':
+        if (args.product != 'client' or args.platform != 'linux' or
+                args.architecture != 'amd64' or args.target_os != 'ubuntu-26.04' or
+                extension != '.deb' or
+                args.branch in ('main', 'release', 'dev-local', 'local-verification') or
+                args.branch.startswith('release-')):
+            raise ValueError('quick validation requires an Ubuntu Client feature candidate')
+    if args.validation_level and args.validation != 'passed':
+        raise ValueError('a validation level requires passed package checks')
+    if channel == 'candidates' and args.validation == 'passed' and not args.validation_level:
+        raise ValueError('specify the validation level recorded by the candidate builder')
     effective = version if args.branch == 'main' else version + '-' + args.branch
     if args.product == 'host' and args.platform == 'macos':
         # Match plank_load_macos_host_package_version. Historical macos-27
@@ -60,10 +79,6 @@ def collect(args):
         # remains an error, even if the package bytes are identical.
         if args.branch != 'main' and args.target_os == 'macos-27.0':
             effective += '-macos27.0'
-    source = args.package.resolve(strict=True)
-    if not source.is_file():
-        raise ValueError('package must be a regular file')
-    extension = source.suffix
     allowed = {'linux': ('.deb', '.rpm'), 'macos': ('.pkg', '.dmg')}
     if args.product == 'native-macos':
         if (args.platform, extension, args.architecture, args.target_os) != ('macos', '.zip', 'arm64', 'macos-26.7'):
@@ -92,7 +107,6 @@ def collect(args):
     checksum = digest(source)
     if args.expected_sha256 and checksum != args.expected_sha256:
         raise ValueError('package checksum does not match expected value')
-    channel = 'releases' if args.branch == 'main' else 'candidates'
     output = (args.output_root or root / 'artifacts/packages').resolve()
     directory = output / channel / effective
     destination = directory / args.platform / source.name
@@ -104,7 +118,8 @@ def collect(args):
         manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {
             'schema_version': 1, 'version': effective, 'branch': args.branch,
             'channel': channel, 'packages': []}
-        if (manifest.get('schema_version'), manifest.get('version'), manifest.get('branch')) != (1, effective, args.branch):
+        if (manifest.get('schema_version'), manifest.get('version'), manifest.get('branch'),
+                manifest.get('channel')) != (1, effective, args.branch, channel):
             raise ValueError('existing manifest does not match collection')
         relative = destination.relative_to(directory).as_posix()
         submodules = {}
@@ -118,9 +133,19 @@ def collect(args):
                   'size': source.stat().st_size, 'sha256': checksum,
                   'source_commit': commit, 'submodules': submodules,
                   'validation': {'package': args.validation, 'functional': 'not-recorded'}}
+        # Scope belongs to each candidate, since one version can contain a
+        # quick Ubuntu Client alongside fully checked Mac installers.
+        if channel == 'candidates' and args.validation_level:
+            record['validation']['level'] = args.validation_level
         previous = next((p for p in manifest['packages'] if p['path'] == relative), None)
         if previous and previous != record:
-            raise ValueError('conflicting artifact/provenance; increment the version, do not overwrite')
+            # A verified transfer may fill in a missing level on a pre-level
+            # candidate. Never change a recorded level, checksum or revision.
+            legacy = dict(record, validation={'package': 'passed', 'functional': 'not-recorded'})
+            if (channel != 'candidates' or not args.validation_level or
+                    args.expected_sha256 != checksum or previous != legacy):
+                raise ValueError('conflicting artifact/provenance; increment the version, do not overwrite')
+            previous['validation'] = record['validation']
         if destination.exists() and digest(destination) != checksum:
             raise ValueError('destination contains a different package; refusing overwrite')
         if not destination.exists():
@@ -138,6 +163,11 @@ def collect(args):
         if not previous:
             manifest['packages'].append(record)
         manifest['packages'].sort(key=lambda p: p['path'])
+        if args.validation_level == 'quick':
+            atomic_text(destination.parent / 'QUICK-CANDIDATE.txt',
+                        'Ubuntu Client test candidate only. Full checks are required for distribution.\n'
+                        'Extended component, sanitizer and scaling checks were deferred.\n'
+                        f'Package {destination.name}\nSource {commit}\nSHA-256 {checksum}\n')
         atomic_text(destination.with_name(destination.name + '.sha256'), checksum + '  ' + destination.name + '\n')
         atomic_text(manifest_path, json.dumps(manifest, indent=2, sort_keys=True) + '\n')
         atomic_text(directory / 'SHA256SUMS', ''.join(p['sha256'] + '  ' + p['path'] + '\n' for p in manifest['packages']))
@@ -161,6 +191,8 @@ def main():
     parser.add_argument('--branch', required=True)
     parser.add_argument('--validation', choices=['not-recorded', 'passed'], default='not-recorded',
                         help='package checks only; never implies functional acceptance')
+    parser.add_argument('--validation-level', choices=VALIDATION_LEVELS,
+                        help='scope of the package checks performed on this candidate')
     parser.add_argument('--expected-sha256')
     parser.add_argument('--output-root', type=Path)
     parser.add_argument('--move', action='store_true', help='remove the supplied file only after verified collection')

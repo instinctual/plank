@@ -70,9 +70,10 @@ plank_load_macos_host_package_version() {
 # An explicit artifact root allows builders to collect outside candidate trees.
 plank_collect_package() {
   local root=$1 product=$2 platform=$3 architecture=$4 target_os=$5 package=$6
+  local level=${PLANK_PACKAGE_VALIDATION_LEVEL:-package-only}
   python3 "$root/scripts/package/collect-package.py" --source-root "$root" \
     --package "$package" --product "$product" --platform "$platform" \
     --architecture "$architecture" --target-os "$target_os" \
-    --branch "$PLANK_BUILD_BRANCH_RESOLVED" --validation passed \
+    --branch "$PLANK_BUILD_BRANCH_RESOLVED" --validation passed --validation-level "$level" \
     --output-root "${PLANK_ARTIFACT_ROOT:-${PLANK_CANONICAL_ROOT:-$root}/artifacts/packages}"
 }
