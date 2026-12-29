@@ -124,6 +124,8 @@ elif [[ ${PLANK_LOCAL_VERIFY:-0} == 1 ]]; then
   echo 'local_unsigned_checks=pass privileged_checks=separate hardware_acceptance=not-performed'
 elif [[ ${PLANK_LOCAL_QUICK_CLIENT:-0} == 1 ]]; then
   echo 'quick_package_gate=pass full_qualification=not-performed'
+elif [[ -n ${PLANK_LOCAL_CONTAINER:-} ]]; then
+  echo 'local_linux_checks=pass hardware_acceptance=not-performed'
 else
   echo 'hosted_build_gate=pass hardware_acceptance=not-performed'
 fi

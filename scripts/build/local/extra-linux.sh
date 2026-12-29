@@ -23,6 +23,7 @@ case $(stat -f -c %T "$store") in xfs|ext2/ext3|btrfs) ;; *) echo 'Local build s
   echo 'Commit changes before running standalone Linux checks.' >&2; exit 2;
 }
 sha=$(git rev-parse --verify HEAD)
+[[ -z ${PLANK_CHECK_COMMIT:-} || $PLANK_CHECK_COMMIT == "$sha" ]] || exit 2
 exec 8>"$store/extra-$suite.lock"
 flock -n 8 || { echo "$suite checks are already running." >&2; exit 1; }
 source scripts/build/local/extra-linux-image.sh

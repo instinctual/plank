@@ -48,6 +48,7 @@ if [[ $mode != prepare && $product == linux-* ]]; then
 fi
 branch=$(git symbolic-ref --quiet --short HEAD || true)
 sha=$(git rev-parse HEAD)
+[[ -z ${PLANK_CHECK_COMMIT:-} || $PLANK_CHECK_COMMIT == "$sha" ]] || exit 2
 case $mode in
   candidate) [[ $branch =~ ^[a-z0-9][a-z0-9-]*$ && $branch != main ]] || {
       echo 'A candidate needs a lowercase feature branch.' >&2; exit 2; } ;;
@@ -119,7 +120,7 @@ mirror="$store/source"
     git clone -q --local --no-checkout --no-recurse-submodules "$mirror" "$source_dir"
   fi
   git -C "$source_dir" fetch -q --no-tags --no-recurse-submodules "$mirror" "$sha"
-  if [[ $mode == dev ]]; then
+  if [[ $mode == dev && -z ${PLANK_CHECK_COMMIT:-} ]]; then
     # Build an ephemeral local revision. Do not touch the operator's index, refs or commits.
     index="$work/cache/edit-index"
     rm -f -- "$index"

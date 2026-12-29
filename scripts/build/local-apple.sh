@@ -9,7 +9,8 @@ dispatch() {
 usage() {
   echo 'Usage: scripts/build/local-apple.sh {host|client|vision|relay|ipad|pilot}'
   echo '       scripts/build/local-apple.sh {host|client|vision|relay|ipad|pilot} --verify'
-  echo '       scripts/build/local-apple.sh {vision|relay|ipad|pilot} {--archive|--fetch-archive} BUILD_NUMBER'
+  echo '       scripts/build/local-apple.sh {vision|relay|ipad|pilot} --archive BUILD_NUMBER'
+  echo '       scripts/build/local-apple.sh {vision|relay|ipad|pilot} --fetch-archive BUILD_NUMBER [SOURCE_SHA BRANCH]'
   echo '       scripts/build/local-apple.sh {host|client|both|fullscreen-probe} --sign [27.0]'
   echo '       scripts/build/local-apple.sh {host|client|both|fullscreen-probe} --collect RUN [27.0]'
 }
@@ -27,7 +28,8 @@ case $mode in
   dev) [[ $# == 1 && $product != both && $product != fullscreen-probe ]] || exit 2 ;;
   --verify) [[ $# == 2 && $product != both && $product != fullscreen-probe ]] || exit 2 ;;
   --archive|--fetch-archive)
-    [[ $# == 3 && $product =~ ^(vision|relay|ipad|pilot)$ && $3 =~ ^[1-9][0-9]{0,3}\.[1-9][0-9]?$ ]] || exit 2
+    [[ ( $# == 3 || ( $# == 5 && $mode == --fetch-archive ) ) &&
+       $product =~ ^(vision|relay|ipad|pilot)$ && $3 =~ ^[1-9][0-9]{0,3}\.[1-9][0-9]?$ ]] || exit 2
     number=$3 ;;
   --sign|--collect)
     [[ $product =~ ^(host|client|both|fullscreen-probe)$ ]] || exit 2
@@ -48,11 +50,17 @@ if [[ $mode != --collect ]]; then
   if [[ -n $changes ]]; then echo 'Commit local changes before sending a build.' >&2; exit 2; fi
   rev=$(git rev-parse --verify HEAD)
   [[ $rev =~ ^[0-9a-f]{40}$ ]] || exit 2
+  [[ -z ${PLANK_CHECK_COMMIT:-} || $PLANK_CHECK_COMMIT == "$rev" ]] || exit 2
 fi
-if [[ $mode == --sign || $mode == --archive || $mode == --fetch-archive ]]; then
+if [[ $mode == --fetch-archive && $# == 5 ]]; then
+  [[ $4 =~ ^[a-f0-9]{40}$ && $5 =~ ^[a-z0-9][a-z0-9-]{0,99}$ && $5 != local-verification ]] || exit 2
+  rev=$4
+  branch=$5
+  git cat-file -e "$rev^{commit}"
+elif [[ $mode == --sign || $mode == --archive || $mode == --fetch-archive ]]; then
   branch=$(git symbolic-ref --quiet --short HEAD) || exit 2
   [[ $branch =~ ^[a-z0-9][a-z0-9-]*$ && $branch != local-verification ]] || exit 2
-  if [[ $branch == main ]]; then
+  if [[ $branch == main && $mode != --fetch-archive ]]; then
     [[ $target == 26.7 && $(git ls-remote origin refs/heads/main | cut -f1) == "$rev" ]] || {
       echo 'Release packages require the current pushed main and standard target.' >&2; exit 2; }
   fi
@@ -89,10 +97,13 @@ if [[ $mode == --verify ]]; then
   branch=local-verification
   number=1.1
 fi
+base=$rev
+if [[ $mode != --fetch-archive ]]; then
 base=$({ echo "$guard"; cat <<'PREFLIGHT'
 if git cat-file -e "$1^{commit}" 2>/dev/null; then echo "$1"; else git rev-parse HEAD; fi
 PREFLIGHT
 } | remote "/bin/bash -s -- $rev")
+fi
 [[ $base =~ ^[0-9a-f]{40}$ ]] || { echo 'Unexpected Mac checkout.' >&2; exit 1; }
 transfer=$(mktemp -d)
 trap 'rm -f "$transfer/source.bundle" "$transfer/worker"; rmdir "$transfer"' EXIT
