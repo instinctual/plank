@@ -1,68 +1,77 @@
-"""Small source guards for the root update policy; no package builds required."""
+"""Guard the read-only monitor against drift in the production inventory."""
 import configparser
+import json
 from pathlib import Path
-import re
+import subprocess
+import sys
+import tomllib
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 class DependencyPolicyTests(unittest.TestCase):
-    def setUp(self):
-        self.policy = (ROOT / '.github/dependabot.yml').read_text()
+    @classmethod
+    def setUpClass(cls):
+        data = subprocess.check_output(
+            [sys.executable, 'scripts/maintenance/check-dependencies.py', '--inventory', '--json'],
+            cwd=ROOT, text=True)
+        cls.pins = json.loads(data)['inventory']
+        cls.by_name = {pin['name']: pin for pin in cls.pins}
+        cls.packages = tomllib.loads((ROOT / 'protocol/plank-transport/Cargo.lock').read_text())['package']
 
-    def test_supported_production_inputs_are_monitored(self):
-        self.assertEqual(re.findall(r'package-ecosystem: (\S+)', self.policy),
-                         ['github-actions', 'gitsubmodule', 'cargo'])
-        for manifest in ('protocol/plank-transport',):
-            self.assertIn('/' + manifest, self.policy)
-            self.assertTrue((ROOT / manifest / 'Cargo.toml').is_file())
-            self.assertTrue((ROOT / manifest / 'Cargo.lock').is_file())
+    def test_version_review_is_local_and_covers_manual_workflows(self):
+        for suffix in ('yml', 'yaml'):
+            self.assertFalse((ROOT / f'.github/dependabot.{suffix}').exists())
+        actions = {p['name']: p['current'] for p in self.pins if p['policy'] == 'Actions'}
+        self.assertEqual(set(actions), {'actions/cache', 'actions/checkout',
+                                       'actions/download-artifact', 'actions/upload-artifact'})
+        for sha in actions.values():
+            self.assertRegex(sha, r'^[a-f0-9]{40}$')
+        for name in ('Rust', 'rustup', 'Qt', 'Boost', 'aqtinstall', 'libva', 'OpenSSL',
+                     'Gitleaks', 'libsodium', 'Opus'):
+            self.assertIn(name, self.by_name)
 
-        self.assertIn("/third_party/kyber-kymux", self.policy)
-        self.assertTrue((ROOT / "third_party/kyber-kymux/Cargo.toml").is_file())
-
-    def test_proposals_are_weekly_and_bounded(self):
-        self.assertEqual(self.policy.count('interval: weekly'), 3)
-        self.assertEqual(self.policy.count('open-pull-requests-limit: 3'), 3)
-        for forbidden in ('registries:', 'insecure-external-code-execution:',
-                          'auto-merge', 'target-branch:'):
-            self.assertNotIn(forbidden, self.policy)
-
-    def test_repaired_quinn_requires_manual_qualification(self):
-        for dependency in ('quinn', 'quinn-proto'):
-            self.assertRegex(self.policy, rf'(?m)^      - dependency-name: {dependency}$')
-        self.assertNotIn('directory: /third_party/quinn-proto', self.policy)
-
-    def test_webassembly_timer_only_skips_version_updates(self):
-        rule = re.search(r'^      - dependency-name: kywasmtime\n        update-types:\n'
-                         r'((?:          - [^\n]+\n)+)', self.policy, re.MULTILINE)
-        self.assertIsNotNone(rule)
-        self.assertCountEqual(re.findall(r'- (\S+)', rule.group(1)), [
-            'version-update:semver-major', 'version-update:semver-minor', 'version-update:semver-patch',
-        ])
+    def test_cargo_registry_coverage_and_exceptions(self):
+        registry = {(p['name'], p['version']) for p in self.packages if 'checksum' in p}
+        monitored = {(p['name'], p['current']) for p in self.pins if p['source'] == 'crates.io'}
+        self.assertTrue(registry <= monitored)
+        self.assertEqual({name for name, _ in monitored - registry}, {'quinn-proto', 'quinn-udp'})
+        for name in ('quinn', 'quinn-proto'):
+            self.assertEqual(self.by_name[name]['policy'], 'Quinn fork')
+        self.assertEqual(self.by_name['quinn-udp']['policy'], 'UDP backport')
+        self.assertEqual(self.by_name['raptorq']['policy'], 'wire qualification')
+        self.assertEqual(self.by_name['kywasmtime']['source'], 'advisory-only')
+        self.assertEqual(self.by_name['actix-ws']['source'], 'requirement')
+        self.assertNotIn('plank-transport', self.by_name)
+        self.assertNotIn('kyproto', self.by_name)
 
     def test_production_has_one_rustls_identity(self):
-        lock = (ROOT / 'protocol/plank-transport/Cargo.lock').read_text()
-        packages = [block for block in lock.split('[[package]]')
-                    if re.search(r'(?m)^name = "rustls"$', block)]
-        self.assertEqual(len(packages), 1)
+        rustls, = [p for p in self.packages if p['name'] == 'rustls']
         for field in ('version', 'source', 'checksum'):
-            self.assertEqual(len(re.findall(rf'(?m)^{field} = "([^"]+)"$', packages[0])), 1)
+            self.assertTrue(rustls[field])
+
+    def test_distinct_kymux_requirement_is_not_hidden_by_another_locked_major(self):
+        manifest = tomllib.loads((ROOT / 'third_party/kyber-kymux/kywebsocket/Cargo.toml').read_text())
+        requirement = manifest['dependencies']['thiserror']
+        locked, = [p['version'] for p in self.packages if p['name'] == 'thiserror']
+        self.assertNotEqual(requirement.split('.')[0], locked.split('.')[0])
+        self.assertEqual({(p['source'], p['current']) for p in self.pins if p['name'] == 'thiserror'},
+                         {('requirement', requirement), ('crates.io', locked)})
 
     def test_external_dependency_coverage_and_paired_vulkan_updates(self):
         modules = configparser.ConfigParser()
         modules.read(ROOT / '.gitmodules')
         paths = {modules[s]['path'] for s in modules.sections()}
         self.assertTrue(all(p.startswith('apps/host/linux/third-party/') for p in paths))
-        proposed = set(re.findall(r'^      - dependency-name: (apps/\S+)$',
-                                  self.policy, re.MULTILINE))
-        unused = {'apps/host/linux/third-party/doxyconfig'}
         self.assertFalse(any('SVT-AV1' in path for path in paths))
-        self.assertEqual(proposed, paths - unused)
-        pair = set(re.findall(r'^          - (apps/\S+)$', self.policy, re.MULTILINE))
-        self.assertEqual(pair, {p for p in proposed if '/Vulkan-' in p})
-        self.assertEqual(len(pair), 2)
+        expected = {Path(path).name for path in paths} - {'doxyconfig'}
+        self.assertEqual(expected & self.by_name.keys(), expected)
+        self.assertNotIn('doxyconfig', self.by_name)
+        pair = {p['name'] for p in self.pins if p['policy'] == 'Vulkan pair'}
+        self.assertEqual(pair, {'Vulkan-Headers', 'Vulkan-Loader'})
+        self.assertEqual(self.by_name['FFmpeg']['policy'], 'desktop FFmpeg')
+        self.assertEqual(self.by_name['nv-codec-headers']['policy'], 'hold for NVIDIA driver qualification')
 
 
 if __name__ == '__main__':

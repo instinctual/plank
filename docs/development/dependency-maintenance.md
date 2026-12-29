@@ -1,16 +1,65 @@
 # Dependency maintenance
 
-Dependabot proposes updates; it does not qualify or merge them. Keep automatic
-merging disabled. The packaged release's exact gitlinks and lockfiles remain
-the source of truth, not a dependency repository's newest branch tip.
+Run the [local dependency monitor](../../scripts/maintenance/check-dependencies.py)
+daily for advisory triage and review the available versions weekly and before
+a release. The [scheduled checks](build/local-linux.md#scheduled-checks) run the
+same scan. Use Python 3.11 or newer and Git in a clean, trusted checkout of the
+revision under review. Run the scan separately from incremental builds.
+The monitor reports to stdout only. It never resolves a workspace, runs
+upstream code, edits pins, opens PRs or installs packages. PLANK has no
+Dependabot version schedule.
+
+```bash
+python3 scripts/maintenance/check-dependencies.py
+```
+
+Use `--inventory` for the offline list of inputs and review policies. Add
+`--json` to either command for machine-readable output. The online report
+includes `checked` release comparisons, `advisory_checks` completed advisory
+lookups and three lists named `updates`, `advisories` and `errors`. Keep
+reports private and outside the checkout.
+
+| Exit code | Meaning and next action |
+| --- | --- |
+| 0 | Complete with no advisory matches. Review any available updates separately. Offline mode only checks the inventory. |
+| 1 | Published advisory IDs matched public inputs. Triage each match against the shipped version, features and local patches. |
+| 2 | Incomplete inventory or lookup. Preserve any matches, investigate the listed sources and retry. |
+
+The monitor uses up to four workers and a 15-second timeout per network
+operation. It reads public Git references with [git ls-remote](https://git-scm.com/docs/git-ls-remote),
+the [crates.io sparse index](https://doc.rust-lang.org/cargo/reference/registry-index.html)
+and PyPI release metadata. It sends public package names and versions or
+upstream commit IDs to [OSV batch queries](https://google.github.io/osv.dev/post-v1-querybatch/).
+No account, GitHub token or build credentials are needed. The public metadata
+services can see the queried dependencies. Check relevant upstream advisories
+directly as well. OSV coverage varies by project, particularly for C and C++.
+Alias IDs may refer to the same issue. If a batch has the expected number of
+results, the monitor keeps valid matches even when another entry is malformed.
+An incomplete response still requires a retry.
 
 ## Repository coverage
 
-| PLANK manifest | Proposals against `main` |
+| Tracked input | Local review |
 | --- | --- |
-| GitHub workflows | Grouped Actions updates |
-| Root `.gitmodules` | GoogleTest, LizardByte common, Simple-Web-Server, FFmpeg, NV codec headers and paired Vulkan Headers/Loader |
-| PLANK transport and Kymux Cargo manifests | Rust dependencies, with the repaired Quinn pair qualified separately |
+| Manual workflows and composite actions | Compare each external `uses:` SHA with numeric release tags. Review Actions together and retain full commit pins. |
+| Root `.gitmodules` and Git index | Compare GoogleTest, FFmpeg, NV codec headers and paired Vulkan Headers/Loader with release tags. Compare Simple-Web-Server and LizardByte common with their configured branch heads. Exclude the unused doxyconfig input. |
+| Transport Cargo.lock and Kymux manifests | Compare direct dependencies and the patched Quinn inputs. Check indirect pins and the WebAssembly-only `kywasmtime` commit for advisories only. PLANK native targets use Tokio timers. |
+| Kymux declarations without a compatible lock entry | Compare each unmatched requirement with public versions. Only resolved versions receive OSV queries. |
+| Build recipes and archive manifests | Compare Qt, aqtinstall, Boost, OpenSSL, Opus, libsodium, Rust, rustup, libva and Gitleaks. See [other inputs](#build-inputs-and-manual-review) for additional checks. |
+
+The Kymux WebSocket crate requires `thiserror` 1.x while the transport
+lock contains 2.x. The monitor reports both. It checks numeric Cargo
+requirements using bare, caret, tilde or exact comparators. An abbreviated
+requirement such as `1.0` starts at `1.0.0`. An unsupported expression stops
+the inventory with exit code 2.
+
+For numeric releases, review the latest stable version and any newer
+maintenance version in the pinned major/minor series. For PyPI, a release
+must have at least one file that has not been yanked. A listed release
+may require changes to constraints, toolchains or platform support. Branch
+differences require separate inspection. Keep the packaged release's
+gitlinks, lockfiles and archive checksums as the build inputs. Apply changes
+through reviewed commits and the [upgrade sequence](#upgrade-sequence-and-acceptance).
 
 ### Integrated source origins
 
@@ -55,26 +104,12 @@ breaks the release lock shared with both Qt Clients. The
 [NVIDIA headers update](https://github.com/instinctual/plank/pull/45#issuecomment-7635774181)
 requires a qualified driver at version 610 or newer and a matching Host API target.
 
-Version checks run weekly on Monday, with at most three open version PRs per
-update entry. Vulkan Headers and Loader are grouped for coordinated review.
-GitHub Actions updates are grouped; retain full commit-SHA pins. Other runtime
-updates remain individual proposals. Security updates have GitHub's separate
-limits and are not delayed until the weekly version check.
-Routine version updates skip `kywasmtime`, which KyProto uses only on
-WebAssembly targets. PLANK's native targets use Tokio timers. GoogleTest
-remains eligible for upgrades. Compare upstream tags when reviewing its gitlink.
+## Build inputs and manual review
 
-The root default branch owns the external source revisions, dependency policy,
-and qualification workflows. A fresh fork builds from the recorded revisions.
-Public PR workers have read-only source access and receive no signing or
-deployment credentials.
-
-## Inputs Dependabot does not update
-
-Review this inventory weekly and before a release, including upstream security
-advisories. Versions below describe the setup baseline, not a promise that they
-are latest. Change the owning source and all corresponding checks/cache inputs
-together; do not treat this table as another build manifest.
+Review the owning files and upstream advisories weekly and before a release.
+The table also covers inputs outside the automated inventory, such as OS
+libraries, firmware and vendored headers. Change the owning source and all
+corresponding checks and cache inputs together.
 
 | Input / baseline | Owning source and required related checks |
 | --- | --- |
@@ -83,25 +118,23 @@ together; do not treat this table as another build manifest.
 | Boost 1.92.0 | `scripts/ci/dependencies/boost.sh` URL/checksum, Host `cmake/dependencies/Boost_Sunshine.cmake`, PAM/input qualification CMake, Host package preflight and cache paths |
 | Desktop FFmpeg release | [`desktop-ffmpeg.lock`](../../scripts/build/desktop-ffmpeg.lock) holds the version, upstream archive SHA-256 and Rocky gitlink in that order. Both desktop Clients, packaging and their caches read the lock. Update it with the Rocky gitlink. `apps/client/app/deploy/linux/ffmpeg-patches/`, package preflight and cache verification; mandatory identity patches must apply or be proven applied |
 | Mac Client OpenSSL 3.5.9, Opus 1.6.1 | URLs and SHA256 values in `scripts/build/bootstrap-macos-client-deps.sh`; Ubuntu uses its qualified distribution packages |
-| Native Apple and AVP Relay libsodium | Change only [libsodium.json](../../apps/avp-relay/shared/archives/libsodium.json) after verifying the upstream release and SHA-256. Run the native Apple, Relay Setup and Linux relay workflows. The Debian build verifies the staged archive offline. |
+| Native Apple and AVP Relay libsodium | Change only [libsodium.json](../../apps/avp-relay/shared/archives/libsodium.json) after verifying the upstream release and SHA-256. Check the native Apple, Relay Setup and Linux relay builds. The Debian build verifies the staged archive offline. |
 | AVP Relay Realtek firmware | Compare the four [firmware hashes](../../apps/avp-relay/packaging/ble/firmware/manifest.json) with linux-firmware and check its WHENCE aliases before testing Wi-Fi and Bluetooth on hardware. |
 | Host libva 2.24.1 and CMake-fetched dependencies | Build-deps `package-lock.cmake`; Host dependency CMake files and package lock; inspect fetched tags/URLs/checksums, including test-only inputs |
 | Qualified OS, compiler, CUDA and Apple SDK | `.github/workflows/build.yml`, `scripts/ci/install-linux-deps.sh`, bootstrap and runbooks; do not silently change the platform support contract |
 | OS libraries and build tools | Distribution installs in `scripts/ci/install-linux-deps.sh` and macOS workflow setup; keep package inventories from builds, and verify runtime dependency closure |
-| Downloaded CI utilities (including Gitleaks) | URLs/checksums and package installs embedded in `.github/workflows/`; Actions monitoring updates `uses:` references, not arbitrary commands inside `run:` blocks |
+| Downloaded CI utilities (including Gitleaks) | Review downloads and package installs embedded in `.github/workflows/`. The monitor checks Gitleaks explicitly. Other commands inside `run:` blocks require manual review. |
 | Vendored libraries/headers | Host NvFBC headers and other non-submodule sources; review upstream security/source changes manually |
 
 ### Quinn and Vulkan exceptions
 
-Quinn/Quinn-proto automatic PRs are intentionally excluded from the transport and
-Kymux manifest directories, including automatic security fixes. Security alerts remain
-enabled; these dependencies require manual advisory triage and repairs.
+Review Quinn and Quinn-proto together. The monitor uses their upstream
+release identities for advisory matching. Check the local repairs manually.
 Production and probes share the repaired
 `third_party/quinn-proto-0.11.19` source via Cargo patches. Review upstream
 security advisories manually, including RustSec reports, and upgrade the fork,
-callers, both lockfiles and documented repairs together. Never remove that path
-override merely to make a bot PR compile. The vendored crate's own Cargo.lock
-is not the production dependency lockfile.
+callers, transport lockfile and documented repairs together. Keep the path
+override. Use the production transport lockfile when assessing shipped code.
 
 When updating Quinn, check that its Rustls adapter passes the QUIC packet
 space to `read_hs_in_space`. The vendored 0.11.19 adapter still calls
@@ -139,7 +172,7 @@ FEC validator and byte-level vectors synchronized. See the
 and [RaptorQ qualification record](reviews/raptorq-2-qualification.md).
 
 1. Triage security advisories first. Determine whether the affected version and
-   feature are actually shipped; absence of a GitHub alert is not proof of safety.
+   feature are actually shipped. Check upstream release and security notices.
 2. Update build-only tools/Actions separately from runtime dependencies. Keep
    version and source hashes reproducible; no floating dependency downloads.
 3. Update runtime dependencies in small batches. Preserve required patches,
@@ -154,12 +187,3 @@ and [RaptorQ qualification record](reviews/raptorq-2-qualification.md).
 6. Manually merge only after those checks, then rebuild from main. Do not relabel
    candidate packages. Record the exact release commits and remaining gates in
    HANDOFF. Never turn on auto-merge as a substitute for these gates.
-
-At setup time no production gitlink, Cargo lockfile, library version or package
-was changed. The next work is advisory triage and focused upgrade proposals,
-not an unqualified all-dependencies update.
-
-References: [Dependabot configuration](https://docs.github.com/en/code-security/concepts/supply-chain-security/about-the-dependabot-yml-file),
-[configuration options](https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference),
-[supported ecosystems](https://docs.github.com/en/code-security/reference/supply-chain-security/supported-ecosystems-and-repositories),
-[Dependabot runners](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-on-actions).
