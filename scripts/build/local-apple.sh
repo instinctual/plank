@@ -8,6 +8,7 @@ umask 077
 dispatch() {
 usage() {
   echo 'Usage: scripts/build/local-apple.sh {host|client|vision|relay|ipad|pilot}'
+  echo '       scripts/build/local-apple.sh {host|client|vision|relay|ipad|pilot} --verify'
   echo '       scripts/build/local-apple.sh {host|client|both|fullscreen-probe} --sign [27.0]'
   echo '       scripts/build/local-apple.sh {host|client|both|fullscreen-probe} --collect RUN [27.0]'
 }
@@ -21,6 +22,7 @@ esac
 [[ -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} ]] || exit 2
 case $mode in
   dev) [[ $# == 1 && $product != both && $product != fullscreen-probe ]] || exit 2 ;;
+  --verify) [[ $# == 2 && $product != both && $product != fullscreen-probe ]] || exit 2 ;;
   --sign|--collect)
     [[ $product =~ ^(host|client|both|fullscreen-probe)$ ]] || exit 2
     count=2
@@ -108,9 +110,9 @@ RECEIVE
   remote "/bin/bash -c '$guard
 $receiver' -- $rev $checksum" < "$transfer/source.bundle"
 fi
-if [[ $mode == dev ]]; then
+if [[ $mode == dev || $mode == --verify ]]; then
   git show "$rev:scripts/build/local/apple-worker.sh" > "$transfer/worker"
-  remote "/bin/bash -s -- $product $rev" < "$transfer/worker"
+  remote "/bin/bash -s -- $product $rev $mode" < "$transfer/worker"
 else
   run=$({ echo "$guard"; cat <<'SIGN'
 [[ $(stat -f %u /dev/console) == "$uid" ]]

@@ -1,8 +1,9 @@
 #!/bin/bash
-# Run only through the private builder dispatch. No package or delivery mode.
+# Trusted development and unsigned verification only.
 set -euo pipefail
 umask 077
-product=$1; rev=$2
+product=$1; rev=$2; mode=${3:-dev}
+[[ $mode == dev || $mode == --verify ]] || exit 2
 [[ $(uname -s) == Darwin && $(uname -m) == arm64 && $rev =~ ^[0-9a-f]{40}$ ]] || exit 2
 [[ -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} && $EUID != 0 ]] || exit 2
 case $product in host|client|vision|relay|ipad|pilot) ;; *) exit 2 ;; esac
@@ -13,6 +14,10 @@ export PLANK_DEP_ROOT PLANK_CARGO_ROOT PLANK_RUSTUP_ROOT
 cd "$PLANK_CANONICAL_ROOT"
 git cat-file -e "$rev^{commit}"
 export PLANK_BUILD_BRANCH=dev-local PLANK_CI_DEVELOPMENT=true PLANK_CI_SIGNED=false
+if [[ $mode == --verify ]]; then
+  export PLANK_BUILD_BRANCH=local-verification PLANK_CI_DEVELOPMENT=false
+  export PLANK_LOCAL_VERIFY=1 EXPECTED_SOURCE_SHA="$rev" PLANK_NATIVE_BUILD=1.1
+fi
 export CARGO_HOME="${PLANK_CARGO_ROOT:?}" RUSTUP_HOME="${PLANK_RUSTUP_ROOT:?}"
 export PATH="$CARGO_HOME/bin:$PATH" PLANK_BUILD_JOBS="${PLANK_BUILD_JOBS:-4}"
 unset PYTHONOPTIMIZE
@@ -57,9 +62,27 @@ changes=$(git status --porcelain)
 previous=$(git rev-parse --verify HEAD)
 git checkout -q --detach "$rev"
 [[ $(git rev-parse HEAD) == "$rev" ]]
-echo "Running $product development checks at $rev"
+echo "Running $product $mode checks at $rev"
 umask 022
 export PYTHONDONTWRITEBYTECODE=1
+if [[ $mode == --verify ]]; then
+  # Keep the incremental development workspace intact. A full verification
+  # always starts with empty outputs and has no signing or publication step.
+  rm -rf -- "$PLANK_WORK_ROOT/checks"
+  mkdir "$PLANK_WORK_ROOT/checks"
+  case $product in
+    host|client)
+      [[ $(stat -f %u /dev/console) == "$(id -u)" ]] || exit 2
+      export PLANK_WORK_ROOT="$PLANK_WORK_ROOT/checks" PLANK_LOCAL_APPLE="macos-$product"
+      : >"$GITHUB_STEP_SUMMARY"
+      bash scripts/ci/build.sh "macos-$product"
+      ;;
+    *) python3 scripts/build/local/apple-native-check.py "$product" ;;
+  esac
+  test -z "$(git status --porcelain)"
+  echo "Verified $product at $rev in ${SECONDS}s (unsigned, local only)"
+  exit
+fi
 case $product in
   host|client)
     export PLANK_LOCAL_APPLE=macos-$product

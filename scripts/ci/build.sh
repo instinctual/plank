@@ -2,6 +2,12 @@
 set -euo pipefail
 role=${1:?product role required}
 development=${PLANK_CI_DEVELOPMENT:-false}
+if [[ -n ${PLANK_LOCAL_VERIFY:-} ]]; then
+  [[ $PLANK_LOCAL_VERIFY == 1 && -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} &&
+     -z ${PLANK_LOCAL_SIGNING:-} && ${PLANK_LOCAL_APPLE:-} == "$role" &&
+     $role =~ ^macos-(host|client)$ && $development == false &&
+     ${PLANK_BUILD_BRANCH:-} == local-verification && $(uname -s) == Darwin && $EUID != 0 ]] || exit 2
+fi
 if [[ -n ${PLANK_LOCAL_SIGNING:-} ]]; then
   [[ $PLANK_LOCAL_SIGNING == 1 && ! -t 0 && $development == false && $role =~ ^macos-(host|client)$ &&
      -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} && -z ${SSH_CONNECTION:-} &&
@@ -72,7 +78,7 @@ case $role in
     plank_load_macos_host_package_version "$PLANK_SOURCE_ROOT"
     # Isolated installer filesystem fixture only; never install the product or
     # start its services on a builder. This also checks administrator log access.
-    if [[ ${PLANK_LOCAL_SIGNING:-0} == 1 ]]; then
+    if [[ ${PLANK_LOCAL_SIGNING:-0} == 1 || ${PLANK_LOCAL_VERIFY:-0} == 1 ]]; then
       echo 'macos_root_filesystem_fixture=separate-unsigned-check'
     elif [[ $development == false ]]; then
       sudo -n /bin/bash "$PLANK_SOURCE_ROOT/tests/packaging/macos-pkg-scripts.sh" --filesystem
@@ -110,6 +116,10 @@ if [[ $development == true ]]; then
   echo 'development_checks=pass installer=none full_qualification=not-performed'
 elif [[ ${PLANK_LOCAL_SIGNING:-0} == 1 ]]; then
   echo 'local_package_gate=pass hardware_acceptance=not-performed'
+elif [[ ${PLANK_LOCAL_VERIFY:-0} == 1 ]]; then
+  echo 'local_unsigned_checks=pass privileged_checks=separate hardware_acceptance=not-performed'
+elif [[ ${PLANK_LOCAL_QUICK_CLIENT:-0} == 1 ]]; then
+  echo 'quick_package_gate=pass full_qualification=not-performed'
 else
   echo 'hosted_build_gate=pass hardware_acceptance=not-performed'
 fi

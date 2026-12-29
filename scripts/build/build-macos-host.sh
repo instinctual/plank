@@ -119,7 +119,7 @@ if [[ $console_uid = 0 ]]; then
 fi
 if [[ $console_uid = "$(id -u)" ]]; then
     "$output/pen-events-test"
-elif [[ ${PLANK_LOCAL_SIGNING:-0} == 1 ]]; then
+elif [[ ${PLANK_LOCAL_SIGNING:-0} == 1 || ${PLANK_LOCAL_VERIFY:-0} == 1 ]]; then
     echo 'Mac build session changed during signing.' >&2
     exit 1
 else

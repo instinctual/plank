@@ -84,7 +84,7 @@ if [[ ${4:-} = --synthetic-only ]]; then
     link_synthetic preview-graceful-close
     # Keep both synthetic binaries and all unprivileged tests in the local
     # package build. Only the full unsigned Host job exercises root transitions.
-    if [[ ${PLANK_LOCAL_SIGNING:-0} == 1 ]]; then
+    if [[ ${PLANK_LOCAL_SIGNING:-0} == 1 || ${PLANK_LOCAL_VERIFY:-0} == 1 ]]; then
         echo 'macos_cross_uid_fixtures=separate-unsigned-check'
         exit 0
     fi
