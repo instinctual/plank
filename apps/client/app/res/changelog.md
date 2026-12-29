@@ -1,3 +1,11 @@
+## 1.8.7 — Desktop Client interface
+
+### Client
+
+- Ubuntu and Mac Clients share a new look for bookmarks, preferences, sign-in and session controls.
+- Penguin and Apple icons identify the workstation platform. Status text stays neutral, with a colored dot beside it.
+- Sign In and Take Over show the workstation and active user when available. Offline bookmarks show Wake PC when your administrator has enabled it.
+
 ## 1.8.6 — Desktop Client builds
 
 ### Client
