@@ -42,10 +42,13 @@ def validate(manifest, product, rev, branch, target, version):
             matches = [entry for entry in entries if entry['product'] == role]
             require(len(matches) == 1, 'missing or duplicate package')
             entry = matches[0]
+            # Only candidates carry a validation level. Never promote an
+            # older, unscoped candidate to a fully checked installer.
+            level = 'full' if branch != 'main' else None
             require(entry['platform'] == 'macos' and entry['architecture'] == 'arm64'
                     and entry['target_os'] == 'macos-' + target and entry['path'] == 'macos/' + name
                     and entry['validation']['package'] == 'passed'
-                    and entry['validation'].get('level', 'full') == 'full', 'unverified installer or wrong target')
+                    and entry['validation'].get('level') == level, 'unverified installer or wrong target')
         require(entry['source_commit'] == rev and type(entry['size']) is int
                 and 0 < entry['size'] <= 1024**3 and isinstance(entry['sha256'], str)
                 and re.fullmatch('[0-9a-f]{64}', entry['sha256']), 'wrong source or invalid digest')

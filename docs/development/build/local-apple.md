@@ -112,6 +112,9 @@ Use the job ID printed when dispatching. Supply the original product and
 any explicit comparison target. The saved request under
 `artifacts/qualification/local-apple/` identifies the original commit,
 even if the checkout has moved. This command never submits a new build.
+The current collector requires an explicit `full` check level for signed
+candidates. For an older candidate that predates this field, use its
+original revision's collector. Release manifests omit the candidate level.
 
 ```bash
 scripts/build/local-apple.sh both --collect "$job"

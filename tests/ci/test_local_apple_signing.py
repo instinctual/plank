@@ -96,7 +96,7 @@ class AppleSigningTests(unittest.TestCase):
             data = role.encode()
             (remote / name).write_bytes(data)
             entries.append(dict(product=role, platform='macos', architecture='arm64', target_os='macos-' + target,
-                                path=name, source_commit=self.rev, validation={'package': 'passed'},
+                                path=name, source_commit=self.rev, validation={'package': 'passed', 'level': 'full'},
                                 sha256=hashlib.sha256(data).hexdigest(), size=len(data)))
         manifest = dict(version=version, schema_version=1, channel='candidates', branch='feature', packages=entries)
         (remote / 'manifest.json').write_text(json.dumps(manifest))
@@ -123,7 +123,9 @@ class AppleSigningTests(unittest.TestCase):
                    dict(packages=[host]), dict(packages=[host, host]), dict(packages=[host, client, client])]
         for change in (dict(source_commit='0' * 40), dict(size=True), dict(size=2**30 + 1),
                        dict(sha256='z' * 64), dict(path='../other.pkg'), dict(target_os='macos-27.0'),
-                       dict(architecture='amd64'), dict(validation={'package': 'not-recorded'}),
+                       dict(architecture='amd64'), dict(validation={'package': 'not-recorded', 'level': 'full'}),
+                       dict(validation={'package': 'passed'}),
+                       dict(validation={'package': 'passed', 'level': 'package-only'}),
                        dict(validation={'package': 'passed', 'level': 'quick'})):
             invalid.append(dict(packages=[host, {**client, **change}]))
         for change in invalid:
@@ -132,6 +134,18 @@ class AppleSigningTests(unittest.TestCase):
         (remote / 'manifest.json').write_text('{}')
         self.assertIn('Malformed Mac signing result', self.dispatch('both', '--sign', ok=False))
         self.assertFalse(self.catalog.exists())
+
+    def test_main_installer_uses_release_manifest_without_candidate_level(self):
+        _, _, manifest = self.installers()
+        validate = runpy.run_path(str(self.source / 'scripts/build/local/apple-collect.py'))['validate']
+        client = manifest['packages'][1]
+        name = 'plank-client_1.2.3_arm64.pkg'
+        client.update(path='macos/' + name, validation={'package': 'passed'})
+        manifest.update(channel='releases', branch='main', version='1.2.3', packages=[client])
+        self.assertIn(name, validate(manifest, 'client', self.rev, 'main', '26.7', '1.2.3'))
+        client['validation']['level'] = 'quick'
+        with self.assertRaises(ValueError):
+            validate(manifest, 'client', self.rev, 'main', '26.7', '1.2.3')
 
     def test_pair_interrupted_or_changed_before_resume(self):
         folder, remote, manifest = self.installers()
