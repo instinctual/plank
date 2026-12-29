@@ -1,8 +1,6 @@
 name: Compiler cache maintenance
 
 on:
-  schedule:
-    - cron: '23 */6 * * *'
   workflow_dispatch:
     inputs:
       apply:
@@ -31,7 +29,7 @@ jobs:
       - name: Retain current compiler snapshots
         env:
           GH_TOKEN: ${{ github.token }}
-          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+          APPLY: ${{ inputs.apply }}
         run: |
           args=()
           if [[ "$APPLY" == true ]]; then args+=(--apply); fi

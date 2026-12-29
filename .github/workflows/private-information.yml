@@ -1,16 +1,17 @@
 name: Private information checks
 
 on:
-  push:
-  pull_request:
   workflow_dispatch:
+    inputs:
+      base_sha:
+        description: Optional ancestor commit SHA to exclude from the scan (defaults to full history)
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   privacy:
-    if: github.event.deleted != true
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -32,28 +33,16 @@ jobs:
           echo "$scanner_dir" >> "$GITHUB_PATH"
       - name: Test the guard
         run: python3 tests/security/test-private-information.py
-      - name: Check new commits and messages
+      - name: Check commits and messages
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          PUSH_BASE: ${{ github.event.before }}
-          PUSH_HEAD: ${{ github.sha }}
-          PR_BASE: ${{ github.event.pull_request.base.sha }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ inputs.base_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == pull_request ]]; then
-            base=$(git merge-base "$PR_BASE" "$PR_HEAD")
-            head="$PR_HEAD"
-          else
-            base="$PUSH_BASE"
-            head="$PUSH_HEAD"
-            # A history rewrite may remove the previous tip from this checkout.
-            # Scan the complete new history; never fetch discarded private refs
-            # or treat an unavailable/non-ancestor base as an empty change set.
-            if ! git cat-file -e "${base}^{commit}" 2>/dev/null ||
-               ! git merge-base --is-ancestor "$base" "$head"; then
-              base=0000000000000000000000000000000000000000
-            fi
+          # A missing or stale comparison must never produce an empty scan.
+          if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ || "$BASE_SHA" == "$GITHUB_SHA" ]] ||
+             [[ "$(git cat-file -t "$BASE_SHA" 2>/dev/null)" != commit ]] ||
+             ! git merge-base --is-ancestor "$BASE_SHA" "$GITHUB_SHA" 2>/dev/null; then
+            BASE_SHA=0000000000000000000000000000000000000000
           fi
-          python3 scripts/maintenance/check-private-information.py --range "$base" "$head"
+          python3 scripts/maintenance/check-private-information.py --range "$BASE_SHA" "$GITHUB_SHA"

@@ -148,24 +148,27 @@ class GitIntegrationTests(unittest.TestCase):
         self.git('commit', '-qm', 'Document a reserved example')
         self.assertEqual(0, self.check('--range', self.initial, 'HEAD').returncode)
 
-    def test_ci_falls_back_to_full_history_after_rewrite(self):
+    def test_manual_scan_requires_a_valid_ancestor_or_checks_full_history(self):
         workflow = (ROOT / '.github/workflows/private-information.yml').read_text()
-        start = workflow.index('          if [[ "$EVENT_NAME"')
+        self.assertIn('BASE_SHA: ${{ inputs.base_sha }}', workflow)
+        self.assertIn('check-private-information.py --range "$BASE_SHA" "$GITHUB_SHA"', workflow)
+        start = workflow.index('          if [[ ! "$BASE_SHA"')
         end = workflow.index('          python3 scripts/', start)
         selector = textwrap.dedent(workflow[start:end])
         self.git('commit', '--allow-empty', '-qm', 'Later test state')
         head = self.git('rev-parse', 'HEAD').stdout.strip()
         tree = self.git('rev-parse', 'HEAD^{tree}').stdout.strip()
         unrelated = self.git('commit-tree', tree, '-m', 'Unrelated test state').stdout.strip()
+        self.git('tag', '-a', 'tip', '-m', 'Test tag')
+        tag = self.git('rev-parse', 'tip').stdout.strip()
         zero = '0' * 40
-        for base, expected in ((zero, zero), ('f' * 40, zero),
-                               (unrelated, zero), (self.initial, self.initial)):
+        for base in ('', zero, 'f' * 40, unrelated, head, tree, tag, '--all', 'HEAD^', self.initial):
             with self.subTest(base=base):
-                env = dict(self.env, EVENT_NAME='push', PUSH_BASE=base, PUSH_HEAD=head)
-                result = subprocess.run(['bash', '-euc', selector + '\nprintf "%s" "$base"'],
+                env = dict(self.env, BASE_SHA=base, GITHUB_SHA=head)
+                result = subprocess.run(['bash', '-euc', selector + '\nprintf "%s" "$BASE_SHA"'],
                                         cwd=self.repo, env=env, capture_output=True, text=True)
                 self.assertEqual(0, result.returncode, result.stderr)
-                self.assertEqual(expected, result.stdout)
+                self.assertEqual(self.initial if base == self.initial else zero, result.stdout)
 
     def test_range_scans_all_messages_with_generic_scanner(self):
         # Construct synthetic scanner-shaped content; it is not in the denylist.

@@ -71,14 +71,15 @@ class LocalBuilderTests(unittest.TestCase):
                 collect(root, root, 'feature', 'one')
 
     def test_no_public_workflow_can_start_internal_jobs(self):
-        for workflow in (ROOT / '.github/workflows').glob('*.yml'):
-            self.assertNotIn('scripts/build/local-linux.sh', workflow.read_text())
+        for workflow in (ROOT / '.github/workflows').glob('*.y*ml'):
+            source = workflow.read_text()
+            for internal in ('scripts/build/local-linux.sh', 'scripts/build/local-apple.sh', 'self-hosted'):
+                self.assertNotIn(internal, source, workflow)
         hosted = (ROOT / '.github/workflows/build.yml').read_text()
         for product in ('linux-host', 'linux-client'):
             condition = hosted.split('  ' + product + ':\n', 1)[1].splitlines()[0]
-            self.assertIn("github.event_name == 'pull_request'", condition)
-            self.assertIn("inputs.product == '" + product + "'", condition)
-        self.assertNotIn('\n  push:', (ROOT / '.github/workflows/avp-relay.yml').read_text())
+            expected = "if: ${{ inputs.product == 'all' || inputs.product == '%s' }}" % product
+            self.assertEqual(condition.strip(), expected)
 
     def test_invalid_invocations_exit_before_provisioning(self):
         script = ROOT / 'scripts/build/local-linux.sh'

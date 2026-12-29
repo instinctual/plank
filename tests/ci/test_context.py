@@ -29,12 +29,10 @@ class ContextTests(unittest.TestCase):
                 entry = path + '/action.yml' if path.startswith('.github/actions/') else path
                 self.assertIn(entry, tracked, f'{name} references missing {entry}')
 
-    def test_clipboard_skips_documentation_changes_only(self):
+    def test_manual_clipboard_check_keeps_wire_and_x11_coverage(self):
         workflow = (ROOT / '.github/workflows/clipboard-regression.yml').read_text()
-        ignored = workflow.split('paths-ignore: &documentation\n', 1)[1].split('  pull_request:')[0]
-        self.assertEqual(re.findall(r"- '([^']+)'", ignored), ['docs/**', '**/*.md', '**/*.plan'])
-        self.assertIn('pull_request:\n    paths-ignore: *documentation', workflow)
-        self.assertIn('workflow_dispatch:', workflow)
+        self.assertIn('tests/protocol/clipboard-wire.c', workflow)
+        self.assertIn('run-x11-backend.sh --negative-controls', workflow)
 
     def test_hosted_ubuntu_uses_only_its_own_package_indexes(self):
         apt = (ROOT / 'scripts/ci/ubuntu-apt.conf').read_text()
@@ -48,23 +46,31 @@ class ContextTests(unittest.TestCase):
             for call in calls:
                 self.assertIn('-c scripts/ci/ubuntu-apt.conf', call)
 
-    def test_auto_builds_cancel_only_the_same_product(self):
+    def test_independent_desktop_requests_do_not_cancel_each_other(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
-        self.assertNotRegex(workflow, r'(?m)^concurrency:')
-        groups = re.findall(r'(?m)^      group: desktop-(.*)$', workflow)
-        self.assertEqual(len(groups), 3)
-        self.assertEqual({g.split('-${{ github.ref }}')[0] for g in groups},
-                         {'linux-host', 'linux-client', 'macos-${{ matrix.product }}'})
-        for group in groups:
-            self.assertIn("github.event_name == 'workflow_dispatch' && github.run_id", group)
+        self.assertNotIn('cancel-in-progress:', workflow)
+        self.assertIn('EXPECTED_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}', workflow)
+        policy = workflow.split('\n  policy:\n')[1].split('\n  linux-host:\n')[0]
+        self.assertLess(policy.index('test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"'),
+                        policy.index('python3 scripts/ci/affected-products.py'))
+        self.assertIn('python3 -m unittest discover -s tests/ci', policy)
 
-    def test_bot_proposals_run_once_as_pull_requests(self):
-        for name in ('build', 'apple-native', 'avp-relay-setup', 'clipboard-regression'):
-            workflow = (ROOT / f'.github/workflows/{name}.yml').read_text()
-            push, pr = workflow.split('\n  pull_request:')
-            self.assertRegex(push, r"branches: \['\*\*', '!dependabot/\*\*'\]|branches-ignore: \['dependabot/\*\*'\]")
-            self.assertNotIn('dependabot/**', pr)
-        self.assertNotIn('dependabot/**', (ROOT / '.github/workflows/private-information.yml').read_text())
+    def test_hosted_workflows_require_manual_dispatch(self):
+        workflows = list((ROOT / '.github/workflows').glob('*.y*ml'))
+        self.assertTrue(workflows)
+        for path in workflows:
+            with self.subTest(workflow=path.name):
+                source = path.read_text()
+                # Keep the event map in block form so the minimal builder needs no YAML library.
+                self.assertEqual(re.findall(r"""(?m)^(?:on|"on"|'on')[ \t]*:.*$""", source), ['on:'])
+                block = re.search(r'(?m)^on:\n((?:(?:[ #].*)?\n)+)', source)
+                self.assertIsNotNone(block)
+                events = [line for line in block[1].splitlines()
+                          if line.strip() and not line.startswith('    ') and not line.lstrip().startswith('#')]
+                expected = ['  workflow_dispatch:']
+                if path.name == 'dependency-qualification.yml':
+                    expected.append('  workflow_call:')
+                self.assertCountEqual(events, expected)
 
     def test_unsigned_mac_jobs_verify_compiler_outputs_and_limit_cache_writes(self):
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
@@ -73,7 +79,7 @@ class ContextTests(unittest.TestCase):
         self.assertEqual(unsigned.count('path: ${{ steps.mac-compiler.outputs.path }}'), 2)
         save = unsigned.split('Save verified unsigned Mac compiler outputs')[1].split('\n      - ')[0]
         self.assertIn('!inputs.clean_bootstrap', save)
-        self.assertIn("github.event_name != 'pull_request'", save)
+        self.assertIn("github.event_name == 'workflow_dispatch'", save)
         self.assertIn("steps.mac-restore.outputs.cache-matched-key == ''", save)
         self.assertIn("steps.mac-report.outputs.fully-reused != 'true'", save)
         self.assertIn('--zero-stats', (ROOT / 'scripts/ci/macos-object-cache.sh').read_text())
@@ -168,8 +174,7 @@ class ContextTests(unittest.TestCase):
         body = workflow.split('  macos:\n', 1)[1]
         self.assertLess(body.index('python3 scripts/ci/context.py'),
                         body.index('Restore and verify dependencies'))
-        # Manual comparison builds for each OS floor have independent run IDs.
-        self.assertIn("github.event_name == 'workflow_dispatch' && github.run_id", body)
+        self.assertIn('bash scripts/ci/build.sh macos-${{ matrix.product }}', body)
 
     def test_all_root_workflows_use_current_node_actions(self):
         for path in (ROOT / '.github/workflows').glob('*.yml'):

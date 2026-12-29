@@ -29,9 +29,10 @@ class SigningTests(unittest.TestCase):
     def test_unsigned_mac_validation_still_runs_for_both_products(self):
         workflow = (WORKFLOWS / 'build.yml').read_text()
         job = re.split(r'\n  [a-z][a-z0-9-]+:\n', workflow.split('\n  macos:\n')[1])[0]
-        for required in ('needs: policy', 'runs-on: xcode-27', 'needs.policy.outputs.macos',
-                         "inputs.product == 'macos-host'", "inputs.product == 'macos-client'",
-                         """inputs.product == 'all' && '["host", "client"]'""",
+        for required in ('needs: policy', 'runs-on: xcode-27', "inputs.product == 'all'",
+                         """inputs.product == 'macos-host' && '["host"]'""",
+                         """inputs.product == 'macos-client' && '["client"]'""",
+                         """|| '["host", "client"]'""",
                          'bash scripts/ci/build.sh macos-${{ matrix.product }}'):
             self.assertIn(required, job)
         self.assertNotIn('actions/upload-artifact@', job)

@@ -2,29 +2,6 @@ name: AVP relay
 
 on:
   workflow_dispatch:
-  pull_request:
-    branches: [main]
-    paths:
-      - 'apps/avp-relay/CMakeLists.txt'
-      - 'packaging/VERSION'
-      - 'packaging/PlankVersion.cmake'
-      - 'apps/avp-relay/LICENSE'
-      - 'apps/avp-relay/README.md'
-      - 'apps/avp-relay/src/**'
-      - 'apps/avp-relay/shared/archives/**'
-      - '!apps/avp-relay/shared/archives/apple_sodium.py'
-      - 'apps/avp-relay/shared/pairing/**'
-      - 'apps/avp-relay/tools/**'
-      - 'apps/avp-relay/vendor/**'
-      - 'apps/avp-relay/tests/**'
-      - 'apps/avp-relay/drawing/**'
-      - 'apps/avp-relay/debian/**'
-      - 'apps/avp-relay/packaging/**'
-      - 'apps/avp-relay/docs/**'
-      - 'apps/avp-relay/scripts/build-relay-deb.sh'
-      - '.github/workflows/avp-relay.yml'
-      - 'scripts/ci/block-external-plank-fetches.sh'
-      - 'scripts/ci/test-relay-deb.sh'
 
 permissions:
   contents: read

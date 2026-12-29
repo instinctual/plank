@@ -1,13 +1,10 @@
 name: Hosted builds
 
 on:
-  push:
-    branches: ['**', '!dependabot/**']
-  pull_request:
   workflow_dispatch:
     inputs:
       product:
-        description: Product to rebuild (affected products on push/PR)
+        description: Product to build or check
         type: choice
         default: all
         options: [all, linux-host, linux-native10-tests, linux-client, client-ui-preview, linux-client-vaapi-probe, macos-host, macos-client, macos-client-videotoolbox-probe, dependency-tests]
@@ -44,7 +41,7 @@ permissions:
   contents: read
 
 env:
-  BUILD_REF: ${{ github.head_ref || github.ref_name }}
+  BUILD_REF: ${{ github.ref_name }}
   PYTHONDONTWRITEBYTECODE: '1'
   EXPECTED_SOURCE_SHA: ${{ inputs.source_sha || github.sha }}
   REQUESTED_PRODUCT: ${{ inputs.product || 'all' }}
@@ -95,17 +92,15 @@ jobs:
           retention-days: 7
 
   dependency-tests:
-    if: ${{ inputs.product == 'dependency-tests' || (!inputs.product && contains(fromJSON(needs.policy.outputs.products), 'vulkan')) }}
+    if: ${{ inputs.product == 'dependency-tests' }}
     needs: policy
     uses: ./.github/workflows/dependency-qualification.yml
     with:
-      scope: ${{ inputs.product == 'dependency-tests' && (inputs.dependency_scope || 'all') || 'vulkan' }}
+      scope: ${{ inputs.dependency_scope || 'all' }}
 
   policy:
     outputs:
-      products: ${{ steps.affected.outputs.products }}
-      development: ${{ steps.affected.outputs.development }}
-      macos: ${{ steps.affected.outputs.macos }}
+      development: ${{ steps.request.outputs.development }}
     runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
@@ -113,8 +108,10 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Select affected products
-        id: affected
+      - name: Require the intended source revision
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+      - name: Validate the requested build and development settings
+        id: request
         run: python3 scripts/ci/affected-products.py
       - name: Check repository layout and documentation links
         run: python3 scripts/test/check-repository-layout.py
@@ -126,16 +123,10 @@ jobs:
       - run: python3 -m unittest discover -s tests/ci -v
       - name: Verify package identities and catalog coexistence
         run: python3 tests/packaging/test-package-collection.py -v
-      - name: Require the intended source revision
-        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
 
   linux-host:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(needs.policy.outputs.products), 'linux-host')) || inputs.product == 'all' || inputs.product == 'linux-host' }}
+    if: ${{ inputs.product == 'all' || inputs.product == 'linux-host' }}
     needs: policy
-    # Supersede only the same product. A docs push must never cancel an RPM.
-    concurrency:
-      group: desktop-linux-host-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'auto' }}
-      cancel-in-progress: true
     runs-on: ubuntu-24.04
     container: rockylinux/rockylinux:9.7@sha256:53f4c6dcb34e1403bd93207351f0af9a593610faeb7165cb8a037346765199b0
     timeout-minutes: 180
@@ -168,7 +159,7 @@ jobs:
           product: linux-host
       - run: bash scripts/ci/bootstrap.sh linux-host
       - name: Save dependencies
-        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name == 'workflow_dispatch' }}
         uses: ./.github/actions/dependency-cache
         with:
           operation: save
@@ -202,7 +193,7 @@ jobs:
         if: ${{ always() && steps.host-compiler-setup.outcome == 'success' }}
         run: python3 scripts/ci/host-object-cache.py report
       - name: Save verified Host compiler outputs
-        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' && !contains(steps.host-objects.outputs.cache-matched-key, github.sha) }}
+        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name == 'workflow_dispatch' && !contains(steps.host-objects.outputs.cache-matched-key, github.sha) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         with:
           key: ${{ steps.host-compiler-cache.outputs.key }}
@@ -315,11 +306,8 @@ jobs:
           retention-days: 7
 
   linux-client:
-    if: ${{ (github.event_name == 'pull_request' && contains(fromJSON(needs.policy.outputs.products), 'linux-client')) || inputs.product == 'all' || inputs.product == 'linux-client' }}
+    if: ${{ inputs.product == 'all' || inputs.product == 'linux-client' }}
     needs: policy
-    concurrency:
-      group: desktop-linux-client-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'auto' }}
-      cancel-in-progress: true
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     env:
@@ -348,7 +336,7 @@ jobs:
           product: linux-client
       - run: bash scripts/ci/bootstrap.sh linux-client
       - name: Save dependencies
-        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name == 'workflow_dispatch' }}
         uses: ./.github/actions/dependency-cache
         with:
           operation: save
@@ -379,7 +367,7 @@ jobs:
         if: ${{ always() && steps.compiler-setup.outcome == 'success' }}
         run: python3 scripts/ci/compiler-cache.py report
       - name: Save verified Ubuntu compiler outputs
-        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' && !contains(steps.ubuntu-objects.outputs.cache-matched-key, github.sha) }}
+        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name == 'workflow_dispatch' && !contains(steps.ubuntu-objects.outputs.cache-matched-key, github.sha) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24
         with:
           key: ${{ steps.compiler-cache.outputs.key }}
@@ -436,17 +424,14 @@ jobs:
           retention-days: 7
 
   macos:
-    if: ${{ (!inputs.product && needs.policy.outputs.macos != '[]') || inputs.product == 'all' || inputs.product == 'macos-host' || inputs.product == 'macos-client' }}
+    if: ${{ inputs.product == 'all' || inputs.product == 'macos-host' || inputs.product == 'macos-client' }}
     needs: policy
-    concurrency:
-      group: desktop-macos-${{ matrix.product }}-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || 'auto' }}
-      cancel-in-progress: true
     runs-on: xcode-27
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        product: ${{ fromJSON(inputs.product == 'macos-host' && '["host"]' || inputs.product == 'macos-client' && '["client"]' || (inputs.product == 'all' && '["host", "client"]') || needs.policy.outputs.macos) }}
+        product: ${{ fromJSON(inputs.product == 'macos-host' && '["host"]' || inputs.product == 'macos-client' && '["client"]' || '["host", "client"]') }}
     env:
       PLANK_BUILD_JOBS: '3'
     steps:
@@ -469,7 +454,7 @@ jobs:
           product: macos-${{ matrix.product }}
       - run: bash scripts/ci/bootstrap.sh macos-${{ matrix.product }}
       - name: Save dependencies
-        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' }}
+        if: ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name == 'workflow_dispatch' }}
         uses: ./.github/actions/dependency-cache
         with:
           operation: save
@@ -507,7 +492,7 @@ jobs:
           fi
       - name: Save verified unsigned Mac compiler outputs
         if: >-
-          ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name != 'pull_request' &&
+          ${{ !inputs.clean_bootstrap && needs.policy.outputs.development == 'false' && github.event_name == 'workflow_dispatch' &&
               steps.mac-restore.outputs.cache-hit != 'true' &&
               (steps.mac-restore.outputs.cache-matched-key == '' || steps.mac-report.outputs.fully-reused != 'true') }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0, Node24

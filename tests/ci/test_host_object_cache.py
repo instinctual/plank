@@ -106,7 +106,7 @@ class HostObjectCacheTests(unittest.TestCase):
             block = host.split('- name: ' + label)[1].split('\n      - ')[0]
             self.assertIn('!inputs.clean_bootstrap', block)
         save = host.split('- name: Save verified Host compiler outputs')[1].split('\n      - ')[0]
-        self.assertIn("github.event_name != 'pull_request'", save)
+        self.assertIn("github.event_name == 'workflow_dispatch'", save)
         self.assertNotIn('always()', save)
         self.assertNotIn('failure()', save)
         self.assertIn('steps.host-compiler-cache.outputs.path', save)

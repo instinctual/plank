@@ -1,14 +1,6 @@
 name: Clipboard regressions
 
 on:
-  push:
-    branches: ['**', '!dependabot/**']
-    paths-ignore: &documentation
-      - 'docs/**'
-      - '**/*.md'
-      - '**/*.plan'
-  pull_request:
-    paths-ignore: *documentation
   workflow_dispatch:
 
 permissions:

@@ -2,7 +2,6 @@
 import importlib.util
 import io
 import hashlib
-from fnmatch import fnmatchcase
 import json
 import os
 from pathlib import Path
@@ -40,50 +39,25 @@ class NativePolicyTests(unittest.TestCase):
                 self.assertTrue(info['NSLocalNetworkUsageDescription'])
                 self.assertCountEqual(info.get('NSBonjourServices', []), expected)
 
-    def test_unsigned_workflows_only_rebuild_for_compiled_inputs(self):
-        workflows = {}
-        for name in ('apple-native', 'avp-relay-setup', 'avp-relay'):
-            workflow = (ROOT / f'.github/workflows/{name}.yml').read_text()
-            filters = re.search(r'    paths:(?: &(\S+))?\n((?:      - [^\n]+\n)+)', workflow)
-            self.assertIsNotNone(filters, name)
-            if name == 'avp-relay':
-                self.assertNotIn('\n  push:', workflow)
-                self.assertIn('\n  pull_request:', workflow)
-            else:
-                self.assertIn('    paths: *' + filters[1], workflow)
-            workflows[name] = re.findall(r"      - '([^']+)'", filters[2])
-
-        def selected(path):
-            result = set()
-            for workflow, patterns in workflows.items():
-                for pattern in patterns:
-                    if fnmatchcase(path, pattern.lstrip('!')):
-                        if pattern.startswith('!'):
-                            result.discard(workflow)
-                        else:
-                            result.add(workflow)
-            return result
-
-        for path in ('docs/development/build/apple-native-builds.md', 'scripts/ci/apple-native-testflight.py',
-                     'tests/ci/test_apple_native.py', '.github/actions/apple-internal-testflight/action.yml'):
-            self.assertEqual(selected(path), set(), path)
-        shared = 'apps/avp-relay/shared/'
-        self.assertEqual(selected(shared + 'registration/DrawingRegistrationReceipt.swift'),
-                         {'apple-native', 'avp-relay-setup'})
-        self.assertEqual(selected(shared + 'pairing/cpace.c'), set(workflows))
-        for name in ("libsodium.json", "plank_archives.py", "CheckSodium.cmake"):
-            self.assertEqual(selected(shared + "archives/" + name), set(workflows), name)
-        for path in (shared + "bluetooth/RelayL2CAPStream.swift", shared + "archives/apple_sodium.py",
-                     "scripts/build/apple_archive.py"):
-            self.assertEqual(selected(path), {"apple-native", "avp-relay-setup"})
-        self.assertEqual(selected('packaging/VERSION'), set(workflows))
-        self.assertEqual(selected('packaging/PlankVersion.cmake'), set(workflows))
-        self.assertEqual(selected('apps/apple-client/visionos-native/Sources/PlankVisionApp.swift'), {'apple-native'})
-        self.assertEqual(selected(shared + 'pairing/tcp_io.hpp'), {'avp-relay'})
-        self.assertEqual(selected('scripts/ci/apple-native.py'), {'apple-native'})
-        self.assertEqual(selected('scripts/ci/avp-relay-setup.py'), {'avp-relay-setup'})
-        hosted = (ROOT / '.github/workflows/build.yml').read_text()
-        self.assertIn('python3 -m unittest discover -s tests/ci', hosted)
+    def test_manual_native_and_relay_checks_keep_their_unsigned_targets(self):
+        workflows = ROOT / '.github/workflows'
+        clients = (workflows / 'apple-native.yml').read_text()
+        setup = (workflows / 'avp-relay-setup.yml').read_text()
+        for workflow in (clients, setup):
+            dispatch = workflow.split('  workflow_dispatch:\n')[1].split('\npermissions:')[0]
+            self.assertIn('required: true', dispatch.split('source_sha:')[1].split('type: string')[0])
+            self.assertIn('default: false', dispatch.split('testflight:')[1].split('external_eligible:')[0])
+            self.assertNotIn('GH_TOKEN:', workflow)
+        self.assertIn('options: [standard, vision, simulator, full]', clients)
+        self.assertIn('default: standard', clients)
+        self.assertIn('platform: [macos, simulator, device]', setup)
+        relay = (workflows / 'avp-relay.yml').read_text()
+        package, install = relay.split('\n  install:\n')
+        for job in (package, install):
+            for arch in ('amd64', 'arm64'):
+                self.assertIn('- arch: ' + arch, job)
+        self.assertIn('needs: package', install)
+        self.assertIn('test-relay-deb.sh" install', install)
 
     def test_single_plank_version_across_products(self):
         relay = load("relay_setup", ROOT / "scripts/ci/avp-relay-setup.py")
@@ -115,7 +89,7 @@ class NativePolicyTests(unittest.TestCase):
         self.assertNotIn("self-hosted", workflow)
         self.assertNotIn("pull_request_target", workflow)
         self.assertIn("platform: ${{ fromJSON(needs.policy.outputs.platforms) }}", workflow)
-        self.assertIn("inputs.testflight && 'vision' || inputs.scope || 'auto'", workflow)
+        self.assertIn("inputs.testflight && 'vision' || inputs.scope || 'standard'", workflow)
         self.assertIn("archive_name: native-device-${{ github.run_id }}-${{ github.run_attempt }}", workflow)
         signing = (ROOT / ".github/actions/apple-internal-testflight/action.yml").read_text()
         setup = (ROOT / ".github/workflows/avp-relay-setup.yml").read_text()
@@ -219,10 +193,10 @@ class NativePolicyTests(unittest.TestCase):
         self.assertEqual(text.count("key: ${{ steps.prepared.outputs.libraries }}"), 2)
         self.assertEqual(text.count("${{ env.PLANK_NATIVE_WORK }}/install\n"), 2)
         self.assertEqual(text.count("${{ env.PLANK_NATIVE_WORK }}/dependencies.json\n"), 2)
-        self.assertIn("!inputs.testflight && inputs.scope != 'vision' && github.event_name != 'pull_request'", text)
+        self.assertIn("!inputs.testflight && inputs.scope != 'vision' && github.event_name == 'workflow_dispatch'", text)
         self.assertIn("if: ${{ !inputs.testflight && inputs.scope != 'vision' }}", text)
         self.assertLess(text.index("Build and verify unsigned"), text.index("Save verified native libraries"))
-        self.assertIn("github.event_name != 'pull_request'", text)
+        self.assertIn("github.event_name == 'workflow_dispatch'", text)
         self.assertNotIn("restore-keys:", text)
         self.assertNotIn("/cargo/target", text)
         self.assertNotIn("path: ${{ runner.temp }}/", text.split("  testflight:\n")[0])

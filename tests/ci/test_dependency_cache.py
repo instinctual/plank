@@ -50,7 +50,7 @@ class DependencyCacheTests(unittest.TestCase):
             self.assertNotIn('failure()', saves)
             self.assertLess(block.index('Restore and verify dependencies'), block.index('bash scripts/ci/bootstrap.sh'))
             self.assertLess(block.index('bash scripts/ci/bootstrap.sh'), block.index('Save dependencies'))
-            self.assertIn("github.event_name != 'pull_request'", saves)
+            self.assertIn("github.event_name == 'workflow_dispatch'", saves)
             self.assertLess(block.index('Save dependencies'), block.index('bash scripts/ci/build.sh'))
 
     def test_composite_uses_independent_exact_keys_and_skips_existing_entries(self):

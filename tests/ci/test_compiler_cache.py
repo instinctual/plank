@@ -93,7 +93,7 @@ class CompilerCacheTests(unittest.TestCase):
             step = block.split('- name: ' + label)[1].split('\n      - ')[0]
             self.assertIn('!inputs.clean_bootstrap', step)
         save = block.split('- name: Save verified Ubuntu compiler outputs')[1].split('\n      - ')[0]
-        self.assertIn("github.event_name != 'pull_request'", save)
+        self.assertIn("github.event_name == 'workflow_dispatch'", save)
         self.assertNotIn('always()', save)
         self.assertNotIn('failure()', save)
         self.assertIn('path: ${{ steps.compiler-cache.outputs.path }}', save)

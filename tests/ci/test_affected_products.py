@@ -107,9 +107,10 @@ class AffectedProducts(unittest.TestCase):
             self.assertEqual(module.affected(paths), [*module.PRODUCTS, 'vulkan'])
         workflow = (ROOT / '.github/workflows/build.yml').read_text()
         job = workflow.split('\n  dependency-tests:\n')[1].split('\n  policy:\n')[0]
-        self.assertIn("contains(fromJSON(needs.policy.outputs.products), 'vulkan')", job)
-        self.assertIn("inputs.dependency_scope || 'all'", job)
-        self.assertIn("|| 'vulkan'", job)
+        self.assertIn('options: [all, transport, vulkan]', workflow)
+        self.assertIn("if: ${{ inputs.product == 'dependency-tests' }}", job)
+        self.assertIn('uses: ./.github/workflows/dependency-qualification.yml', job)
+        self.assertIn("scope: ${{ inputs.dependency_scope || 'all' }}", job)
 
     def test_native_apple_changes_use_the_dedicated_workflow(self):
         native = ['scripts/build/apple_archive.py', 'apps/apple-client/visionos-native/CMakeLists.txt',

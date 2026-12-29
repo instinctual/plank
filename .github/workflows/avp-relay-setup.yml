@@ -1,32 +1,6 @@
 name: AVP Relay Setup app
 
 on:
-  push:
-    branches-ignore: ['dependabot/**']
-    paths: &inputs
-      - 'packaging/VERSION'
-      - 'packaging/PlankVersion.cmake'
-      - 'apps/avp-relay/LICENSE'
-      - 'apps/avp-relay/apple/**'
-      - 'apps/avp-relay/setup/**'
-      - 'apps/avp-relay/src/**'
-      - 'apps/avp-relay/shared/archives/**'
-      - 'apps/avp-relay/shared/registration/**'
-      - 'apps/avp-relay/shared/bluetooth/**'
-      - 'apps/avp-relay/shared/pairing/confirm.*'
-      - 'apps/avp-relay/shared/pairing/cpace.*'
-      - 'apps/avp-relay/tests/**'
-      - 'apps/avp-relay/scripts/build-avp-relay.sh'
-      - 'apps/avp-relay/scripts/check-avp-relay-bundle.py'
-      - 'apps/avp-relay/scripts/check-avp-relay-symbols.py'
-      - 'apps/avp-relay/scripts/render-avp-relay-icon.swift'
-      - '.github/workflows/avp-relay-setup.yml'
-      - 'scripts/ci/avp-relay-setup.py'
-      - 'scripts/ci/block-external-plank-fetches.sh'
-      - 'scripts/build/apple_archive.py'
-  pull_request:
-    branches: [main]
-    paths: *inputs
   workflow_dispatch:
     inputs:
       source_sha:
@@ -91,7 +65,7 @@ jobs:
       - name: Build and verify Setup
         run: python3 scripts/ci/avp-relay-setup.py ${{ matrix.platform }}
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        if: ${{ !inputs.testflight && github.event_name != 'pull_request' && steps.installed.outputs.cache-hit != 'true' }}
+        if: ${{ !inputs.testflight && github.event_name == 'workflow_dispatch' && steps.installed.outputs.cache-hit != 'true' }}
         with:
           key: ${{ steps.sodium.outputs.key }}
           path: ${{ steps.sodium.outputs.prefix }}

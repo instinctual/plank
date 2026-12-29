@@ -41,4 +41,7 @@ class CompilerRetention(unittest.TestCase):
             self.assertIn("github.ref == 'refs/heads/main'", workflow)
             self.assertNotIn('pull_request', workflow)
             self.assertNotIn('workflow_run', workflow)
-            self.assertIn("github.event_name == 'schedule' || inputs.apply", workflow)
+            self.assertNotIn('schedule', workflow)
+            self.assertIn('type: boolean\n        default: false', workflow)
+            self.assertIn('APPLY: ${{ inputs.apply }}', workflow)
+            self.assertIn('if [[ "$APPLY" == true ]]; then args+=(--apply); fi', workflow)
