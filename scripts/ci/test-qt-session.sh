@@ -3,6 +3,12 @@
 set -euo pipefail
 : "${PLANK_SOURCE_ROOT:?}" "${PLANK_DEP_ROOT:?}" "${PLANK_WORK_ROOT:?}"
 [[ ${GITHUB_ACTIONS:-} == true || ( ${PLANK_LOCAL_CONTAINER:-} == linux-client && -f /run/.containerenv ) ]]
+quick=${PLANK_LOCAL_QUICK_CLIENT:-0}
+if [[ $quick != 0 ]]; then
+    [[ $quick == 1 && ${PLANK_LOCAL_MODE:-} == candidate && ${PLANK_LOCAL_CONTAINER:-} == linux-client &&
+       -f /run/.containerenv && -z ${GITHUB_ACTIONS:-} && ${PLANK_BUILD_BRANCH:-} =~ ^[a-z0-9][a-z0-9-]*$ &&
+       $PLANK_BUILD_BRANCH != main && $PLANK_BUILD_BRANCH != release && $PLANK_BUILD_BRANCH != release-* ]] || exit 2
+fi
 source /etc/os-release
 test "$ID:$VERSION_ID" = ubuntu:26.04
 test "$(qmake6 -query QT_VERSION)" = 6.10.2
@@ -38,33 +44,40 @@ PLANK_WACOM_SANITIZERS=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
     bash scripts/test/test-linux-wacom.sh "$PLANK_SOURCE_ROOT/apps/client" \
     "$PLANK_WORK_ROOT/wacom-tests-asan" 2>&1 | tee "$reports/wacom-asan.log"
 python3 tests/packaging/test-client-qt-package.py 2>&1 | tee "$reports/package-upgrade.log"
-mkdir -p "$reports/offscreen"
-PLANK_QT_UI_REPORT_DIR="$reports/offscreen" \
-    bash scripts/test/run-qt-session-tests.sh --with-package 2>&1 | tee "$reports/components.log"
-# Retain the standalone, non-product diagnostic for authorized hardware checks.
-# It contains no credentials and does not connect to a Host.
-cp "$PLANK_QT_SESSION_TEST_BUILD/probe/plank-qt-session-probe" "$reports/"
-plank_qt_phase_complete 'Wacom sanitizers, upgrade and offscreen checks'
-# Each scale has its own bus, Wayland socket, settings and captures.
-mkdir -p "$reports/wayland-125"
-QT_SCALE_FACTOR=1.25 PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports/wayland-125" \
-    PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-125.log" \
-    bash scripts/test/run-qt-session-compositor.sh > "$reports/compositor-125.log" 2>&1 &
-scale_pid=$!
-status=0
-PLANK_QT_COMPOSITOR_REPORT="$reports/gnome.log" PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports" \
-    bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/compositor.log" || status=$?
-wait "$scale_pid" || status=$?
-cat "$reports/compositor-125.log"
-[[ $status == 0 ]] || exit "$status"
-PLANK_QT_CHECK_SCREEN_SELECTION=1 PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-two-screens.log" \
-    bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/screen-selection.log"
-plank_qt_phase_complete 'Wayland, scale and screen selection'
-PLANK_QT_SESSION_TEST_BUILD="$PLANK_WORK_ROOT/qt-session-tests-asan" \
-    PLANK_QT_SESSION_SANITIZERS=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
-    UBSAN_OPTIONS=halt_on_error=1 \
-    bash scripts/test/run-qt-session-tests.sh 2>&1 | tee "$reports/sanitizers.log"
-plank_qt_phase_complete 'Instrumented components'
+extended_session_checks() {
+    mkdir -p "$reports/offscreen"
+    PLANK_QT_UI_REPORT_DIR="$reports/offscreen" \
+        bash scripts/test/run-qt-session-tests.sh --with-package 2>&1 | tee "$reports/components.log"
+    # Retain the standalone, non-product diagnostic for authorized hardware checks.
+    # It contains no credentials and does not connect to a Host.
+    cp "$PLANK_QT_SESSION_TEST_BUILD/probe/plank-qt-session-probe" "$reports/"
+    plank_qt_phase_complete 'Wacom sanitizers, upgrade and offscreen checks'
+    # Each scale has its own bus, Wayland socket, settings and captures.
+    mkdir -p "$reports/wayland-125"
+    QT_SCALE_FACTOR=1.25 PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports/wayland-125" \
+        PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-125.log" \
+        bash scripts/test/run-qt-session-compositor.sh > "$reports/compositor-125.log" 2>&1 &
+    scale_pid=$!
+    status=0
+    PLANK_QT_COMPOSITOR_REPORT="$reports/gnome.log" PLANK_QT_CHECK_PRECISION=1 PLANK_QT_UI_REPORT_DIR="$reports" \
+        bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/compositor.log" || status=$?
+    wait "$scale_pid" || status=$?
+    cat "$reports/compositor-125.log"
+    [[ $status == 0 ]] || exit "$status"
+    PLANK_QT_CHECK_SCREEN_SELECTION=1 PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-two-screens.log" \
+        bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/screen-selection.log"
+    plank_qt_phase_complete 'Wayland, scale and screen selection'
+    PLANK_QT_SESSION_TEST_BUILD="$PLANK_WORK_ROOT/qt-session-tests-asan" \
+        PLANK_QT_SESSION_SANITIZERS=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+        UBSAN_OPTIONS=halt_on_error=1 \
+        bash scripts/test/run-qt-session-tests.sh 2>&1 | tee "$reports/sanitizers.log"
+    plank_qt_phase_complete 'Instrumented components'
+}
+if [[ $quick == 0 ]]; then
+    extended_session_checks
+else
+    plank_qt_phase_complete 'Wacom sanitizers and package upgrade'
+fi
 # Build the ordinary Ubuntu Client once, with all product preflight checks.
 # macOS retains its existing frontend and is compiled in its own hosted job.
 export CARGO_HOME="$PLANK_CARGO_ROOT" RUSTUP_HOME="$PLANK_RUSTUP_ROOT"
@@ -158,8 +171,16 @@ wayland_launcher() {
         PLANK_QT_COMPOSITOR_REPORT="$reports/gnome-launcher.log" \
         bash scripts/test/run-qt-session-compositor.sh 2>&1 | tee "$reports/launcher-smoke.log"
 }
-plank_parallel_tests "$reports/launcher-jobs" offscreen_layouts wayland_launcher
+if [[ $quick == 1 ]]; then
+    # Test the real launcher on both backends. The extended component,
+    # scaling and sanitizer suites run in normal candidates and verification.
+    plank_launcher_layout headless
+    wayland_launcher
+    echo 'quick_client_checks=pass extended_session_checks=deferred' | tee -a "$GITHUB_STEP_SUMMARY"
+else
+    plank_parallel_tests "$reports/launcher-jobs" offscreen_layouts wayland_launcher
+    echo 'Qt/PipeWire, Wacom, package-upgrade and launcher gates passed for the ordinary Ubuntu Client; hardware acceptance remains separate.' >> "$GITHUB_STEP_SUMMARY"
+fi
 test -z "$(git status --porcelain)"
 plank_qt_phase_complete 'Launcher layouts and shutdown'
 echo >> "$GITHUB_STEP_SUMMARY"
-echo 'Qt/PipeWire, Wacom, package-upgrade and launcher gates passed for the ordinary Ubuntu Client; hardware acceptance remains separate.' >> "$GITHUB_STEP_SUMMARY"

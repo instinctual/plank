@@ -6,7 +6,9 @@ set -euo pipefail
 : "${PLANK_QT_SESSION_TEST_BUILD:?Set the existing Qt-session test build directory}"
 command -v gnome-shell >/dev/null
 command -v dbus-run-session >/dev/null
-test -x "$PLANK_QT_SESSION_TEST_BUILD/tests/qtsession"
+if [[ -z ${PLANK_QT_CLIENT_BINARY:-} || ${PLANK_QT_CHECK_SCREEN_SELECTION:-0} == 1 ]]; then
+    test -x "$PLANK_QT_SESSION_TEST_BUILD/tests/qtsession"
+fi
 runtime=$(mktemp -d /tmp/plank-qt-compositor.XXXXXXXX)
 chmod 0700 "$runtime"
 if [[ -n ${PLANK_QT_COMPOSITOR_REPORT:-} ]]; then

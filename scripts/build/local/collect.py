@@ -6,7 +6,7 @@ import subprocess
 import sys
 
 
-def collect(work, root, branch, sha):
+def collect(work, root, branch, sha, quick='0'):
     manifest, = (work / 'packages').glob('*/*/manifest.json')
     data = json.loads(manifest.read_text())
     record, = data['packages']
@@ -16,7 +16,14 @@ def collect(work, root, branch, sha):
     package = (manifest.parent / record['path']).resolve(strict=True)
     if package.parent != manifest.parent / 'linux':
         raise ValueError('Unexpected catalog location')
-    subprocess.run([sys.executable, str(root / 'scripts/package/collect-package.py'),
+    destination = []
+    if quick == '1':
+        if record['product'] != 'client' or branch == 'main' or data['channel'] != 'candidates':
+            raise ValueError('Quick checks require a Linux Client feature candidate')
+        destination = ['--output-root', str(root / 'artifacts/packages/runs' / ('quick-' + sha))]
+    elif quick != '0':
+        raise ValueError('Invalid validation mode')
+    subprocess.run([sys.executable, str(root / 'scripts/package/collect-package.py'), *destination,
                     '--source-root', str(root), '--source-commit', sha, '--branch', branch,
                     '--product', record['product'], '--platform', 'linux',
                     '--target-os', record['target_os'], '--architecture', record['architecture'],

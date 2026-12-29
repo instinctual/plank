@@ -3,7 +3,8 @@
 set -euo pipefail
 umask 077
 usage() {
-  echo 'Usage: scripts/build/local-linux.sh {host|client|relay-amd64|relay-arm64} {dev|candidate|release|prepare}'
+  echo 'Usage: scripts/build/local-linux.sh {host|client|relay-amd64|relay-arm64} {dev|candidate|release|verify|prepare}'
+  echo '       scripts/build/local-linux.sh client candidate --quick'
   echo 'dev includes changes to tracked files and produces no installer. Stage new files first.'
 }
 case ${1:-} in
@@ -13,8 +14,13 @@ case ${1:-} in
   *) usage >&2; exit 2 ;;
 esac
 mode=${2:-dev}
-case $mode in dev|candidate|release|prepare) ;; *) usage >&2; exit 2 ;; esac
-[[ $# -le 2 && $EUID != 0 && -z ${GITHUB_ACTIONS:-} ]] || exit 2
+case $mode in dev|candidate|release|verify|prepare) ;; *) usage >&2; exit 2 ;; esac
+[[ $EUID != 0 && -z ${GITHUB_ACTIONS:-} ]] || exit 2
+quick=0
+if (( $# > 2 )); then
+  [[ $# == 3 && $product == linux-client && $mode == candidate && $3 == --quick ]] || exit 2
+  quick=1
+fi
 if [[ $product == relay-* && $mode == dev ]]; then usage >&2; exit 2; fi
 root=$(cd "$(dirname "$0")/../.." && pwd -P)
 cd "$root"
@@ -40,7 +46,7 @@ if [[ $mode != prepare && $product == linux-* ]]; then
     fi
   done
 fi
-branch=$(git symbolic-ref --short HEAD)
+branch=$(git symbolic-ref --quiet --short HEAD || true)
 sha=$(git rev-parse HEAD)
 case $mode in
   candidate) [[ $branch =~ ^[a-z0-9][a-z0-9-]*$ && $branch != main ]] || {
@@ -48,7 +54,12 @@ case $mode in
   release) [[ $branch == main && $(git ls-remote origin refs/heads/main | cut -f1) == "$sha" ]] || {
       echo 'Release builds require the current pushed main.' >&2; exit 2; } ;;
   dev) branch=dev-local ;;
+  verify) branch=local-verification ;;
 esac
+if (( quick )); then
+  case $branch in main|release|release-*|dev-local|local-verification) exit 2 ;; esac
+  echo 'Quick Ubuntu candidate for testing only. Full verification is required before distribution.'
+fi
 if [[ $mode != dev && -n $(git status --porcelain --ignore-submodules=none) ]]; then
   echo 'Commit the changes before preparing a package or a toolchain.' >&2
   exit 2
@@ -156,9 +167,11 @@ test -z "$(git -C "$source_dir" status --porcelain)"
 if [[ $mode != dev ]]; then test "$(<"$work/snapshot")" = "$sha"; fi
 echo "Building $product $mode at $(git -C "$source_dir" rev-parse HEAD)"
 log="$store/logs/$product-$mode.log"
+if (( quick )); then log="$store/logs/$product-quick.log"; fi
 pod unshare rm -rf -- "$work/packages" "$work/work"
 mkdir "$work/packages" "$work/work"
 runtime=("${run[@]}" --rm -v "$work:/plank" -w /plank/source -e PLANK_BUILD_BRANCH="$branch"
+         -e PLANK_LOCAL_QUICK_CLIENT="$quick" -e PLANK_LOCAL_MODE="$mode"
          -e PLANK_TOOLCHAIN_ID="$fingerprint" -e PLANK_BUILD_JOBS="$jobs" -e DEBIAN_FRONTEND=noninteractive)
 case $product in
   linux-*)
@@ -169,7 +182,9 @@ case $product in
     pod run "${runtime[@]}" "$base" bash scripts/build/local/relay.sh install "$arch" 2>&1 | tee -a "$log"
     ;;
 esac
-if [[ $mode != dev ]]; then
-  python3 scripts/build/local/collect.py "$work" "$root" "$branch" "$sha"
+if [[ $mode == verify ]]; then
+  echo "Full local verification only. No catalog entry."
+elif [[ $mode != dev ]]; then
+  python3 scripts/build/local/collect.py "$work" "$root" "$branch" "$sha" "$quick"
 fi
 echo "$product $mode completed in ${SECONDS}s"
