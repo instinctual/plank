@@ -61,6 +61,13 @@ five-second confirmation. Only the normal status check can report the Host
 online. Status updates must leave the original timer running. Keep errors
 visible until dismissed. Test with a loopback relay and simulated bookmarks.
 
+Keep desktop connectivity checks informational and limited to the visible
+launcher. One reply satisfies the Internet check. VPN requires all configured
+targets to reply in the same round. Report a partial count when only some
+respond. Resolve names afresh with IPv4 and keep site targets out of public
+defaults, tests and documentation. Exercise the shared Qt launcher and the
+live dialogs on both desktop platforms.
+
 Linux Host and desktop Client source is tracked directly at `apps/host/linux` and
 `apps/client`. Commit product changes and integration updates together here.
 Only the Linux Host needs the external Git dependencies in `.gitmodules`.

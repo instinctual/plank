@@ -58,6 +58,10 @@ by default.
    check the bookmark name. Choose **Save bookmark**.
 4. Click the bookmark and sign in with your workstation username and password.
 
+Click **Internet** or **VPN** in the launcher to see [which checks passed](docs/user/client-internet-connectivity.md).
+VPN appears when your administrator enables it. **VPN: 4/5** means four
+of five targets replied. All five must reply for **VPN: OK**.
+
 During a session, pause the pointer at the top center of the window to reveal
 the toolbar. You can adjust video quality or switch between fullscreen and
 windowed mode.
@@ -95,6 +99,10 @@ a [clean copy of the defaults](packaging/README.md#host-rpm) at
 ```bash
 sudo apt install ./plank-client_VERSION_amd64.deb
 ```
+
+If Ubuntu asks about a customized `/etc/plank/client.conf`, keep the local
+version to preserve your settings. The installer adds missing connectivity
+settings automatically.
 
 </details>
 

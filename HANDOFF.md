@@ -32,6 +32,12 @@ The earlier 1.9.1 installers accepted one successful VPN reply. Existing
 policy values carry over on upgrade. Customized files may retain the old
 comment about a single reply.
 
+For 1.9.2, stage only the two desktop Client installers from pushed
+`main`. Keep deployment and public release separate. Final review fixed
+the workstation header on the Mac display wait dialog and the platform
+icon after an offline bookmark edit. The shared dialog and bookmark tests
+cover reopening the dialog and changes in Host reachability.
+
 ### Candidate catalog
 
 Both build modes use `artifacts/packages/candidates/<version>-<branch>/`.
@@ -138,8 +144,8 @@ collection and 21 privacy tests, plus repository layout and documentation.
 The Mac session tests now run with the production Material style. The
 separate native installer permission fixture also passed.
 
-Use only the 1.9.0 pair for this review. The earlier 1.8.7 Mac installer
-was superseded. In the earlier Ubuntu run a 4,096-frame PipeWire test
+The 1.9.0 pair superseded the 1.8.7 Mac installer and is retained for
+comparison. In the earlier Ubuntu run a 4,096-frame PipeWire test
 stalled in the third instrumented cycle. No audio code or threshold was
 changed. Both 1.9.0 test variants passed at 1,024 and 4,096 frames.
 
