@@ -1,10 +1,11 @@
 #include "test_internetconnectivity.h"
-#include "../../app/backend/internetconnectivity.h"
+#include "../../app/backend/connectivitymonitor.h"
 
 #include <QtTest>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
+#include <QFontDatabase>
 #include <QQmlComponent>
 #include <QQmlContext>
 #include <QQmlEngine>
@@ -13,8 +14,8 @@
 #include <QQuickWindow>
 #include <QTemporaryDir>
 
-using Monitor = InternetConnectivity;
-using Settings = PlankClientPolicy::InternetCheck;
+using Monitor = ConnectivityMonitor;
+using Settings = PlankClientPolicy::ConnectivityCheck;
 
 static Monitor::PingCommand stub(int code, int delayMs = 0, const QString& error = QString(),
                                 const QString& output = QString())
@@ -458,8 +459,13 @@ void ConnectivityTest::liveSummaryPreservesResultsAndDoesNotOverlap()
     bool overlap = false, retainedResults = false;
     Monitor* observer = nullptr;
     Monitor monitor(settings, nullptr, [&](const QString&, int) {
-        for (auto* process : observer->findChildren<QProcess*>())
-            overlap |= process->state() != QProcess::NotRunning;
+        // A command is prepared when its target starts, after any DNS step.
+        // Siblings in one live round intentionally run together. At the first
+        // target of each round, all prior processes must have exited.
+        if (attempts % settings.hosts.size() == 0) {
+            for (auto* process : observer->findChildren<QProcess*>())
+                overlap |= process->state() != QProcess::NotRunning;
+        }
         const bool first = attempts < 2;
         if (attempts == 2) {
             const auto rows = observer->summaryResults();
@@ -486,9 +492,109 @@ void ConnectivityTest::liveSummaryPreservesResultsAndDoesNotOverlap()
     QCOMPARE(attempts, stoppedAt);
 }
 
+void ConnectivityTest::vpnFallbackAndFreshDns()
+{
+    Settings settings{Settings::Kind::Vpn};
+    settings.enabled = true;
+    settings.hosts = {"first.example.org", "second.example.org", "third.example.org"};
+    settings.intervalMs = 60000;
+    QStringList queries, pings;
+    QString answer = QStringLiteral("192.0.2.40");
+    const auto resolve = [&](QObject* context, const QString& host, Monitor::Resolved complete) {
+        queries << host;
+        const auto result = host == settings.hosts.at(1) ? answer : QString();
+        QTimer::singleShot(0, context, [complete, result] { complete(result); });
+    };
+    Monitor monitor(settings, nullptr, [&](const QString& address, int) {
+        pings << address;
+        return stub(0);
+    }, resolve);
+    monitor.setWindowVisible(true);
+    QTRY_COMPARE(monitor.state(), Monitor::Reachable);
+    QCOMPARE(monitor.resultText(), QStringLiteral("OK"));
+    QCOMPARE(queries, settings.hosts.mid(0, 2));
+    QCOMPARE(pings, QStringList{"192.0.2.40"});
+
+    // A name that used to work must not fall back to a saved address.
+    queries.clear();
+    answer.clear();
+    monitor.checkNow();
+    QTRY_COMPARE(monitor.state(), Monitor::DnsFailed);
+    QCOMPARE(queries, settings.hosts);
+    QCOMPARE(pings.size(), 1);
+    answer = QStringLiteral("2001:db8::1");
+    monitor.setSummaryVisible(true);
+    QTRY_VERIFY(!monitor.summaryRunning());
+    QCOMPARE(monitor.state(), Monitor::DnsFailed);
+    QCOMPARE(pings.size(), 1);
+    answer = QStringLiteral("192.0.2.44");
+    monitor.checkNow();
+    QTRY_COMPARE(monitor.state(), Monitor::Reachable);
+    QCOMPARE(pings.last(), answer);
+    const auto row = monitor.summaryResults().at(1).toMap();
+    QCOMPARE(row.value("address").toString(), settings.hosts.at(1));
+    QCOMPARE(row.value("dns").toString(), QStringLiteral("OK"));
+    QVERIFY(!monitor.detail().contains(answer));
+}
+
+void ConnectivityTest::slowDnsIsBoundedAndCancellable()
+{
+    Settings settings{Settings::Kind::Vpn};
+    settings.enabled = true;
+    settings.timeoutMs = 100;
+    settings.hosts = {"slow.example.org"};
+    QList<Monitor::Resolved> callbacks;
+    QStringList pings;
+    Monitor monitor(settings, nullptr, [&](const QString& ip, int) {
+        pings << ip;
+        return stub(0);
+    }, [&](QObject*, const QString&, Monitor::Resolved cb) { callbacks << cb; });
+    showSummary(monitor);
+    QTRY_COMPARE(monitor.state(), Monitor::DnsFailed);
+    QCOMPARE(callbacks.size(), 1);
+    for (int i = 0; i < 3; ++i) {
+        monitor.checkNow();
+        QTRY_VERIFY(!monitor.summaryRunning());
+    }
+    QCOMPARE(callbacks.size(), 1);
+    monitor.stop();
+    callbacks.takeFirst()("192.0.2.11");
+    QVERIFY(pings.isEmpty());
+    QVERIFY(callbacks.isEmpty());
+    monitor.setWindowVisible(true);
+    QCOMPARE(callbacks.size(), 1);
+    monitor.setSummaryVisible(false);
+    QTRY_VERIFY(!monitor.summaryRunning());
+    callbacks.takeFirst()("192.0.2.12");
+    QVERIFY(pings.isEmpty());
+    QCOMPARE(callbacks.size(), 1);
+    callbacks.takeFirst()("192.0.2.13");
+    QTRY_COMPARE(monitor.state(), Monitor::Reachable);
+    QCOMPARE(pings, QStringList{"192.0.2.13"});
+}
+
+void ConnectivityTest::vpnRejectsInvalidTargets()
+{
+    for (const QString& bad : QStringList{"", "relay", "2001:db8::42", "224.0.0.1", "0.0.0.0",
+                                          "one..example.org", "bad host.example.org", "-a.example.org",
+                                          "relay.example.org:443", "example.org/path", "a;echo.test", "VALID.EXAMPLE.ORG.",
+                                          "999.999.999.999", "relay.example.org\n"}) {
+        Settings vpn{Settings::Kind::Vpn};
+        vpn.enabled = true;
+        vpn.hosts = {"valid.example.org", bad};
+        int attempts = 0;
+        Monitor monitor(vpn, nullptr, [&](const QString&, int) { ++attempts; return stub(0); },
+                        [&](QObject*, const QString&, Monitor::Resolved) { ++attempts; });
+        showSummary(monitor);
+        QCOMPARE(monitor.state(), Monitor::Unavailable);
+        QVERIFY(monitor.summaryError().contains("VPN"));
+        QCOMPARE(attempts, 0);
+    }
+}
+
 void ConnectivityTest::statusUi()
 {
-    qmlRegisterUncreatableType<Monitor>("InternetConnectivity", 1, 0, "InternetConnectivity", "test");
+    qmlRegisterUncreatableType<Monitor>("ConnectivityMonitor", 1, 0, "ConnectivityMonitor", "test");
     Settings settings;
     settings.hosts = {"192.0.2.1", "192.0.2.2", "192.0.2.3"};
     bool online = false;
@@ -521,7 +627,7 @@ void ConnectivityTest::statusUi()
                     anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
                     Label { text: "1.4.05-client-live-connectivity"; font.pointSize: 9; color: "#B7BDC5" }
                     Label { text: "Computers"; Layout.fillWidth: true; horizontalAlignment: Text.AlignHCenter }
-                    PlankInternetStatus { monitor: testMonitor }
+                    PlankConnectivityStatus { monitor: testMonitor }
                     ToolButton { text: "+" }
                     ToolButton { text: "Settings" }
                 }
@@ -553,7 +659,7 @@ void ConnectivityTest::statusUi()
     }
     online = true;
     monitor.checkNow();
-    QTRY_COMPARE(label->property("text").toString(), QString("Internet: Reachable"));
+    QTRY_COMPARE(label->property("text").toString(), QString("Internet: OK"));
     if (!captureDirectory.isEmpty())
         QVERIFY(window->grabWindow().save(captureDirectory + "/internet-reachable.png"));
 
@@ -661,6 +767,202 @@ void ConnectivityTest::statusUi()
     root.reset();
     QCOMPARE(warnings.size(), 0);
 }
+
+void ConnectivityTest::dualStatusUi()
+{
+    if (qmlTypeId("ConnectivityMonitor", 1, 0, "ConnectivityMonitor") < 0)
+        qmlRegisterUncreatableType<Monitor>("ConnectivityMonitor", 1, 0, "ConnectivityMonitor", "test");
+
+    const auto fontPath = QFINDTESTDATA("../../app/res/interface/Inter.ttf");
+    const int fontId = QFontDatabase::addApplicationFont(fontPath);
+    QVERIFY(fontId >= 0);
+    const auto families = QFontDatabase::applicationFontFamilies(fontId);
+    QVERIFY(!families.isEmpty());
+    QFont font = QGuiApplication::font();
+    font.setFamily(families.first());
+    QGuiApplication::setFont(font);
+    bool vpnOnline = false, internetOnline = false, holdProbes = false;
+    const auto ping = [&](const QString& address, int) {
+        if (holdProbes) return stub(0, 60000);
+        if (internetOnline && address == "192.0.2.1") return stub(0);
+        if (vpnOnline && address == "198.51.100.1")
+            return stub(0, 0, {}, "rtt min/avg/max/mdev = 7/7/7/0 ms\n");
+        return stub(1);
+    };
+    const auto resolve = [](QObject* context, const QString& host, Monitor::Resolved completed) {
+        const QString answer = host == "vpn.example.test" ? QStringLiteral("198.51.100.1") : QString();
+        QTimer::singleShot(0, context, [completed, answer] { completed(answer); });
+    };
+    Settings internet;
+    internet.hosts = {"192.0.2.1"};
+    internet.timeoutMs = 10000;
+    Monitor internetMonitor(internet, nullptr, ping, resolve);
+    Settings vpn{Settings::Kind::Vpn};
+    vpn.enabled = true;
+    vpn.timeoutMs = 10000;
+    vpn.hosts = {"missing.example.test"};
+    Monitor unresolved(vpn, nullptr, ping, resolve);
+    vpn.hosts = {"vpn.example.test", "missing.example.test", "198.51.100.2"};
+    Monitor vpnMonitor(vpn, nullptr, ping, resolve);
+
+    // Load the actual toolbar, including the version and bookmark controls,
+    // without starting the launcher's workstation discovery or session model.
+    QFile source(":/gui/main.qml");
+    QVERIFY(source.open(QIODevice::ReadOnly));
+    const QByteArray page = source.readAll();
+    const auto start = page.indexOf("    header: ToolBar {");
+    const auto end = page.indexOf("\n    ErrorMessageDialog {", start);
+    QVERIFY(start >= 0 && end > start);
+    const QByteArray qml = R"(
+        import QtQuick
+        import QtQuick.Controls
+        import QtQuick.Controls.Material
+        import QtQuick.Layouts
+        import "qrc:/gui"
+        ApplicationWindow {
+            id: window
+            width: 775; height: 440; visible: true
+            readonly property bool runConfigChecks: true
+            Material.theme: Material.Dark
+            Material.background: theme.canvas
+            PlankTheme { id: theme }
+            Item { id: stackView; readonly property int depth: 1 }
+            Item { id: addPcDialog; visible: false }
+    )" + page.mid(start, end - start) + "\n}";
+    QQmlEngine engine;
+    QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+    engine.rootContext()->setContextProperty("SystemProperties", QVariantMap{
+        {"plankVersionString", "1.9.1-desktop-ins-ui"}, {"plankChangelog", ""}});
+    engine.rootContext()->setContextProperty("internetConnectivity", &internetMonitor);
+    engine.rootContext()->setContextProperty("vpnConnectivity", &unresolved);
+    QQmlComponent component(&engine);
+    component.setData(qml, QUrl("qrc:/dual-connectivity-test.qml"));
+    QScopedPointer<QObject> root(component.create());
+    QVERIFY2(root, qPrintable(component.errorString()));
+    auto* window = qobject_cast<QQuickWindow*>(root.data());
+    QVERIFY(window && QTest::qWaitForWindowExposed(window));
+    auto* version = root->findChild<QQuickItem*>("plankVersionButton");
+    auto* internetButton = root->findChild<QQuickItem*>("internetStatus");
+    auto* vpnButton = root->findChild<QQuickItem*>("vpnStatus");
+    auto* add = root->findChild<QQuickItem*>("addBookmark");
+    auto* preferences = root->findChild<QQuickItem*>("clientPreferences");
+    QVERIFY(version && internetButton && vpnButton && add && preferences);
+    QTRY_COMPARE(internetButton->property("statusText").toString(), QString("Internet: No response"));
+    QTRY_COMPARE(vpnButton->property("statusText").toString(), QString("VPN: DNS failed"));
+    window->resize(550, 440);
+    QTRY_COMPARE(window->width(), 550);
+    auto* failedLabel = root->findChild<QQuickItem*>("vpnStatusLabel");
+    QVERIFY(failedLabel);
+    QTRY_VERIFY(!failedLabel->property("truncated").toBool() &&
+                failedLabel->property("contentHeight").toReal() <= failedLabel->height() + 1);
+    QVERIFY(vpnButton->setProperty("monitor", QVariant::fromValue(static_cast<QObject*>(&vpnMonitor))));
+    QTRY_COMPARE(vpnButton->property("statusText").toString(), QString("VPN: No response"));
+    QVERIFY(!unresolved.windowVisible());
+
+    const QString captureDirectory = qEnvironmentVariable("PLANK_CONNECTIVITY_CAPTURE_DIR");
+    if (!captureDirectory.isEmpty()) QVERIFY(QDir().mkpath(captureDirectory));
+    const auto toolbarFits = [&] {
+        qreal right = 0;
+        for (auto* button : {version, internetButton, vpnButton, add, preferences}) {
+            const auto bounds = button->mapRectToScene(button->boundingRect());
+            if (!button->isVisible() || bounds.isEmpty() || bounds.left() < right ||
+                    bounds.right() > window->width()) return false;
+            right = bounds.right();
+        }
+        return true;
+    };
+    for (int width : {775, 550}) {
+        window->resize(width, 440);
+        QTRY_COMPARE(window->width(), width);
+        QTRY_VERIFY(toolbarFits());
+        for (auto* item : {internetButton, vpnButton}) {
+            auto* label = item->findChild<QQuickItem*>(item->objectName() + "Label");
+            QVERIFY(label);
+            QTRY_VERIFY(!label->property("truncated").toBool() &&
+                        label->property("contentHeight").toReal() <= label->height() + 1);
+        }
+        QTRY_COMPARE(add->property("text").toString().isEmpty(), width == 550);
+        if (!captureDirectory.isEmpty())
+            QVERIFY(window->grabWindow().save(captureDirectory + QString("/dual-status-%1.png").arg(width)));
+    }
+
+    auto* vpnDialog = root->findChild<QObject*>("vpnSummaryDialog");
+    auto* internetDialog = root->findChild<QObject*>("internetSummaryDialog");
+    QVERIFY(vpnDialog && internetDialog);
+    // Live rounds may replace delegates while the dialog remains open.
+    const auto cell = [window](const QString& name) {
+        auto* label = findVisualItem(window->contentItem(), name);
+        return label && label->isVisible() ? label->property("text").toString() : QString();
+    };
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      vpnButton->mapToScene(vpnButton->boundingRect().center()).toPoint());
+    QTRY_VERIFY(vpnDialog->property("opened").toBool());
+    QVERIFY(vpnMonitor.summaryVisible() && !internetMonitor.summaryVisible());
+    QVERIFY(!internetDialog->property("visible").toBool());
+    QTRY_COMPARE(cell("vpnSummaryStatus0"), QString("No response"));
+    QCOMPARE(cell("vpnSummaryAddress0"), vpn.hosts.first());
+    QCOMPARE(cell("vpnSummaryDns0"), QString("OK"));
+    QTRY_COMPARE(cell("vpnSummaryDns1"), QString("Failed"));
+    QCOMPARE(cell("vpnSummaryStatus1"), QString("—"));
+    QTRY_COMPARE(cell("vpnSummaryStatus2"), QString("No response"));
+    QCOMPARE(cell("vpnSummaryDns2"), QString("—"));
+    vpnOnline = true;
+    vpnMonitor.checkNow();
+    QTRY_COMPARE(vpnButton->property("statusText").toString(), QString("VPN: OK"));
+    QTRY_COMPARE(cell("vpnSummaryStatus0"), QString("Reachable"));
+    QCOMPARE(cell("vpnSummaryRtt0"), QString("7 ms"));
+    QCOMPARE(internetButton->property("statusText").toString(), QString("Internet: No response"));
+    QVERIFY(internetMonitor.summaryResults().isEmpty());
+    if (!captureDirectory.isEmpty())
+        QVERIFY(window->grabWindow().save(captureDirectory + "/vpn-summary.png"));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!vpnDialog->property("visible").toBool() && vpnButton->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Left);
+    QTRY_VERIFY(internetButton->hasActiveFocus());
+    QTest::keyClick(window, Qt::Key_Return);
+    QTRY_VERIFY(internetDialog->property("opened").toBool());
+    QVERIFY(internetMonitor.summaryVisible() && !vpnMonitor.summaryVisible());
+    QTRY_COMPARE(cell("internetSummaryStatus0"), QString("No response"));
+    QCOMPARE(cell("internetSummaryAddress0"), internet.hosts.first());
+    QVERIFY(cell("internetSummaryDns0").isEmpty());
+    QCOMPARE(vpnButton->property("statusText").toString(), QString("VPN: OK"));
+
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!internetDialog->property("visible").toBool());
+    internetOnline = true;
+    internetMonitor.checkNow();
+    window->resize(775, 640);
+    QTRY_COMPARE(internetButton->property("statusText").toString(), QString("Internet: OK"));
+    QTRY_VERIFY(toolbarFits());
+    if (!captureDirectory.isEmpty())
+        QVERIFY(window->grabWindow().save(captureDirectory + "/dual-healthy.png"));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                      vpnButton->mapToScene(vpnButton->boundingRect().center()).toPoint());
+    QTRY_VERIFY(vpnDialog->property("opened").toBool());
+    QTRY_COMPARE(cell("vpnSummaryStatus0"), QString("Reachable"));
+    if (!captureDirectory.isEmpty())
+        QVERIFY(window->grabWindow().save(captureDirectory + "/vpn-summary-wide.png"));
+
+    // Interrupt real stub children in both live-summary and background mode.
+    holdProbes = true;
+    internetMonitor.checkNow();
+    vpnMonitor.checkNow();
+    const auto running = [](Monitor& monitor) {
+        auto* process = monitor.findChild<QProcess*>();
+        return process && process->state() == QProcess::Running;
+    };
+    for (auto visibility : {QWindow::Hidden, QWindow::Minimized}) {
+        if (visibility == QWindow::Minimized) window->showNormal();
+        QTRY_VERIFY(running(internetMonitor) && running(vpnMonitor));
+        window->setVisibility(visibility);
+        QTRY_VERIFY(!internetMonitor.windowVisible() && !vpnMonitor.windowVisible());
+        QTRY_VERIFY(internetMonitor.findChildren<QProcess*>().isEmpty());
+        QTRY_VERIFY(vpnMonitor.findChildren<QProcess*>().isEmpty());
+    }
+    root.reset();
+    QCOMPARE(warnings.size(), 0);
+}
+
 int main(int argc, char** argv)
 {
     // Deterministic child processes exercise the real QProcess/deadline/reaping
@@ -681,8 +983,8 @@ int main(int argc, char** argv)
         QTimer::singleShot(QByteArray(argv[3]).toInt(), &app, [code] { QCoreApplication::exit(code); });
         return app.exec();
     }
-    QGuiApplication app(argc, argv);
     applyPlankQuickStyle();
+    QGuiApplication app(argc, argv);
     ConnectivityTest test;
     return QTest::qExec(&test, argc, argv);
 }

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Portable fixtures for the exact Linux installer helper; no live /etc writes."""
+import configparser
 import importlib.util
 import os
 from pathlib import Path
@@ -26,6 +27,42 @@ class PolicyUpgrade(unittest.TestCase):
     def test_complete_template_is_unchanged(self):
         original = TEMPLATE.read_bytes()
         self.assertEqual(upgrade.add_missing_keys(original, original), original)
+
+    def test_vpn_defaults_are_opt_in_and_have_no_targets(self):
+        template = TEMPLATE.read_bytes()
+        previous = (b"[network]\nport=30001\ninternet_check_enabled=true\n"
+                    b"internet_check_hosts=192.0.2.1\ninternet_check_interval_seconds=45\n"
+                    b"internet_check_timeout_ms=750\n")
+        updated = upgrade.add_missing_keys(previous, template)
+        for contents in (template, updated):
+            policy = configparser.ConfigParser(interpolation=None)
+            policy.read_string(contents.decode("utf-8"))
+            network = policy["network"]
+            self.assertEqual(network["vpn_check_enabled"], "false")
+            self.assertEqual(network["vpn_check_hosts"], "")
+            self.assertEqual(network["vpn_check_interval_seconds"], "15")
+            self.assertEqual(network["vpn_check_timeout_ms"], "1000")
+            self.assertIn(b"# Show a separate VPN indicator", contents)
+            self.assertIn(b"check.example.org, 198.51.100.2", contents)
+            self.assertIn(b"IPv4 A records", contents)
+            self.assertIn(b"VPN: DNS failed", contents)
+            self.assertIn(b"separate timeouts", contents)
+        self.assertIn(previous.split(b"\n", 1)[1], updated)
+        self.assertEqual(upgrade.add_missing_keys(updated, template), updated)
+
+    def test_partial_vpn_policy_preserves_custom_values_and_comments(self):
+        original = (b"[network]\r\n# Site settings\r\nvpn_check_enabled=true\r\n"
+                    b"vpn_check_hosts = gateway.example.org, 198.51.100.2\r\n"
+                    b"vpn_check_timeout_ms=900\r\n[other]\r\nvpn_check_interval_seconds=60\r\n")
+        result = upgrade.add_missing_keys(original, TEMPLATE.read_bytes())
+        self.assertIn(original.split(b"\r\n", 1)[1], result)
+        self.assertNotIn(b"vpn_check_enabled = false", result)
+        self.assertNotIn(b"vpn_check_hosts =\n", result)
+        self.assertNotIn(b"vpn_check_timeout_ms = 1000", result)
+        self.assertNotIn(b"# Show a separate VPN indicator", result)
+        self.assertIn(b"# Seconds between background VPN checks", result)
+        self.assertIn(b"vpn_check_interval_seconds = 15\n", result)
+        self.assertEqual(upgrade.add_missing_keys(result, TEMPLATE.read_bytes()), result)
 
     def test_preserves_values_comments_and_unknown_sections(self):
         original = (b"# administrator policy\n[network]\nport=30001\n"
@@ -58,7 +95,8 @@ class PolicyUpgrade(unittest.TestCase):
         self.assertIn(b"[private]\ninternet_check_enabled=maybe\n", result)
 
     def test_rejects_bad_template_and_encoding(self):
-        for original, template in ((b"", b"[network]\n"), (b"\xff", TEMPLATE.read_bytes()),
+        missing_vpn_targets = TEMPLATE.read_bytes().replace(b"vpn_check_hosts =\n", b"")
+        for original, template in ((b"", b"[network]\n"), (b"", missing_vpn_targets), (b"\xff", TEMPLATE.read_bytes()),
                                    (b"#" + b"a" * 32768, TEMPLATE.read_bytes())):
             with self.assertRaises(ValueError):
                 upgrade.add_missing_keys(original, template)

@@ -5,7 +5,7 @@
 - [Bookmarks, Wake PC, sign-in, toolbar and performance statistics](client-interface.md)
 - [Host display layout and video profiles](bookmark-host-options.md)
 - [Choosing one monitor or spanning two](client-displays.md)
-- [Internet connectivity indicator](client-internet-connectivity.md)
+- [Internet and VPN indicators](client-internet-connectivity.md)
 - [Remembered usernames](remembered-usernames.md)
 - [Permissions and setup](permissions.md)
 - [Mac remote audio output](macos-audio-output.md)

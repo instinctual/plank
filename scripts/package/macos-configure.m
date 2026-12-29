@@ -69,7 +69,8 @@ static NSData *sectionDefaults(NSData *previous, NSData *reference, NSString *ta
 
 static NSData *clientPolicyDefaults(NSData *previous, NSData *reference) {
     NSData *network = sectionDefaults(previous, reference, @"network", @[@"internet_check_enabled", @"internet_check_hosts",
-        @"internet_check_interval_seconds", @"internet_check_timeout_ms"]);
+        @"internet_check_interval_seconds", @"internet_check_timeout_ms", @"vpn_check_enabled", @"vpn_check_hosts",
+        @"vpn_check_interval_seconds", @"vpn_check_timeout_ms"]);
     return network ? sectionDefaults(network, reference, @"metrics", @[@"metrics_enabled", @"metrics_port",
         @"metrics_interval_seconds"]) : nil;
 }

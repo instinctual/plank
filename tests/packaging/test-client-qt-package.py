@@ -156,12 +156,13 @@ class QtPackageTests(unittest.TestCase):
             AUDIT.validate(self.package())
 
     def test_upgrade_preserves_admin_and_user_state(self):
-        self.check_upgrade(owns_receive_policy=False)
+        self.check_upgrade(owns_receive_policy=False,
+                           vpn_policy='vpn_check_enabled=true\nvpn_check_hosts=gateway.example.org, 198.51.100.2\n')
 
     def test_upgrade_adds_send_policy_alongside_edited_receive_policy(self):
         self.check_upgrade(owns_receive_policy=True)
 
-    def check_upgrade(self, *, owns_receive_policy):
+    def check_upgrade(self, *, owns_receive_policy, vpn_policy=''):
         # Synthetic files in an isolated dpkg root; hooks must honor DPKG_ROOT.
         self.write('DEBIAN/control', self.control.replace('1.2.00', '1.1.039'))
         self.write('usr/bin/plank-client', 'old client\n')
@@ -192,7 +193,7 @@ class QtPackageTests(unittest.TestCase):
         dpkg('--install', str(previous))
         preserved = {
             'etc/plank/client.conf': '# administrator configuration\n[network]\nport=30001\n'
-                                     'internet_check_enabled=false\n',
+                                     'internet_check_enabled=false\n' + vpn_policy,
             'home/test/.config/Instinctual/PLANK.conf': 'bookmarks and preferences\n',
             'home/test/.local/share/PLANK/pinned-host.pem': 'existing trusted certificate\n',
             RECEIVE_POLICY: '# administrator ceiling\nnet.core.rmem_max = 16777216\n',
@@ -212,6 +213,16 @@ class QtPackageTests(unittest.TestCase):
         self.assertNotIn('internet_check_enabled = true', policy)
         self.assertIn('internet_check_interval_seconds = 15\n', policy)
         self.assertIn('# Maximum wait', policy)
+        if vpn_policy:
+            self.assertIn(vpn_policy, policy)
+            self.assertNotIn('vpn_check_enabled = false', policy)
+            self.assertNotIn('vpn_check_hosts =\n', policy)
+        else:
+            self.assertIn('# Show a separate VPN indicator', policy)
+            self.assertIn('vpn_check_enabled = false\n', policy)
+            self.assertIn('vpn_check_hosts =\n', policy)
+        self.assertIn('vpn_check_interval_seconds = 15\n', policy)
+        self.assertIn('vpn_check_timeout_ms = 1000\n', policy)
         preserved['etc/plank/client.conf'] = policy
         # Reconfiguration must not duplicate comments/keys or change values.
         dpkg('--install', str(candidate))

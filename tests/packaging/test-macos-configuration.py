@@ -280,6 +280,12 @@ class Configuration(unittest.TestCase):
             updated = path.read_bytes()
             self.assertIn(b"internet_check_interval_seconds = 15", updated)
             self.assertIn(b"# Maximum wait", updated)
+            self.assertIn(b"# Show a separate VPN indicator", updated)
+            self.assertIn(b"IPv4 A records", updated)
+            self.assertIn(b"vpn_check_enabled = false\n", updated)
+            self.assertIn(b"vpn_check_hosts =\n", updated)
+            self.assertIn(b"vpn_check_interval_seconds = 15\n", updated)
+            self.assertIn(b"vpn_check_timeout_ms = 1000\n", updated)
             self.assertIn(b"metrics_enabled = false", updated)
             self.assertIn(b"# Optional PLANK session metrics", updated)
             if custom:
@@ -294,13 +300,21 @@ class Configuration(unittest.TestCase):
         self.invoke("client")
         path = self.config / "client.conf"
         custom = (b"[network]\nport=30001\ninternet_check_enabled=false\n"
-                  b"internet_check_hosts=192.0.2.1\n[authentication]\nremember_username=true\n")
+                  b"internet_check_hosts=192.0.2.1\n# VPN endpoints\nvpn_check_enabled=true\n"
+                  b"vpn_check_hosts=gateway.example.org, 198.51.100.2\nvpn_check_interval_seconds=45\n"
+                  b"[authentication]\nremember_username=true\n")
         path.write_bytes(custom)
         self.invoke("client")
         updated = path.read_bytes()
         self.assertIn(b"internet_check_enabled=false\n", updated)
         self.assertNotIn(b"internet_check_enabled = true", updated)
         self.assertIn(b"internet_check_hosts=192.0.2.1\n", updated)
+        self.assertIn(custom.split(b"\n", 1)[1], updated)
+        self.assertNotIn(b"vpn_check_enabled = false", updated)
+        self.assertNotIn(b"vpn_check_hosts =\n", updated)
+        self.assertNotIn(b"vpn_check_interval_seconds = 15", updated)
+        self.assertIn(b"separate timeouts", updated)
+        self.assertIn(b"vpn_check_timeout_ms = 1000\n", updated)
         self.assertIn(b"[authentication]\nremember_username=true\n", updated)
         self.invoke("client")
         self.assertEqual(path.read_bytes(), updated)

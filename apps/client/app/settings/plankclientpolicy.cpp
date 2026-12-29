@@ -31,9 +31,7 @@ bool PlankClientPolicy::managedBoolean(const QString& key, bool* value) const
         *value = false;
     }
     else {
-        qWarning() << "Invalid managed boolean" << configuredValue
-                   << "for" << key << "in" << m_ConfigPath
-                   << "- forcing false";
+        qWarning() << "Invalid managed boolean for" << key << "- forcing false";
         *value = false;
     }
 
@@ -65,35 +63,49 @@ quint16 PlankClientPolicy::relayWakePort() const
                           QStringLiteral("PLANK Relay wake"));
 }
 
-PlankClientPolicy::InternetCheck PlankClientPolicy::internetCheck() const
+PlankClientPolicy::ConnectivityCheck PlankClientPolicy::internetCheck() const
 {
-    InternetCheck result;
-    managedBoolean(QStringLiteral("network/internet_check_enabled"), &result.enabled);
+    return connectivityCheck(ConnectivityCheck::Kind::Internet);
+}
+
+PlankClientPolicy::ConnectivityCheck PlankClientPolicy::vpnCheck() const
+{
+    return connectivityCheck(ConnectivityCheck::Kind::Vpn);
+}
+
+PlankClientPolicy::ConnectivityCheck PlankClientPolicy::connectivityCheck(ConnectivityCheck::Kind kind) const
+{
+    ConnectivityCheck result{kind};
+    const bool vpn = kind == ConnectivityCheck::Kind::Vpn;
+    const QString prefix = vpn ? QStringLiteral("network/vpn_check_") : QStringLiteral("network/internet_check_");
+    managedBoolean(prefix + QStringLiteral("enabled"), &result.enabled);
     if (!result.enabled) return result;
 
     QSettings policy(m_ConfigPath, QSettings::IniFormat);
-    const QString hostsKey = QStringLiteral("network/internet_check_hosts");
+    const QString hostsKey = prefix + QStringLiteral("hosts");
     if (policy.contains(hostsKey)) {
         // QSettings parses unquoted comma-separated INI values as QStringList.
-        // Also accept a quoted list, without ever treating entries as commands.
-        result.hosts = policy.value(hostsKey).toStringList().join(',').split(',');
+        // Keep empty entries in a nonempty list for the monitor to reject.
+        const QString hosts = policy.value(hostsKey).toStringList().join(',').trimmed();
+        result.hosts = hosts.isEmpty() ? QStringList{} : hosts.split(',');
         for (auto& host : result.hosts) host = host.trimmed();
     }
     bool intervalValid = false, timeoutValid = false;
-    const int interval = policy.value(QStringLiteral("network/internet_check_interval_seconds"), 15)
-            .toInt(&intervalValid);
-    const int timeout = policy.value(QStringLiteral("network/internet_check_timeout_ms"), 1000)
-            .toInt(&timeoutValid);
+    const int interval = policy.value(prefix + QStringLiteral("interval_seconds"), result.intervalMs / 1000)
+            .toString().toInt(&intervalValid);
+    const int timeout = policy.value(prefix + QStringLiteral("timeout_ms"), result.timeoutMs)
+            .toString().toInt(&timeoutValid);
+    const QString label = vpn ? QStringLiteral("VPN") : QStringLiteral("Internet");
     if (!intervalValid || interval < 5 || interval > 3600 ||
             !timeoutValid || timeout < 100 || timeout > 10000) {
-        result.error = QStringLiteral("Internet-check interval must be 5–3600 seconds and timeout 100–10000 ms.");
+        result.error = QStringLiteral("%1-check interval must be 5–3600 seconds and timeout 100–10000 ms.").arg(label);
     }
     else {
         result.intervalMs = interval * 1000;
         result.timeoutMs = timeout;
     }
     if (policy.status() != QSettings::NoError) {
-        result.error = QStringLiteral("Internet-check configuration could not be read.");
+        result.error = QStringLiteral("%1-check configuration could not be read.").arg(label);
     }
     return result;
 }

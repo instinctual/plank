@@ -1,3 +1,10 @@
+## 1.9.1 — VPN connectivity
+
+### Client
+
+- The launcher shows Internet: OK and, when configured, VPN: OK.
+- Click VPN for live DNS and ping results for each configured target. The Client reports DNS failures separately from unanswered pings.
+
 ## 1.9.0 — Desktop Client interface
 
 ### Client

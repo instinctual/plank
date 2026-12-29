@@ -8,6 +8,10 @@ Open the three-dot menu or right-click the row to edit or remove a bookmark. Rem
 
 Choose **Add bookmark** (just **+** in a narrow window) to enter a hostname or IP address. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
 
+Click **Internet** or **VPN** to see [live connectivity results](client-internet-connectivity.md).
+The VPN indicator appears when your administrator enables it. Its dialog
+shows separate DNS and ping results for each configured target.
+
 The launcher opens at 775 × 730 logical pixels when the screen has room. More bookmark rows can increase its height up to 75% of the current screen’s usable height. The bookmark editor stays centered at its usual height, even when the list is long. On smaller screens, forms and lists scroll and the bookmark action buttons stay visible. You can resize the launcher by hand for the rest of that launch.
 
 | Bookmark tab | Settings |

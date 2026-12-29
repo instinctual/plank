@@ -106,7 +106,7 @@ SOURCES += \
     backend/hosttlsguard.cpp \
     backend/computermanager.cpp \
     backend/relaywakeclient.cpp \
-    backend/internetconnectivity.cpp \
+    backend/connectivitymonitor.cpp \
     cli/commandlineparser.cpp \
     cli/startstream.cpp \
     settings/plankclientpolicy.cpp \
@@ -150,7 +150,7 @@ HEADERS += \
     settings/streamingpreferences.h \
     settings/toolbarplacement.h \
     settings/plankclientpolicy.h \
-    backend/internetconnectivity.h \
+    backend/connectivitymonitor.h \
     streaming/avsynccontroller.h \
     streaming/session.h \
     streaming/plankdisplaymode.h \

@@ -8,7 +8,9 @@ import stat
 import sys
 
 KEYS = ("internet_check_enabled", "internet_check_hosts",
-        "internet_check_interval_seconds", "internet_check_timeout_ms")
+        "internet_check_interval_seconds", "internet_check_timeout_ms",
+        "vpn_check_enabled", "vpn_check_hosts",
+        "vpn_check_interval_seconds", "vpn_check_timeout_ms")
 METRICS_KEYS = ("metrics_enabled", "metrics_port", "metrics_interval_seconds")
 SECTION = re.compile(r"^\s*\[([^]]+)\]\s*(?:[#;].*)?$")
 ASSIGNMENT = re.compile(r"^\s*([^=\s]+)\s*=")

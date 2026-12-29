@@ -27,7 +27,7 @@
 #include <QTimer>
 #include "clientidentity.h"
 #include "gui/plankquickstyle.h"
-#include "backend/internetconnectivity.h"
+#include "backend/connectivitymonitor.h"
 
 #ifdef Q_OS_UNIX
 #include <sys/socket.h>
@@ -617,8 +617,8 @@ int main(int argc, char *argv[])
     // Register our C++ types for QML
     qmlRegisterType<ComputerModel>("ComputerModel", 1, 0, "ComputerModel");
     qmlRegisterType<LauncherScreen>("LauncherScreen", 1, 0, "LauncherScreen");
-    qmlRegisterUncreatableType<InternetConnectivity>("InternetConnectivity", 1, 0,
-        "InternetConnectivity", "The application owns the connectivity monitor");
+    qmlRegisterUncreatableType<ConnectivityMonitor>("ConnectivityMonitor", 1, 0,
+        "ConnectivityMonitor", "The application owns the connectivity monitor");
     qmlRegisterUncreatableType<Session>("Session", 1, 0, "Session", "Session cannot be created from QML");
     qmlRegisterSingletonType<ComputerManager>("ComputerManager", 1, 0,
                                               "ComputerManager",
@@ -685,27 +685,31 @@ int main(int argc, char *argv[])
     }
 
     engine.rootContext()->setContextProperty("initialView", initialView);
-    auto* internetConnectivity = new InternetConnectivity(PlankClientPolicy().internetCheck(), &engine);
-    engine.rootContext()->setContextProperty("internetConnectivity", internetConnectivity);
-    // Do not probe during --version or the Installer's permissions-only setup.
-    if (!initialView.isEmpty()) {
-        QObject::connect(&app, &QCoreApplication::aboutToQuit,
-                         internetConnectivity, &InternetConnectivity::stop);
-        QObject::connect(&app, &QGuiApplication::applicationStateChanged,
-                         internetConnectivity, [internetConnectivity](Qt::ApplicationState state) {
-            if (state == Qt::ApplicationActive) internetConnectivity->refreshIfStale();
-        });
-        if (internetConnectivity->state() != InternetConnectivity::Disabled) {
-            QNetworkInformation::loadDefaultBackend();
-            if (auto* network = QNetworkInformation::instance()) {
+    // Each indicator owns its own probe cycle. Only a visible launcher
+    // starts it, independently of the streaming window or other indicator.
+    const PlankClientPolicy policy;
+    auto* internet = new ConnectivityMonitor(policy.internetCheck(), &engine);
+    auto* vpn = new ConnectivityMonitor(policy.vpnCheck(), &engine);
+    engine.rootContext()->setContextProperty("internetConnectivity", internet);
+    engine.rootContext()->setContextProperty("vpnConnectivity", vpn);
+    if (commandLineParserResult == GlobalCommandLineParser::NormalStartRequested &&
+        (internet->state() != ConnectivityMonitor::Disabled || vpn->state() != ConnectivityMonitor::Disabled)) {
+        QNetworkInformation::loadDefaultBackend();
+        auto* network = QNetworkInformation::instance();
+        for (auto* monitor : {internet, vpn}) {
+            if (monitor->state() == ConnectivityMonitor::Disabled) continue;
+            QObject::connect(&app, &QCoreApplication::aboutToQuit, monitor, &ConnectivityMonitor::stop);
+            QObject::connect(&app, &QGuiApplication::applicationStateChanged, monitor,
+                             [monitor](Qt::ApplicationState state) {
+                if (state == Qt::ApplicationActive) monitor->refreshIfStale();
+            });
+            if (network) {
                 QObject::connect(network, &QNetworkInformation::reachabilityChanged,
-                                 internetConnectivity, &InternetConnectivity::networkChanged);
+                                 monitor, &ConnectivityMonitor::networkChanged);
                 QObject::connect(network, &QNetworkInformation::transportMediumChanged,
-                                 internetConnectivity, &InternetConnectivity::networkChanged);
+                                 monitor, &ConnectivityMonitor::networkChanged);
             }
         }
-        // The main window's Internet indicator owns visibility-based probing.
-        // Session windows and an active application alone must not restart it.
     }
     engine.rootContext()->setContextProperty(
                 "runConfigChecks",

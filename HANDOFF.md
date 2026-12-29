@@ -1,7 +1,7 @@
 # PLANK handoff
 
 **[PLANK 1.8.5](https://github.com/instinctual/plank/releases/tag/v1.8.5)**
-is the latest published release. The [shared development version](packaging/VERSION) is **1.9.0**.
+is the latest published release. The [shared development version](packaging/VERSION) is **1.9.1**.
 All six installers use the same tagged source. See the
 [release checks and download hashes](#current-desktop-packages) and the
 [remaining hardware tests](#hardware-checks-still-open). The Rocky RPM
@@ -14,6 +14,17 @@ source, PRs and downloads. Review outside contributions before deciding
 whether to request a [manual hosted check](docs/development/build/github-builds.md).
 Keep outside code away from the internal builders. No push, PR, timer or
 scheduled workflow starts a build or dependency scan.
+
+## 1.9.1 desktop connectivity indicators
+
+Ubuntu and macOS use independent instances of the same monitor and dialog.
+The public Client defaults to Internet checks on and VPN checks off. The
+administrator supplies VPN-only targets in the [Client policy](docs/user/client-internet-connectivity.md).
+Keep deployment names and addresses outside this repository. The launcher
+uses OK for a reply. An all-name failure shows DNS failed. The live VPN
+dialog reports each DNS and ping result separately, retaining names across
+rounds without saving their resolved addresses. Only the visible launcher
+runs checks. Status never gates a login or changes bookmark availability.
 
 ## 1.9.0 desktop Client interface
 
@@ -1142,7 +1153,7 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions for 1.7.14 through 1.9.0, including nested dependencies</summary>
+<summary>External Git revisions for 1.7.14 through 1.9.1, including nested dependencies</summary>
 
 ```text
 546895a93a29062bb178367b46c7afb72da9881e  apps/host/linux/third-party/Simple-Web-Server

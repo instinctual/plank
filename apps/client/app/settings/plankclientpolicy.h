@@ -13,13 +13,17 @@ public:
         unsigned intervalSeconds = 1;
         QString error;
     };
-    struct InternetCheck {
-        bool enabled = true;
-        QStringList hosts = {QStringLiteral("8.8.8.8"), QStringLiteral("1.1.1.1"),
-                             QStringLiteral("9.9.9.9")};
+    struct ConnectivityCheck {
+        enum class Kind { Internet, Vpn };
+        Kind kind = Kind::Internet;
+        bool enabled = kind == Kind::Internet;
+        // VPN targets must always come from the administrator's configuration.
+        QStringList hosts = kind == Kind::Internet ?
+                QStringList{QStringLiteral("8.8.8.8"), QStringLiteral("1.1.1.1"),
+                            QStringLiteral("9.9.9.9")} : QStringList{};
         int intervalMs = 15000;
         int timeoutMs = 1000;
-        QString error;
+        QString error{};
     };
 
     explicit PlankClientPolicy(
@@ -32,13 +36,15 @@ public:
     quint16 networkPort() const;
     bool relayWakeEnabled() const;
     quint16 relayWakePort() const;
-    InternetCheck internetCheck() const;
+    ConnectivityCheck internetCheck() const;
+    ConnectivityCheck vpnCheck() const;
     Metrics metrics() const;
 
     static constexpr quint16 BuiltInNetworkPort = 28989;
     static constexpr quint16 BuiltInRelayWakePort = 28988;
 
 private:
+    ConnectivityCheck connectivityCheck(ConnectivityCheck::Kind kind) const;
     quint16 configuredPort(const QString& key, quint16 fallback,
                            const QString& description) const;
 

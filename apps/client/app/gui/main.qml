@@ -178,6 +178,7 @@ PlankLauncherWindow {
         id: toolBar
         height: 52
         readonly property bool launcher: runConfigChecks && stackView.depth === 1
+        readonly property bool paired: internetStatusButton.visible && vpnStatusButton.visible
 
         background: Rectangle {
             color: theme.chrome
@@ -219,21 +220,36 @@ PlankLauncherWindow {
                 font.weight: Font.DemiBold
                 font.letterSpacing: 0.6
             }
-            Label { text: qsTr("Client"); color: theme.textPrimary; font.pixelSize: 18 }
+            Label {
+                visible: !toolBar.paired || window.width >= 625
+                text: qsTr("Client")
+                color: theme.textPrimary
+                font.pixelSize: 18
+            }
             PlankVersionButton {
-                Layout.minimumWidth: 42
-                Layout.maximumWidth: Math.max(58, window.width - (addPcButton.text ? 588 : 468))
+                Layout.fillWidth: true
+                Layout.minimumWidth: 56
+                Layout.maximumWidth: implicitWidth
                 version: SystemProperties.plankVersionString
                 changelog: SystemProperties.plankChangelog
             }
             Item { Layout.fillWidth: true }
-            PlankInternetStatus {
+            PlankConnectivityStatus {
                 id: internetStatusButton
                 monitor: internetConnectivity
-                Layout.minimumWidth: 88
+                Layout.fillWidth: true
+                Layout.minimumWidth: Math.min(implicitWidth, 122)
+                Layout.maximumWidth: implicitWidth
+            }
+            PlankConnectivityStatus {
+                id: vpnStatusButton
+                monitor: vpnConnectivity
+                Layout.fillWidth: true
+                Layout.minimumWidth: Math.min(implicitWidth, 122)
+                Layout.maximumWidth: implicitWidth
             }
             Rectangle {
-                visible: toolBar.launcher && internetStatusButton.visible
+                visible: toolBar.launcher && (internetStatusButton.visible || vpnStatusButton.visible)
                 Layout.leftMargin: 5
                 Layout.rightMargin: 5
                 implicitWidth: 1
@@ -245,7 +261,7 @@ PlankLauncherWindow {
                 id: addPcButton
                 objectName: "addBookmark"
                 visible: toolBar.launcher
-                text: window.width >= 680 ? qsTr("Add bookmark") : ""
+                text: window.width >= (toolBar.paired ? 740 : 680) ? qsTr("Add bookmark") : ""
                 icon.color: theme.accent
                 font.capitalization: Font.MixedCase
                 leftPadding: 8

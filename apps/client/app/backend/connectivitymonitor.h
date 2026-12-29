@@ -2,7 +2,9 @@
 
 #include "../settings/plankclientpolicy.h"
 
+#include <QHash>
 #include <QObject>
+#include <QPointer>
 #include <QProcess>
 #include <QTimer>
 #include <QVariantList>
@@ -10,11 +12,13 @@
 
 // Informational only. This monitor has no access to bookmarks, authentication,
 // Host polling or session recovery; a failed ping can never gate a connection.
-class InternetConnectivity : public QObject
+class ConnectivityMonitor : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(State state READ state NOTIFY stateChanged)
-    Q_PROPERTY(QString statusText READ statusText NOTIFY stateChanged)
+    Q_PROPERTY(bool vpn READ isVpn CONSTANT)
+    Q_PROPERTY(QString name READ name CONSTANT)
+    Q_PROPERTY(QString resultText READ resultText NOTIFY stateChanged)
     Q_PROPERTY(QString detail READ detail NOTIFY stateChanged)
     Q_PROPERTY(bool windowVisible READ windowVisible WRITE setWindowVisible NOTIFY modeChanged)
     Q_PROPERTY(bool summaryVisible READ summaryVisible WRITE setSummaryVisible NOTIFY modeChanged)
@@ -23,7 +27,7 @@ class InternetConnectivity : public QObject
     Q_PROPERTY(QString summaryError READ summaryError NOTIFY summaryChanged)
 
 public:
-    enum State { Disabled, Checking, Reachable, NoResponse, Unavailable };
+    enum State { Disabled, Checking, Reachable, NoResponse, Unavailable, DnsFailed };
     Q_ENUM(State)
 
     struct PingCommand {
@@ -33,13 +37,21 @@ public:
     };
     using CommandFactory = std::function<PingCommand(const QString&, int)>;
 
-    explicit InternetConnectivity(const PlankClientPolicy::InternetCheck& settings,
+    // The resolver invokes its completion on the context thread, only while
+    // the context is alive. An empty result means no usable IPv4 answer.
+    using Resolved = std::function<void(QString)>;
+    using Resolver = std::function<void(QObject*, const QString&, Resolved)>;
+
+    explicit ConnectivityMonitor(const PlankClientPolicy::ConnectivityCheck& settings,
                                   QObject* parent = nullptr,
-                                  CommandFactory commandFactory = systemPingCommand);
-    ~InternetConnectivity() override;
+                                  CommandFactory commandFactory = systemPingCommand,
+                                 Resolver resolver = lookupIpv4);
+    ~ConnectivityMonitor() override;
 
     State state() const { return m_State; }
-    QString statusText() const;
+    bool isVpn() const { return m_Settings.kind == PlankClientPolicy::ConnectivityCheck::Kind::Vpn; }
+    QString name() const;
+    QString resultText() const;
     QString detail() const { return m_Detail; }
     static PingCommand systemPingCommand(const QString& address, int timeoutMs);
 
@@ -62,6 +74,8 @@ signals:
     void modeChanged();
 
 private:
+    static void lookupIpv4(QObject* context, const QString& host, Resolved completed);
+    static QString stateLabel(State state);
     struct Probe;
     struct SummaryResult {
         QString address;
@@ -78,8 +92,12 @@ private:
     void completeRound(State state, const QString& address = {});
     void setState(State state, const QString& detail);
 
-    const PlankClientPolicy::InternetCheck m_Settings;
+    const PlankClientPolicy::ConnectivityCheck m_Settings;
     const CommandFactory m_CommandFactory;
+    const Resolver m_Resolver;
+    // At most one native DNS job per configured name. A newer round may wait
+    // for it to retire but cannot reuse its result.
+    QHash<QString, QPointer<Probe>> m_Lookups;
     Probe* m_Probe = nullptr;
     QTimer m_Poll;
     QTimer m_NetworkChange;
@@ -91,7 +109,7 @@ private:
     bool m_SummaryVisible = false;
     bool m_Cancelled = false;
     bool m_RestartPending = false;
-    bool m_ProbeError = false;
+    State m_RoundResult = DnsFailed;
     QString m_ConfigurationError;
     QList<Probe*> m_SummaryProbes;
     QList<SummaryResult> m_SummaryRows;
