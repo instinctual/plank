@@ -79,6 +79,28 @@ private slots:
         QCOMPARE(NvComputer(settings).plankVideoProfile, bookmark.plankVideoProfile);
     }
 
+    void bookmarkPlatformUsesOnlyLiveMetadata()
+    {
+        QSettings settings;
+        NvComputer bookmark(settings);
+        bookmark.plankCaptureSource = Preferences::PLANK_CAPTURE_NVFBC_8BIT;
+        bookmark.plankTopologyVersion = NvOutputTopology::ProtocolVersion;
+        bookmark.plankFeatureFlags = NvOutputTopology::FixedCaptureFlags;
+        bookmark.state = NvComputer::CS_ONLINE;
+        QVERIFY(bookmark.isMacBookmark());
+        bookmark.state = NvComputer::CS_OFFLINE;
+        QVERIFY(!bookmark.isMacBookmark());
+        bookmark.plankCaptureSource = Preferences::PLANK_CAPTURE_SCREENCAPTUREKIT;
+        QVERIFY(bookmark.isMacBookmark());
+        bookmark.plankFeatureFlags = NvOutputTopology::SupportedFeatureFlags;
+        bookmark.state = NvComputer::CS_UNKNOWN;
+        QVERIFY(bookmark.isMacBookmark());
+        bookmark.state = NvComputer::CS_ONLINE;
+        QVERIFY(!bookmark.isMacBookmark());
+        bookmark.plankTopologyVersion = 0;
+        QVERIFY(bookmark.isMacBookmark());
+    }
+
     void bookmarksWithoutAWindowModeStartBorderless()
     {
         QSettings settings;

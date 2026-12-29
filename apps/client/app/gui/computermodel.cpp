@@ -96,14 +96,8 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
     case PlankHostVersionRole:
         return computer->plankHostMetadataVersion >= 1 ?
                     computer->plankHostVersion : QString();
-    case MacHostRole: {
-        // Use the advertised platform when known. Offline bookmarks retain
-        // their capture selection even after a cold launcher start.
-        const int platform = NvOutputTopology::hostPlatform(computer->plankTopologyVersion,
-                                                            computer->plankFeatureFlags);
-        return platform ? platform == 2 :
-                computer->plankCaptureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT;
-    }
+    case MacHostRole:
+        return computer->isMacBookmark();
     case AddressRole:
         return computer->manualAddress.toString();
     default:

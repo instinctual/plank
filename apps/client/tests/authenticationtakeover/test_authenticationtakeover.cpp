@@ -141,6 +141,14 @@ private slots:
             QTRY_VERIFY(!platform->isVisible() && status->isVisible());
         } else if (componentName == "HostTrustDialog") {
             QVERIFY(!status->isVisible());
+        } else if (componentName == "MacDisplayWaitDialog") {
+            // The workstation header is the only heading in this dialog.
+            QVERIFY(platform->isVisible() && status->isVisible());
+            QVERIFY(QMetaObject::invokeMethod(dialog, "close"));
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+            QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QVERIFY(platform->isVisible() && status->isVisible());
         }
         const auto decision = AuthenticationTakeover::create();
         auto waiting = std::async(std::launch::async, [decision] { return decision->wait(5000); });

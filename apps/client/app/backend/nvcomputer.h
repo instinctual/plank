@@ -117,6 +117,8 @@ public:
         CS_OFFLINE
     };
 
+    bool isMacBookmark() const;
+
     // Ephemeral traits
     ComputerState state;
     AuthorizationState authorizationState;

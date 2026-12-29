@@ -77,6 +77,16 @@ NvComputer::NvComputer(NvAddress address, QString nickname, int videoProfile,
     this->externalPort = address.port();
 }
 
+bool NvComputer::isMacBookmark() const
+{
+    // A failed poll leaves the previous Host description in memory.
+    if (state == CS_ONLINE) {
+        const int platform = NvOutputTopology::hostPlatform(plankTopologyVersion, plankFeatureFlags);
+        if (platform) return platform == 2;
+    }
+    return plankCaptureSource == StreamingPreferences::PLANK_CAPTURE_SCREENCAPTUREKIT;
+}
+
 bool NvComputer::updateManualBookmark(NvAddress address, QString nickname,
                                       QString scalingMode,
                                       QString hostLayout, QString virtualMode1,

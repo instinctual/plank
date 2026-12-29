@@ -33,7 +33,8 @@ PlankSizedDialog {
         border.color: theme.outline
     }
     header: Item {
-        visible: summary.visible || !!control.title
+        // A child's effective visibility already depends on this header.
+        visible: control.hasWorkstation || control.showWorkstationStatus || !!control.title
         implicitHeight: summary.height + (control.title ? heading.implicitHeight +
                             (control.bookmarkEditor ? 22 : control.headingRule ? 36 : 32) : 0)
         implicitWidth: heading.implicitWidth + 2 * control.padding
