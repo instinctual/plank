@@ -2,37 +2,33 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-PlankSizedDialog {
+NavigableDialog {
     id: dialog
     objectName: "permissionsDialog"
-    width: Math.min(680, parent.width - 40)
+    width: Math.min(652, parent.width - 40)
     title: qsTr("PLANK Client permissions")
+    subtitle: qsTr("Review access for Client features on this Mac.")
     modal: true
     focus: true
-    padding: 24
+    topPadding: 0
     closePolicy: Popup.CloseOnEscape
 
-    PlankTheme { id: theme }
-    background: Rectangle {
-        color: theme.surfaceRaised
-        radius: theme.radiusLarge
-        border.width: 1
-        border.color: theme.border
-    }
     contentItem: PlankFormScroll {
         MacPermissionsPane { objectName: "permissions"; showHeading: false; Layout.fillWidth: true }
     }
-    footer: DialogButtonBox {
-        background: Rectangle { color: theme.surfaceRaised }
-        Button {
+    footer: PlankDialogActions {
+        PlankButton {
             objectName: "refreshButton"
             text: qsTr("Refresh")
+            flat: true
             DialogButtonBox.buttonRole: DialogButtonBox.ActionRole
             onClicked: macPermissions.refresh()
         }
-        Button {
+        PlankButton {
             objectName: "closeButton"
             text: qsTr("Close")
+            primary: true
+            implicitWidth: Math.max(116, contentItem.implicitWidth + leftPadding + rightPadding)
             DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
         }
         onRejected: dialog.close()

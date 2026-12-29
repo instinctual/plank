@@ -119,9 +119,9 @@ PlankLauncherWindow {
     }
 
     // This timer keeps us polling for 5 minutes of inactivity
-    // to allow the user to work with Moonlight on a second display
+    // to allow the user to work with PLANK on a second display
     // while dealing with configuration issues. This will ensure
-    // machines come online even if the input focus isn't on Moonlight.
+    // machines come online even if the input focus isn't on PLANK.
     Timer {
         id: inactivityTimer
         interval: 5 * 60000
@@ -174,22 +174,10 @@ PlankLauncherWindow {
         }
     }
 
-    // Workaround for lack of instanceof in Qt 5.9.
-    //
-    // Based on https://stackoverflow.com/questions/13923794/how-to-do-a-is-a-typeof-or-instanceof-in-qml
-    function qmltypeof(obj, className) { // QtObject, string -> bool
-        if (obj === null || obj === undefined) {
-            return false
-        }
-        // className plus "(" is the class instance without modification
-        // className plus "_QML" is the class instance with user-defined properties
-        var str = obj.toString();
-        return str.startsWith(className + "(") || str.startsWith(className + "_QML");
-    }
-
     header: ToolBar {
         id: toolBar
-        height: 56
+        height: 52
+        readonly property bool launcher: runConfigChecks && stackView.depth === 1
 
         background: Rectangle {
             color: theme.chrome
@@ -199,13 +187,13 @@ PlankLauncherWindow {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 height: 1
-                color: theme.borderSubtle
+                color: theme.outline
             }
         }
 
         RowLayout {
             spacing: theme.spaceSmall
-            anchors.leftMargin: theme.spaceMedium
+            anchors.leftMargin: backButton.visible ? 8 : theme.spaceLarge
             anchors.rightMargin: theme.spaceMedium
             anchors.fill: parent
 
@@ -224,28 +212,44 @@ PlankLauncherWindow {
                 }
             }
 
-            Image {
-                source: "qrc:/res/plank-logo.png"
-                Layout.preferredWidth: 28
-                Layout.preferredHeight: 28
-                fillMode: Image.PreserveAspectFit
-                mipmap: true
+            Label {
+                text: "PLANK"
+                color: theme.textPrimary
+                font.pixelSize: 19
+                font.weight: Font.DemiBold
+                font.letterSpacing: 0.6
             }
-            Label { text: "PLANK"; color: theme.textPrimary; font.bold: true; font.letterSpacing: 0.6 }
-            Label { text: qsTr("Client"); color: theme.textPrimary }
+            Label { text: qsTr("Client"); color: theme.textPrimary; font.pixelSize: 18 }
             PlankVersionButton {
-                Layout.maximumWidth: window.width < 740 ? Math.min(implicitWidth, 106) : implicitWidth
+                Layout.minimumWidth: 42
+                Layout.maximumWidth: Math.max(58, window.width - (addPcButton.text ? 588 : 468))
                 version: SystemProperties.plankVersionString
                 changelog: SystemProperties.plankChangelog
             }
             Item { Layout.fillWidth: true }
             PlankInternetStatus {
+                id: internetStatusButton
                 monitor: internetConnectivity
+                Layout.minimumWidth: 88
+            }
+            Rectangle {
+                visible: toolBar.launcher && internetStatusButton.visible
+                Layout.leftMargin: 5
+                Layout.rightMargin: 5
+                implicitWidth: 1
+                implicitHeight: 22
+                color: theme.outline
             }
 
             NavigableToolButton {
                 id: addPcButton
-                visible: qmltypeof(stackView.currentItem, "PcView")
+                objectName: "addBookmark"
+                visible: toolBar.launcher
+                text: window.width >= 680 ? qsTr("Add bookmark") : ""
+                icon.color: theme.accent
+                font.capitalization: Font.MixedCase
+                leftPadding: 8
+                rightPadding: 8
 
                 iconSource: "qrc:/res/interface/plus.svg"
                 Accessible.name: qsTr("Add workstation bookmark")
@@ -253,10 +257,11 @@ PlankLauncherWindow {
                 ToolTip.delay: 1000
                 ToolTip.timeout: 3000
                 ToolTip.visible: hovered
-                ToolTip.text: qsTr("Add PC manually") + (newPcShortcut.nativeText ? (" ("+newPcShortcut.nativeText+")") : "")
+                ToolTip.text: qsTr("Add bookmark") + (newPcShortcut.nativeText ? (" ("+newPcShortcut.nativeText+")") : "")
 
                 Shortcut {
                     id: newPcShortcut
+                    enabled: addPcButton.visible && !addPcDialog.visible
                     sequences: [StandardKey.New]
                     onActivated: addPcButton.clicked()
                 }
@@ -273,8 +278,9 @@ PlankLauncherWindow {
             NavigableToolButton {
                 id: settingsButton
 
-                iconSource: "qrc:/res/interface/sliders-horizontal.svg"
-                visible: stackView.depth === 1
+                objectName: "clientPreferences"
+                iconSource: "qrc:/res/interface/settings.svg"
+                visible: toolBar.launcher
                 Accessible.name: qsTr("Preferences")
 
                 onClicked: {
@@ -323,7 +329,10 @@ PlankLauncherWindow {
     NavigableMessageDialog {
         id: quitConfirmationDialog
         standardButtons: Dialog.Yes | Dialog.No
-        text: qsTr("Are you sure you want to quit?")
+        title: qsTr("Quit PLANK Client?")
+        text: qsTr("Close the launcher and quit the application?")
+        acceptButtonText: qsTr("Quit")
+        rejectButtonText: qsTr("Cancel")
         // For keyboard navigation
         onAccepted: Qt.quit()
     }
@@ -341,7 +350,7 @@ PlankLauncherWindow {
         property bool quitAfter: false
         property bool transferred: false
         title: transferred ? qsTr("Session transferred") : qsTr("Connection ended")
-        imageSrc: transferred ? "" : "qrc:/res/baseline-error_outline-24px.svg"
+        problem: !transferred
         acceptText: transferred ? qsTr("Back to workstations") : qsTr("OK")
 
         onClosed: {
@@ -362,7 +371,7 @@ PlankLauncherWindow {
         id: addPcDialog
         bookmarkEditor: true
         title: qsTr("Add bookmark")
-        headingIcon: "qrc:/res/interface/bookmark.svg"
+        headingIcon: "qrc:/res/interface/plus.svg"
         showCloseButton: true
         acceptText: qsTr("Save bookmark")
         modal: true
@@ -373,7 +382,7 @@ PlankLauncherWindow {
         // Give both connection fields enough room for real hostnames while
         // keeping the dialog inside smaller launcher windows. The dialog still
         // blocks the launcher, but it must not wash out the UI behind it.
-        width: Math.min(720, parent.width - 32)
+        width: Math.min(744, parent.width - 32)
         dim: false
 
         function suggestedNickname(address) {
@@ -487,7 +496,7 @@ PlankLauncherWindow {
             connectionFields: [
                 Label {
                     text: qsTr("Address or hostname")
-                    font.bold: true
+                    font.pixelSize: 16; color: theme.detail
                 },
                 PlankTextField {
                     id: addressText
@@ -505,7 +514,7 @@ PlankLauncherWindow {
                 },
                 Label {
                     text: qsTr("Bookmark name")
-                    font.bold: true
+                    font.pixelSize: 16; color: theme.detail
                 },
                 PlankTextField {
                     id: nicknameText
@@ -529,9 +538,11 @@ PlankLauncherWindow {
                 }
             ]
             displayFields: [
-                Label {
-                    text: qsTr("Host display layout")
-                    font.bold: true
+                PlankSection {
+                    title: qsTr("Host display layout")
+                    symbol: "layers"
+                    compact: true
+                    Layout.fillWidth: true
                 },
                 PlankHostLayoutBox {
                     id: addHostLayout
@@ -562,7 +573,7 @@ PlankLauncherWindow {
                         visible: addCaptureSource.captureSource === 2 ? addHostLayout.layoutChoice === 1 : addHostLayout.layoutChoice >= 2
                         Label {
                             text: addCaptureSource.captureSource === 2 ? qsTr("Mac desktop resolution") : (addHostLayout.layoutChoice === 3 ? qsTr("Left display resolution") : qsTr("Virtual display resolution"))
-                            font.bold: true
+                            font.pixelSize: 16; color: theme.detail
                         }
                         PlankComboBox {
                             id: addVirtualMode1
@@ -584,7 +595,7 @@ PlankLauncherWindow {
                         visible: addCaptureSource.captureSource !== 2 && addHostLayout.layoutChoice === 3
                         Label {
                             text: qsTr("Right display resolution")
-                            font.bold: true
+                            font.pixelSize: 16; color: theme.detail
                         }
                         PlankComboBox {
                             id: addVirtualMode2
@@ -619,7 +630,7 @@ PlankLauncherWindow {
                         Layout.preferredWidth: 1
                         Label {
                             text: qsTr("Scaling")
-                            font.bold: true
+                            font.pixelSize: 16; color: theme.detail
                         }
                         PlankScalingBox {
                             id: addScalingChoice
@@ -637,12 +648,12 @@ PlankLauncherWindow {
             ]
             videoFields: [
                 GridLayout {
-                    Layout.fillWidth: true; columns: width >= 490 ? 2 : 1; columnSpacing: 12
+                    Layout.fillWidth: true; columns: width >= 608 ? 2 : 1; columnSpacing: 12
                     ColumnLayout {
-                        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
+                        Layout.fillWidth: true; Layout.preferredWidth: 40; Layout.alignment: Qt.AlignTop
                         Label {
                             text: qsTr("Capture source")
-                            font.bold: true
+                            font.pixelSize: 16; color: theme.detail
                         }
                         PlankCaptureSourceBox {
                             id: addCaptureSource
@@ -653,10 +664,10 @@ PlankLauncherWindow {
                         }
                     }
                     ColumnLayout {
-                        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
+                        Layout.fillWidth: true; Layout.preferredWidth: 60; Layout.alignment: Qt.AlignTop
                         Label {
                             text: qsTr("Encoding profile")
-                            font.bold: true
+                            font.pixelSize: 16; color: theme.detail
                         }
                         PlankEncodingProfileBox {
                             id: addEncodingProfile
@@ -682,7 +693,8 @@ PlankLauncherWindow {
                     Layout.fillWidth: true
                     text: qsTr("Toolbar adjustments apply only to the active session.")
                     wrapMode: Text.Wrap
-                    opacity: 0.72
+                    color: theme.detail
+                    font.pixelSize: 16
                 }
             ]
             usbFields: [

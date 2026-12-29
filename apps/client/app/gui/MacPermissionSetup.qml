@@ -6,7 +6,7 @@ import QtQuick.Layouts
 PlankLauncherWindow {
     id: window
     title: qsTr("PLANK Client setup")
-    width: Math.min(650, screen.desktopAvailableWidth)
+    width: Math.min(652, screen.desktopAvailableWidth)
     pageContentHeight: permissions.implicitHeight + scroll.topPadding + scroll.bottomPadding
     visible: true
     color: palette.window

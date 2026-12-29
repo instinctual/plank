@@ -658,13 +658,13 @@ int main(int argc, char *argv[])
 
     // These are defaults that we allow the user to override
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_ACCENT")) {
-        qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#eabe91");
+        qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#9ad4ff");
     }
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_VARIANT")) {
         qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
     }
     if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_PRIMARY")) {
-        qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#1e2124");
+        qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#2b2f34");
     }
 
     QQmlApplicationEngine engine;

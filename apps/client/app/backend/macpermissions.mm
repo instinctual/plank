@@ -20,15 +20,16 @@ void MacPermissions::refresh()
     const int microphone = plankMacMicrophonePermission();
     const int tablet = MacRawWacomInput::supportedTabletPresence();
     const bool input = IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted;
-    auto row = [](QString name, QString detail, bool verified, QString status, bool actionable) {
+    auto row = [](QString name, QString detail, bool verified, QString status, bool actionable,
+                  bool unrequested = false) {
         return QVariantMap{{"name", name}, {"detail", detail}, {"verified", verified},
-                           {"status", status}, {"actionable", actionable}};
+                           {"status", status}, {"actionable", actionable}, {"unrequested", unrequested}};
     };
     m_Rows = {
         row(tr("Accessibility"), tr("Capture system shortcuts in the focused stream."), accessibility,
             accessibility ? tr("Allowed") : tr("Not allowed"), true),
         row(tr("Microphone"), tr("Forward microphone audio when enabled."), microphone == 1,
-            microphone == 1 ? tr("Allowed") : microphone == 0 ? tr("Not requested") : tr("Not allowed"), true),
+            microphone == 1 ? tr("Allowed") : microphone == 0 ? tr("Not requested") : tr("Not allowed"), true, microphone == 0),
         row(tr("Input Monitoring"), tr("Forward a supported USB Wacom tablet."), input,
             input ? tr("Allowed") : tablet == 1 ? tr("Not allowed") : tablet == 0 ?
                 tr("No supported tablet attached") : tr("Could not check tablet"), input || tablet == 1)

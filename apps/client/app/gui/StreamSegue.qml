@@ -1,24 +1,28 @@
 import QtQuick 2.0
 import QtQuick.Controls 2.2
 import QtQuick.Window 2.2
+import QtQuick.Layouts
 
 import Session 1.0
 
 Item {
+    id: progress
+    PlankTheme { id: theme }
+    property bool macHost: false
     property Session session
     property string bookmarkName
     property string bookmarkAddress
     property string publishedSessionUser
     property string appName
-    property string stageText : isResume ? qsTr("Resuming %1...").arg(appName) :
-                                           qsTr("Starting %1...").arg(appName)
+    property string stageText : isResume ? qsTr("Resuming %1…").arg(appName) :
+                                           qsTr("Starting %1…").arg(appName)
     property bool isResume : false
     property bool quitAfter : false
 
     function stageStarting(stage)
     {
         // Update the spinner text
-        stageText = qsTr("Starting %1...").arg(stage)
+        stageText = qsTr("Starting %1…").arg(stage)
     }
 
     function stageFailed(stage, errorCode, failingPorts)
@@ -63,6 +67,7 @@ Item {
         streamSegueErrorDialog.transferred = !!transferred
         streamSegueErrorDialog.workstationName = bookmarkName
         streamSegueErrorDialog.workstationAddress = bookmarkAddress
+        streamSegueErrorDialog.macHost = macHost
         streamSegueErrorDialog.text = text
         console.error(text)
     }
@@ -72,10 +77,8 @@ Item {
         // This toast appears for 3 seconds, just shorter than how long
         // Session will wait for it to be displayed. This gives it time
         // to transition to invisible before continuing.
-        var toast = Qt.createQmlObject('import QtQuick.Controls 2.2; ToolTip {}', parent, '')
-        toast.text = text
-        toast.timeout = 3000
-        toast.visible = true
+        launchWarning.text = text
+        warningTimer.restart()
         console.warn(text)
     }
 
@@ -144,6 +147,7 @@ Item {
 
     SessionTakeoverDialog {
         id: activeSessionTakeoverDialog
+        macHost: progress.macHost
         workstationName: bookmarkName
         workstationAddress: bookmarkAddress
         sessionUser: publishedSessionUser
@@ -184,33 +188,34 @@ Item {
         sourceComponent: Item {}
     }
 
-    Column {
+    ColumnLayout {
         anchors.centerIn: parent
-        spacing: 12
-
-        Row {
-            anchors.horizontalCenter: parent.horizontalCenter
-            spacing: 5
-
+        width: Math.min(implicitWidth, parent.width - 48)
+        spacing: 24
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 16
             BusyIndicator {
                 id: stageSpinner
                 running: false
+                implicitWidth: 26
+                implicitHeight: 26
             }
-
             Label {
                 id: stageLabel
-                height: stageSpinner.height
-                text: stageText
-                font.pointSize: 20
-                verticalAlignment: Text.AlignVCenter
-
+                Layout.fillWidth: true
+                text: progress.stageText
+                textFormat: Text.PlainText
+                color: theme.textPrimary
+                font.pixelSize: 20
+                font.bold: true
                 wrapMode: Text.Wrap
             }
         }
-
-        Button {
+        PlankButton {
             id: cancelWaitButton
-            anchors.horizontalCenter: parent.horizontalCenter
+            Layout.alignment: Qt.AlignHCenter
+            Layout.minimumWidth: 110
             visible: false
             text: qsTr("Cancel")
             onClicked: session.cancelConnectionStart()
@@ -222,9 +227,52 @@ Item {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: 50
         anchors.horizontalCenter: parent.horizontalCenter
-        font.pointSize: 18
-        verticalAlignment: Text.AlignVCenter
-
+        width: parent.width - 48
+        opacity: warningTimer.running ? 0 : 1
+        color: theme.soft
+        font.pixelSize: 16
+        horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
+    }
+
+    Timer { id: warningTimer; interval: 3000 }
+    Pane {
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 36
+        anchors.horizontalCenter: parent.horizontalCenter
+        width: Math.min(508, parent.width - 48)
+        visible: warningTimer.running
+        padding: 16
+        background: Rectangle {
+            color: theme.surfaceRaised
+            border.color: theme.outline
+            radius: theme.radiusMedium
+        }
+        contentItem: RowLayout {
+            spacing: 12
+            PlankStatusDot {
+                tone: theme.warning
+                Layout.alignment: Qt.AlignTop
+                Layout.topMargin: 6
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 4
+                Label {
+                    text: qsTr("Audio warning")
+                    color: theme.textPrimary
+                    font.pixelSize: 17
+                    font.bold: true
+                }
+                Label {
+                    id: launchWarning
+                    Layout.fillWidth: true
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    color: theme.detail
+                    font.pixelSize: 16
+                }
+            }
+        }
     }
 }

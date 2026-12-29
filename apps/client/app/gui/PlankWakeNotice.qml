@@ -14,21 +14,24 @@ Pane {
     visible: pending || accepted
     padding: theme.spaceMedium
     background: Rectangle {
-        color: theme.surfaceRaised
-        radius: theme.radiusLarge
-        border.color: theme.border
+        color: theme.chrome
+        radius: theme.radiusMedium
+        border.color: theme.outline
     }
     contentItem: RowLayout {
-        spacing: theme.spaceMedium
+        spacing: 12
         BusyIndicator {
             visible: notice.pending
             running: visible
-            Layout.preferredWidth: 24
-            Layout.preferredHeight: 24
+            Layout.preferredWidth: 26
+            Layout.preferredHeight: 26
         }
         Image {
             visible: notice.accepted
-            source: visible ? "qrc:/res/baseline-check_circle_outline-24px.svg" : ""
+            source: visible ? "qrc:/res/interface/power.svg" : ""
+            sourceSize: Qt.size(46, 46)
+            Layout.preferredWidth: 23
+            Layout.preferredHeight: 23
         }
         ColumnLayout {
             Layout.fillWidth: true
@@ -36,9 +39,9 @@ Pane {
             Label {
                 Layout.fillWidth: true
                 text: notice.pending ? qsTr("Sending a wake request…") : qsTr("Wake request accepted")
-                font.pixelSize: 14
-                font.weight: Font.DemiBold
-                color: notice.pending ? theme.textPrimary : theme.success
+                font.pixelSize: 17
+                font.bold: true
+                color: theme.textPrimary
             }
             Label {
                 objectName: "wakeStatus"
@@ -52,8 +55,8 @@ Pane {
                 }
                 textFormat: Text.PlainText
                 elide: Text.ElideMiddle
-                font.pixelSize: 13
-                color: theme.textPrimary
+                font.pixelSize: 15
+                color: theme.detail
             }
         }
         ToolButton {
@@ -63,8 +66,9 @@ Pane {
             Layout.preferredHeight: 32
             padding: 0
             icon.source: "qrc:/res/interface/close.svg"
-            icon.width: 16
-            icon.height: 16
+            icon.width: 20
+            icon.height: 20
+            icon.color: theme.detail
             Accessible.name: qsTr("Dismiss wake notification")
             onClicked: notice.dismissed()
         }

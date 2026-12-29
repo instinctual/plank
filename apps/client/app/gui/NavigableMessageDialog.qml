@@ -1,89 +1,50 @@
-import QtQuick 2.0
-import QtQuick.Controls 2.2
-import QtQuick.Layouts 1.2
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
 NavigableDialog {
     id: dialog
-
-    PlankTheme {
-        id: messageTheme
-    }
-
-    property alias text: dialogLabel.dialogText
-    property alias showSpinner: dialogSpinner.visible
-    property alias imageSrc: dialogImage.source
+    property alias text: dialogLabel.text
     property string acceptButtonText
     property string rejectButtonText
+    property bool problem: false
 
+    PlankTheme { id: messageTheme }
+    width: Math.min(488, parent.width - 32)
+    modal: true
+    focus: true
+    headingRule: false
+    headingDot: problem ? messageTheme.danger : "transparent"
+    closePolicy: Popup.CloseOnEscape
     onOpened: {
-        if (acceptText && standardButton(Dialog.Ok)) standardButton(Dialog.Ok).text = acceptText
-        var acceptButton = standardButton(Dialog.Yes)
-        var rejectButton = standardButton(Dialog.No)
-        if (acceptButton && acceptButtonText !== "") {
-            acceptButton.text = acceptButtonText
-        }
-        if (rejectButton && rejectButtonText !== "") {
-            rejectButton.text = rejectButtonText
-        }
-        // Force keyboard focus on the label so keyboard navigation works
-        if (dialogButtonBox.count > 0) {
-            dialogButtonBox.itemAt(dialogButtonBox.count - 1).forceActiveFocus(Qt.TabFocus)
-        }
+        const acceptButton = standardButton(Dialog.Yes)
+        const rejectButton = standardButton(Dialog.No)
+        if (acceptButton && acceptButtonText) acceptButton.text = acceptButtonText
+        if (rejectButton && rejectButtonText) rejectButton.text = rejectButtonText
+        // Qt orders standard buttons by platform. Never choose an action by position.
+        const initial = rejectButton || standardButton(Dialog.Ok)
+        if (initial) initial.forceActiveFocus(Qt.TabFocusReason)
     }
-
     contentItem: PlankFormScroll {
-        RowLayout {
+        Label {
+            id: dialogLabel
+            textFormat: Text.PlainText
+            color: messageTheme.detail
+            font.pixelSize: 17
+            lineHeight: 1.26
+            wrapMode: Text.Wrap
             Layout.fillWidth: true
-            spacing: 16
-
-            BusyIndicator {
-                id: dialogSpinner
-                visible: false
-                running: visible
-            }
-
-            Image {
-                id: dialogImage
-                source: (standardButtons & Dialog.Yes) ?
-                            "qrc:/res/baseline-help_outline-24px.svg" :
-                            "qrc:/res/baseline-error_outline-24px.svg"
-                sourceSize {
-                    // The icon should be square so use the height as the width too
-                    width: 36
-                    height: 36
-                }
-                visible: !showSpinner && source.toString() !== ""
-            }
-
-            Label {
-                property string dialogText
-
-                id: dialogLabel
-                textFormat: Text.PlainText
-                text: dialogText
-                color: messageTheme.textPrimary
-                font.pointSize: 11
-                wrapMode: Text.Wrap
-
-                // Cap the width so the dialog doesn't grow horizontally forever. This
-                // will cause word wrap to kick in.
-                Layout.maximumWidth: 400
-                Layout.fillWidth: true
-            }
         }
     }
-
     footer: PlankDialogActions {
-        id: dialogButtonBox
         standardButtons: dialog.standardButtons
-
         delegate: PlankButton {
-            primary: DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole
-
+            primary: activeFocus || DialogButtonBox.buttonRole === DialogButtonBox.AcceptRole
+            implicitWidth: Math.max(116, contentItem.implicitWidth + leftPadding + rightPadding)
             Keys.onReturnPressed: clicked()
             Keys.onEnterPressed: clicked()
-            Keys.onRightPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocus)
-            Keys.onLeftPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocus)
+            Keys.onRightPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
+            Keys.onLeftPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason)
         }
     }
 }

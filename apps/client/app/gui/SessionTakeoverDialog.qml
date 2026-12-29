@@ -4,38 +4,35 @@ import QtQuick.Layouts
 
 NavigableDialog {
     id: dialog
-    property string sessionUser: ""
-    property string text: qsTr("Another PLANK client is connected. Taking over disconnects that client and connects you to this workstation.")
+    property string text: qsTr("Taking over will disconnect the other PLANK client and open the existing session here.")
     title: qsTr("Take over this session?")
+    inSession: true
+    showWorkstationStatus: true
+    headingRule: false
     modal: true
     focus: true
-    width: Math.min(450, parent.width - 24)
+    width: Math.min(474, parent.width - 24)
     closePolicy: Popup.CloseOnEscape
     onOpened: takeOverButton.forceActiveFocus(Qt.TabFocusReason)
-    PlankTheme { id: paletteTheme }
+
+    PlankTheme { id: theme }
     contentItem: PlankFormScroll {
-        fieldSpacing: 14
-        Label { text: dialog.text; textFormat: Text.PlainText; wrapMode: Text.Wrap; Layout.fillWidth: true }
-        Rectangle {
+        Label {
+            text: dialog.text
+            textFormat: Text.PlainText
+            wrapMode: Text.Wrap
             Layout.fillWidth: true
-            implicitHeight: 38; radius: 6
-            color: paletteTheme.accentSoft; border.color: paletteTheme.border
-            RowLayout {
-                anchors.fill: parent; anchors.leftMargin: 12; anchors.rightMargin: 12
-                Rectangle { implicitWidth: 7; implicitHeight: 7; radius: 2; color: paletteTheme.accent }
-                Label { text: qsTr("In Session"); font.pixelSize: 13; color: paletteTheme.accent }
-                Item { Layout.fillWidth: true }
-                Label {
-                    visible: dialog.sessionUser.length > 0
-                    text: dialog.sessionUser; textFormat: Text.PlainText; elide: Text.ElideRight
-                    Layout.maximumWidth: dialog.availableWidth * 0.55
-                }
-            }
+            color: theme.detail
+            font.pixelSize: 17
+            lineHeight: 1.3
         }
     }
     component TakeoverAction: PlankButton {
         id: actionButton
         primary: activeFocus
+        flat: DialogButtonBox.buttonRole === DialogButtonBox.RejectRole && !primary
+        implicitWidth: Math.max(DialogButtonBox.buttonRole === DialogButtonBox.RejectRole ? 100 : 124,
+                                contentItem.implicitWidth + leftPadding + rightPadding)
         Keys.onPressed: event => {
             if (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter)
                 return
@@ -46,7 +43,6 @@ NavigableDialog {
         }
     }
     footer: PlankDialogActions {
-        alignment: Qt.AlignRight
         TakeoverAction {
             id: cancelButton
             text: qsTr("Cancel")

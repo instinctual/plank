@@ -20,7 +20,8 @@ class ComputerModel : public QAbstractListModel
         InSessionRole,
         SessionUserRole,
         PlankHostVersionRole,
-        AddressRole
+        AddressRole,
+        MacHostRole
     };
 
 public:

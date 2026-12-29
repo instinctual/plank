@@ -4,6 +4,9 @@
         <file>PerformanceStatistics.qml</file>
         <file alias="PlankTheme.qml">../../gui/PlankTheme.qml</file>
         <file alias="icons/activity.svg">../../res/interface/activity.svg</file>
+        <file alias="icons/video.svg">../../res/interface/video.svg</file>
+        <file alias="icons/monitor.svg">../../res/interface/monitor.svg</file>
+        <file alias="icons/sliders-horizontal.svg">../../res/interface/sliders-horizontal.svg</file>
         <file>icons/info.svg</file>
         <file>icons/pin.svg</file>
         <file>icons/pin-off.svg</file>

@@ -19,7 +19,8 @@ rg -Fq 'NvHTTP::getXmlString(serverInfo, "PlankHostVersion")' \
   "$client_computer"
 rg -Fq 'names[PlankHostVersionRole] = "plankHostVersion";' \
   "$client_model"
-rg -Fq 'model.plankHostVersion' "$client_view"
+rg -Fq 'workstation: model' "$client_view"
+rg -Fq 'entry.workstation.plankHostVersion' "${repo_dir}/apps/client/app/gui/PlankBookmarkRow.qml"
 rg -Fq 'BUILD_VERSION="$package_version"' "$host_builder"
 
 echo 'host_version_discovery=pass'

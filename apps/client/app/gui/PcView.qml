@@ -20,11 +20,9 @@ GridView {
     focus: true
     activeFocusOnTab: true
     Accessible.name: qsTr("Workstations")
-    topMargin: 16
-    bottomMargin: 24
-    readonly property int sideMargin: 24
+    readonly property int sideMargin: theme.spaceLarge
     cellWidth: width
-    cellHeight: 73
+    cellHeight: 84
     flickableDirection: Flickable.VerticalFlick
     boundsBehavior: Flickable.OvershootBounds
     clip: true
@@ -66,8 +64,7 @@ GridView {
         loginDialog.close()
         loginDialog.retryUsername = ""
         if (error !== undefined) {
-            errorDialog.text = error
-            errorDialog.open()
+            errorDialog.present(qsTr("Unable to connect"), error, loginDialog)
         } else {
             launchPlankDesktop(pcIndex)
         }
@@ -77,8 +74,7 @@ GridView {
     {
         var session = computerModel.createSessionForPlankDesktop(pcIndex)
         if (session === null) {
-            errorDialog.text = qsTr("The workstation did not provide its Desktop session.")
-            errorDialog.open()
+            errorDialog.present(qsTr("Unable to connect"), qsTr("The workstation did not provide its Desktop session."), loginDialog)
             return
         }
 
@@ -89,6 +85,7 @@ GridView {
                                                "isResume": false,
                                                "bookmarkName": loginDialog.workstationName,
                                                "bookmarkAddress": loginDialog.workstationAddress,
+                                               "macHost": loginDialog.macHost,
                                                "publishedSessionUser": loginDialog.publishedSessionUser
                                            })
         stackView.push(segue)
@@ -97,9 +94,7 @@ GridView {
     function addComplete(success)
     {
         if (!success) {
-            errorDialog.text = qsTr("Unable to connect to the specified PC.")
-
-            errorDialog.open()
+            errorDialog.present(qsTr("Couldn’t save bookmark"), qsTr("Unable to connect to the specified PC."))
         }
     }
 
@@ -131,8 +126,7 @@ GridView {
             loginDialog.close()
         })
         model.relayWakeFailed.connect(function(error) {
-            errorDialog.text = error
-            errorDialog.open()
+            errorDialog.present(qsTr("Wake request failed"), error, pcGrid.wakeTarget)
         })
         return model
     }
@@ -151,6 +145,8 @@ GridView {
 
     model: computerModel
 
+    property var wakeTarget: null
+
     PlankWakeNotice {
         id: wakeNotice
         // Anchor to the viewport so scrolling or recycling a row leaves the notice visible.
@@ -164,133 +160,40 @@ GridView {
         onDismissed: computerModel?.clearRelayWake()
     }
 
-    delegate: NavigableItemDelegate {
+    delegate: PlankBookmarkRow {
         id: pcEntry
+        required property var model
+        required property int index
         width: pcGrid.cellWidth
         height: pcGrid.cellHeight
-        leftInset: pcGrid.sideMargin / 2
-        rightInset: leftInset
         grid: pcGrid
-        function sessionStatusText() {
-            if (model.statusUnknown)
-                return qsTr("Checking")
-            if (!model.online)
-                return qsTr("Offline")
-            if (!model.inSession)
-                return qsTr("Online")
-            if (model.sessionUser)
-                return qsTr("In Session - %1").arg(model.sessionUser)
-            return qsTr("In Session")
-        }
-
-        Accessible.name: model.inSession ?
-                          (model.sessionUser ? qsTr("%1, in session - %2").arg(model.name).arg(model.sessionUser)
-                                             : qsTr("%1, in session").arg(model.name))
-                          : model.name
+        workstation: model
         enabled: !loginDialog.pending
-        hoverEnabled: true
+        wakeEnabled: pcGrid.computerModel.relayWakeEnabled
+        wakePending: wakeNotice.pending
 
-        background: Rectangle {
-            radius: 3
-            color: pcEntry.down ? theme.surfacePressed :
-                   (pcEntry.hovered || pcEntry.highlighted ? theme.surfaceHover : "transparent")
-            border.width: pcEntry.highlighted ? 1 : 0
-            border.color: theme.accent
-            Rectangle {
-                x: pcGrid.sideMargin - pcEntry.leftInset; width: parent.width - 2 * x; anchors.bottom: parent.bottom
-                height: 1; color: theme.borderSubtle
-            }
-        }
-
-        property alias pcContextMenu : pcContextMenuLoader.item
+        property alias pcContextMenu: pcContextMenuLoader.item
         function openActions() {
-            pcContextMenu.popup(moreButton, moreButton.width - pcContextMenu.width, moreButton.height)
+            pcContextMenu.popup(actionAnchor, actionAnchor.width - pcContextMenu.width, actionAnchor.height)
         }
-
-        Column {
-            id: workstationIdentity
-            anchors.left: parent.left
-            anchors.leftMargin: pcGrid.sideMargin
-            anchors.right: workstationStatus.left
-            anchors.rightMargin: 24
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 3
-
-            Label {
-                objectName: "bookmarkName"
-                width: parent.width
-                textFormat: Text.PlainText
-                text: model.name
-                color: theme.textPrimary
-                font.pixelSize: 16
-                font.weight: Font.DemiBold
-                elide: Text.ElideRight
-            }
-
-            Label {
-                width: parent.width
-                textFormat: Text.PlainText
-                font.family: "monospace"
-                text: model.address ? model.address : qsTr("Address unavailable")
-                color: theme.textSecondary
-                font.pointSize: 10
-                elide: Text.ElideRight
-            }
+        function confirmRemoval() {
+            deletePcDialog.pcIndex = index
+            deletePcDialog.workstationName = model.name
+            deletePcDialog.workstationAddress = model.address || ""
+            deletePcDialog.macHost = model.macHost
+            deletePcDialog.workstationOnline = model.online
+            deletePcDialog.workstationChecking = model.statusUnknown
+            deletePcDialog.inSession = model.inSession
+            deletePcDialog.sessionUser = model.sessionUser || ""
+            deletePcDialog.open()
         }
-
-        Column {
-            id: workstationStatus
-            width: Math.min(pcEntry.width * 0.41, model.inSession && model.sessionUser ? 280 : 140)
-            anchors.right: moreButton.left
-            anchors.rightMargin: 14
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: 3
-
-            RowLayout {
-                width: parent.width
-                spacing: 0
-                Item { Layout.fillWidth: true }
-                Rectangle {
-                    width: 7; height: 7
-                    Layout.rightMargin: 6
-                    radius: model.inSession && model.online ? 2 : 4
-                    color: model.online && !model.statusUnknown ? occupancyLabel.color : "transparent"
-                    border.color: occupancyLabel.color
-                }
-                Label {
-                    id: occupancyLabel
-                    text: model.statusUnknown ? qsTr("Checking") :
-                          !model.online ? qsTr("Offline") :
-                          model.inSession ? qsTr("In Session") : qsTr("Online")
-                    color: model.statusUnknown ? theme.textSecondary :
-                           !model.online ? theme.textDisabled :
-                           model.inSession ? theme.warning : theme.success
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                    Layout.minimumWidth: implicitWidth
-                }
-                Label {
-                    visible: model.online && !model.statusUnknown && model.inSession && !!model.sessionUser
-                    textFormat: Text.PlainText
-                    text: " - " + (model.sessionUser || "")
-                    elide: Text.ElideRight
-                    color: occupancyLabel.color
-                    font: occupancyLabel.font
-                    Layout.minimumWidth: 0
-                    Layout.maximumWidth: Math.max(0, workstationStatus.width - occupancyLabel.implicitWidth)
-                }
-            }
-
-            Label {
-                width: parent.width
-                textFormat: Text.PlainText
-                text: model.plankHostVersion ?
-                          qsTr("Host %1").arg(model.plankHostVersion) : " "
-                color: theme.textSecondary
-                font.pointSize: 9
-                horizontalAlignment: Text.AlignRight
-                elide: Text.ElideLeft
-            }
+        onActionsRequested: openActions()
+        onWakeRequested: {
+            if (!canWake || wakePending) return
+            // The row can be recycled while a request is outstanding.
+            pcGrid.wakeTarget = { workstationName: model.name, workstationAddress: model.address,
+                                  macHost: model.macHost }
+            pcGrid.computerModel.requestRelayWake(index)
         }
 
         Loader {
@@ -300,19 +203,19 @@ GridView {
                 id: pcContextMenu
                 MenuItem {
                     enabled: false
-                    implicitHeight: 29
+                    implicitHeight: 40
                     contentItem: RowLayout {
-                        Label { text: qsTr("PC status"); color: theme.textSecondary; font.pixelSize: 11; Layout.fillWidth: true }
-                        Label { text: pcEntry.sessionStatusText(); textFormat: Text.PlainText; color: theme.textPrimary; elide: Text.ElideRight; font.pixelSize: 12; Layout.maximumWidth: 150 }
+                        Label { text: qsTr("PC status"); color: theme.soft; font.pixelSize: 14; Layout.fillWidth: true }
+                        Label { text: pcEntry.statusText; textFormat: Text.PlainText; color: theme.textPrimary; elide: Text.ElideRight; font.pixelSize: 14; Layout.maximumWidth: 145 }
                     }
                 }
                 NavigableMenuItem {
                     parentMenu: pcContextMenu
                     text: qsTr("Wake PC")
-                    icon.source: "qrc:/res/interface/activity.svg"
-                    visible: computerModel.relayWakeEnabled && !model.statusUnknown && !model.online
-                    enabled: visible && !wakeNotice.pending
-                    onTriggered: computerModel.requestRelayWake(index)
+                    icon.source: "qrc:/res/interface/power.svg"
+                    visible: pcEntry.canWake
+                    enabled: visible && !pcEntry.wakePending
+                    onTriggered: pcEntry.wakeRequested()
                 }
                 NavigableMenuItem {
                     parentMenu: pcContextMenu
@@ -343,17 +246,15 @@ GridView {
                     parentMenu: pcContextMenu
                     text: qsTr("Delete…")
                     icon.source: "qrc:/res/interface/trash-2.svg"
-                    onTriggered: {
-                        deletePcDialog.pcIndex = index
-                        deletePcDialog.pcName = model.name
-                        deletePcDialog.open()
-                    }
+                    onTriggered: pcEntry.confirmRemoval()
                 }
             }
         }
 
         onClicked: {
             if (model.online) {
+                loginDialog.macHost = model.macHost
+                loginDialog.inSession = model.inSession
                 loginDialog.workstationName = model.name
                 loginDialog.workstationAddress = model.address || ""
                 loginDialog.publishedSessionUser = model.inSession ? (model.sessionUser || "") : ""
@@ -372,56 +273,35 @@ GridView {
             }
         }
 
-        onPressAndHold: {
-            // popup() ensures the menu appears under the mouse cursor
-            if (pcContextMenu.popup) {
-                pcContextMenu.popup()
-            }
-            else {
-                // Qt 5.9 doesn't have popup()
-                openActions()
-            }
-        }
+        onPressAndHold: pcContextMenu.popup()
 
         MouseArea {
             anchors.fill: parent
-            acceptedButtons: Qt.RightButton;
-            onClicked: {
-                parent.pressAndHold()
-            }
-        }
-
-        NavigableToolButton {
-            id: moreButton
-            objectName: "bookmarkActions"
-            anchors.right: parent.right
-            anchors.rightMargin: pcGrid.sideMargin
-            anchors.verticalCenter: parent.verticalCenter
-            width: 36; height: 36
-            iconSource: "qrc:/res/interface/ellipsis.svg"
-            Accessible.name: qsTr("Actions for %1").arg(model.name)
+            acceptedButtons: Qt.RightButton
             onClicked: pcEntry.openActions()
         }
-
-        Keys.onMenuPressed: {
-            // We must use open() here so the menu is positioned on
-            // the ItemDelegate and not where the mouse cursor is
-            openActions()
-        }
-
-        Keys.onDeletePressed: {
-            deletePcDialog.pcIndex = index
-            deletePcDialog.pcName = model.name
-            deletePcDialog.open()
-        }
+        Keys.onMenuPressed: openActions()
+        Keys.onDeletePressed: confirmRemoval()
     }
 
     ErrorMessageDialog {
         id: errorDialog
+        function present(heading, message, target) {
+            title = heading
+            text = message
+            workstationName = target?.workstationName || ""
+            workstationAddress = target?.workstationAddress || ""
+            macHost = !!target?.macHost
+            open()
+        }
     }
 
     MacDisplayWaitDialog {
         id: displayWaitDialog
+        workstationName: loginDialog.workstationName
+        workstationAddress: loginDialog.workstationAddress
+        inSession: loginDialog.inSession
+        sessionUser: loginDialog.publishedSessionUser
         onRejected: computerModel.cancelDisplayPreparation()
     }
 
@@ -429,6 +309,7 @@ GridView {
         id: authenticationTakeoverDialog
         workstationName: loginDialog.workstationName
         workstationAddress: loginDialog.workstationAddress
+        macHost: true
         onAccepted: computerModel.respondToAuthenticationTakeover(true)
         onRejected: computerModel.respondToAuthenticationTakeover(false)
     }
@@ -437,6 +318,7 @@ GridView {
         id: hostTrustDialog
         workstationName: loginDialog.workstationName
         workstationAddress: loginDialog.workstationAddress
+        macHost: loginDialog.macHost
         onAccepted: computerModel.respondToHostTrust(true)
         onRejected: computerModel.respondToHostTrust(false)
         onClosed: computerModel.respondToHostTrust(false)
@@ -447,11 +329,13 @@ GridView {
         property int pcIndex: -1
         property string retryUsername: ""
         property string signInError: ""
-        property string publishedSessionUser: ""
+        property alias publishedSessionUser: loginDialog.sessionUser
         property bool pending: false
         title: qsTr("Sign in to workstation")
         acceptText: qsTr("Sign In")
-        width: Math.min(430, parent.width - 24)
+        showWorkstationStatus: true
+        headingRule: false
+        width: Math.min(474, parent.width - 24)
         modal: true
         closePolicy: Popup.CloseOnEscape
         standardButtons: Dialog.Ok | Dialog.Cancel
@@ -484,42 +368,52 @@ GridView {
 
         contentItem: PlankFormScroll {
             fieldSpacing: 8
-
-            Label {
-                text: qsTr("Use your workstation username and password.")
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
-            }
             Label {
                 text: qsTr("Username")
-                color: theme.textSecondary
+                color: theme.detail
+                font.pixelSize: 16
                 Layout.fillWidth: true
             }
             PlankTextField {
                 id: usernameField
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Username")
                 focus: true
             }
             Label {
                 text: qsTr("Password")
-                color: theme.textSecondary
+                color: theme.detail
+                font.pixelSize: 16
                 Layout.fillWidth: true
-                Layout.topMargin: 4
+                Layout.topMargin: 10
             }
             PlankTextField {
                 id: passwordField
                 echoMode: TextInput.Password
                 Layout.fillWidth: true
+                Accessible.name: qsTr("Password")
                 Keys.onReturnPressed: if (loginDialog.standardButton(Dialog.Ok).enabled) loginDialog.accept()
                 Keys.onEnterPressed: if (loginDialog.standardButton(Dialog.Ok).enabled) loginDialog.accept()
             }
-            Label {
-                objectName: "signInError"
+            RowLayout {
                 visible: !!loginDialog.signInError
-                text: loginDialog.signInError
-                textFormat: Text.PlainText; wrapMode: Text.Wrap
-                color: theme.danger
                 Layout.fillWidth: true
+                Layout.topMargin: 5
+                spacing: 10
+                PlankStatusDot {
+                    tone: theme.danger
+                    Layout.alignment: Qt.AlignTop
+                    Layout.topMargin: 6
+                }
+                Label {
+                    objectName: "signInError"
+                    text: loginDialog.signInError
+                    textFormat: Text.PlainText
+                    wrapMode: Text.Wrap
+                    font.pixelSize: 16
+                    color: theme.textPrimary
+                    Layout.fillWidth: true
+                }
             }
         }
     }
@@ -541,11 +435,11 @@ GridView {
         property var originalProfileBitratesKbps: []
         property var profileBitratesKbps: []
         title: qsTr("Edit bookmark")
-        headingIcon: "qrc:/res/interface/bookmark.svg"
+        headingIcon: "qrc:/res/interface/pencil.svg"
         showCloseButton: true
         acceptText: qsTr("Save bookmark")
         subtitle: originalNickname + " · " + originalAddress
-        width: Math.min(720, parent.width - 32)
+        width: Math.min(744, parent.width - 32)
         dim: false
         modal: true
         closePolicy: Popup.CloseOnEscape
@@ -652,8 +546,8 @@ GridView {
                                                     profileBitratesKbps,
                                                     editClientDisplays.selection, editUsb.selected,
                                                     editWindowMode.startWindowed)) {
-                errorDialog.text = qsTr("Unable to update the workstation bookmark. Check the address and selected settings.")
-                errorDialog.open()
+                errorDialog.present(qsTr("Couldn’t save bookmark"),
+                                    qsTr("Check the workstation address and selected settings, then try again."))
             }
         }
 
@@ -663,7 +557,7 @@ GridView {
             connectionFields: [
                 Label {
                     text: qsTr("Address or hostname")
-                    font.bold: true
+                    font.pixelSize: 16; color: theme.detail
                 },
                 PlankTextField {
                     id: editAddressText
@@ -671,7 +565,7 @@ GridView {
                 },
                 Label {
                     text: qsTr("Bookmark name")
-                    font.bold: true
+                    font.pixelSize: 16; color: theme.detail
                 },
                 PlankTextField {
                     id: editNicknameText
@@ -679,9 +573,11 @@ GridView {
                 }
             ]
             displayFields: [
-                Label {
-                    text: qsTr("Host display layout")
-                    font.bold: true
+                PlankSection {
+                    title: qsTr("Host display layout")
+                    symbol: "layers"
+                    compact: true
+                    Layout.fillWidth: true
                 },
                 PlankHostLayoutBox {
                     id: editHostLayout
@@ -717,7 +613,7 @@ GridView {
                         visible: editCaptureSource.captureSource === 2 ? editHostLayout.layoutChoice === 1 : editHostLayout.layoutChoice >= 2
                         Label {
                             text: editCaptureSource.captureSource === 2 ? qsTr("Mac desktop resolution") : (editHostLayout.layoutChoice === 3 ? qsTr("Left display resolution") : qsTr("Virtual display resolution"))
-                            font.bold: true
+                            font.pixelSize: 16; color: theme.detail
                         }
                         PlankComboBox {
                             id: editVirtualMode1
@@ -738,7 +634,7 @@ GridView {
                         visible: editCaptureSource.captureSource !== 2 && editHostLayout.layoutChoice === 3
                         Label {
                             text: qsTr("Right display resolution")
-                            font.bold: true
+                            font.pixelSize: 16; color: theme.detail
                         }
                         PlankComboBox {
                             id: editVirtualMode2
@@ -772,7 +668,7 @@ GridView {
                         Layout.preferredWidth: 1
                         Label {
                             text: qsTr("Scaling")
-                            font.bold: true
+                            font.pixelSize: 16; color: theme.detail
                         }
                         PlankScalingBox {
                             id: editScalingChoice
@@ -790,12 +686,12 @@ GridView {
             ]
             videoFields: [
                 GridLayout {
-                    Layout.fillWidth: true; columns: width >= 490 ? 2 : 1; columnSpacing: 12
+                    Layout.fillWidth: true; columns: width >= 608 ? 2 : 1; columnSpacing: 12
                     ColumnLayout {
-                        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
+                        Layout.fillWidth: true; Layout.preferredWidth: 40; Layout.alignment: Qt.AlignTop
                         Label {
                             text: qsTr("Capture source")
-                            font.bold: true
+                            font.pixelSize: 16; color: theme.detail
                         }
                         PlankCaptureSourceBox {
                             id: editCaptureSource
@@ -806,10 +702,10 @@ GridView {
                         }
                     }
                     ColumnLayout {
-                        Layout.fillWidth: true; Layout.preferredWidth: 1; Layout.alignment: Qt.AlignTop
+                        Layout.fillWidth: true; Layout.preferredWidth: 60; Layout.alignment: Qt.AlignTop
                         Label {
                             text: qsTr("Encoding profile")
-                            font.bold: true
+                            font.pixelSize: 16; color: theme.detail
                         }
                         PlankEncodingProfileBox {
                             id: editEncodingProfile
@@ -835,7 +731,8 @@ GridView {
                     Layout.fillWidth: true
                     text: qsTr("Toolbar adjustments apply only to the active session.")
                     wrapMode: Text.Wrap
-                    opacity: 0.72
+                    color: theme.detail
+                    font.pixelSize: 16
                 }
             ]
             usbFields: [
@@ -855,8 +752,11 @@ GridView {
         id: deletePcDialog
         // don't allow edits to the rest of the window while open
         property int pcIndex : -1
-        property string pcName : ""
-        text: qsTr("Are you sure you want to remove '%1'?").arg(pcName)
+        title: qsTr("Remove bookmark?")
+        text: qsTr("Remove “%1” from your bookmarks?").arg(workstationName)
+        acceptButtonText: qsTr("Remove")
+        rejectButtonText: qsTr("Cancel")
+        showWorkstationStatus: true
         standardButtons: Dialog.Yes | Dialog.No
 
         onAccepted: {

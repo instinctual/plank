@@ -1,7 +1,8 @@
-import QtQuick 2.9
-import QtQuick.Controls 2.2
-import QtQuick.Layouts 1.2
-import QtQuick.Window 2.2
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+import QtQuick.Window
 
 import StreamingPreferences 1.0
 import ComputerManager 1.0
@@ -15,7 +16,7 @@ FocusScope {
     signal languageChanged()
     readonly property var categories: [
         [qsTr("General"), "sliders-horizontal"], [qsTr("Video"), "monitor"],
-        [qsTr("Audio & camera"), "audio-lines"], [qsTr("Keyboard"), "keyboard"],
+        [qsTr("Audio & camera"), "volume-2"], [qsTr("Keyboard"), "keyboard"],
         [qsTr("Network"), "network"]
     ]
     PlankTheme { id: theme }
@@ -41,32 +42,58 @@ FocusScope {
         spacing: 0
         Rectangle {
             visible: !settingsPage.narrowNavigation
-            Layout.preferredWidth: 202
+            Layout.preferredWidth: 211
             Layout.fillHeight: true
-            color: theme.chrome
-            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: theme.borderSubtle }
+            color: theme.row
+            Rectangle { anchors.right: parent.right; width: 1; height: parent.height; color: theme.outline }
             ColumnLayout {
                 id: navigation
                 anchors.fill: parent
-                anchors.margins: 12
-                spacing: 5
-                Label { text: qsTr("Preferences"); Layout.topMargin: 10; Layout.leftMargin: 8; Layout.bottomMargin: 8; font.pixelSize: 20; font.weight: Font.DemiBold }
+                anchors.margins: 11
+                anchors.rightMargin: 12
+                spacing: 3
+                Label {
+                    text: qsTr("Preferences")
+                    Layout.fillWidth: true
+                    Layout.topMargin: 11; Layout.leftMargin: 10; Layout.bottomMargin: 19
+                    font.pixelSize: 21; font.weight: Font.Bold
+                    color: theme.textPrimary
+                    wrapMode: Text.Wrap
+                }
                 Repeater {
                     model: settingsPage.categories
                     delegate: ItemDelegate {
+                        id: categoryButton
                         required property var modelData
                         required property int index
                         Layout.fillWidth: true
-                        implicitHeight: 38
+                        Layout.minimumWidth: 0
+                        implicitHeight: 43
+                        padding: 10
+                        spacing: 10
+                        font.pixelSize: 17
+                        font.weight: Font.Normal
+                        Material.foreground: highlighted ? theme.selectedText : theme.detail
+                        Material.accent: theme.selectedText
                         text: modelData[0].replace(/&/g, "&&"); Accessible.name: modelData[0]
                         icon.source: "qrc:/res/interface/" + modelData[1] + ".svg"
-                        icon.width: 16; icon.height: 16
-                        icon.color: highlighted ? theme.accent : theme.textSecondary
+                        icon.width: 20; icon.height: 20
+                        icon.color: highlighted ? theme.accent : theme.detail
                         highlighted: settingsPage.category === index
+                        Accessible.selected: highlighted
+                        ToolTip.text: modelData[0]
+                        ToolTip.visible: implicitContentWidth > availableWidth && (hovered || visualFocus)
                         onClicked: settingsPage.category = index
                         background: Rectangle {
-                            color: parent.highlighted ? theme.accentSoft : parent.hovered ? theme.surfaceHover : "transparent"
-                            radius: 5; border.width: parent.visualFocus ? 1 : 0; border.color: theme.accent
+                            color: categoryButton.highlighted ? theme.selected : categoryButton.hovered ? theme.surfaceHover : "transparent"
+                            radius: theme.radiusSmall
+                            border.width: categoryButton.visualFocus ? 1 : 0
+                            border.color: theme.focus
+                            Rectangle {
+                                visible: categoryButton.highlighted
+                                y: 3; width: 2; height: parent.height - 6
+                                color: theme.focus
+                            }
                         }
                     }
                 }
@@ -79,6 +106,7 @@ FocusScope {
             Layout.fillHeight: true
             clip: true
             padding: settingsPage.width < 760 ? 14 : 26
+            topPadding: settingsPage.width < 760 ? 14 : 22
             contentWidth: availableWidth
             contentHeight: fields.implicitHeight
             ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
@@ -89,17 +117,23 @@ FocusScope {
             Column {
                 id: fields
                 width: scroll.availableWidth
-                spacing: 16
+                spacing: 30
                 RowLayout {
                     id: categoryHeading
                     width: fields.width
                     Label {
                         text: settingsPage.narrowNavigation ? qsTr("Preferences") : settingsPage.categories[settingsPage.category][0]
-                        Layout.fillWidth: true; font.pixelSize: 24; font.weight: Font.DemiBold
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        font.pixelSize: 22; font.weight: Font.Bold
+                        color: theme.textPrimary
+                        wrapMode: Text.Wrap
                     }
                     PlankComboBox {
                         id: categorySelector
                         visible: settingsPage.narrowNavigation
+                        Layout.preferredWidth: 196
+                        Layout.maximumWidth: fields.width * 0.55
                         Accessible.name: qsTr("Preference category")
                         model: settingsPage.categories.map(function (category) { return category[0] })
                         currentIndex: settingsPage.category
@@ -109,6 +143,7 @@ FocusScope {
                 CategorySection {
                     categoryIndex: 0
                     title: qsTr("Interface")
+                    symbol: "settings"
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
                             id: languageTitle
@@ -116,8 +151,10 @@ FocusScope {
                         }
 
                         AutoResizingComboBox {
-                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                            Layout.preferredWidth: Math.min(fields.width * 0.6, Math.max(157, desiredWidth))
                             Layout.minimumWidth: 0
+                            Accessible.name: languageTitle.text
                             // ignore setting the index at first, and actually set it when the component is loaded
                             Component.onCompleted: {
                                 var saved_language = StreamingPreferences.language
@@ -274,7 +311,7 @@ FocusScope {
                             text: qsTr("Keep display awake while streaming")
                         }
 
-                        PlankSwitch {
+                        PlankCheckBox {
                             id: keepAwakeCheck
                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                             text: ""
@@ -294,6 +331,7 @@ FocusScope {
                 CategorySection {
                     categoryIndex: 1
                     title: qsTr("Playback")
+                    symbol: "play"
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
                             id: frameRateTitle
@@ -301,8 +339,10 @@ FocusScope {
                         }
 
                         AutoResizingComboBox {
-                                Layout.fillWidth: true
+                                Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                                Layout.preferredWidth: Math.min(fields.width * 0.6, Math.max(157, desiredWidth))
                                 Layout.minimumWidth: 0
+                                Accessible.name: frameRateTitle.text
                                 property int lastIndexValue
 
                                 function updateFrameRateForSelection() {
@@ -315,97 +355,48 @@ FocusScope {
                                 }
 
                                 NavigableDialog {
-                                    function isInputValid() {
-                                        // If we have text that isn't valid, reject the input.
-                                        if (!fpsField.acceptableInput && fpsField.text) {
-                                            return false
-                                        }
-
-                                        // The textbox needs to have text or placeholder text
-                                        if (!fpsField.text && !fpsField.placeholderText) {
-                                            return false
-                                        }
-
-                                        return true
-                                    }
-
                                     id: customFpsDialog
+                                    title: qsTr("Custom frame rate")
+                                    modal: true
+                                    focus: true
+                                    width: Math.min(420, parent.width - 32)
+                                    closePolicy: Popup.CloseOnEscape
                                     standardButtons: Dialog.Ok | Dialog.Cancel
+                                    readonly property bool valid: fpsField.text ? fpsField.acceptableInput :
+                                                                  !!fpsField.placeholderText
+
                                     onOpened: {
-                                        // Force keyboard focus on the textbox so keyboard navigation works
+                                        standardButton(Dialog.Ok).enabled = Qt.binding(() => customFpsDialog.valid)
                                         fpsField.forceActiveFocus()
-
-                                        // standardButton() was added in Qt 5.10, so we must check for it first
-                                        if (customFpsDialog.standardButton) {
-                                            customFpsDialog.standardButton(Dialog.Ok).enabled = customFpsDialog.isInputValid()
-                                        }
                                     }
-
-                                    onClosed: {
-                                        fpsField.clear()
-                                    }
-
-                                    onRejected: {
-                                        fpsComboBox.currentIndex = fpsComboBox.lastIndexValue
-                                    }
-
+                                    onClosed: fpsField.clear()
+                                    onRejected: fpsComboBox.currentIndex = fpsComboBox.lastIndexValue
                                     onAccepted: {
-                                        // Reject if there's invalid input
-                                        if (!isInputValid()) {
-                                            reject()
+                                        const fps = fpsField.text || fpsField.placeholderText
+                                        const index = fpsComboBox.currentIndex
+                                        if (!valid || !fpsListModel.get(index)?.is_custom) {
+                                            fpsComboBox.currentIndex = fpsComboBox.lastIndexValue
                                             return
                                         }
-
-                                        var fps = fpsField.text ? fpsField.text : fpsField.placeholderText
-
-                                        // Find and update the custom entry
-                                        for (var i = 0; i < fpsListModel.count; i++) {
-                                            if (fpsListModel.get(i).is_custom) {
-                                                fpsListModel.setProperty(i, "video_fps", fps)
-                                                fpsListModel.setProperty(i, "text", qsTr("Custom (%1 FPS)").arg(fps))
-
-                                                // Apply the custom frame rate.
-                                                fpsComboBox.currentIndex = i
-                                                fpsComboBox.updateFrameRateForSelection()
-
-                                                // Update the combobox width too
-                                                fpsComboBox.recalculateWidth()
-                                                break
-                                            }
-                                        }
+                                        fpsListModel.setProperty(index, "video_fps", fps)
+                                        fpsListModel.setProperty(index, "text", qsTr("Custom (%1 FPS)").arg(fps))
+                                        fpsComboBox.updateFrameRateForSelection()
+                                        fpsComboBox.recalculateWidth()
                                     }
-
-                                    contentItem: PlankFormScroll {
-                                        Label {
-                                            text: qsTr("Enter a custom frame rate:")
-                                            font.bold: true
+                                    contentItem: RowLayout {
+                                        spacing: 12
+                                        PlankTextField {
+                                            id: fpsField
+                                            Layout.fillWidth: true
+                                            Accessible.name: customFpsDialog.title
+                                            maximumLength: 4
+                                            inputMethodHints: Qt.ImhDigitsOnly
+                                            placeholderText: fpsListModel.get(fpsComboBox.currentIndex)?.video_fps ?? ""
+                                            validator: IntValidator { bottom: 10; top: 9999 }
+                                            Keys.onReturnPressed: if (customFpsDialog.valid) customFpsDialog.accept()
+                                            Keys.onEnterPressed: if (customFpsDialog.valid) customFpsDialog.accept()
                                         }
-
-                                        RowLayout {
-                                            PlankTextField {
-                                                id: fpsField
-                                                maximumLength: 4
-                                                inputMethodHints: Qt.ImhDigitsOnly
-                                                placeholderText: fpsListModel.get(fpsComboBox.currentIndex).video_fps
-                                                validator: IntValidator{bottom:10; top:9999}
-                                                focus: true
-
-                                                onTextChanged: {
-                                                    // standardButton() was added in Qt 5.10, so we must check for it first
-                                                    if (customFpsDialog.standardButton) {
-                                                        customFpsDialog.standardButton(Dialog.Ok).enabled = customFpsDialog.isInputValid()
-                                                    }
-                                                }
-
-                                                Keys.onReturnPressed: {
-                                                    customFpsDialog.accept()
-                                                }
-
-                                                Keys.onEnterPressed: {
-                                                    customFpsDialog.accept()
-                                                }
-                                            }
-                                        }
+                                        Label { text: qsTr("FPS"); color: theme.detail; font.pixelSize: 17 }
                                     }
                                 }
 
@@ -521,7 +512,7 @@ FocusScope {
                             text: qsTr("V-Sync")
                         }
 
-                        PlankSwitch {
+                        PlankCheckBox {
                             id: vsyncCheck
                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                             hoverEnabled: true
@@ -542,12 +533,13 @@ FocusScope {
                 CategorySection {
                     categoryIndex: 1
                     title: qsTr("Statistics")
+                    symbol: "chart-no-axes-combined"
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
                             text: qsTr("Show performance stats while streaming")
                         }
 
-                        PlankSwitch {
+                        PlankCheckBox {
                             id: showPerformanceOverlay
                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                             text: ""
@@ -570,6 +562,7 @@ FocusScope {
                 CategorySection {
                     categoryIndex: 2
                     title: qsTr("Playback")
+                    symbol: "volume-2"
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
                             id: resAudioTitle
@@ -590,7 +583,7 @@ FocusScope {
                             text: qsTr("Mute host PC speakers while streaming")
                         }
 
-                        PlankSwitch {
+                        PlankCheckBox {
                             id: audioPcCheck
                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                             text: ""
@@ -611,7 +604,7 @@ FocusScope {
                             visible: SystemProperties.hasDesktopEnvironment
                         }
 
-                        PlankSwitch {
+                        PlankCheckBox {
                             id: muteOnFocusLossCheck
                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                             text: ""
@@ -632,6 +625,7 @@ FocusScope {
                 CategorySection {
                     categoryIndex: 2
                     title: qsTr("Microphone")
+                    symbol: "mic"
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel { text: qsTr("Enable microphone") }
 
@@ -664,6 +658,7 @@ FocusScope {
                     categoryIndex: 2
                     supported: StreamingPreferences.nativeCameraSupported
                     title: qsTr("Camera")
+                    symbol: "camera"
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
                             text: qsTr("Forward camera")
@@ -673,7 +668,9 @@ FocusScope {
                         AutoResizingComboBox {
                             id: cameraComboBox
                             visible: StreamingPreferences.nativeCameraSupported
-                            Layout.fillWidth: true
+                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                            Layout.preferredWidth: Math.min(fields.width * 0.65, Math.max(305, desiredWidth))
+                            Layout.minimumWidth: 0
                             textRole: "name"
                             valueRole: "id"
                             model: []
@@ -702,6 +699,7 @@ FocusScope {
                 CategorySection {
                     categoryIndex: 3
                     title: qsTr("Keyboard shortcuts")
+                    symbol: "keyboard"
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
                             text: qsTr("Capture system keyboard shortcuts")
@@ -722,15 +720,12 @@ FocusScope {
                     categoryIndex: 3
                     supported: Qt.platform.os === "osx"
                     title: qsTr("macOS permissions")
+                    symbol: "apple"
                     contentItem: PlankSettingsGrid {
-                        PlankSettingLabel {
+                        PlankButton {
                             visible: Qt.platform.os === "osx"
-                            text: qsTr("macOS permissions")
-                        }
-
-                        Button {
-                            visible: Qt.platform.os === "osx"
-                            Layout.fillWidth: true
+                            Layout.topMargin: 16
+                            Layout.columnSpan: 2
                             text: qsTr("Review permissions…")
                             enabled: macPermissionsDialog.status === Loader.Ready
                             onClicked: macPermissionsDialog.item.open()
@@ -741,16 +736,19 @@ FocusScope {
                     categoryIndex: 4
                     objectName: "transportPreferences"
                     title: qsTr("Transport")
+                    symbol: "network"
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
                             text: qsTr("Determine QUIC MTU automatically")
+                            HoverHandler { id: automaticMtuHover }
                         }
 
-                        PlankSwitch {
+                        PlankCheckBox {
                             id: automaticQuicMtuCheckBox
                             Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
                             text: ""
                             Accessible.name: qsTr("Determine QUIC MTU automatically")
+                            Accessible.description: mtuHelp.text
                             checked: StreamingPreferences.quicUdpPayloadMtu === 0
                             onClicked: {
                                 StreamingPreferences.quicUdpPayloadMtu = checked ? 0 : quicMtuSpinBox.value
@@ -758,17 +756,29 @@ FocusScope {
                         }
 
                         PlankSettingLabel {
+                            id: mtuLabel
                             text: qsTr("Maximum QUIC UDP payload")
+                            HoverHandler { id: mtuHover }
+                            PlankSettingHelp {
+                                id: mtuHelp
+                                visible: automaticMtuHover.hovered || mtuHover.hovered ||
+                                    automaticQuicMtuCheckBox.hovered || automaticQuicMtuCheckBox.visualFocus ||
+                                    quicMtuSpinBox.hovered || quicMtuSpinBox.visualFocus
+                                text: automaticQuicMtuCheckBox.checked ?
+                                          qsTr("Automatic subtracts protocol headers and a 20-byte safety margin from the interface MTU, with a 1344-byte ceiling on ZeroTier routes. The size stays fixed during the connection; downstream limits are not probed.") :
+                                          qsTr("The complete QUIC UDP payload, excluding IP and UDP headers. Must be at least 1200 bytes and fit the known interface MTU with headers and a 20-byte safety margin.")
+                            }
                         }
 
-                        SpinBox {
+                        PlankSpinBox {
                             id: quicMtuSpinBox
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
+                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                            Accessible.name: mtuLabel.text
+                            Accessible.description: mtuHelp.text
+                            unit: qsTr("bytes")
                             from: 1200
                             to: 65527
                             stepSize: 1
-                            editable: true
                             enabled: !automaticQuicMtuCheckBox.checked
                             value: StreamingPreferences.quicUdpPayloadMtu === 0 ? 1344 :
                                        StreamingPreferences.quicUdpPayloadMtu
@@ -778,58 +788,61 @@ FocusScope {
                                 }
                             }
                         }
-
-                        PlankSettingHelp {
-                            Layout.columnSpan: 2
-                            text: automaticQuicMtuCheckBox.checked ?
-                                      qsTr("Automatic subtracts protocol headers and a 20-byte safety margin from the interface MTU, with a 1344-byte ceiling on ZeroTier routes. The size stays fixed during the connection; downstream limits are not probed.") :
-                                      qsTr("The complete QUIC UDP payload, excluding IP and UDP headers. Must be at least 1200 bytes and fit the known interface MTU with headers and a 20-byte safety margin.")
-                        }
                     }
                 }
                 CategorySection {
                     categoryIndex: 4
                     title: qsTr("Session recovery")
+                    symbol: "refresh-cw"
                     contentItem: PlankSettingsGrid {
                         PlankSettingLabel {
+                            id: timeoutLabel
                             text: qsTr("Unreachable host timeout")
                         }
 
-                        RowLayout {
-                            Layout.fillWidth: true
-                            Layout.minimumWidth: 0
-                            spacing: theme.spaceMedium
-
-                            SpinBox {
-                                id: unreachableTimeoutSpinBox
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                from: 5
-                                to: 300
-                                stepSize: 5
-                                editable: true
-                                value: StreamingPreferences.plankUnreachableTimeoutSeconds
-                                onValueModified: {
-                                    StreamingPreferences.plankUnreachableTimeoutSeconds = value
-                                }
-                            }
-
-                            Label {
-                                text: qsTr("seconds")
-                                color: theme.textSecondary
-                                font.pointSize: 10
-                                Layout.alignment: Qt.AlignVCenter
+                        PlankSpinBox {
+                            id: unreachableTimeoutSpinBox
+                            Layout.alignment: Qt.AlignRight | Qt.AlignVCenter
+                            Accessible.name: timeoutLabel.text
+                            unit: qsTr("seconds")
+                            from: 5
+                            to: 300
+                            stepSize: 5
+                            value: StreamingPreferences.plankUnreachableTimeoutSeconds
+                            onValueModified: {
+                                StreamingPreferences.plankUnreachableTimeoutSeconds = value
                             }
                         }
 
-                        PlankSettingLabel {
+                        Label {
+                            id: unreachableActionLabel
+                            Layout.columnSpan: 2
+                            Layout.fillWidth: true
+                            Layout.minimumWidth: 0
+                            Layout.topMargin: 16
+                            Layout.bottomMargin: 10
+                            font.pixelSize: 17
+                            color: theme.textPrimary
+                            wrapMode: Text.Wrap
                             text: qsTr("When the host remains unreachable")
+                            HoverHandler { id: recoveryHover }
+                            PlankSettingHelp {
+                                id: recoveryHelp
+                                visible: !unreachableActionComboBox.down && (recoveryHover.hovered ||
+                                    unreachableActionComboBox.hovered || unreachableActionComboBox.visualFocus)
+                                text: SystemProperties.automaticSessionRecovery ?
+                                          qsTr("When keeping the session open, the timeout displays a status message without pausing reconnection. The message closes automatically when the session recovers. You can disconnect at any time.") :
+                                          qsTr("The stream window and toolbar remain responsive while PLANK retries the host.")
+                            }
                         }
 
                         AutoResizingComboBox {
                             id: unreachableActionComboBox
+                            Layout.columnSpan: 2
                             Layout.fillWidth: true
                             Layout.minimumWidth: 0
+                            Accessible.name: unreachableActionLabel.text
+                            Accessible.description: recoveryHelp.text
                             textRole: "text"
                             model: ListModel {
                                 id: unreachableActionListModel
@@ -851,13 +864,6 @@ FocusScope {
                             onActivated: {
                                 StreamingPreferences.plankUnreachableAction = model.get(currentIndex).val
                             }
-                        }
-
-                        PlankSettingHelp {
-                            Layout.columnSpan: 2
-                            text: SystemProperties.automaticSessionRecovery ?
-                                      qsTr("When keeping the session open, the timeout displays a status message without pausing reconnection. The message closes automatically when the session recovers. You can disconnect at any time.") :
-                                      qsTr("The stream window and toolbar remain responsive while PLANK retries the host.")
                         }
                     }
                 }

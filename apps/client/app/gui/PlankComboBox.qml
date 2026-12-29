@@ -10,13 +10,14 @@ ComboBox {
         id: theme
     }
 
-    font.pixelSize: 13
+    font.pixelSize: 15
     leftPadding: 12
     rightPadding: fixedValue ? leftPadding : 34
-    implicitHeight: 36
+    implicitHeight: 39
 
     contentItem: Text {
         text: control.displayText
+        textFormat: Text.PlainText
         color: control.enabled || control.fixedValue ? theme.textPrimary : theme.textDisabled
         font: control.font
         verticalAlignment: Text.AlignVCenter
@@ -49,6 +50,6 @@ ComboBox {
         color: control.down ? theme.surfacePressed : theme.field
         radius: theme.radiusSmall
         border.width: 1
-        border.color: control.visualFocus ? theme.accent : theme.border
+        border.color: control.visualFocus ? theme.focus : theme.border
     }
 }

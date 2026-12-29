@@ -1,15 +1,23 @@
-import QtQuick 2.9
-import QtQuick.Controls 2.2
-import QtQuick.Layouts 1.2
+import QtQuick
+import QtQuick.Controls
 
-Label {
-    PlankTheme {
-        id: theme
+ToolTip {
+    id: tip
+    PlankTheme { id: theme }
+    delay: 650
+    timeout: 12000
+    width: Math.min(410, (ApplicationWindow.window?.width ?? 550) - 40)
+    padding: 12
+    contentItem: Text {
+        text: tip.text
+        textFormat: Text.PlainText
+        font.pixelSize: 15
+        color: theme.textPrimary
+        wrapMode: Text.Wrap
     }
-
-    Layout.fillWidth: true
-    Layout.minimumWidth: 0
-    color: theme.textSecondary
-    font.pointSize: 9
-    wrapMode: Text.Wrap
+    background: Rectangle {
+        color: theme.chrome
+        border.color: theme.outline
+        radius: theme.radiusSmall
+    }
 }

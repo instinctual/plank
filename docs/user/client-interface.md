@@ -2,9 +2,11 @@
 
 ## Workstations and bookmarks
 
-Choose a workstation row to connect. Its address, Host version and connection status appear beside the bookmark name. An occupied Host can also publish its in-session username. Open the three-dot menu or right-click the row to edit the bookmark.
+Choose a workstation row to connect. The penguin identifies a Linux Host and the Apple outline identifies a Mac. When the Host is unavailable, the icon follows the saved capture source. Each row shows the address, status and Host version when known. An occupied Host can also show the active username beside **In Session**.
 
-Use the plus button to add a bookmark by hostname or IP address. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
+Open the three-dot menu or right-click the row to edit or remove a bookmark. Removing a bookmark leaves the workstation itself unchanged.
+
+Choose **Add bookmark** (just **+** in a narrow window) to enter a hostname or IP address. You can save several bookmarks for the same address with different names and settings. Choose **Save bookmark** to keep your changes or **Cancel** to discard them.
 
 The launcher opens at 775 × 730 logical pixels when the screen has room. More bookmark rows can increase its height up to 75% of the current screen’s usable height. The bookmark editor stays centered at its usual height, even when the list is long. On smaller screens, forms and lists scroll and the bookmark action buttons stay visible. You can resize the launcher by hand for the rest of that launch.
 
@@ -29,8 +31,8 @@ For help choosing a layout, see [Host display and video options](bookmark-host-o
 
 ## Wake an offline workstation
 
-If your administrator enabled **Wake PC**, open the three-dot menu on a
-saved **Offline** bookmark and choose **Wake PC**.
+If your administrator enabled **Wake PC**, choose it on an **Offline**
+bookmark or in its three-dot menu.
 
 Starting in 1.7.8, the Ubuntu and Mac desktop Clients show the bookmark name
 while sending the request. The relay’s confirmation fades after five seconds.
@@ -45,14 +47,14 @@ Relay wake service is separate from the Wacom tablet relay.
 
 Use the workstation operating-system account to sign in. A declined sign-in lets you correct the password on the same form. If another PLANK client owns the session, **Take Over** disconnects that client and connects yours. **Cancel** leaves its session running.
 
-In the takeover dialog, Return or Enter activates the highlighted button.
+In the takeover dialog, **Take Over** starts selected. Return or Enter activates the highlighted button.
 Use Tab to change the selection or Escape to cancel.
 
 If a Mac Host is still restoring its displays, **Preparing workstation display…**
 appears. PLANK retries with your current sign-in for up to 30 seconds. An
 in-progress request can finish later. Choose **Cancel** to stop waiting.
 
-If the Host presents a different public key, open **Show details** and verify the replacement fingerprint with the workstation administrator. Selecting **Trust Replacement Host** authorizes the new identity for this bookmark address.
+If the Host presents a different public key, **Cancel** starts selected. Open **Show details** and verify the replacement fingerprint with the workstation administrator. Selecting **Trust Replacement Host** authorizes the new identity for this bookmark address.
 
 A desktop handoff shows **Opening your desktop** or **Returning to the sign-in screen** over the picture. During a network interruption the Client reconnects automatically under the default recovery policy. The notice clears when the stream recovers. **Disconnect** ends the session immediately.
 

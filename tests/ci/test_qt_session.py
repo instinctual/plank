@@ -191,7 +191,7 @@ echo fixture > "$PLANK_UI_REPORT/$file"
         for required in ('QQuickStyle::setStyle(QStringLiteral("Material"))',
                          '"QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark"',
                          '"QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense"',
-                         '"QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#eabe91"'):
+                         '"QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#9ad4ff"'):
             self.assertIn(required, source)
         self.assertLess(source.index('QQuickStyle::setStyle'),
                         source.index('QGuiApplication app('))

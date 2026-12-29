@@ -5,6 +5,7 @@ import SystemProperties 1.0
 
 ColumnLayout {
     id: root
+    PlankTheme { id: style }
     property string selection: "current"
     visible: SystemProperties.clientDisplaySelectionAvailable
     spacing: 6
@@ -26,7 +27,8 @@ ColumnLayout {
     }
     Label {
         text: qsTr("Client Displays")
-        font.bold: true
+        font.pixelSize: 16
+        color: style.detail
     }
     PlankComboBox {
         id: choice

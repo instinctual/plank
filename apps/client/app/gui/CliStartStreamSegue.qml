@@ -1,19 +1,20 @@
 import QtQuick 2.0
 import QtQuick.Controls 2.2
+import QtQuick.Layouts
 
 import ComputerManager 1.0
 
 Item {
     function onSearchingComputer() {
-        stageLabel.text = qsTr("Establishing connection to PC...")
+        stageLabel.text = qsTr("Connecting to workstation…")
     }
 
     function onSearchingApp() {
-        stageLabel.text = qsTr("Loading app list...")
+        stageLabel.text = qsTr("Loading app list…")
     }
 
     function onAuthenticatingComputer() {
-        stageLabel.text = qsTr("Signing in to workstation...")
+        stageLabel.text = qsTr("Signing in to workstation…")
     }
 
     function onSessionCreated(appName, session) {
@@ -45,27 +46,30 @@ Item {
         }
     }
 
-    Row {
+    PlankTheme { id: theme }
+    RowLayout {
         anchors.centerIn: parent
-        spacing: 5
-
+        width: Math.min(implicitWidth, parent.width - 48)
+        spacing: 16
+        visible: !errorDialog.visible
         BusyIndicator {
-            id: stageSpinner
+            implicitWidth: 26
+            implicitHeight: 26
             running: visible
         }
-
         Label {
             id: stageLabel
-            height: stageSpinner.height
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-
+            Layout.fillWidth: true
+            color: theme.textPrimary
+            font.pixelSize: 20
+            font.bold: true
             wrapMode: Text.Wrap
         }
     }
 
     ErrorMessageDialog {
         id: errorDialog
+        title: qsTr("Unable to start the session")
 
         onClosed: {
             Qt.quit();

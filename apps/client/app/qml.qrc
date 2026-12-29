@@ -1,6 +1,19 @@
 <RCC>
     <qresource prefix="/">
         <file>res/baseline-check_circle_outline-24px.svg</file>
+        <file>res/interface/linux.svg</file>
+        <file>res/interface/apple.svg</file>
+        <file>res/interface/power.svg</file>
+        <file>res/interface/chevron-down.svg</file>
+        <file>res/interface/chevron-up.svg</file>
+        <file>res/interface/layers.svg</file>
+        <file>res/interface/settings.svg</file>
+        <file>res/interface/play.svg</file>
+        <file>res/interface/chart-no-axes-combined.svg</file>
+        <file>res/interface/refresh-cw.svg</file>
+        <file>res/interface/volume-2.svg</file>
+        <file alias="res/interface/mic.svg">streaming/qt/icons/microphone.svg</file>
+        <file alias="res/interface/camera.svg">streaming/qt/icons/camera.svg</file>
         <file>res/interface/bookmark.svg</file>
         <file>res/interface/monitor.svg</file>
         <file>res/interface/monitor-off.svg</file>
@@ -24,6 +37,7 @@
         <file>gui/PlankLauncherWindow.qml</file>
         <file>gui/PlankSizedDialog.qml</file>
         <file>gui/PcView.qml</file>
+        <file>gui/PlankBookmarkRow.qml</file>
         <file>gui/PlankWakeNotice.qml</file>
         <file>gui/PlankCaptureSourceBox.qml</file>
         <file>gui/PlankEncodingProfileBox.qml</file>
@@ -37,7 +51,6 @@
         <file>gui/PlankDialogActions.qml</file>
         <file>gui/PlankBookmarkPages.qml</file>
         <file>gui/PlankSegmented.qml</file>
-        <file>gui/PlankSwitch.qml</file>
         <file>gui/PlankFormScroll.qml</file>
         <file>gui/SettingsView.qml</file>
         <file>gui/MacPermissionsDialog.qml</file>
@@ -57,6 +70,8 @@
         <file>gui/NavigableMessageDialog.qml</file>
         <file>gui/NavigableDialog.qml</file>
         <file>gui/PlankTheme.qml</file>
+        <file>gui/PlankStatusDot.qml</file>
+        <file>gui/PlankSpinBox.qml</file>
         <file>gui/PlankVersionButton.qml</file>
         <file>gui/PlankInternetStatus.qml</file>
         <file>gui/PlankSection.qml</file>

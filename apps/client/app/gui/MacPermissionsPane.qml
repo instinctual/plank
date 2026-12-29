@@ -2,105 +2,134 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 
-// Installer setup and in-app review share content, not permission logic.
-// Controls inherit the surrounding style: native setup or Material preferences.
+// The installer and the in-app review share the same permission state.
+// The installer keeps native controls and follows the system appearance.
 ColumnLayout {
     id: pane
-    spacing: 14
+    spacing: 0
     property bool showHeading: true
+    readonly property color titleColor: showHeading ? nativePalette.windowText : theme.textPrimary
+    readonly property color detailColor: showHeading ? nativePalette.text : theme.detail
+    readonly property color separator: showHeading ? nativePalette.mid : theme.outline
+    SystemPalette { id: nativePalette }
+    PlankTheme { id: theme }
 
     Label {
         visible: pane.showHeading
-        text: qsTr("PLANK Client")
+        text: qsTr("PLANK Client setup")
+        color: pane.titleColor
         font.pixelSize: 22
-        font.weight: Font.DemiBold
+        font.bold: true
     }
     Label {
         visible: pane.showHeading
         text: qsTr("Version %1").arg(Qt.application.version)
-        font.pixelSize: 11
+        color: pane.detailColor
+        font.pixelSize: 15
+        Layout.topMargin: 4
+        Layout.bottomMargin: 18
     }
-    Label {
-        text: qsTr("Review access for Client features")
-        font.pixelSize: 13
-        font.weight: Font.DemiBold
-    }
-    Label {
-        text: qsTr("Client permissions")
-        font.pixelSize: 13
-        font.weight: Font.DemiBold
-    }
+    Rectangle { visible: pane.showHeading; Layout.fillWidth: true; height: 1; color: pane.separator }
     Repeater {
         model: macPermissions.rows
-        delegate: RowLayout {
+        delegate: ColumnLayout {
+            id: row
+            required property var modelData
+            required property int index
             Layout.fillWidth: true
-            spacing: 12
-            ColumnLayout {
+            spacing: 0
+            RowLayout {
                 Layout.fillWidth: true
-                Layout.preferredWidth: 245
-                Layout.maximumWidth: 245
-                Layout.minimumWidth: 0
-                spacing: 3
-                Label {
+                Layout.minimumHeight: 90
+                spacing: 16
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: modelData.name
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 13
-                    font.weight: Font.DemiBold
+                    Layout.preferredWidth: 268
+                    Layout.minimumWidth: 0
+                    Layout.topMargin: 10
+                    Layout.bottomMargin: 10
+                    spacing: 4
+                    Label {
+                        Layout.fillWidth: true
+                        text: row.modelData.name
+                        color: pane.titleColor
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 17
+                        font.bold: true
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: row.modelData.detail
+                        color: pane.detailColor
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 15
+                    }
                 }
-                Label {
+                RowLayout {
+                    Layout.preferredWidth: 156
+                    Layout.minimumWidth: 0
                     Layout.fillWidth: true
-                    text: modelData.detail
-                    wrapMode: Text.WordWrap
-                    font.pixelSize: 11
+                    spacing: 8
+                    PlankStatusDot {
+                        hollow: row.modelData.unrequested === true || !row.modelData.actionable
+                        tone: hollow ? theme.soft : row.modelData.verified ? theme.success : theme.warning
+                    }
+                    Label {
+                        objectName: "permissionStatus" + row.index
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                        text: row.modelData.status
+                        color: pane.titleColor
+                        wrapMode: Text.Wrap
+                        font.pixelSize: 16
+                    }
+                }
+                Loader {
+                    Layout.minimumWidth: implicitWidth
+                    sourceComponent: pane.showHeading ? nativeButton : reviewButton
+                    enabled: row.modelData.actionable
+                    Component {
+                        id: nativeButton
+                        Button {
+                            text: qsTr("Open Settings")
+                            Accessible.name: row.modelData.name + ": " + text
+                            onClicked: macPermissions.request(row.index)
+                        }
+                    }
+                    Component {
+                        id: reviewButton
+                        PlankButton {
+                            text: qsTr("Open Settings")
+                            Accessible.name: row.modelData.name + ": " + text
+                            onClicked: macPermissions.request(row.index)
+                        }
+                    }
                 }
             }
-            Label {
-                id: status
-                objectName: "permissionStatus" + index
-                Layout.preferredWidth: 160
-                Layout.minimumWidth: 0
-                text: (modelData.verified ? "✓ " : "— ") + modelData.status
-                wrapMode: Text.WordWrap
-                font.pixelSize: 12
-                Accessible.name: modelData.status
-                Binding {
-                    target: status
-                    property: "color"
-                    when: modelData.verified
-                    value: Qt.styleHints.colorScheme === Qt.Dark ? "#30d158" : "#248a3d"
-                    restoreMode: Binding.RestoreBindingOrValue
-                }
-            }
-            Item {
-                Layout.fillWidth: true
-                Layout.minimumWidth: action.implicitWidth
-                implicitHeight: action.implicitHeight
-                Button {
-                    id: action
-                    anchors.right: parent.right
-                    text: qsTr("Open Settings")
-                    enabled: modelData.actionable
-                    Accessible.name: modelData.name + ": " + text
-                    onClicked: macPermissions.request(index)
-                }
-            }
+            Rectangle { Layout.fillWidth: true; height: 1; color: pane.separator }
+        }
+    }
+    RowLayout {
+        Layout.fillWidth: true
+        Layout.topMargin: 12
+        visible: !!macPermissions.error
+        spacing: 8
+        PlankStatusDot { tone: theme.danger }
+        Label {
+            Layout.fillWidth: true
+            text: macPermissions.error
+            textFormat: Text.PlainText
+            color: pane.titleColor
+            wrapMode: Text.Wrap
+            font.pixelSize: 15
         }
     }
     Label {
         Layout.fillWidth: true
-        visible: text.length > 0
-        text: macPermissions.error
-        wrapMode: Text.WordWrap
-        font.pixelSize: 12
-    }
-    Label {
-        Layout.fillWidth: true
-        wrapMode: Text.WordWrap
-        font.pixelSize: 12
-        text: qsTr("Allow permissions for PLANK Client, not the Host.") + "\n" +
-              qsTr("Permissions do not turn forwarding on.") + "\n" +
-              qsTr("Missing optional permissions do not block desktop video.") + "\n" +
-              qsTr("Status refreshes when you return from System Settings.")
+        Layout.topMargin: 12
+        wrapMode: Text.Wrap
+        color: pane.detailColor
+        font.pixelSize: 15
+        text: qsTr("Desktop video works without these permissions. Allowing access does not turn on forwarding.")
     }
 }

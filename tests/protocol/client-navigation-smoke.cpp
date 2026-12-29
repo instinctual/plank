@@ -121,14 +121,18 @@ void checkSessionPreview(QObject* preview)
 {
     const auto graphics = preview->findChildren<QQuickItem*>();
     int count = 0;
-    int captions = 0;
+    auto* view = preview->findChild<QQuickItem*>("bookmarkViewSize");
+    auto* stream = preview->findChild<QQuickItem*>("bookmarkStreamSize");
+    require(view && stream, "view and stream size rows");
+    const auto title = view->property("title").toString();
+    require((title == "Fullscreen" || title == QStringLiteral("Window ≈")) &&
+            stream->property("title").toString() == "Stream" &&
+            !view->property("value").toString().isEmpty() && !stream->property("value").toString().isEmpty(),
+            "view and stream sizes have labeled values");
+    await([&] { return view->isVisible() && stream->isVisible() &&
+                       stream->mapToScene({}).y() >= view->mapToScene({0, view->height()}).y(); },
+          "view and stream sizes occupy distinct rows");
     for (auto* item : graphics) {
-        const auto text = item->property("text").toString();
-        if (text.startsWith("Fullscreen ") || text.startsWith("Window ≈ ")) {
-            const auto lines = text.split('\n');
-            require(lines.size() == 2 && lines[1].startsWith("Stream "), "view and stream sizes have distinct lines");
-            ++captions;
-        }
         auto* accessible = QAccessible::queryAccessibleInterface(item);
         if (accessible && accessible->role() == QAccessible::Graphic) {
             require(accessible->text(QAccessible::Name) == QStringLiteral("Session preview"), "preview has a descriptive name");
@@ -137,7 +141,6 @@ void checkSessionPreview(QObject* preview)
         }
     }
     require(count == 1, "one session preview in the display editor");
-    require(captions == 1, "one caption for the session preview");
 }
 
 void chooseResolution(QObject* box, const QString& text)
@@ -312,7 +315,17 @@ void navigate()
         pages->setProperty("currentPage", 1);
         require(!named(context, "addWindowMode")->property("startWindowed").toBool(), "Borderless initial value");
         named(context, "addWindowMode")->setProperty("startWindowed", windowed);
-        if (!windowed) {
+        if (windowed) {
+            evaluate(context, window, "addHostLayout.selectLayout(1)");
+            auto* preview = named(context, "addDisplayPreview");
+            auto* view = preview->findChild<QQuickItem*>("bookmarkViewSize");
+            auto* stream = preview->findChild<QQuickItem*>("bookmarkStreamSize");
+            await([&] { return view && stream && view->isVisible() && !stream->isVisible() &&
+                               !view->property("value").toString().isEmpty() &&
+                               view->property("title").toString() == "Client displays"; },
+                  "unavailable physical layout shows only the Client canvas size");
+            evaluate(context, window, "addHostLayout.selectLayout(0)");
+        } else {
             evaluate(context, window, "addHostLayout.selectLayout(3)");
             chooseResolution(named(context, "addVirtualMode1"), QStringLiteral("4096×2160"));
             chooseResolution(named(context, "addVirtualMode2"), QStringLiteral("1024×2160"));
@@ -368,13 +381,17 @@ void navigate()
     require(QMetaObject::invokeMethod(grid, "itemAtIndex", Q_RETURN_ARG(QQuickItem*, row), Q_ARG(int, 0)) && row,
             "first bookmark row");
     auto* bar = window->property("header").value<QQuickItem*>();
-    require(bar && qRound(row->mapToItem(bar, QPointF()).y() - bar->height()) == 16,
-            "first bookmark starts 16 points below the launcher bar");
+    require(bar && bar->height() == 52 && qRound(row->mapToItem(bar, QPointF()).y() - bar->height()) == 0,
+            "bookmark list starts directly below the compact launcher bar");
+    auto* platform = row->findChild<QQuickItem*>("bookmarkPlatform");
     auto* name = row->findChild<QQuickItem*>("bookmarkName");
     auto* actions = row->findChild<QQuickItem*>("bookmarkActions");
-    require(name && actions && qRound(name->mapToScene({}).x()) == 24 &&
-            qRound(window->width() - actions->mapToScene({actions->width(), 0}).x()) == 24,
-            "bookmark label and actions have matching side margins");
+    require(platform && name && actions &&
+            platform->property("source").toUrl().fileName() == "linux.svg" &&
+            qRound(platform->mapToScene({}).x()) == 21 &&
+            qRound(name->mapToScene({}).x() - platform->mapToScene({platform->width(), 0}).x()) == 14 &&
+            qRound(window->width() - actions->mapToScene({actions->width(), 0}).x()) == 12,
+            "bookmark platform, label and actions use the launcher insets");
     require(evaluate(pc, grid, "computerModel.plankStartWindowed(0) !== computerModel.plankStartWindowed(1)").toBool(), "independent modes on one host");
     const int first = evaluate(pc, grid, "computerModel.plankStartWindowed(0) ? 1 : 0").toInt();
     openBookmarkEditor(grid, first);
@@ -426,6 +443,33 @@ void navigate()
         auto* networkSection = shortSettings->findChild<QQuickItem*>("transportPreferences");
         require(networkSection && networkSection->isVisible() == (category == 4), "transport controls appear in Network");
         require(window->height() == listHeight, "Preferences categories keep the short list height");
+        if (category == 1) {
+            auto* preferences = qmlContext(shortSettings);
+            auto* fps = named(preferences, "fpsComboBox");
+            auto* dialog = named(preferences, "customFpsDialog");
+            auto* field = named(preferences, "fpsField");
+            const int saved = fps->property("currentIndex").toInt();
+            auto openCustom = [&] {
+                evaluate(preferences, shortSettings, "fpsComboBox.currentIndex = fpsComboBox.count - 1");
+                evaluate(preferences, shortSettings, "fpsComboBox.activated(fpsComboBox.currentIndex)");
+                await([&] { return dialog->property("opened").toBool() &&
+                                   field->property("activeFocus").toBool(); }, "custom frame rate editor");
+            };
+            openCustom();
+            QTest::keyClick(window, Qt::Key_Escape);
+            await([&] { return !dialog->property("visible").toBool() &&
+                               fps->property("currentIndex").toInt() == saved; }, "cancel restores previous rate");
+            openCustom();
+            field->setProperty("text", "4");
+            QTest::keyClick(window, Qt::Key_Return);
+            require(dialog->property("opened").toBool(), "invalid rate stays in the editor");
+            field->setProperty("text", "48");
+            capture(window, "preferences-custom-rate");
+            QTest::keyClick(window, Qt::Key_Return);
+            await([&] { return !dialog->property("visible").toBool() &&
+                               fps->property("currentText").toString() == "Custom (48 FPS)"; },
+                  "confirm custom rate with Return");
+        }
     }
     invoke(named(context, "backButton"), "clicked");
     await([&] { return stack->property("currentItem").value<QObject*>() == grid; }, "return to short list");

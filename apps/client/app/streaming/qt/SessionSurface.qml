@@ -18,30 +18,38 @@ Item {
         y: sessionWindow.videoRect.y
         width: sessionWindow.videoRect.width
         height: sessionWindow.videoRect.height
-        color: "#22272e"
-        border.color: "#637083"
+        color: theme.inset
+        border.color: theme.outline
         Text {
             anchors.centerIn: parent
             text: "Qt session surface — no remote connection"
-            color: "#ccd3dd"
+            color: theme.detail
             font.pixelSize: 16
         }
+    }
+
+    component StatusDot: Rectangle {
+        implicitWidth: 9
+        implicitHeight: 9
+        radius: width / 2
+        color: theme.accent
     }
 
     Rectangle {
         id: handoff
         visible: sessionWindow.statusText.length > 0 && !sessionWindow.waiting
         anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 18
-        width: Math.min(parent.width - 36, message.implicitWidth + 28)
-        height: message.implicitHeight + 20
-        radius: 7; color: theme.surface; border.color: theme.border
+        width: Math.min(parent.width - 36, message.implicitWidth + 56)
+        height: message.implicitHeight + 30
+        radius: theme.radiusMedium; color: theme.chrome; border.color: theme.outline
+        StatusDot { x: 18; anchors.verticalCenter: parent.verticalCenter }
         Text {
             id: message
-            anchors.centerIn: parent
-            width: parent.width - 24
+            x: 38; anchors.verticalCenter: parent.verticalCenter
+            width: parent.width - 56
             text: sessionWindow.statusText
             textFormat: Text.PlainText; wrapMode: Text.Wrap
-            color: theme.textPrimary; font.pixelSize: 14; font.weight: Font.DemiBold
+            color: theme.textPrimary; font.pixelSize: 16
         }
     }
 
@@ -50,7 +58,7 @@ Item {
         visible: sessionWindow.statisticsVisible && !sessionWindow.waiting
         readonly property bool detached: draggedPosition.x >= 0
         z: detached ? toolbar.z + 1 : 1
-        readonly property int margin: 8
+        readonly property int margin: toolbar.panelMargin
         property point draggedPosition: Qt.point(-1, -1)
         readonly property real defaultX: toolbar.vertical ? toolbar.nextTo(width) :
             toolbar.along(fpsStat.x + fpsStat.width / 2) - width / 2
@@ -59,7 +67,8 @@ Item {
             const gap = Math.min(margin, Math.max(0, (extent - panelExtent) / 2))
             return Math.round(Math.min(extent - panelExtent - gap, Math.max(gap + reserved, value)))
         }
-        width: Math.min(implicitWidth, Math.max(1, surface.width - 2 * margin))
+        width: Math.min(implicitWidth, toolbar.vertical && !detached ? toolbar.sidePanelWidth :
+                        Math.max(1, surface.width - 2 * margin))
         height: Math.min(implicitHeight, Math.max(1, surface.height - topLimit - 2 * margin))
         x: fit(detached ? draggedPosition.x : defaultX, surface.width, width, 0)
         y: fit(detached ? draggedPosition.y : toolbar.vertical ? toolbar.along(fpsStat.x + fpsStat.width / 2) : topLimit + margin,
@@ -73,30 +82,48 @@ Item {
         onDismiss: sessionWindow.toggleStatistics()
     }
 
+    // Keep one tooltip for the whole surface. Its owner may change while the
+    // pointer moves across the toolbar or the toolbar changes dock.
+    ToolTip {
+        id: hoverTip
+        objectName: "sessionToolTip"
+        property Item owner
+        parent: owner || surface
+        visible: !!owner && owner.showHint
+        text: owner ? owner.hint : ""
+        contentItem: Text { text: hoverTip.text; wrapMode: Text.Wrap; font.pixelSize: 15; color: theme.textPrimary }
+        background: Rectangle { color: theme.chrome; border.color: theme.outline; radius: theme.radiusSmall }
+    }
+    component HintButton: T.Button {
+        id: button
+        property string hint: text
+        property bool showHint: visible && hovered
+        focusPolicy: Qt.NoFocus
+        hoverEnabled: true
+        Accessible.name: hint
+        onShowHintChanged: if (showHint) hoverTip.owner = button
+    }
+
     // Own the compact control's geometry instead of inheriting Material's
     // text-button padding/insets, which can squeeze the icon to a few pixels.
     // Qt's button template still owns activation, hover and accessibility.
-    component ToolButton: T.Button {
+    component ToolButton: HintButton {
         id: control
         property url iconSource
         property string iconName
         property int iconRotation: -toolbar.angle
         implicitWidth: 32
         implicitHeight: 32
-        focusPolicy: Qt.NoFocus
-        hoverEnabled: true
         padding: 4
-        Accessible.name: ToolTip.text
         background: Rectangle {
-            radius: 4
-            color: control.down ? "#525862" : control.hovered ? "#444a53" : "transparent"
+            radius: theme.radiusSmall
+            color: control.down ? theme.surfacePressed : control.hovered ? theme.surfaceHover : "transparent"
         }
         contentItem: ToolbarIcon {
             objectName: control.iconName
             rotation: control.iconRotation
             source: control.iconSource
         }
-        ToolTip.visible: hovered
     }
 
     // Fixed vector resources avoid font substitutions and Canvas repaint state
@@ -117,7 +144,7 @@ Item {
 
     component Divider: Rectangle {
         x: -5; anchors.verticalCenter: parent.verticalCenter
-        width: 1; height: 20; color: theme.borderSubtle
+        width: 1; height: 24; color: theme.outline
     }
     component StatReadout: Item {
         id: stat
@@ -126,13 +153,15 @@ Item {
         required property string widthSample
         property string unit: ""
         property bool information: false
-        property color valueColor: theme.textPrimary
+        property bool selected: false
+        property color indicatorColor: "transparent"
         readonly property bool separateUnit: toolbar.vertical && unit.length > 0
         implicitWidth: toolbar.vertical ? reading.implicitHeight :
             Math.max(reading.headingWidth, valueText.implicitWidth, Math.ceil(valueMetrics.advanceWidth))
         implicitHeight: toolbar.vertical ? toolbar.thickness : reading.implicitHeight
         Item {
             id: reading
+            z: 1
             anchors.centerIn: parent
             rotation: -toolbar.angle
             width: toolbar.vertical ? stat.height : stat.width
@@ -149,7 +178,7 @@ Item {
                 objectName: "statLabel"
                 x: reading.leading(reading.headingWidth)
                 text: stat.label
-                color: theme.textSecondary
+                color: stat.selected ? theme.accent : theme.detail
                 font.pixelSize: 11
                 font.underline: stat.information && toolbar.vertical
             }
@@ -161,6 +190,18 @@ Item {
                 anchors.verticalCenter: labelText.verticalCenter
                 source: "icons/info.svg"
             }
+            // Keep the indicator out of the measured text width. On a side
+            // dock there is room between readings, but none next to Loss %.
+            Rectangle {
+                objectName: "statIndicator"
+                visible: stat.indicatorColor.a > 0
+                color: stat.indicatorColor
+                width: toolbar.vertical ? 14 : 6
+                height: toolbar.vertical ? 2 : 6
+                radius: height / 2
+                x: toolbar.vertical ? (reading.width - width) / 2 : labelText.width + 5
+                y: toolbar.vertical ? reading.height + 3 : Math.round((reading.headingHeight - height) / 2)
+            }
             Text {
                 id: valueText
                 objectName: "statValue"
@@ -168,8 +209,10 @@ Item {
                 y: reading.headingHeight
                 text: stat.value + (stat.unit && !stat.separateUnit ? " " + stat.unit : "")
                 textFormat: Text.PlainText
-                color: stat.valueColor
+                color: theme.textPrimary
                 font.pixelSize: 13
+                font.weight: toolbar.vertical ? Font.Normal : Font.DemiBold
+                font.features: ({ "tnum": 1 })
             }
             Text {
                 id: unitText
@@ -178,7 +221,7 @@ Item {
                 y: valueText.y + valueText.implicitHeight
                 visible: stat.separateUnit
                 text: stat.unit
-                color: theme.textSecondary
+                color: theme.detail
                 font.pixelSize: 11
             }
         }
@@ -189,17 +232,47 @@ Item {
         }
     }
 
-    component ReadoutButton: T.Button {
-        required property bool panelVisible
+    component ReadoutButton: HintButton {
+        id: readoutButton
+        readonly property bool panelVisible: parent.selected
         anchors.fill: parent
         anchors.topMargin: toolbar.vertical ? 0 : -3
         anchors.bottomMargin: anchors.topMargin
-        focusPolicy: Qt.NoFocus
-        hoverEnabled: true
-        background: Rectangle { radius: 3; color: parent.hovered ? "#18ffffff" : "transparent" }
-        Accessible.name: text
-        ToolTip.text: text
-        ToolTip.visible: hovered && !panelVisible
+        showHint: visible && hovered && !panelVisible
+        background: Rectangle {
+            radius: theme.radiusSmall
+            color: readoutButton.panelVisible ? theme.selected :
+                   readoutButton.down ? theme.surfacePressed : readoutButton.hovered ? theme.surfaceHover : "transparent"
+            Rectangle {
+                visible: readoutButton.panelVisible
+                y: sessionWindow.toolbarDock === Qt.LeftEdge ? 0 : parent.height - height
+                width: parent.width; height: 2; color: theme.focus
+            }
+        }
+    }
+
+    component DisplayOption: MenuItem {
+        id: option
+        checkable: true
+        leftPadding: 42; rightPadding: 18
+        implicitWidth: implicitContentWidth + leftPadding + rightPadding
+        implicitHeight: Math.max(44, implicitContentHeight + 12)
+        contentItem: Text {
+            text: option.text
+            color: theme.textPrimary; font.pixelSize: 16
+            verticalAlignment: Text.AlignVCenter
+        }
+        indicator: Text {
+            visible: option.checked; text: "✓"
+            x: 12; anchors.verticalCenter: parent.verticalCenter
+            color: theme.accent; font.pixelSize: 18
+        }
+        background: Rectangle {
+            radius: theme.radiusSmall
+            color: option.down ? theme.surfacePressed : option.checked ? theme.selected :
+                   option.highlighted ? theme.surfaceHover : "transparent"
+            border.color: option.visualFocus ? theme.focus : "transparent"
+        }
     }
 
     Rectangle {
@@ -212,7 +285,7 @@ Item {
         height: Math.min(surface.height - sessionWindow.toolbarTop, side ? row.implicitWidth + 16 : toolbar.thickness)
         x: side ? (edge === Qt.LeftEdge ? 0 : surface.width - width) : (surface.width - width) / 2
         y: side ? toolbar.sideY(height, handleArea.dropPosition(edge)) : sessionWindow.toolbarTop
-        radius: 6; color: "#4439322c"; border.width: 2; border.color: theme.accent
+        radius: theme.radiusSmall; color: Qt.alpha(theme.selected, 0.5); border.width: 2; border.color: theme.focus
     }
 
     Rectangle {
@@ -224,11 +297,13 @@ Item {
         readonly property real positionAlongEdge: handleArea.dragging ? handleArea.dragFraction : sessionWindow.toolbarPosition
         readonly property int thickness: 39
         readonly property int angle: vertical ? 90 : 0
+        readonly property int panelMargin: 8
+        readonly property real sidePanelWidth: Math.max(1, surface.width - width - 2 * panelMargin)
         function along(rowPosition) {
             return (vertical ? y : x) + 8 + rowPosition - toolScroll.contentX
         }
         function nextTo(popupWidth) {
-            return sessionWindow.toolbarDock === Qt.LeftEdge ? x + width + 8 : x - popupWidth - 8
+            return sessionWindow.toolbarDock === Qt.LeftEdge ? x + width + panelMargin : x - popupWidth - panelMargin
         }
         function sideY(length, fraction) {
             return sessionWindow.toolbarTop + Math.round(Math.max(0, surface.height - sessionWindow.toolbarTop - length) * fraction)
@@ -238,9 +313,9 @@ Item {
         y: vertical ? sideY(height, positionAlongEdge) : sessionWindow.toolbarTop
         width: Math.max(1, Math.min(surface.width, vertical ? thickness : row.implicitWidth + 16))
         height: vertical ? Math.max(1, Math.min(surface.height - sessionWindow.toolbarTop, row.implicitWidth + 16)) : thickness
-        color: theme.surface
-        border.color: theme.border
-        radius: 6
+        color: theme.chrome
+        border.color: theme.outline
+        radius: theme.radiusSmall
 
         Flickable {
             id: toolScroll
@@ -274,7 +349,7 @@ Item {
                     height: 32
                     Grid {
                         anchors.centerIn: parent; columns: 2; spacing: 2
-                        Repeater { model: 8; Rectangle { width: 2; height: 2; radius: 1; color: theme.textSecondary } }
+                        Repeater { model: 8; Rectangle { width: 2; height: 2; radius: 1; color: theme.soft } }
                     }
                     MouseArea {
                         id: handleArea
@@ -337,7 +412,7 @@ Item {
                     objectName: "pinButton"
                     iconName: "pinIcon"
                     iconSource: sessionWindow.pinned ? "icons/pin.svg" : "icons/pin-off.svg"
-                    ToolTip.text: sessionWindow.pinned ? "Unpin toolbar" : "Pin toolbar"
+                    hint: sessionWindow.pinned ? "Unpin toolbar" : "Pin toolbar"
                     onClicked: sessionWindow.pinned = !sessionWindow.pinned
                 }
                 StatReadout {
@@ -346,12 +421,12 @@ Item {
                     Divider {}
                     label: "FPS"
                     information: true
+                    selected: sessionWindow.statisticsVisible
                     value: (sessionWindow.telemetry.fps || 0).toFixed(1)
                     widthSample: "999.9"
                     ReadoutButton {
                         objectName: "fpsStatisticsButton"
                         text: qsTr("Performance statistics")
-                        panelVisible: sessionWindow.statisticsVisible
                         onClicked: sessionWindow.toggleStatistics()
                     }
                 }
@@ -360,13 +435,13 @@ Item {
                     objectName: "videoStat"
                     label: qsTr("Video")
                     information: true
+                    selected: videoDetailsPopup.visible
                     value: (sessionWindow.telemetry.videoMbps || 0).toFixed(1)
                     unit: "Mbps"
                     widthSample: "999.9 Mbps"
                     ReadoutButton {
                         objectName: "videoDetailsButton"
                         text: qsTr("Video details")
-                        panelVisible: videoDetailsPopup.visible
                         onClicked: videoDetailsPopup.open()
                     }
                 }
@@ -382,13 +457,12 @@ Item {
                         return rounded === "100.00" ? "100" : rounded
                     }
                     widthSample: "100.000%"
-                    valueColor: {
-                        if (loss < 0) return "#8aa6c9"
-                        const blue = [52, 132, 228], green = [52, 199, 110], red = [239, 88, 88]
-                        const a = loss <= 5 ? blue : green, b = loss <= 5 ? green : red
-                        const t = Math.min(1, Math.max(0, loss <= 5 ? loss / 5 : (loss - 5) / 5))
-                        return Qt.rgba((a[0] + (b[0] - a[0]) * t) / 255, (a[1] + (b[1] - a[1]) * t) / 255,
-                                       (a[2] + (b[2] - a[2]) * t) / 255, 1)
+                    indicatorColor: {
+                        if (!(loss > 0)) return "transparent"
+                        const a = loss <= 5 ? theme.accent : theme.success
+                        const b = loss <= 5 ? theme.success : theme.danger
+                        const t = Math.min(1, loss <= 5 ? loss / 5 : (loss - 5) / 5)
+                        return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1)
                     }
                 }
                 StatReadout {
@@ -403,30 +477,54 @@ Item {
                 RowLayout {
                     id: targetControls
                     readonly property string megabits: (sessionWindow.bitrateKbps / 1000).toFixed(1)
+                    readonly property bool pending: sessionWindow.liveSession && bitrate.enabled && !sessionWindow.telemetry.bitrateConfirmed
+                    readonly property int sampleWidth: Math.ceil(targetText.implicitWidth + targetWidthMetrics.advanceWidth) + 19
                     spacing: 2
                     ColumnLayout {
                         spacing: 0
                         TextMetrics {
                             id: targetWidthMetrics
-                            font: targetText.font
-                            text: "Encoder Target " + (sessionWindow.maximumBitrateKbps / 1000).toFixed(1) + " Mbps"
+                            font: targetValue.font
+                            text: qsTr("%1 Mbps").arg((sessionWindow.maximumBitrateKbps / 1000).toFixed(1))
                         }
-                        Text {
-                            id: targetText
-                            objectName: "encoderTargetLabel"
+                        Item {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: targetControls.sampleWidth
+                            implicitHeight: targetText.implicitHeight
                             Divider { anchors.verticalCenterOffset: 6 }
-                            Layout.preferredWidth: Math.max(implicitWidth, Math.ceil(targetWidthMetrics.advanceWidth))
-                            horizontalAlignment: toolbar.vertical ? Text.AlignHCenter : Text.AlignLeft
-                            text: toolbar.vertical ? qsTr("Encoder Target") : qsTr("Encoder Target %1 Mbps").arg(targetControls.megabits)
-                            color: sessionWindow.liveSession && !sessionWindow.telemetry.bitrateConfirmed ? "#edc76b" : "#eff1f4"
-                            font.pixelSize: 13
+                            Text {
+                                id: targetText
+                                objectName: "encoderTargetLabel"
+                                x: toolbar.vertical ? (parent.width - width) / 2 : 0
+                                text: qsTr("Encoder Target")
+                                color: theme.detail
+                                font.pixelSize: 13
+                            }
+                            StatusDot {
+                                objectName: "bitratePending"
+                                visible: targetControls.pending
+                                anchors.left: targetText.right; anchors.leftMargin: 5
+                                anchors.verticalCenter: targetText.verticalCenter
+                                width: 6; height: 6; color: theme.warning
+                            }
+                            Text {
+                                id: targetValue
+                                objectName: "encoderTargetValue"
+                                visible: !toolbar.vertical
+                                anchors.right: parent.right
+                                text: qsTr("%1 Mbps").arg(targetControls.megabits)
+                                color: theme.textPrimary
+                                font.pixelSize: 13; font.weight: Font.DemiBold
+                                font.features: ({ "tnum": 1 })
+                            }
                         }
                         Item {
                             id: sliderSlot
                             Layout.fillWidth: true
-                            Layout.preferredWidth: Math.ceil(targetWidthMetrics.advanceWidth)
+                            Layout.preferredWidth: targetControls.sampleWidth
                             Layout.preferredHeight: 16
-                            Slider {
+                            T.Slider {
+                                id: bitrate
                                 objectName: "bitrateSlider"
                                 anchors.centerIn: parent
                                 orientation: toolbar.vertical ? Qt.Vertical : Qt.Horizontal
@@ -441,6 +539,27 @@ Item {
                                 focusPolicy: Qt.NoFocus
                                 enabled: !sessionWindow.liveSession || !!sessionWindow.telemetry.bitrateEnabled
                                 onMoved: sessionWindow.bitrateKbps = Math.round(value)
+                                background: Rectangle {
+                                    x: bitrate.horizontal ? 0 : (bitrate.width - width) / 2
+                                    y: bitrate.horizontal ? (bitrate.height - height) / 2 : 0
+                                    width: bitrate.horizontal ? bitrate.width : 5
+                                    height: bitrate.horizontal ? 5 : bitrate.height
+                                    radius: 2; color: theme.track
+                                    Rectangle {
+                                        width: bitrate.horizontal ? parent.width * bitrate.position : parent.width
+                                        height: bitrate.horizontal ? parent.height : parent.height * bitrate.position
+                                        x: bitrate.horizontal && bitrate.mirrored ? parent.width - width : 0
+                                        y: parent.height - height
+                                        radius: 2
+                                        color: bitrate.enabled ? theme.focus : theme.border
+                                    }
+                                }
+                                handle: Rectangle {
+                                    implicitWidth: 12; implicitHeight: 12; radius: width / 2
+                                    x: (bitrate.width - width) * (bitrate.horizontal ? bitrate.visualPosition : 0.5)
+                                    y: (bitrate.height - height) * (bitrate.horizontal ? 0.5 : bitrate.visualPosition)
+                                    color: !bitrate.enabled ? theme.textDisabled : bitrate.pressed ? theme.textPrimary : theme.accent
+                                }
                             }
                         }
                     }
@@ -451,7 +570,6 @@ Item {
                         value: targetControls.megabits
                         unit: "Mbps"
                         widthSample: "999.9"
-                        valueColor: targetText.color
                     }
                 }
                 RowLayout {
@@ -464,7 +582,7 @@ Item {
                         visible: !!sessionWindow.telemetry.microphoneSupported
                         // Green only after the Host acknowledges capture.
                         iconSource: sessionWindow.telemetry.microphoneState === 2 ? "icons/microphone-active.svg" : "icons/microphone.svg"
-                        ToolTip.text: ["Microphone off", "Starting microphone", "Microphone on", "Microphone unavailable"][sessionWindow.telemetry.microphoneState || 0]
+                        hint: ["Microphone off", "Starting microphone", "Microphone on", "Microphone unavailable"][sessionWindow.telemetry.microphoneState || 0]
                         onClicked: sessionWindow.toggleMicrophone()
                     }
                     ToolButton {
@@ -472,14 +590,14 @@ Item {
                         iconName: "cameraIcon"
                         visible: !!sessionWindow.telemetry.cameraSupported
                         iconSource: sessionWindow.telemetry.cameraState === 2 ? "icons/camera-active.svg" : "icons/camera.svg"
-                        ToolTip.text: ["Camera off", "Starting camera", "Camera on", "Camera unavailable"][sessionWindow.telemetry.cameraState || 0]
+                        hint: ["Camera off", "Starting camera", "Camera on", "Camera unavailable"][sessionWindow.telemetry.cameraState || 0]
                         onClicked: sessionWindow.toggleCamera()
                     }
                     ToolButton {
                         objectName: "fullscreenButton"
                         iconName: "fullscreenIcon"
                         iconSource: sessionWindow.fullscreen ? "icons/fullscreen-exit.svg" : "icons/fullscreen-enter.svg"
-                        ToolTip.text: sessionWindow.fullscreen ? "Restore window" : "Enter fullscreen"
+                        hint: sessionWindow.fullscreen ? "Restore window" : "Enter fullscreen"
                         onClicked: sessionWindow.toggleFullscreen()
                     }
                     ToolButton {
@@ -489,7 +607,7 @@ Item {
                         iconSource: "icons/display-menu.svg"
                         implicitWidth: 20
                         visible: sessionWindow.canSpanDisplays
-                        ToolTip.text: "Fullscreen displays"
+                        hint: "Fullscreen displays"
                         onClicked: displayMenu.open()
                         Menu {
                             id: displayMenu
@@ -500,20 +618,20 @@ Item {
                             y: toolbar.vertical ? Math.max(sessionWindow.toolbarTop, Math.min(along, surface.height - height)) : toolbar.y + toolbar.height
                             width: Math.max(singleDisplayItem.implicitWidth, spanDisplayItem.implicitWidth) + leftPadding + rightPadding
                             popupType: Popup.Item
+                            padding: 6
+                            background: Rectangle { color: theme.chrome; radius: theme.radiusMedium; border.color: theme.outline }
 
-                            MenuItem {
+                            DisplayOption {
                                 id: singleDisplayItem
                                 objectName: "fullscreenThisMonitor"
                                 text: qsTr("Fullscreen on this monitor")
-                                checkable: true
                                 checked: sessionWindow.fullscreen && !sessionWindow.spanningDisplays
                                 onTriggered: Qt.callLater(function() { sessionWindow.fullscreenDisplays(false) })
                             }
-                            MenuItem {
+                            DisplayOption {
                                 id: spanDisplayItem
                                 objectName: "fullscreenBothMonitors"
                                 text: qsTr("Span both monitors")
-                                checkable: true
                                 checked: sessionWindow.fullscreen && sessionWindow.spanningDisplays
                                 onTriggered: Qt.callLater(function() { sessionWindow.fullscreenDisplays(true) })
                             }
@@ -523,14 +641,14 @@ Item {
                         objectName: "minimizeButton"
                         iconName: "minimizeIcon"
                         iconSource: "icons/minimize.svg"
-                        ToolTip.text: "Minimize"
+                        hint: "Minimize"
                         onClicked: sessionWindow.minimize()
                     }
                     ToolButton {
                         objectName: "disconnectButton"
                         iconName: "disconnectIcon"
                         iconSource: "icons/close.svg"
-                        ToolTip.text: "Disconnect"
+                        hint: "Disconnect"
                         onClicked: sessionWindow.disconnectSession()
                     }
                 }
@@ -557,9 +675,9 @@ Item {
         parent: surface
         x: Math.max(0, Math.min(toolbar.vertical ? toolbar.nextTo(width) : toolbar.along(videoStat.x), surface.width - width))
         y: toolbar.vertical ? Math.max(sessionWindow.toolbarTop, Math.min(toolbar.along(videoStat.x + videoStat.width / 2), surface.height - height)) : toolbar.y + toolbar.height + 3
-        width: Math.min(382, surface.width)
+        width: Math.min(435, toolbar.vertical ? toolbar.sidePanelWidth : surface.width)
         height: Math.min(detailsColumn.implicitHeight + 2 * padding, Math.max(1, surface.height - (toolbar.vertical ? sessionWindow.toolbarTop : toolbar.y + toolbar.height + 3)))
-        padding: 14
+        padding: 1
         popupType: Popup.Item
         focus: true
         modal: true
@@ -570,7 +688,7 @@ Item {
             target: sessionWindow
             function onWaitingChanged() { if (sessionWindow.waiting) videoDetailsPopup.close() }
         }
-        background: Rectangle { color: theme.surface; radius: 5; border.color: theme.border }
+        background: Rectangle { color: theme.canvas; radius: theme.radiusMedium; border.color: theme.outline }
         contentItem: Flickable {
             clip: true
             contentWidth: width
@@ -579,14 +697,26 @@ Item {
             ColumnLayout {
                 id: detailsColumn
                 width: parent.width
-                spacing: 4
-                RowLayout {
+                spacing: 14
+                Rectangle {
                     Layout.fillWidth: true
-                    Label { text: qsTr("Video details"); Layout.fillWidth: true; color: theme.textPrimary; font.weight: Font.DemiBold; font.pixelSize: 16 }
-                    ToolButton {
-                        iconName: "closeVideoDetailsIcon"; iconRotation: 0; iconSource: "icons/close.svg"; implicitWidth: 24; implicitHeight: 24
-                        ToolTip.text: qsTr("Close video details"); onClicked: videoDetailsPopup.close()
+                    implicitHeight: 46
+                    radius: theme.radiusMedium; color: theme.chrome
+                    RowLayout {
+                        anchors.fill: parent; anchors.leftMargin: 16; anchors.rightMargin: 10
+                        spacing: 9
+                        Image { source: "icons/video.svg"; sourceSize: Qt.size(44, 44); Layout.preferredWidth: 22; Layout.preferredHeight: 22 }
+                        Label {
+                            text: qsTr("Video details"); Layout.fillWidth: true; color: theme.textPrimary
+                            font.weight: Font.DemiBold; font.pixelSize: 18; elide: Text.ElideRight
+                        }
+                        ToolButton {
+                            iconName: "closeVideoDetailsIcon"; iconRotation: 0; iconSource: "icons/close.svg"
+                            implicitWidth: 28; implicitHeight: 28
+                            hint: qsTr("Close video details"); onClicked: videoDetailsPopup.close()
+                        }
                     }
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.outline }
                 }
                 Repeater {
                     model: [
@@ -601,19 +731,35 @@ Item {
                     ColumnLayout {
                         id: detailGroup
                         required property var modelData
+                        required property int index
                         readonly property var fields: modelData[1].filter(field => field[1] !== undefined && field[1] !== null && String(field[1]) !== "")
                         visible: fields.length > 0
                         Layout.fillWidth: true
-                        spacing: 3
-                        Rectangle { Layout.fillWidth: true; height: 1; color: theme.borderSubtle }
-                        Label { text: detailGroup.modelData[0]; color: theme.accent; font.pixelSize: 12; font.weight: Font.DemiBold }
+                        Layout.leftMargin: 16; Layout.rightMargin: 16
+                        spacing: 6
+                        RowLayout {
+                            spacing: 8
+                            Image {
+                                source: ["icons/monitor.svg", "icons/video.svg", "icons/sliders-horizontal.svg"][detailGroup.index]
+                                sourceSize: Qt.size(40, 40)
+                                Layout.preferredWidth: 20; Layout.preferredHeight: 20
+                            }
+                            Label { text: detailGroup.modelData[0]; color: theme.textPrimary; font.pixelSize: 17; font.weight: Font.DemiBold }
+                        }
+                        Rectangle { Layout.fillWidth: true; height: 1; color: theme.hairline }
                         Repeater {
                             model: detailGroup.fields
                             RowLayout {
                                 required property var modelData
                                 Layout.fillWidth: true
-                                Label { text: modelData[0]; Layout.preferredWidth: 93; color: theme.textSecondary; font.pixelSize: 12 }
-                                Label { text: String(modelData[1]); Layout.fillWidth: true; textFormat: Text.PlainText; wrapMode: Text.Wrap; color: theme.textPrimary; font.pixelSize: 12 }
+                                Label {
+                                    text: modelData[0]; Layout.preferredWidth: Math.min(120, videoDetailsPopup.width * 0.35)
+                                    wrapMode: Text.Wrap; color: theme.soft; font.pixelSize: 15
+                                }
+                                Label {
+                                    text: String(modelData[1]); Layout.fillWidth: true; horizontalAlignment: Text.AlignRight
+                                    textFormat: Text.PlainText; wrapMode: Text.Wrap; color: theme.textPrimary; font.pixelSize: 15
+                                }
                             }
                         }
                     }
@@ -622,10 +768,12 @@ Item {
                     objectName: "videoDetailsUnavailable"
                     visible: !videoDetailsPopup.details.source
                     text: qsTr("The Host has not reported live video details.")
-                    color: "#bec9d5"
+                    color: theme.detail; font.pixelSize: 16
                     wrapMode: Text.Wrap
                     Layout.fillWidth: true
+                    Layout.leftMargin: 16; Layout.rightMargin: 16
                 }
+                Item { implicitHeight: 2 }
             }
         }
     }
@@ -639,21 +787,41 @@ Item {
         MouseArea { anchors.fill: parent }
         Rectangle {
             anchors.left: parent.left; anchors.bottom: parent.bottom; anchors.margins: 18
-            width: Math.min(surface.width - 36, recoveryRow.implicitWidth + 28)
-            height: recoveryRow.implicitHeight + 20
-            radius: 8; color: theme.surface; border.color: theme.border
+            width: Math.min(surface.width - 36, Math.max(414, recoveryRow.implicitWidth + 36))
+            height: recoveryRow.implicitHeight + 32
+            radius: theme.radiusMedium; color: theme.chrome; border.color: theme.outline
             RowLayout {
                 id: recoveryRow
-                anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
-                spacing: 12
+                anchors.fill: parent; anchors.margins: 16
+                spacing: 11
+                StatusDot { Layout.alignment: Qt.AlignTop; Layout.topMargin: 6; color: theme.warning }
                 ColumnLayout {
-                    Layout.fillWidth: true; spacing: 2
-                    Label { text: qsTr("Waiting for workstation"); font.pixelSize: 14; font.weight: Font.DemiBold; color: theme.textPrimary }
-                    Label { text: qsTr("Reconnecting automatically…"); font.pixelSize: 12; color: theme.textSecondary }
+                    Layout.fillWidth: true; spacing: 6
+                    Label {
+                        Layout.fillWidth: true; wrapMode: Text.Wrap
+                        text: qsTr("Waiting for workstation"); font.pixelSize: 17; font.weight: Font.DemiBold; color: theme.textPrimary
+                    }
+                    Label {
+                        Layout.fillWidth: true; wrapMode: Text.Wrap
+                        text: qsTr("Reconnecting automatically…"); font.pixelSize: 15; color: theme.detail
+                    }
                 }
                 Button {
+                    id: disconnect
                     objectName: "recoveryDisconnectButton"
                     text: qsTr("Disconnect")
+                    topInset: 0; bottomInset: 0
+                    leftPadding: 16; rightPadding: 16
+                    implicitHeight: Math.max(38, contentItem.implicitHeight + 14)
+                    contentItem: Text {
+                        text: disconnect.text; color: theme.textPrimary; font.pixelSize: 16
+                        horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter
+                    }
+                    background: Rectangle {
+                        color: disconnect.down ? theme.surfaceHover : disconnect.hovered ? theme.controlHover : theme.control
+                        border.color: disconnect.visualFocus ? theme.focus : theme.line
+                        radius: theme.radiusSmall
+                    }
                     onClicked: sessionWindow.disconnectSession()
                 }
             }

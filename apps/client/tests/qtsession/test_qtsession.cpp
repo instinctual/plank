@@ -76,7 +76,7 @@ bool hasRenderedGlyph(const QImage& image)
             if (color.red() > 128 && color.green() > 128 && color.blue() > 128) ++brightPixels;
         }
     }
-    // The brightest button background channel is 98. Thin vector strokes are
+    // The button backgrounds stay below the threshold. Thin vector strokes are
     // antialiased, so require clear foreground contrast rather than expecting
     // eight fully covered white pixels in an otherwise valid small glyph.
     return brightPixels >= 8;
@@ -787,6 +787,66 @@ private slots:
         QVERIFY(saveUiSnapshot(window, QStringLiteral("toolbar-compact-rtt")));
     }
 
+    void toolbarIndicatorsKeepReadingsNeutral()
+    {
+        QtSessionWindow window;
+        prepare(window);
+        window.setLiveSession(true);
+        window.setPinned(true);
+        auto* root = window.rootObject();
+        QVERIFY(root);
+        auto* loss = root->findChild<QQuickItem*>("lossStat");
+        auto* target = root->findChild<QQuickItem*>("encoderTargetValue");
+        auto* sideTarget = root->findChild<QQuickItem*>("sideEncoderTarget");
+        auto* pending = root->findChild<QQuickItem*>("bitratePending");
+        QVERIFY(loss && target && sideTarget && pending);
+        auto* sideReading = sideTarget->findChild<QQuickItem*>("statValue");
+        auto* reading = loss->findChild<QQuickItem*>("statValue");
+        auto* indicator = loss->findChild<QQuickItem*>("statIndicator");
+        QVERIFY(reading && sideReading && indicator);
+        for (const auto edge : {Qt::TopEdge, Qt::LeftEdge, Qt::RightEdge}) {
+            window.setToolbarDock(edge);
+            auto* displayedTarget = edge == Qt::TopEdge ? target : sideReading;
+            for (const double percent : {-1.0, 0.0, 0.002, 5.0, 10.0}) {
+                window.setTelemetry({{"loss", percent}, {"bitrateEnabled", true}, {"bitrateConfirmed", false}});
+                window.flushVideoReadouts();
+                QVERIFY(!window.grabWindow().isNull());
+                QCOMPARE(reading->property("color").value<QColor>(), QColor("#edf0f4"));
+                QVERIFY(displayedTarget->isVisible());
+                QCOMPARE(displayedTarget->property("color").value<QColor>(), QColor("#edf0f4"));
+                QCOMPARE(indicator->isVisible(), percent > 0);
+                QVERIFY(pending->isVisible());
+                QCOMPARE(pending->property("color").value<QColor>(), QColor("#efbf74"));
+                if (percent > 0) {
+                    QVERIFY(!indicator->mapRectToScene(indicator->boundingRect()).intersects(
+                            reading->mapRectToScene(reading->boundingRect())));
+                }
+            }
+            window.setTelemetry({{"bitrateEnabled", true}, {"bitrateConfirmed", true}});
+            QVERIFY(!pending->isVisible());
+            window.setTelemetry({{"bitrateEnabled", false}, {"bitrateConfirmed", false}});
+            QVERIFY(!pending->isVisible());
+        }
+    }
+
+    void toolbarHintTracksTheHoveredControl()
+    {
+        QtSessionWindow window;
+        prepare(window);
+        window.setPinned(true);
+        QVERIFY(!window.grabWindow().isNull());
+        auto* tip = window.rootObject()->findChild<QObject*>("sessionToolTip");
+        QVERIFY(tip);
+        mouse(window, QEvent::MouseMove, controlCenter(window, "fpsStatisticsButton"));
+        QTRY_VERIFY(tip->property("opened").toBool());
+        QCOMPARE(tip->property("text").toString(), QStringLiteral("Performance statistics"));
+        QVERIFY(saveUiSnapshot(window, QStringLiteral("toolbar-hint")));
+        mouse(window, QEvent::MouseMove, controlCenter(window, "videoDetailsButton"));
+        QTRY_COMPARE(tip->property("text").toString(), QStringLiteral("Video details"));
+        mouse(window, QEvent::MouseMove, {320, 260});
+        QTRY_VERIFY(!tip->property("visible").toBool());
+    }
+
     void toolbarControlsHaveCompactGaps()
     {
         QtSessionWindow window;
@@ -978,11 +1038,11 @@ private slots:
             const auto point = button->mapToScene({1, 1});
             mouse(window, QEvent::MouseMove, point);
             QTRY_VERIFY(button->property("hovered").toBool());
-            QCOMPARE(background->property("color").value<QColor>(), QColor("#444a53"));
+            QCOMPARE(background->property("color").value<QColor>(), QColor("#393d42"));
             QVERIFY(saveUiSnapshot(window, QString::fromLatin1(name) + QStringLiteral("-hover")));
             mouse(window, QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton);
             QVERIFY(button->property("down").toBool());
-            QCOMPARE(background->property("color").value<QColor>(), QColor("#525862"));
+            QCOMPARE(background->property("color").value<QColor>(), QColor("#494d52"));
             QVERIFY(saveUiSnapshot(window, QString::fromLatin1(name) + QStringLiteral("-pressed")));
             mouse(window, QEvent::MouseButtonRelease, point, Qt::LeftButton);
             QVERIFY(!button->property("down").toBool());
@@ -1157,6 +1217,69 @@ private slots:
         QCOMPARE(saved.size(), 3);
         QVERIFY(remote.isEmpty());
         QTRY_COMPARE(toolbar->height(), 39.0);
+    }
+
+    void portraitPanelsClearSideToolbar_data()
+    {
+        QTest::addColumn<int>("dock");
+        QTest::newRow("left") << int(Qt::LeftEdge);
+        QTest::newRow("right") << int(Qt::RightEdge);
+    }
+
+    void portraitPanelsClearSideToolbar()
+    {
+        QFETCH(int, dock);
+        QtSessionWindow window;
+        prepare(window, QtSessionShell::defaultWindowedSize({1600, 1000}, {2160, 3840}));
+        window.setToolbarDock(static_cast<Qt::Edge>(dock));
+        window.setPinned(true);
+        auto* root = window.rootObject();
+        QTRY_COMPARE(root->size(), QSizeF(450, 800));
+        auto* toolbar = root->findChild<QQuickItem*>("sessionToolbar");
+        auto* panel = root->findChild<QQuickItem*>("performanceStatistics");
+        auto* popup = root->findChild<QObject*>("videoDetailsPopup");
+        QVERIFY(toolbar && panel && popup);
+        QVERIFY(!window.grabWindow().isNull());
+        const auto rail = toolbar->mapRectToScene(toolbar->boundingRect());
+        QSignalSpy remote(&window, &QtSessionWindow::remoteButton);
+        const auto click = [&](const char* name) {
+            const auto point = controlCenter(window, name);
+            mouse(window, QEvent::MouseButtonPress, point, Qt::LeftButton, Qt::LeftButton);
+            mouse(window, QEvent::MouseButtonRelease, point, Qt::LeftButton);
+        };
+
+        for (const bool expanded : {false, true}) {
+            click("fpsStatisticsButton");
+            QTRY_VERIFY(panel->isVisible());
+            if (expanded) click("expandPerformanceStatistics");
+            QCOMPARE(panel->property("expanded").toBool(), expanded);
+            QVERIFY(!window.grabWindow().isNull());
+            const auto bounds = panel->mapRectToScene(panel->boundingRect());
+            QVERIFY(!rail.intersects(bounds));
+            QVERIFY(root->boundingRect().contains(bounds));
+            click("closePerformanceStatistics");
+            QTRY_VERIFY(!window.statisticsVisible());
+        }
+
+        click("videoDetailsButton");
+        QTRY_VERIFY(popup->property("opened").toBool());
+        const QRectF video(popup->property("x").toReal(), popup->property("y").toReal(),
+                           popup->property("width").toReal(), popup->property("height").toReal());
+        QVERIFY(!rail.intersects(video));
+        QVERIFY(root->boundingRect().contains(video));
+        click("closeVideoDetailsIcon");
+        QTRY_VERIFY(!window.toolbarPopupOpen());
+
+        // A dragged panel floats above the toolbar and can use the full window.
+        click("fpsStatisticsButton");
+        QTRY_VERIFY(panel->isVisible());
+        const auto grip = controlCenter(window, "statisticsDragHandle");
+        const auto end = grip + QPointF(0, 30);
+        mouse(window, QEvent::MouseButtonPress, grip, Qt::LeftButton, Qt::LeftButton);
+        mouse(window, QEvent::MouseMove, end, Qt::NoButton, Qt::LeftButton);
+        mouse(window, QEvent::MouseButtonRelease, end, Qt::LeftButton);
+        QTRY_VERIFY(panel->width() > window.width() - toolbar->width());
+        QVERIFY(remote.isEmpty());
     }
 
     void sideToolbarKeepsSmallLossVisibleAndValuesInBounds_data()
@@ -1981,7 +2104,7 @@ int main(int argc, char** argv)
     // the Material edge padding that squeezed compact toolbar icons.
     qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark");
     qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#eabe91");
+    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#9ad4ff");
     QQuickStyle::setStyle(QStringLiteral("Material"));
     qputenv("QSG_RENDER_LOOP", "basic");
     QtSessionShell::configureWaylandExposure();

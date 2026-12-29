@@ -5,13 +5,15 @@ import SystemProperties 1.0
 
 ColumnLayout {
     id: root
+    PlankTheme { id: style }
     property bool startWindowed: false
     visible: SystemProperties.hasDesktopEnvironment
 
     Label {
         id: label
         text: qsTr("Window Mode")
-        font.bold: true
+        font.pixelSize: 16
+        color: style.detail
     }
     PlankSegmented {
         objectName: "windowModeChoice"

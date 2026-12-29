@@ -11,8 +11,8 @@ Menu {
     padding: 6
 
     background: Rectangle {
-        implicitWidth: 220
-        color: theme.surfaceRaised
+        implicitWidth: 237
+        color: theme.chrome
         radius: theme.radiusMedium
         border.width: 1
         border.color: theme.border

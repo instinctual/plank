@@ -45,16 +45,19 @@ NavigableToolButton {
     PlankTheme { id: theme }
     contentItem: RowLayout {
         spacing: 6
-        Rectangle {
-            implicitWidth: 7; implicitHeight: 7; radius: 3.5
-            color: control.statusColor
+        PlankStatusDot {
+            tone: control.statusColor
+            hollow: control.monitor.state === InternetConnectivity.Checking
         }
         Label {
             objectName: "internetStatusLabel"
             text: control.monitor.statusText
             textFormat: Text.PlainText
-            color: control.statusColor
-            font.pixelSize: 14
+            Layout.minimumWidth: 0
+            Layout.fillWidth: true
+            elide: Text.ElideRight
+            color: theme.detail
+            font.pixelSize: 16
             font.weight: Font.Medium
         }
     }
@@ -67,51 +70,80 @@ NavigableToolButton {
         id: pingDialog
         objectName: "internetSummaryDialog"
         title: qsTr("Internet Connectivity")
+        headingIcon: "qrc:/res/interface/activity.svg"
+        showCloseButton: true
         modal: true
-        dim: false
         focus: true
-        bottomPadding: 4
-        width: Math.max(0, Math.min(600, parent.width - 32))
+        padding: 20
+        topPadding: 16
+        bottomPadding: 8
+        width: Math.max(0, Math.min(537, parent.width - 32))
         verticalMargin: 16
         closePolicy: Popup.CloseOnEscape
+        onClosed: control.forceActiveFocus()
 
-        onClosed: {
-            control.forceActiveFocus()
+        component ResultRow: Rectangle {
+            id: row
+            property var result
+            readonly property bool heading: !result
+            readonly property real rtt: result?.roundTripMs ?? -1
+            required property int index
+            Layout.fillWidth: true
+            implicitHeight: heading ? 37 : 43
+            color: heading ? theme.tableHead : index % 2 ? theme.rowAlt : theme.row
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 14
+                anchors.rightMargin: 14
+                spacing: 10
+                Label {
+                    objectName: row.heading ? "" : "internetSummaryAddress" + row.index
+                    text: row.heading ? qsTr("Address") : row.result.address
+                    textFormat: Text.PlainText
+                    color: row.heading ? theme.detail : theme.textPrimary
+                    font.pixelSize: 16
+                    Layout.fillWidth: true
+                    Layout.minimumWidth: 0
+                    elide: Text.ElideRight
+                }
+                RowLayout {
+                    Layout.preferredWidth: 144
+                    spacing: 8
+                    PlankStatusDot {
+                        visible: !row.heading
+                        tone: row.heading ? theme.soft : control.colorForState(row.result.state)
+                        hollow: row.result?.state === InternetConnectivity.Checking
+                    }
+                    Label {
+                        objectName: row.heading ? "" : "internetSummaryStatus" + row.index
+                        text: row.heading ? qsTr("Status") : row.result.status
+                        textFormat: Text.PlainText
+                        color: row.heading ? theme.detail : theme.textPrimary
+                        font.pixelSize: 16
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                        Layout.minimumWidth: 0
+                    }
+                }
+                Label {
+                    objectName: row.heading ? "" : "internetSummaryRtt" + row.index
+                    text: row.heading ? qsTr("Round-trip time") :
+                          row.rtt < 0 ? "—" : row.rtt < 1 ? qsTr("<1 ms") :
+                          qsTr("%1 ms").arg(Math.round(row.rtt))
+                    textFormat: Text.PlainText
+                    color: row.heading ? theme.detail : theme.textPrimary
+                    font.pixelSize: 16
+                    horizontalAlignment: Text.AlignRight
+                    Layout.preferredWidth: 142
+                    elide: Text.ElideRight
+                }
+            }
         }
 
         contentItem: ColumnLayout {
-            spacing: theme.spaceMedium
-
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: theme.spaceMedium
-                Label {
-                    text: qsTr("Address")
-                    font.weight: Font.DemiBold
-                    color: theme.textPrimary
-                    Layout.fillWidth: true
-                }
-                Label {
-                    text: qsTr("Status")
-                    font.weight: Font.DemiBold
-                    color: theme.textPrimary
-                    Layout.preferredWidth: 140
-                }
-                Label {
-                    text: qsTr("Round-trip time")
-                    font.weight: Font.DemiBold
-                    color: theme.textPrimary
-                    horizontalAlignment: Text.AlignRight
-                    Layout.preferredWidth: 120
-                }
-            }
-
-            Rectangle {
-                Layout.fillWidth: true
-                implicitHeight: 1
-                color: theme.border
-            }
-
+            spacing: 0
+            ResultRow { index: -1 }
             ScrollView {
                 id: resultsScroll
                 Layout.fillWidth: true
@@ -127,67 +159,40 @@ NavigableToolButton {
                     id: resultsColumn
                     width: resultsScroll.availableWidth
                     spacing: 0
-
                     Repeater {
                         model: control.monitor.summaryResults
-                        RowLayout {
+                        ResultRow {
                             required property var modelData
-                            required property int index
                             objectName: "internetSummaryRow" + index
-                            Layout.fillWidth: true
-                            Layout.preferredHeight: 34
-                            spacing: theme.spaceMedium
-                            Label {
-                                objectName: "internetSummaryAddress" + parent.index
-                                text: parent.modelData.address
-                                textFormat: Text.PlainText
-                                color: theme.textPrimary
-                                Layout.fillWidth: true
-                                Layout.minimumWidth: 0
-                                elide: Text.ElideRight
-                            }
-                            Label {
-                                objectName: "internetSummaryStatus" + parent.index
-                                text: parent.modelData.status
-                                textFormat: Text.PlainText
-                                color: control.colorForState(parent.modelData.state)
-                                Layout.preferredWidth: 140
-                            }
-                            Label {
-                                objectName: "internetSummaryRtt" + parent.index
-                                text: parent.modelData.roundTripMs < 0 ? "—" :
-                                      parent.modelData.roundTripMs < 1 ? qsTr("<1 ms") :
-                                      qsTr("%1 ms").arg(Math.round(parent.modelData.roundTripMs))
-                                textFormat: Text.PlainText
-                                color: theme.textPrimary
-                                horizontalAlignment: Text.AlignRight
-                                Layout.preferredWidth: 120
-                            }
+                            result: modelData
                         }
                     }
                 }
             }
-
-            Label {
-                objectName: "internetSummaryError"
-                visible: control.monitor.summaryError.length > 0
-                text: control.monitor.summaryError
-                textFormat: Text.PlainText
-                color: theme.warning
-                wrapMode: Text.Wrap
+            RowLayout {
+                visible: !!control.monitor.summaryError
                 Layout.fillWidth: true
+                Layout.topMargin: 12
+                spacing: 8
+                PlankStatusDot { tone: theme.warning }
+                Label {
+                    objectName: "internetSummaryError"
+                    text: control.monitor.summaryError
+                    textFormat: Text.PlainText
+                    color: theme.detail
+                    font.pixelSize: 16
+                    wrapMode: Text.Wrap
+                    Layout.fillWidth: true
+                }
             }
-
         }
 
-        footer: DialogButtonBox {
-            alignment: Qt.AlignRight
-            topPadding: 0
-            bottomPadding: 0
-            background: Rectangle { color: theme.surfaceRaised }
-            Button {
+        footer: PlankDialogActions {
+            PlankButton {
                 objectName: "internetSummaryClose"
                 text: qsTr("Close")
+                primary: true
+                implicitWidth: Math.max(108, contentItem.implicitWidth + leftPadding + rightPadding)
                 DialogButtonBox.buttonRole: DialogButtonBox.RejectRole
                 onClicked: pingDialog.close()
             }

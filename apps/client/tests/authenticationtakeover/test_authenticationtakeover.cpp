@@ -107,6 +107,9 @@ private slots:
                 Timer { interval: 10; running: true; repeat: true; onTriggered: ticks++ }
                 SessionTakeoverDialog {
                     objectName: "takeover"
+                    workstationName: "Review"
+                    workstationAddress: "review.example.org"
+                    macHost: true
                     onAccepted: choice = 1
                     onRejected: choice = 0
                 }
@@ -123,6 +126,22 @@ private slots:
         QVERIFY(dialog->property("modal").toBool());
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
         QTRY_VERIFY(dialog->property("opened").toBool());
+        auto* platform = dialog->findChild<QQuickItem*>("workstationPlatform");
+        auto* status = dialog->findChild<QQuickItem*>("workstationStatus");
+        QVERIFY(platform && status);
+        QCOMPARE(platform->property("source").toUrl(), QUrl("qrc:/res/interface/apple.svg"));
+        if (componentName == "SessionTakeoverDialog") {
+            QVERIFY(status->isVisible());
+            QCOMPARE(status->property("text").toString(), QStringLiteral("In Session"));
+            QVERIFY(dialog->setProperty("sessionUser", QStringLiteral("example-user")));
+            QCOMPARE(status->property("text").toString(), QStringLiteral("In Session · example-user"));
+            // Command-line sessions do not supply bookmark identity.
+            dialog->setProperty("workstationName", QString());
+            dialog->setProperty("workstationAddress", QString());
+            QTRY_VERIFY(!platform->isVisible() && status->isVisible());
+        } else if (componentName == "HostTrustDialog") {
+            QVERIFY(!status->isVisible());
+        }
         const auto decision = AuthenticationTakeover::create();
         auto waiting = std::async(std::launch::async, [decision] { return decision->wait(5000); });
         const int ticks = root->property("ticks").toInt();
@@ -147,9 +166,11 @@ private slots:
             if (key == Qt::Key_Return || key == Qt::Key_Enter) {
                 QVERIFY(button);
                 QCOMPARE(window->activeFocusItem(), button);
-                if (componentName == "SessionTakeoverDialog") {
+                if (componentName != "MacDisplayWaitDialog") {
                     for (auto *item : buttons)
                         QCOMPARE(item->property("primary").toBool(), item == button);
+                }
+                if (componentName == "SessionTakeoverDialog") {
                     QKeyEvent repeat(QEvent::KeyPress, key, modifiers, QString(), true);
                     QCoreApplication::sendEvent(window, &repeat);
                     QCOMPARE(root->property("choice").toInt(), -1);
@@ -163,6 +184,47 @@ private slots:
         decision->respond(root->property("choice").toInt() == 1);
         QVERIFY(waiting.wait_for(std::chrono::seconds(1)) == std::future_status::ready);
         QCOMPARE(waiting.get(), accepted);
+        QCOMPARE(warnings.count(), 0);
+    }
+
+    void confirmationDefaultsToCancel()
+    {
+        QQmlEngine engine;
+        QSignalSpy warnings(&engine, &QQmlEngine::warnings);
+        QQmlComponent component(&engine);
+        component.setData(R"(
+            import QtQuick
+            import QtQuick.Controls
+            import "qrc:/gui"
+            ApplicationWindow {
+                width: 550; height: 440; visible: true
+                property int choice: -1
+                Item { id: stackView }
+                NavigableMessageDialog {
+                    objectName: "confirm"
+                    title: "Remove bookmark?"
+                    text: "Remove this workstation?"
+                    standardButtons: Dialog.Yes | Dialog.No
+                    acceptButtonText: "Remove"
+                    rejectButtonText: "Cancel"
+                    onAccepted: choice = 1
+                    onRejected: choice = 0
+                }
+            }
+        )", QUrl("qrc:/confirmation-test.qml"));
+        QScopedPointer<QObject> root(component.create());
+        QVERIFY2(root, qPrintable(component.errorString()));
+        auto* window = qobject_cast<QQuickWindow*>(root.data());
+        QVERIFY(window && QTest::qWaitForWindowExposed(window));
+        auto* dialog = root->findChild<QObject*>("confirm");
+        QVERIFY(dialog);
+        QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        auto* focused = window->activeFocusItem();
+        QVERIFY(focused && focused->property("primary").toBool());
+        QCOMPARE(focused->property("text").toString(), QStringLiteral("Cancel"));
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(root->property("choice").toInt(), 0);
         QCOMPARE(warnings.count(), 0);
     }
 
@@ -212,8 +274,22 @@ private slots:
         auto* username = root->property("username").value<QObject*>();
         auto* password = root->property("password").value<QObject*>();
         QVERIFY(dialog && username && password);
+        QVERIFY(dialog->setProperty("workstationName", QStringLiteral("Review")));
+        QVERIFY(dialog->setProperty("workstationAddress", QStringLiteral("review.example.org")));
         QVERIFY(QMetaObject::invokeMethod(dialog, "open"));
         QTRY_VERIFY(username->property("activeFocus").toBool());
+        QVERIFY(username->property("text").toString().isEmpty());
+        auto* status = dialog->findChild<QQuickItem*>("workstationStatus");
+        auto* platform = dialog->findChild<QQuickItem*>("workstationPlatform");
+        QVERIFY(status && platform && status->isVisible());
+        QCOMPARE(platform->property("source").toUrl(), QUrl("qrc:/res/interface/linux.svg"));
+        QCOMPARE(status->property("text").toString(), QStringLiteral("Online"));
+        const auto neutral = status->property("color");
+        QVERIFY(dialog->setProperty("inSession", true));
+        QCOMPARE(status->property("text").toString(), QStringLiteral("In Session"));
+        QVERIFY(dialog->setProperty("publishedSessionUser", QStringLiteral("other-user")));
+        QCOMPARE(status->property("text").toString(), QStringLiteral("In Session · other-user"));
+        QCOMPARE(status->property("color"), neutral);
         QVERIFY(username->property("text").toString().isEmpty());
         auto* actions = dialog->property("footer").value<QQuickItem*>();
         QVERIFY(actions);

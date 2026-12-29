@@ -15,7 +15,8 @@ ToolButton {
     icon.source: iconSource
     icon.width: 21
     icon.height: 21
-    icon.color: theme.textPrimary
+    icon.color: theme.detail
+    font.pixelSize: 16
 
     background: Rectangle {
         implicitWidth: 40
@@ -27,9 +28,7 @@ ToolButton {
         border.color: theme.accent
     }
 
-    // This determines the size of the Material highlight. We increase it
-    // from the default because we use larger than normal icons for TV readability.
-    Layout.preferredHeight: parent.height
+    Layout.preferredHeight: 40
 
     Keys.onReturnPressed: {
         clicked()

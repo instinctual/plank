@@ -29,8 +29,8 @@ Control {
     padding: 0
     background: null
     contentItem: GridLayout {
-        columns: control.formWidth < 470 ? 2 : control.labels.length
-        rowSpacing: 6; columnSpacing: 6
+        columns: control.formWidth < 340 ? 1 : control.formWidth < 645 ? 2 : control.labels.length
+        rowSpacing: 7; columnSpacing: 7
         Repeater {
             model: control.labels.length
             delegate: Item {
@@ -39,7 +39,7 @@ Control {
                 readonly property bool unavailable: index === 1 && control.matchHostUnavailable
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
-                implicitHeight: 57
+                implicitHeight: 64
                 RadioButton {
                     id: choice
                     objectName: "hostLayoutChoice" + tile.index
@@ -51,38 +51,43 @@ Control {
                     Accessible.description: tile.unavailable ? control.unavailableReason : ""
                     onClicked: control.selectLayout(tile.index)
                     indicator: Rectangle {
-                        x: choice.width - width - 10; y: 10
-                        width: 10; height: 10; radius: 5
-                        color: "transparent"; border.color: choice.checked ? theme.accent : theme.border
-                        Rectangle { anchors.centerIn: parent; width: 4; height: 4; radius: 2; color: theme.accent; visible: choice.checked }
+                        x: choice.width - width - 12; y: 11
+                        width: 13; height: 13; radius: 7
+                        color: "transparent"
+                        border.color: choice.checked ? theme.focus : tile.unavailable ? theme.outline : theme.soft
+                        Rectangle { anchors.centerIn: parent; width: 7; height: 7; radius: 4; color: theme.accent; visible: choice.checked }
                     }
                     contentItem: Column {
-                        spacing: 4
+                        spacing: 5
                         Image {
                             source: "qrc:/res/interface/" + (tile.unavailable ? "monitor-off" :
                                 tile.index === 3 ? "columns-2" : tile.index === 0 ? "laptop" : "monitor") + ".svg"
-                            width: 15; height: 15
+                            width: 20; height: 20
+                            sourceSize: Qt.size(40, 40)
                         }
                         Text {
                             id: label
                             width: parent.width; text: tile.index === 3 ? qsTr("Two virtual displays") : choice.text
-                            font.pixelSize: 12; color: tile.unavailable ? theme.textDisabled : theme.textPrimary
+                            font.pixelSize: 15; color: tile.unavailable ? theme.textDisabled : theme.textPrimary
+                            fontSizeMode: Text.HorizontalFit
+                            minimumPixelSize: 13
                             elide: Text.ElideRight
                         }
                     }
-                    padding: 9
+                    padding: 10
+                    topPadding: 9
                     background: Rectangle {
-                        radius: theme.radiusMedium
-                        color: tile.unavailable ? theme.chrome : choice.checked ? theme.accentSoft :
-                               choice.hovered ? theme.surfaceHover : theme.field
-                        border.color: choice.checked || choice.visualFocus ? theme.accent :
-                                      tile.unavailable ? theme.borderSubtle : theme.border
+                        radius: theme.radiusSmall
+                        color: tile.unavailable ? theme.row : choice.checked ? theme.selected :
+                               choice.hovered ? theme.surfaceHover : theme.inset
+                        border.width: choice.visualFocus ? 2 : 1
+                        border.color: choice.visualFocus ? theme.accent : choice.checked ? theme.focus : theme.outline
                     }
                 }
                 // Keep the explanation hoverable when the radio button is disabled.
                 HoverHandler { id: hover }
                 ToolTip.text: tile.unavailable ? control.unavailableReason : choice.text
-                ToolTip.visible: hover.hovered && (tile.unavailable || label.truncated)
+                ToolTip.visible: (hover.hovered || choice.visualFocus) && (tile.unavailable || label.truncated)
             }
         }
     }

@@ -11,8 +11,8 @@ Rectangle {
     signal moveRequested(real left, real top)
     PlankTheme { id: theme }
     property bool expanded: false
-    readonly property int inset: 12
-    readonly property int headingGap: 8
+    readonly property int inset: 16
+    readonly property int headingGap: 9
     function metric(key, precision, unit) {
         const value = snapshot[key]
         return value === undefined || !Number.isFinite(value) || value < 0 ? "—" : Number(value).toFixed(precision) + (unit ? " " + unit : "")
@@ -36,22 +36,28 @@ Rectangle {
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
             horizontalAlignment: cell.rightAligned ? Text.AlignRight : Text.AlignLeft
-            font.pixelSize: cell.rightAligned ? 12 : 14
+            font.pixelSize: cell.rightAligned ? 14 : 16
             font.weight: cell.rightAligned ? Font.Normal : Font.DemiBold
             font.features: ({ "tnum": 1 })
             color: theme.textPrimary
         }
     }
-    implicitWidth: expanded ? 448 : 384
-    implicitHeight: 2 * inset + heading.implicitHeight + headingGap + body.implicitHeight
-    color: theme.surface
-    border.color: theme.border
-    radius: 8
+    implicitWidth: expanded ? 448 : 435
+    implicitHeight: heading.implicitHeight + 2 * headingGap + inset + body.implicitHeight
+    color: theme.canvas
+    border.color: theme.outline
+    radius: theme.radiusMedium
     clip: true
+    Rectangle {
+        x: 1; y: 1; width: parent.width - 2
+        height: heading.height + 2 * panel.headingGap - 1
+        color: theme.chrome; radius: panel.radius
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: theme.outline }
+    }
     RowLayout {
         id: heading
         anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
-        anchors.margins: panel.inset
+        anchors.leftMargin: panel.inset; anchors.rightMargin: 10; anchors.topMargin: panel.headingGap
         spacing: 8
         Item {
             Layout.fillWidth: true
@@ -59,9 +65,9 @@ Rectangle {
             RowLayout {
                 id: title
                 anchors.fill: parent; spacing: 8
-                Image { source: "icons/activity.svg"; Layout.preferredWidth: 17; Layout.preferredHeight: 17 }
+                Image { source: "icons/activity.svg"; sourceSize: Qt.size(44, 44); Layout.preferredWidth: 22; Layout.preferredHeight: 22 }
                 Label {
-                    text: qsTr("Performance statistics"); font.pixelSize: 15; font.weight: Font.DemiBold
+                    text: qsTr("Performance statistics"); font.pixelSize: 18; font.weight: Font.DemiBold
                     color: theme.textPrimary; Layout.fillWidth: true; elide: Text.ElideRight
                 }
             }
@@ -81,9 +87,15 @@ Rectangle {
             }
         }
         ToolButton {
+            id: closeButton
             objectName: "closePerformanceStatistics"
-            implicitWidth: 27; implicitHeight: 26; focusPolicy: Qt.NoFocus
-            icon.source: "icons/close.svg"; icon.width: 15; icon.height: 15; icon.color: theme.textSecondary
+            implicitWidth: 28; implicitHeight: 28; focusPolicy: Qt.NoFocus
+            padding: 4
+            icon.source: "icons/close.svg"; icon.width: 20; icon.height: 20; icon.color: theme.detail
+            background: Rectangle {
+                radius: theme.radiusSmall
+                color: closeButton.down ? theme.surfacePressed : closeButton.hovered ? theme.surfaceHover : "transparent"
+            }
             Accessible.name: qsTr("Hide performance statistics")
             onClicked: panel.dismiss()
         }
@@ -110,8 +122,10 @@ Rectangle {
                 required property var values
                 Layout.fillWidth: true
                 spacing: 3
-                Rectangle { Layout.fillWidth: true; height: 1; color: theme.borderSubtle }
-                Label { text: headingText; Layout.topMargin: 4; font.pixelSize: 12; font.weight: Font.DemiBold; color: theme.textSecondary }
+                Label {
+                    text: group.headingText; Layout.topMargin: 6; Layout.fillWidth: true; wrapMode: Text.Wrap
+                    font.pixelSize: 15; font.weight: Font.DemiBold; color: theme.accent
+                }
                 Row {
                     Layout.fillWidth: true
                     Repeater {
@@ -121,11 +135,12 @@ Rectangle {
                             required property int index
                             width: group.width / Math.max(1, group.labels.length)
                             spacing: 1
-                            Label { width: parent.width; wrapMode: Text.Wrap; text: modelData; font.pixelSize: 11; color: theme.textSecondary }
+                            Label { width: parent.width; wrapMode: Text.Wrap; text: modelData; font.pixelSize: 13; color: theme.detail }
                             ValueCell { width: parent.width; value: group.values[index] }
                         }
                     }
                 }
+                Rectangle { Layout.fillWidth: true; Layout.topMargin: 4; height: 1; color: theme.hairline }
             }
             MetricGroup {
                 headingText: qsTr("Transport")
@@ -147,17 +162,11 @@ Rectangle {
                 labels: [qsTr("Decode"), qsTr("Queue"), qsTr("Render incl. V-sync")]
                 values: [panel.metric("decodeMs", 2, "ms"), panel.metric("queueMs", 2, "ms"), panel.metric("renderMs", 2, "ms")]
             }
-            Button {
-                objectName: "expandPerformanceStatistics"
-                text: panel.expanded ? qsTr("Fewer statistics") : qsTr("More statistics")
-                flat: true; focusPolicy: Qt.NoFocus
-                onClicked: panel.expanded = !panel.expanded
-            }
             ColumnLayout {
                 objectName: "statisticsDetails"
                 visible: panel.expanded
                 Layout.fillWidth: true
-                spacing: 4
+                spacing: 7
                 component DetailRow: RowLayout {
                     id: detail
                     required property string label
@@ -166,8 +175,8 @@ Rectangle {
                     Layout.fillWidth: true
                     spacing: 10
                     Label {
-                        Layout.preferredWidth: Math.min(178, body.width * 0.45); Layout.minimumWidth: 0
-                        text: detail.label; wrapMode: Text.Wrap; color: theme.textSecondary; font.pixelSize: 12
+                        Layout.preferredWidth: body.width * 0.6; Layout.minimumWidth: 0
+                        text: detail.label; wrapMode: Text.Wrap; color: theme.soft; font.pixelSize: 14
                     }
                     ValueCell {
                         Layout.fillWidth: true; Layout.minimumWidth: 0; Layout.preferredWidth: 0
@@ -191,6 +200,26 @@ Rectangle {
                     label: qsTr("Render / overflow drops")
                     value: panel.expanded ? panel.metric("renderDrops", 0, "") + " / " + panel.metric("overflowDrops", 0, "") : ""
                 }
+            }
+            Button {
+                id: expandButton
+                objectName: "expandPerformanceStatistics"
+                text: panel.expanded ? qsTr("Fewer statistics") : qsTr("More statistics")
+                flat: true; focusPolicy: Qt.NoFocus
+                padding: 4; leftPadding: 0
+                contentItem: Row {
+                    spacing: 5
+                    Text { text: expandButton.text; color: theme.accent; font.pixelSize: 16 }
+                    Image {
+                        source: "icons/display-menu.svg"; width: 17; height: 17
+                        anchors.verticalCenter: parent.verticalCenter; rotation: panel.expanded ? 180 : 0
+                    }
+                }
+                background: Rectangle {
+                    radius: theme.radiusSmall
+                    color: expandButton.down ? theme.surfacePressed : expandButton.hovered ? theme.surfaceHover : "transparent"
+                }
+                onClicked: panel.expanded = !panel.expanded
             }
         }
     }

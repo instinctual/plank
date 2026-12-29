@@ -981,16 +981,13 @@ if rg -n '— x264|PLANK_PROFILE_H264_.*BIT_' "$source_dir/app/gui/PlankEncoding
   echo "retired software encoders must not be offered in bookmarks" >&2
   exit 1
 fi
-for bookmark_layout_token in \
-  'id: unreachableActionComboBox' \
-  'width: parent.width'; do
-  rg -Fq "$bookmark_layout_token" \
-    "$source_dir/app/gui/main.qml" "$source_dir/app/gui/PcView.qml" \
-    "$source_dir/app/gui/SettingsView.qml" || {
-    echo "PLANK bookmark/settings layout invariant is missing: ${bookmark_layout_token}" >&2
-    exit 1
-  }
-done
+# The recovery selector must span the complete settings grid. Check the
+# actual control instead of accepting an unrelated parent-width binding.
+rg -Uq 'id: unreachableActionComboBox\s+Layout\.columnSpan: 2\s+Layout\.fillWidth: true' \
+  "$source_dir/app/gui/SettingsView.qml" || {
+  echo "PLANK recovery action must fill the settings grid" >&2
+  exit 1
+}
 for audio_settings_token in \
   'Mute audio stream when the client is not the active window' \
   'Mutes streamed audio when you Alt+Tab out of the stream or click on a different window.'; do
@@ -1221,7 +1218,7 @@ if rg -Fq 'text: qsTr("Display…")' "$source_dir/app/gui/PcView.qml"; then
   echo "standalone workstation display menu must remain inside bookmark editing" >&2
   exit 1
 fi
-rg -U -q 'id: addPcDialog(.|\n)*width: Math\.min\(720, parent\.width - 32\)(.|\n)*dim: false' \
+rg -U -q 'id: addPcDialog(.|\n)*width: Math\.min\(744, parent\.width - 32\)(.|\n)*dim: false' \
   "$source_dir/app/gui/main.qml" || {
   echo "connection dialog must remain wide without dimming the launcher" >&2
   exit 1
@@ -1455,7 +1452,10 @@ if rg -q 'relay_wake_(enabled|port)' "$client_policy"; then
   echo "public administrator policy must not advertise optional wake settings" >&2
   exit 1
 fi
-rg -Fq 'computerModel.relayWakeEnabled && !model.statusUnknown && !model.online' "$source_dir/app/gui/PcView.qml"
+rg -Fq 'wakeEnabled: pcGrid.computerModel.relayWakeEnabled' "$source_dir/app/gui/PcView.qml"
+rg -Fq 'canWake: wakeEnabled && !workstation.statusUnknown && !workstation.online' "$source_dir/app/gui/PlankBookmarkRow.qml"
+rg -Fq 'visible: entry.canWake' "$source_dir/app/gui/PlankBookmarkRow.qml"
+rg -Fq 'visible: pcEntry.canWake' "$source_dir/app/gui/PcView.qml"
 rg -Fq 'if (!relayWakeEnabled())' "$source_dir/app/gui/computermodel.cpp"
 rg -Fq 'network/relay_wake_enabled' "$source_dir/app/settings/plankclientpolicy.cpp"
 for required_port_token in \

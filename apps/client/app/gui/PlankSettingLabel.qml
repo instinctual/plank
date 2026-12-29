@@ -1,16 +1,27 @@
-import QtQuick 2.9
-import QtQuick.Controls 2.2
-import QtQuick.Layouts 1.2
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
 
 Label {
-    PlankTheme {
-        id: theme
-    }
+    id: label
+    PlankTheme { id: theme }
 
-    Layout.preferredWidth: Math.min(290, parent.width * 0.46)
+    Layout.fillWidth: true
+    Layout.fillHeight: true
+    Layout.preferredWidth: 1
     Layout.minimumWidth: 0
-    Layout.alignment: Qt.AlignVCenter
+    Layout.minimumHeight: 61
+    topPadding: 9
+    bottomPadding: 9
+    verticalAlignment: Text.AlignVCenter
     color: theme.textPrimary
-    font.pixelSize: 14
+    font.pixelSize: 17
     wrapMode: Text.Wrap
+    Rectangle {
+        anchors.bottom: parent.bottom
+        x: -label.x
+        width: label.parent.width
+        height: 1
+        color: theme.hairline
+    }
 }
