@@ -34,6 +34,40 @@ The shared version also applies to future Host, native Apple and relay
 builds. The desktop interface work does not change their behavior. Keep
 the [existing external revisions](#shared-build-catalog) for this work.
 
+### Desktop candidate checks, December 28
+
+Both Clients were built locally from `8506391946a7387a721b8e8766b3573345c76426`
+on `desktop-ins-ui` using Qt 6.10.2. The 12 recursive dependencies match
+the [shared catalog](#shared-build-catalog). Both entries and
+`SHA256SUMS` were checked under `artifacts/packages/candidates/1.9.0-desktop-ins-ui/`.
+
+| File | Seconds | Bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| `linux/plank-client_1.9.0-desktop-ins-ui_amd64.deb` | 742 | 14,432,716 | `f241076d5066a11cb54d8c0f21bebebeefc6829cbfd66708f7989657dd532edc` |
+| `macos/plank-client_1.9.0-desktop-ins-ui_arm64.pkg` | 410 | 71,179,356 | `cbce99518ef173b3d8a7e03407aa1ccbee64fc0753f7a79ebb109a3b78700ab2` |
+
+The full Ubuntu 26.04 run reused the verified FFmpeg, Rust and Cargo
+inputs. Compiler cache totals were 404 hits, 34 misses and zero errors.
+Ubuntu passed the launcher, bookmark editor, PipeWire, Wacom, sanitizer,
+package upgrade, Wayland, scaling, dual-display and synthetic 10-bit
+checks. The signed arm64 Client passed
+the Mac session, fullscreen, Metal and permission fixtures on Xcode 27.3
+with SDK 27.3. Developer ID, notarization, stapling, Gatekeeper and the
+26.7 minimum were verified. Local checks passed 264 CI, 19 package
+collection and 21 privacy tests, plus repository layout and documentation.
+The Mac session tests now run with the production Material style. The
+separate native installer permission fixture also passed.
+
+Use only the 1.9.0 pair for this review. The earlier 1.8.7 Mac installer
+was superseded. In the earlier Ubuntu run a 4,096-frame PipeWire test
+stalled in the third instrumented cycle. No audio code or threshold was
+changed. Both 1.9.0 test variants passed at 1,024 and 4,096 frames.
+
+Installed acceptance remains open for Ubuntu, macOS 26.7 and macOS 27.
+Exercise live sign-in, cancel and confirm takeover, wake policy, side
+toolbar and session recovery alongside the usual audio, video and input
+checks. These are uninstalled desktop Client candidates.
+
 ## 1.8.6 on-demand builds
 
 Use `python3 scripts/build/local-checks.py plan` to preview affected jobs,
@@ -253,12 +287,13 @@ No hardware or installed-session acceptance is implied.
 
 ## Build status and next work
 
-See the [1.8.6 development checks](#186-on-demand-builds) for the latest local results.
+See the [1.9.0 desktop candidates](#190-desktop-client-interface) and the
+[1.8.6 build system checks](#186-on-demand-builds) for local results.
 
 | Channel | Last verified state |
 | --- | --- |
-| Linux desktop | [1.8.5](#current-desktop-packages) · Rocky RPM and Ubuntu DEB verified, hardware checks pending |
-| Mac desktop | [1.8.5](#current-desktop-packages) · both PKGs signed, notarized, stapled and verified, installed tests pending |
+| Linux desktop | [1.9.0 Client candidate](#desktop-candidate-checks-december-28) · [1.8.5 Host](#current-desktop-packages), installed tests pending |
+| Mac desktop | [1.9.0 Client candidate](#desktop-candidate-checks-december-28) · [1.8.5 Host](#current-desktop-packages), signed and notarized, installed tests pending |
 | Published release | [1.8.5](https://github.com/instinctual/plank/releases/tag/v1.8.5) · [six installers and three records verified](#current-desktop-packages) |
 | Desktop checks | [Ubuntu playback on 1.8.2](#182-performance-statistics) · 1.8.5 playback pending |
 | Native Apple | [1.8.5 archives](#current-desktop-packages) · Vision and pilots 148.1, Setup 103.1, no TestFlight upload |
