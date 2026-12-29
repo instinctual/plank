@@ -184,17 +184,25 @@ echo fixture > "$PLANK_UI_REPORT/$file"
                     (source / 'app/cli/start.cpp').write_text(token + '\n')
                     self.assertEqual(check().returncode, 1)
 
-    def test_probe_uses_production_style(self):
-        # This policy job has no submodules. The Client's runtime tests assert
-        # their Material style separately after product bootstrap.
-        source = (ROOT / 'probes/qt-session/main.cpp').read_text()
+    def test_session_fixtures_use_production_style(self):
+        style = (ROOT / 'apps/client/app/gui/plankquickstyle.h').read_text()
         for required in ('QQuickStyle::setStyle(QStringLiteral("Material"))',
                          '"QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark"',
                          '"QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense"',
                          '"QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#9ad4ff"'):
-            self.assertIn(required, source)
-        self.assertLess(source.index('QQuickStyle::setStyle'),
-                        source.index('QGuiApplication app('))
+            self.assertIn(required, style)
+        # Each session test must initialize the shared style before Qt can
+        # choose native controls that do not support our custom indicators.
+        for path in ('probes/qt-session/main.cpp',
+                     'apps/client/tests/qtsession/test_qtsession.cpp',
+                     'apps/client/tests/macqtsession/test_macqtsession.cpp',
+                     'apps/client/tests/macqtwindow/test_macqtwindow.mm'):
+            with self.subTest(path=path):
+                source = (ROOT / path).read_text()
+                self.assertLess(source.index('applyPlankQuickStyle();'),
+                                source.index('QGuiApplication app('))
+        app = (ROOT / 'apps/client/app/main.cpp').read_text()
+        self.assertLess(app.index('applyPlankQuickStyle();'), app.index('QQmlApplicationEngine engine;'))
 
     def test_wacom_suspend_gate_keeps_non_destructive_recovery(self):
         script = (ROOT / 'scripts/build/build-client-package-binaries.sh').read_text()

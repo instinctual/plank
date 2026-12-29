@@ -17,7 +17,9 @@ class ClientPermissions(unittest.TestCase):
         self.assertIn("MacPermissionsPane", setup)
         self.assertNotIn("Material", setup)
         self.assertIn('QQuickStyle::setStyle("macOS")', main)
-        self.assertIn('QQuickStyle::setStyle("Material")', main)
+        self.assertIn('applyPlankQuickStyle();', main)
+        self.assertIn('QQuickStyle::setStyle(QStringLiteral("Material"))',
+                      (CLIENT / "gui/plankquickstyle.h").read_text())
         for forbidden in ("import ComputerManager", "PcView.qml", "CliStartStreamSegue", "startPolling("):
             self.assertNotIn(forbidden, setup)
         parser = (CLIENT / "cli/commandlineparser.cpp").read_text()

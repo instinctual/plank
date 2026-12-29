@@ -160,6 +160,7 @@ HEADERS += \
     streaming/audio/renderers/renderer.h \
     gui/computermodel.h \
     gui/launcherscreen.h \
+    gui/plankquickstyle.h \
     streaming/video/decoder.h \
     streaming/video/decoderpolicy.h \
     streaming/bandwidth.h \

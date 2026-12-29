@@ -1,8 +1,10 @@
 #include "sessionwindow.h"
+#include "../../app/gui/plankquickstyle.h"
 #include "metalsessionshell.h"
 #include "remotekeymap.h"
 #include "sessionshortcut.h"
 #include <QDir>
+#include <QGuiApplication>
 #include <QQuickRenderControl>
 #include <QQuickRenderTarget>
 #include <QTabletEvent>
@@ -259,5 +261,12 @@ private slots:
     }
 };
 
-QTEST_MAIN(MacQtSessionTest)
+int main(int argc, char** argv)
+{
+    applyPlankQuickStyle();
+    QGuiApplication app(argc, argv);
+    MacQtSessionTest test;
+    return QTest::qExec(&test, argc, argv);
+}
+
 #include "test_macqtsession.moc"

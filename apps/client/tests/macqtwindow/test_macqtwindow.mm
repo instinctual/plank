@@ -1,6 +1,7 @@
-// Runs only on a disposable hosted builder. No network, audio, input injection
+// Runs on a dedicated or hosted Apple builder. No network, audio, input injection
 // or permission requests. Exercises the actual Cocoa window/render worker.
 #include "metalsessionshell.h"
+#include "../../app/gui/plankquickstyle.h"
 #include "metalvideonode.h"
 #include "plankpresentation.h"
 #import <AppKit/AppKit.h>
@@ -216,6 +217,7 @@ private slots:
 int main(int argc,char** argv)
 {
     QQuickWindow::setGraphicsApi(QSGRendererInterface::Metal);
+    applyPlankQuickStyle();
     QGuiApplication app(argc,argv);
     app.setQuitOnLastWindowClosed(false);
     MacQtWindowTest test;

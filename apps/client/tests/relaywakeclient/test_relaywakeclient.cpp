@@ -3,7 +3,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QQuickStyle>
+#include "../../app/gui/plankquickstyle.h"
 #include <QQuickWindow>
 #include <QSignalSpy>
 #include <QTcpServer>
@@ -74,7 +74,7 @@ void TestRelayWakeClient::relayErrorIsReported()
 
 void TestRelayWakeClient::wakeNotice()
 {
-    QQuickStyle::setStyle("Material");
+    applyPlankQuickStyle();
     QQmlEngine engine;
     QSignalSpy warnings(&engine, &QQmlEngine::warnings);
     QQmlComponent component(&engine);

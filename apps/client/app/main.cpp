@@ -26,6 +26,7 @@
 #include <QPointer>
 #include <QTimer>
 #include "clientidentity.h"
+#include "gui/plankquickstyle.h"
 #include "backend/internetconnectivity.h"
 
 #ifdef Q_OS_UNIX
@@ -643,7 +644,7 @@ int main(int argc, char *argv[])
     else
 #endif
     {
-        QQuickStyle::setStyle("Material");
+        applyPlankQuickStyle();
         const int fontId = QFontDatabase::addApplicationFont(QStringLiteral(":/res/interface/Inter.ttf"));
         const auto families = QFontDatabase::applicationFontFamilies(fontId);
         if (!families.isEmpty()) {
@@ -651,20 +652,6 @@ int main(int argc, char *argv[])
             font.setFamily(families.front());
             app.setFont(font);
         }
-    }
-
-    // Our icons are styled for a dark theme, so we do not allow the user to override this
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark");
-
-    // These are defaults that we allow the user to override
-    if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_ACCENT")) {
-        qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#9ad4ff");
-    }
-    if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_VARIANT")) {
-        qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
-    }
-    if (!qEnvironmentVariableIsSet("QT_QUICK_CONTROLS_MATERIAL_PRIMARY")) {
-        qputenv("QT_QUICK_CONTROLS_MATERIAL_PRIMARY", "#2b2f34");
     }
 
     QQmlApplicationEngine engine;

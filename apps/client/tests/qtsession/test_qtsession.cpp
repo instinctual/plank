@@ -7,7 +7,7 @@
 #include <QtTest>
 #include <QGuiApplication>
 #include <QQuickItem>
-#include <QQuickStyle>
+#include "../../app/gui/plankquickstyle.h"
 #include <QScreen>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -2102,10 +2102,7 @@ int main(int argc, char** argv)
     const auto fontconfigCleanup = qScopeGuard([] { FcFini(); });
     // Match the production launcher. Default-style-only qualification missed
     // the Material edge padding that squeezed compact toolbar icons.
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark");
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#9ad4ff");
-    QQuickStyle::setStyle(QStringLiteral("Material"));
+    applyPlankQuickStyle();
     qputenv("QSG_RENDER_LOOP", "basic");
     QtSessionShell::configureWaylandExposure();
     QGuiApplication app(argc, argv);

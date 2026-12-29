@@ -4,7 +4,7 @@
 #include <QQmlEngine>
 #include <QQmlProperty>
 #include <QQuickItem>
-#include <QQuickStyle>
+#include "../../app/gui/plankquickstyle.h"
 #include <QQuickWindow>
 
 class ChangelogTest : public QObject
@@ -13,7 +13,7 @@ class ChangelogTest : public QObject
 private slots:
     void initTestCase()
     {
-        QQuickStyle::setStyle(QStringLiteral("Material"));
+        applyPlankQuickStyle();
     }
 
     void bundledNotesAndInteraction()

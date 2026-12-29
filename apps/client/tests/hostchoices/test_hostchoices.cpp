@@ -2,7 +2,7 @@
 #include <QQmlEngine>
 #include <QQmlComponent>
 #include <QGuiApplication>
-#include <QQuickStyle>
+#include "../../app/gui/plankquickstyle.h"
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QQmlProperty>
@@ -50,7 +50,7 @@ class HostChoicesTest : public QObject {
     Q_OBJECT
 private slots:
     void initTestCase() {
-        QQuickStyle::setStyle(QStringLiteral("Material"));
+        applyPlankQuickStyle();
         qmlRegisterUncreatableType<FakePreferences>("StreamingPreferences", 1, 0, "StreamingPreferences", "enums only");
     }
 

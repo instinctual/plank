@@ -3,7 +3,7 @@
 #include <QScreen>
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <QQuickStyle>
+#include "../../app/gui/plankquickstyle.h"
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <fontconfig/fontconfig.h>
@@ -197,9 +197,7 @@ private slots:
 int main(int argc, char** argv)
 {
     const auto cleanup = qScopeGuard([] { FcFini(); });
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark");
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
-    QQuickStyle::setStyle(QStringLiteral("Material"));
+    applyPlankQuickStyle();
     QGuiApplication app(argc, argv);
     QtSystemPropertiesTest test;
     return QTest::qExec(&test, argc, argv);

@@ -6,7 +6,7 @@
 
 #include <QCommandLineParser>
 #include <QGuiApplication>
-#include <QQuickStyle>
+#include "../../apps/client/app/gui/plankquickstyle.h"
 #include <QScreen>
 #include <QScopeGuard>
 #include <QShortcut>
@@ -21,10 +21,7 @@ int main(int argc, char** argv)
     // including early probe exits, without suppressing sanitizer leak checks.
     const auto fontconfigCleanup = qScopeGuard([] { FcFini(); });
     // Use the same style as the real Client, including its geometry defaults.
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_THEME", "Dark");
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_VARIANT", "Dense");
-    qputenv("QT_QUICK_CONTROLS_MATERIAL_ACCENT", "#9ad4ff");
-    QQuickStyle::setStyle(QStringLiteral("Material"));
+    applyPlankQuickStyle();
     qputenv("QSG_RENDER_LOOP", "basic"); // match the actual Client
     QtSessionShell::configureWaylandExposure();
     QGuiApplication app(argc, argv);

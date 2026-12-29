@@ -4,7 +4,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QQuickStyle>
+#include "../../app/gui/plankquickstyle.h"
 #include <QQuickWindow>
 #include <QFile>
 #include <future>
@@ -16,7 +16,7 @@ private slots:
     void initTestCase()
     {
         // Match main.cpp; the product never uses native macOS controls.
-        QQuickStyle::setStyle("Material");
+        applyPlankQuickStyle();
     }
 
     void strictConflict()

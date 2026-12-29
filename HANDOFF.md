@@ -1,7 +1,7 @@
 # PLANK handoff
 
 **[PLANK 1.8.5](https://github.com/instinctual/plank/releases/tag/v1.8.5)**
-is the latest published release. The [shared development version](packaging/VERSION) is **1.8.6**.
+is the latest published release. The [shared development version](packaging/VERSION) is **1.9.0**.
 All six installers use the same tagged source. See the
 [release checks and download hashes](#current-desktop-packages) and the
 [remaining hardware tests](#hardware-checks-still-open). The Rocky RPM
@@ -14,6 +14,25 @@ source, PRs and downloads. Review outside contributions before deciding
 whether to request a [manual hosted check](docs/development/build/github-builds.md).
 Keep outside code away from the internal builders. No push, PR, timer or
 scheduled workflow starts a build or dependency scan.
+
+## 1.9.0 desktop Client interface
+
+The Ubuntu and macOS desktop Clients share the INS UI Workspace palette,
+controls and workstation dialogs in Qt Quick. The application and the
+session fixtures select the same Material style. Mac installer permissions
+keep their native controls. The QML and SVG resources ship in the Client.
+There is no external theme checkout, service or new build dependency.
+See [Using the desktop Client](docs/user/client-interface.md).
+
+The launcher uses existing Host capabilities and the saved capture source
+to choose Apple or Linux artwork. Wake PC remains administrator-controlled
+and limited to saved offline workstations. Take Over stays selected on a
+session conflict. Cancel starts selected for a new Host identity, removal
+and quit. Keep the CLI takeover state without a bookmark header.
+
+The shared version also applies to future Host, native Apple and relay
+builds. The desktop interface work does not change their behavior. Keep
+the [existing external revisions](#shared-build-catalog) for this work.
 
 ## 1.8.6 on-demand builds
 
@@ -1088,7 +1107,7 @@ match the downloaded artifacts. The [1.7.5 catalog](https://github.com/instinctu
 contains the prior checksums and build references.
 
 <details>
-<summary>External Git revisions for 1.7.14 through 1.8.6, including nested dependencies</summary>
+<summary>External Git revisions for 1.7.14 through 1.9.0, including nested dependencies</summary>
 
 ```text
 546895a93a29062bb178367b46c7afb72da9881e  apps/host/linux/third-party/Simple-Web-Server

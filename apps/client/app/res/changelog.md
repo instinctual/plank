@@ -1,4 +1,4 @@
-## 1.8.7 — Desktop Client interface
+## 1.9.0 — Desktop Client interface
 
 ### Client
 

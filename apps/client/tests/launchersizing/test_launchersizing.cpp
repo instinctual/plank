@@ -1,7 +1,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QQuickStyle>
+#include "../../app/gui/plankquickstyle.h"
 #include <QQuickWindow>
 #include <QtTest>
 #include "../../app/gui/launcherscreen.h"
@@ -12,7 +12,7 @@ class LauncherSizingTest : public QObject
 private slots:
     void initTestCase()
     {
-        QQuickStyle::setStyle("Material");
+        applyPlankQuickStyle();
         qmlRegisterType<LauncherScreen>("LauncherScreen", 1, 0, "LauncherScreen");
     }
 

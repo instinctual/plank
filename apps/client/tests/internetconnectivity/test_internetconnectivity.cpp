@@ -9,7 +9,7 @@
 #include <QQmlContext>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QQuickStyle>
+#include "../../app/gui/plankquickstyle.h"
 #include <QQuickWindow>
 #include <QTemporaryDir>
 
@@ -682,7 +682,7 @@ int main(int argc, char** argv)
         return app.exec();
     }
     QGuiApplication app(argc, argv);
-    QQuickStyle::setStyle("Material");
+    applyPlankQuickStyle();
     ConnectivityTest test;
     return QTest::qExec(&test, argc, argv);
 }
