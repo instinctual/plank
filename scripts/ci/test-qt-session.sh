@@ -39,11 +39,13 @@ source scripts/test/parallel-tests.sh
 } > "$reports/source.txt"
 # The package builder runs the ordinary Wacom fixture, including on standalone
 # builds. Exercise the separately instrumented worker here.
-PLANK_WACOM_SANITIZERS=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
-    UBSAN_OPTIONS=halt_on_error=1 \
-    bash scripts/test/test-linux-wacom.sh "$PLANK_SOURCE_ROOT/apps/client" \
-    "$PLANK_WORK_ROOT/wacom-tests-asan" 2>&1 | tee "$reports/wacom-asan.log"
-python3 tests/packaging/test-client-qt-package.py 2>&1 | tee "$reports/package-upgrade.log"
+input_and_upgrade_checks() {
+    PLANK_WACOM_SANITIZERS=1 ASAN_OPTIONS=detect_leaks=1:halt_on_error=1 \
+        UBSAN_OPTIONS=halt_on_error=1 \
+        bash scripts/test/test-linux-wacom.sh "$PLANK_SOURCE_ROOT/apps/client" \
+        "$PLANK_WORK_ROOT/wacom-tests-asan" 2>&1 | tee "$reports/wacom-asan.log"
+    python3 tests/packaging/test-client-qt-package.py 2>&1 | tee "$reports/package-upgrade.log"
+}
 extended_session_checks() {
     mkdir -p "$reports/offscreen"
     PLANK_QT_UI_REPORT_DIR="$reports/offscreen" \
@@ -73,18 +75,21 @@ extended_session_checks() {
         bash scripts/test/run-qt-session-tests.sh 2>&1 | tee "$reports/sanitizers.log"
     plank_qt_phase_complete 'Instrumented components'
 }
-if [[ $quick == 0 ]]; then
-    extended_session_checks
-else
-    plank_qt_phase_complete 'Wacom sanitizers and package upgrade'
-fi
-# Build the ordinary Ubuntu Client once, with all product preflight checks.
-# macOS retains its existing frontend and is compiled in its own hosted job.
 export CARGO_HOME="$PLANK_CARGO_ROOT" RUSTUP_HOME="$PLANK_RUSTUP_ROOT"
 export PATH="$CARGO_HOME/bin:$PATH" CARGO_NET_OFFLINE=true
-bash scripts/build/build-client-package-binaries.sh "$PLANK_SOURCE_ROOT/apps/client" \
-    "$PLANK_CLIENT_FFMPEG_WORK" "$PLANK_WORK_ROOT/client-build" \
-    2>&1 | tee "$reports/client-build.log"
+build_application() {
+    bash scripts/build/build-client-package-binaries.sh "$PLANK_SOURCE_ROOT/apps/client" \
+        "$PLANK_CLIENT_FFMPEG_WORK" "$PLANK_WORK_ROOT/client-build" \
+        2>&1 | tee "$reports/client-build.log"
+}
+if [[ $quick == 1 ]]; then
+    # Independent fixture roots. Wait for both before collecting an installer.
+    plank_parallel_tests "$reports/quick-jobs" input_and_upgrade_checks build_application
+else
+    input_and_upgrade_checks
+    extended_session_checks
+    build_application
+fi
 cp "$PLANK_WORK_ROOT/client-build/tests/wacom.log" "$reports/"
 (
     cd "$PLANK_WORK_ROOT/client-build"
@@ -174,8 +179,8 @@ wayland_launcher() {
 if [[ $quick == 1 ]]; then
     # Test the real launcher on both backends. The extended component,
     # scaling and sanitizer suites run in normal candidates and verification.
-    plank_launcher_layout headless
-    wayland_launcher
+    quick_layout() { plank_launcher_layout headless; }
+    plank_parallel_tests "$reports/launcher-jobs" quick_layout wayland_launcher
     echo 'quick_client_checks=pass extended_session_checks=deferred' | tee -a "$GITHUB_STEP_SUMMARY"
 else
     plank_parallel_tests "$reports/launcher-jobs" offscreen_layouts wayland_launcher

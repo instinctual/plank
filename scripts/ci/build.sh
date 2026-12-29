@@ -6,7 +6,11 @@ if [[ -n ${PLANK_LOCAL_VERIFY:-} ]]; then
   [[ $PLANK_LOCAL_VERIFY == 1 && -z ${GITHUB_ACTIONS:-} && -z ${RUNNER_ENVIRONMENT:-} &&
      -z ${PLANK_LOCAL_SIGNING:-} && ${PLANK_LOCAL_APPLE:-} == "$role" &&
      $role =~ ^macos-(host|client)$ && $development == false &&
-     ${PLANK_BUILD_BRANCH:-} == local-verification && $(uname -s) == Darwin && $EUID != 0 ]] || exit 2
+     ${PLANK_BUILD_BRANCH:-} == local-verification && $(uname -s) == Darwin && $EUID != 0 &&
+     ${PLANK_MACOS_HOST_MIN_OS:-26.7} == 26.7 && ${PLANK_MAC_CLIENT_MIN_MACOS:-26.7} == 26.7 &&
+     -z ${PLANK_MACOS_SIGNING_IDENTITY:-} && -z ${PLANK_MACOS_INSTALLER_IDENTITY:-} &&
+     -z ${PLANK_MACOS_DISTRIBUTION:-} && -z ${PLANK_MACOS_APP_PROVISION_PROFILE:-} &&
+     -z ${PLANK_NOTARY_PROFILE:-} && -z ${PLANK_NOTARY_KEYCHAIN:-} && -z ${PLANK_ASC_PRIVATE_KEY:-} ]] || exit 2
 fi
 if [[ -n ${PLANK_LOCAL_SIGNING:-} ]]; then
   [[ $PLANK_LOCAL_SIGNING == 1 && ! -t 0 && $development == false && $role =~ ^macos-(host|client)$ &&

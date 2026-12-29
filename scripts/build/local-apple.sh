@@ -15,6 +15,8 @@ usage() {
 }
 mode=${2:-dev}
 target=26.7
+branch=dev-local
+number=1
 case ${1:-} in
   --help|-h) usage; exit 0 ;;
   host|client|both|fullscreen-probe|vision|relay|ipad|pilot) product=$1 ;;
@@ -121,7 +123,7 @@ fi
 if [[ $mode != --sign ]]; then
   if [[ $mode != --fetch-archive ]]; then
     git show "$rev:scripts/build/local/apple-worker.sh" > "$transfer/worker"
-    remote "/bin/bash -s -- $product $rev $mode ${branch:-dev-local} ${number:-1}" < "$transfer/worker"
+    remote "/bin/bash -s -- $product $rev $mode $branch $number" < "$transfer/worker"
   fi
   if [[ $mode != dev && $product =~ ^(vision|relay|ipad|pilot)$ ]]; then
     # Choose both paths from our request, never from downloaded metadata.
