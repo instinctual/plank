@@ -6,8 +6,9 @@ informational. You can try connecting even if a check fails.
 
 | Launcher status | Meaning |
 | --- | --- |
-| Internet: OK | A configured Internet address replied to ping. |
-| VPN: OK | A configured VPN target replied to ping. |
+| Internet: OK | At least one configured Internet address replied to ping. |
+| VPN: OK | Every configured VPN target replied to ping. |
+| VPN: 4/5 | Four of five targets replied. An amber dot marks a partial result. Click VPN to see which checks failed. |
 | VPN: DNS failed | None of the configured names returned a usable IPv4 address. |
 | No response | At least one address could be tested, but none replied. The network may block ping. |
 | Checking | The first check is in progress. |
@@ -32,9 +33,13 @@ endpoint did not answer. Numeric IPv4 targets skip DNS. A dash marks a
 skipped check or missing round-trip time. Times under one millisecond show
 as **<1 ms**. The time measures ICMP round trip and excludes DNS.
 
-In the background each check starts at the first target and stops at the
-first reply. The next round starts at the beginning of the list. Open the
-dialog to check individual targets even if the first one replies.
+The Internet check tries addresses in order until one replies. The next
+round starts at the beginning of the list. Open its dialog to check every
+address.
+
+The VPN check tests every target concurrently, even with the dialog closed.
+The launcher shows the last completed round while the next one runs. A
+failed DNS lookup or a missing ping reply prevents **VPN: OK**.
 
 Minimizing, hiding or closing the launcher stops both checks. A streaming
 window alone does not start them. Showing the launcher checks again.

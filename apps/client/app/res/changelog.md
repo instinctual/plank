@@ -1,3 +1,9 @@
+## 1.9.2 — VPN status
+
+### Client
+
+- VPN shows OK only when every target replies. If some reply, the launcher shows how many, such as 4/5. Click VPN to see each DNS and ping result.
+
 ## 1.9.1 — VPN connectivity
 
 ### Client

@@ -286,12 +286,14 @@ QString ConnectivityMonitor::stateLabel(State state)
     case NoResponse: return tr("No response");
     case Unavailable: return tr("Unavailable");
     case DnsFailed: return tr("DNS failed");
+    case Partial: return tr("Partial");
     }
     return {};
 }
 
 QString ConnectivityMonitor::resultText() const
 {
+    if (m_State == Partial) return tr("%1/%2").arg(m_VpnReplies).arg(m_Settings.hosts.size());
     return m_State == Reachable ? tr("OK") : stateLabel(m_State);
 }
 
@@ -379,7 +381,9 @@ void ConnectivityMonitor::checkNow()
     m_LastStartedMs = QDateTime::currentMSecsSinceEpoch();
     m_RestartPending = false;
     m_Cancelled = false;
-    if (m_SummaryVisible) beginSummaryRound();
+    // Internet targets are alternatives. Every VPN target is required, so use
+    // the same concurrent probes for the launcher and the live VPN dialog.
+    if (isVpn() || m_SummaryVisible) beginSummaryRound();
     else beginRound();
 }
 
@@ -444,6 +448,7 @@ void ConnectivityMonitor::beginSummaryRound()
         for (const auto& address : m_Settings.hosts)
             m_SummaryRows.append(SummaryResult{address, Checking, -1});
     }
+    if (isVpn()) m_PendingVpnRows = m_SummaryRows;
     for (int row = 0; row < m_SummaryRows.size(); ++row) {
         m_SummaryProbes.append(new Probe(this, m_SummaryRows.at(row).address,
                                         [this, row](Probe* probe, State state, double rtt) {
@@ -460,24 +465,40 @@ void ConnectivityMonitor::summaryFinished(Probe* probe, int row, State state, do
 {
     if (!m_SummaryProbes.removeOne(probe)) return;
     if (!m_Cancelled && canProbe()) {
-        m_SummaryRows[row].state = state;
-        m_SummaryRows[row].roundTripMs = roundTripMs;
+        auto& rows = isVpn() ? m_PendingVpnRows : m_SummaryRows;
+        rows[row].state = state;
+        rows[row].roundTripMs = roundTripMs;
+        // Publish all VPN rows with their count. A cancelled or incomplete
+        // round must never combine replies from two different checks.
+        if (isVpn() && !m_SummaryProbes.isEmpty()) return;
     }
     if (m_SummaryProbes.isEmpty()) {
         if (m_Cancelled) {
             if (m_RestartPending && canProbe()) checkNow();
         }
-        else if (canProbe()) {
-            State result = DnsFailed;
-            QString address;
-            for (const auto& item : m_SummaryRows) {
-                if (item.state == Reachable) { result = Reachable; address = item.address; break; }
-                result = failureState(result, item.state);
-            }
-            completeRound(result, address);
-        }
+        else if (canProbe()) completeSummaryRound();
     }
     emit summaryChanged();
+}
+
+void ConnectivityMonitor::completeSummaryRound()
+{
+    if (isVpn()) m_SummaryRows = std::move(m_PendingVpnRows);
+    State failure = DnsFailed;
+    int replies = 0;
+    for (const auto& item : m_SummaryRows) {
+        if (item.state == Reachable) {
+            if (!isVpn()) {
+                completeRound(Reachable, item.address);
+                return;
+            }
+            ++replies;
+        }
+        else failure = failureState(failure, item.state);
+    }
+    m_VpnReplies = replies;
+    if (!replies) completeRound(failure);
+    else completeRound(replies == m_Settings.hosts.size() ? Reachable : Partial);
 }
 
 void ConnectivityMonitor::completeRound(State state, const QString& address)
@@ -485,8 +506,11 @@ void ConnectivityMonitor::completeRound(State state, const QString& address)
     QString detail;
     if (state == Reachable) {
         detail = isVpn() ?
-            tr("VPN target %1 replied. This check does not identify the network route.").arg(address) :
+            tr("All configured VPN targets replied.") :
             tr("Internet target %1 replied. VPN and workstation status are checked separately.").arg(address);
+    }
+    else if (state == Partial) {
+        detail = tr("%1 of %2 VPN targets replied.").arg(m_VpnReplies).arg(m_Settings.hosts.size());
     }
     else if (state == DnsFailed) {
         detail = tr("No VPN hostname resolved to an IPv4 address. Check DNS or the configured names.");

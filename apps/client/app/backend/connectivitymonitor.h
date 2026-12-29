@@ -27,7 +27,7 @@ class ConnectivityMonitor : public QObject
     Q_PROPERTY(QString summaryError READ summaryError NOTIFY summaryChanged)
 
 public:
-    enum State { Disabled, Checking, Reachable, NoResponse, Unavailable, DnsFailed };
+    enum State { Disabled, Checking, Reachable, NoResponse, Unavailable, DnsFailed, Partial };
     Q_ENUM(State)
 
     struct PingCommand {
@@ -89,6 +89,7 @@ private:
     void startTarget();
     void targetFinished(Probe* probe, State state);
     void summaryFinished(Probe* probe, int row, State state, double roundTripMs);
+    void completeSummaryRound();
     void completeRound(State state, const QString& address = {});
     void setState(State state, const QString& detail);
 
@@ -113,5 +114,7 @@ private:
     QString m_ConfigurationError;
     QList<Probe*> m_SummaryProbes;
     QList<SummaryResult> m_SummaryRows;
+    QList<SummaryResult> m_PendingVpnRows;
+    int m_VpnReplies = 0;
     QString m_SummaryError;
 };

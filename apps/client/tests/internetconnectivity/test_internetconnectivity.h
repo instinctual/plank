@@ -27,7 +27,10 @@ private slots:
     void summaryCancellationAndReopen();
     void hiddenWindowStopsAndResumes();
     void liveSummaryPreservesResultsAndDoesNotOverlap();
-    void vpnFallbackAndFreshDns();
+    void vpnRequiresAllReplies_data();
+    void vpnRequiresAllReplies();
+    void vpnCancelledRoundPreservesResults();
+    void vpnFreshDns();
     void slowDnsIsBoundedAndCancellable();
     void vpnRejectsInvalidTargets();
     void statusUi();

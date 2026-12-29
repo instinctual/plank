@@ -32,7 +32,8 @@ NavigableToolButton {
     function colorForState(state) {
         return state === ConnectivityMonitor.Reachable ? theme.success :
                state === ConnectivityMonitor.NoResponse || state === ConnectivityMonitor.DnsFailed ? theme.danger :
-               state === ConnectivityMonitor.Unavailable ? theme.warning : theme.textSecondary
+               state === ConnectivityMonitor.Partial || state === ConnectivityMonitor.Unavailable ? theme.warning :
+               theme.textSecondary
     }
     readonly property color statusColor: colorForState(monitor.state)
     visible: monitor.state !== ConnectivityMonitor.Disabled
