@@ -9,6 +9,7 @@ dispatch() {
 usage() {
   echo 'Usage: scripts/build/local-apple.sh {host|client|vision|relay|ipad|pilot}'
   echo '       scripts/build/local-apple.sh {host|client|vision|relay|ipad|pilot} --verify'
+  echo '       scripts/build/local-apple.sh {vision|relay|ipad|pilot} {--archive|--fetch-archive} BUILD_NUMBER'
   echo '       scripts/build/local-apple.sh {host|client|both|fullscreen-probe} --sign [27.0]'
   echo '       scripts/build/local-apple.sh {host|client|both|fullscreen-probe} --collect RUN [27.0]'
 }
@@ -23,6 +24,9 @@ esac
 case $mode in
   dev) [[ $# == 1 && $product != both && $product != fullscreen-probe ]] || exit 2 ;;
   --verify) [[ $# == 2 && $product != both && $product != fullscreen-probe ]] || exit 2 ;;
+  --archive|--fetch-archive)
+    [[ $# == 3 && $product =~ ^(vision|relay|ipad|pilot)$ && $3 =~ ^[1-9][0-9]{0,3}\.[1-9][0-9]?$ ]] || exit 2
+    number=$3 ;;
   --sign|--collect)
     [[ $product =~ ^(host|client|both|fullscreen-probe)$ ]] || exit 2
     count=2
@@ -43,9 +47,9 @@ if [[ $mode != --collect ]]; then
   rev=$(git rev-parse --verify HEAD)
   [[ $rev =~ ^[0-9a-f]{40}$ ]] || exit 2
 fi
-if [[ $mode == --sign ]]; then
+if [[ $mode == --sign || $mode == --archive || $mode == --fetch-archive ]]; then
   branch=$(git symbolic-ref --quiet --short HEAD) || exit 2
-  [[ $branch =~ ^[a-z0-9][a-z0-9-]*$ ]] || exit 2
+  [[ $branch =~ ^[a-z0-9][a-z0-9-]*$ && $branch != local-verification ]] || exit 2
   if [[ $branch == main ]]; then
     [[ $target == 26.7 && $(git ls-remote origin refs/heads/main | cut -f1) == "$rev" ]] || {
       echo 'Release packages require the current pushed main and standard target.' >&2; exit 2; }
@@ -79,6 +83,10 @@ if [[ $mode == --collect ]]; then
   python3 scripts/build/local/apple-collect.py "$product" "$rev" "$branch" "$target" "$3" "$guard" "${link[@]}"
   return
 fi
+if [[ $mode == --verify ]]; then
+  branch=local-verification
+  number=1.1
+fi
 base=$({ echo "$guard"; cat <<'PREFLIGHT'
 if git cat-file -e "$1^{commit}" 2>/dev/null; then echo "$1"; else git rev-parse HEAD; fi
 PREFLIGHT
@@ -110,9 +118,39 @@ RECEIVE
   remote "/bin/bash -c '$guard
 $receiver' -- $rev $checksum" < "$transfer/source.bundle"
 fi
-if [[ $mode == dev || $mode == --verify ]]; then
-  git show "$rev:scripts/build/local/apple-worker.sh" > "$transfer/worker"
-  remote "/bin/bash -s -- $product $rev $mode" < "$transfer/worker"
+if [[ $mode != --sign ]]; then
+  if [[ $mode != --fetch-archive ]]; then
+    git show "$rev:scripts/build/local/apple-worker.sh" > "$transfer/worker"
+    remote "/bin/bash -s -- $product $rev $mode ${branch:-dev-local} ${number:-1}" < "$transfer/worker"
+  fi
+  if [[ $mode != dev && $product =~ ^(vision|relay|ipad|pilot)$ ]]; then
+    # Choose both paths from our request, never from downloaded metadata.
+    filename=$(python3 -B - "$product" "$rev" "$branch" "$number" <<'PY'
+import sys
+sys.path.insert(0, 'scripts/build/local')
+from apple_native_archive import Request
+print(Request.from_git(*sys.argv[1:]).filename)
+PY
+)
+    source=checks/$product
+    if [[ $mode != --verify ]]; then source=exports/$rev-$branch-$number; fi
+    trap 'rm -f -- "$transfer/source.bundle" "$transfer/worker" "$transfer/provenance.json" "$transfer/$filename"; rmdir "$transfer"' EXIT
+    for file in provenance.json "$filename"; do
+      remote "/bin/bash -s -- $product $source $file" <<MAC >"$transfer/$file"
+$guard
+cd "\$PLANK_DEP_ROOT/work/local-\$1"
+[[ -f "\$2/\$3" && ! -L "\$2/\$3" && -O "\$2/\$3" ]]
+cat "\$2/\$3"
+MAC
+    done
+    output="artifacts/qualification/local-apple/$rev/$branch-$number"
+    if [[ $mode == --verify ]]; then
+      mkdir -p artifacts/qualification/local-apple
+      output=$(mktemp -d "artifacts/qualification/local-apple/verify-$product.XXXXXXXX")
+    fi
+    python3 -B scripts/build/local/apple-native-collect.py "$product" --source "$transfer" \
+      --commit "$rev" --branch "$branch" --build-number "$number" --output "$output"
+  fi
 else
   run=$({ echo "$guard"; cat <<'SIGN'
 [[ $(stat -f %u /dev/console) == "$uid" ]]

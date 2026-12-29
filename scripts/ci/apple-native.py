@@ -279,6 +279,8 @@ def build_product(target):
         run(["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, artifact])
     record_artifact(receipt, artifact, executable)
     (destination / "provenance.json").write_text(json.dumps(receipt, indent=2) + "\n")
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
         stream.write(f"### Native {target}\n\nUnsigned Release build and component tests passed. "
                      "No hardware acceptance or production release is implied.\n\n"

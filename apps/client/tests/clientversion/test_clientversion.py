@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 APP = Path(__file__).resolve().parents[2] / 'app'
@@ -41,6 +42,12 @@ int frame_value() { return 42; }
             previous = None
             for label in ('', '1.8.05-dev-local', '1.8.05-dev-local', '1.8.05', '1.8.06'):
                 expected = label or 'development'
+                # On macOS Make 3.81 compares only whole seconds. Model a
+                # retained build from a previous invocation. Otherwise make
+                # can consider a freshly compiled object as old as its binary.
+                if sys.platform == 'darwin' and previous and label != previous[0]:
+                    next_tick = int((build / 'version').stat().st_mtime) + 1
+                    time.sleep(max(0, next_tick - time.time()))
                 command = [QMAKE, '-r', str(project), 'EXPECTED_BASE=' + expected.split('-')[0]]
                 if label:
                     command.append('PLANK_VERSION=' + label)

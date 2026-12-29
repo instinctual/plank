@@ -44,6 +44,11 @@ def build(target):
     work = Path(os.environ["RUNNER_TEMP"]) / "avp-setup"
     ref = os.environ.get("GITHUB_HEAD_REF") or os.environ["GITHUB_REF_NAME"]
     branch = re.sub(r"[^a-z0-9]+", "-", ref.lower()).strip("-")
+    build_unsigned(target, revision, version, number, work, branch)
+
+
+def build_unsigned(target, revision, version, number, work, branch):
+    """Run the same unsigned Setup recipe on either approved Apple builder."""
     env = dict(os.environ, PLANK_BUILD_BRANCH=branch, PLANK_AVP_RELAY_BUILD_NUMBER=number,
                PLANK_AVP_RELAY_BUILD_ROOT=str(work),
                PLANK_AVP_RELAY_CONFIGURATION="Debug" if target == "macos" else "Release")
@@ -60,7 +65,7 @@ def build(target):
     out = work / "artifacts"
     out.mkdir()
     artifact = package_archive(archive, out)
-    receipt = dict(parent_commit=revision, source_commit=revision, version=version, build_number=number,
+    receipt = dict(parent_commit=revision, source_commit=revision, version=version, build_number=number, branch=branch,
                    bundle_id=BUNDLE, platform="device", configuration="Release", signed=False)
     record_artifact(receipt, artifact, app / APP)
     (out / "provenance.json").write_text(json.dumps(receipt, indent=2) + "\n")
