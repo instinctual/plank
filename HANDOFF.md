@@ -32,17 +32,42 @@ The earlier 1.9.1 installers accepted one successful VPN reply. Existing
 policy values carry over on upgrade. Customized files may retain the old
 comment about a single reply.
 
-For 1.9.2, stage only the two desktop Client installers from pushed
-`main`. Keep deployment and public release separate. Final review fixed
-the workstation header on the Mac display wait dialog and the platform
-icon after an offline bookmark edit. The shared dialog and bookmark tests
-cover reopening the dialog and changes in Host reachability.
+### Staged desktop Clients, December 28
+
+Both full 1.9.2 builds came from pushed `main` commit
+`4db6c6226d97c17307f7fa8fdef43ab7c377f068`. The 12 recursive Git revisions
+match the [shared catalog](#shared-build-catalog). The release folder holds
+only the two requested Clients. No installation, publication or TestFlight
+upload took place.
+
+- Ubuntu 26.04 amd64, 677 seconds, 14,448,240 bytes.
+  `artifacts/packages/releases/1.9.2/linux/plank-client_1.9.2_amd64.deb`
+  SHA-256 `4eae05e92aab66dfc8655244f0b0ecaf7330b6d5228b99d87564e50d69b7c0cf`.
+- macOS 26.7+ arm64, 421 seconds, 71,192,004 bytes.
+  `artifacts/packages/releases/1.9.2/macos/plank-client_1.9.2_arm64.pkg`
+  SHA-256 `f3bd29afbdf15aa8be34e5091d1166b06e72cbfc60098cda641ca19caba3465a`.
+
+Verified source, platform, versions, file sizes, checksums and sidecars.
+Both Qt 6.10.2 builds passed 64 connectivity tests, the titleless display
+wait dialog checks on first open and reopen, and the offline platform icon
+test. Local policy checks passed 265 CI, 25 catalog and 21 privacy tests.
+
+Ubuntu passed the full package, sanitizer, PipeWire, Wacom, scaling and
+dual-display Wayland suites. Compiler cache totals were 393 hits, 45 misses
+and zero errors. In isolation the unpacked DEB reported partial for four
+of five replies, OK for all five, no response for zero, and DNS failed for
+an unresolved list. The Internet indicator remained independent. The test
+GL driver cannot exercise live GPU handoff. The Mac build used Xcode 27.3
+and SDK 27.3. Verified Developer ID signing, accepted notarization,
+stapling and Gatekeeper. Installed sessions and physical device checks
+remain open on Ubuntu, macOS 26.7 and macOS 27.
 
 ### Candidate catalog
 
 Both build modes use `artifacts/packages/candidates/<version>-<branch>/`.
-Check `validation.level` for each installer in `manifest.json`. The 1.9.2
-Ubuntu Client is `quick` and the Mac Client is `full`.
+Check `validation.level` for each installer in a candidate `manifest.json`.
+The earlier 1.9.2 Ubuntu branch candidate is `quick`. The staged Ubuntu
+installer above passed the full checks.
 See the [quick build procedure](docs/development/build/release-build-runbook.md#quick-ubuntu-test-candidate).
 
 ### Connectivity candidates, December 28
@@ -373,13 +398,13 @@ No hardware or installed-session acceptance is implied.
 
 ## Build status and next work
 
-See the [desktop connectivity candidates](#192-desktop-connectivity-indicators) and the
+See the [staged desktop Clients](#staged-desktop-clients-december-28) and the
 [1.8.6 build system checks](#186-on-demand-builds) for local results.
 
 | Channel | Last verified state |
 | --- | --- |
-| Linux desktop | [1.9.2 quick Client candidate](#connectivity-candidates-december-28) · [1.8.5 Host](#current-desktop-packages), installed tests pending |
-| Mac desktop | [1.9.2 Client candidate](#connectivity-candidates-december-28) · [1.8.5 Host](#current-desktop-packages), signed and notarized, installed tests pending |
+| Linux desktop | [1.9.2 staged Client](#staged-desktop-clients-december-28) · [1.8.5 Host](#current-desktop-packages), installed tests pending |
+| Mac desktop | [1.9.2 staged Client](#staged-desktop-clients-december-28) · [1.8.5 Host](#current-desktop-packages), signed and notarized, installed tests pending |
 | Published release | [1.8.5](https://github.com/instinctual/plank/releases/tag/v1.8.5) · [six installers and three records verified](#current-desktop-packages) |
 | Desktop checks | [Ubuntu playback on 1.8.2](#182-performance-statistics) · 1.8.5 playback pending |
 | Native Apple | [1.8.5 archives](#current-desktop-packages) · Vision and pilots 148.1, Setup 103.1, no TestFlight upload |
